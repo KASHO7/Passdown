@@ -250,9 +250,9 @@ Deterministic partitions: **6,936** passed, 0 failed (Domain 504, Application 1,
 including repository guards, Documents 715, Ui mixed 2,315; run-alone 35/165/2/7/4/63). The memory guard killed
 nothing.
 
-**Product specification:** Reviewed — no changes required (the observed behaviour matches §12, §12.1 and the
-Phase 21C/25/31D rules). **Architecture documentation:** Reviewed — no changes required (tests and this record
-only).
+Maintenance review for this follow-up: the product specification was reviewed and needs no change (the observed
+behaviour matches §12, §12.1 and the Phase 21C/25/31D rules); the architecture documentation was reviewed and
+needs no change (tests and this record only). The phase's status lines in §8 are unchanged.
 
 If the owner still sees a missing section with both switches on and a show ticked, the date, the template, which
 preview, and a screenshot of the Season Passes rows and the Shows list are needed to investigate further.
