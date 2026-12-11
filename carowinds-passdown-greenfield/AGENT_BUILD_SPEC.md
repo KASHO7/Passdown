@@ -141,6 +141,8 @@ The Morning Message (§24) is approved by the product owner (2026-12-10). It is 
 
 Admissions Placement (§24A) is approved by the product owner (2026-12-10). The same condition applies. The owner may still decide not to keep it; `checkpoint/pre-admissions-placement` marks the source state without it.
 
+Guest Shows printing (§12.1) is approved by the product owner (Phase 41A brief "Guest-Friendly Daily Shows Printing", 2026-12-11) as an RC.16 development feature. The same condition applies: it is not active functionality until it is validated on Windows, accepted by the product owner and released.
+
 ---
 
 ## 5. Core operational principles
@@ -798,6 +800,18 @@ Do not fabricate show names, times, locations, or schedules.
 
 Only include approved and selected show information in the Associate Passdown.
 
+### 12.1 Guest Shows printing (Phase 41A; approved 2026-12-11, not yet released)
+
+Supervisors are asked about entertainment by guests. **Print Shows**, beside Select all and Clear in Passdown → Shows, prints or saves only a guest-facing show schedule for the Passdown's open date, without printing the Passdown (owner brief "Phase 41A — Guest-Friendly Daily Shows Printing", 2026-12-11; record `docs/phase41a-guest-shows-printing.md`).
+
+- It opens a preview of the actual generated printout with **Print…** (Windows print dialog) and **Save PDF…** (suggested name `Carowinds-Show-Schedule-YYYY-MM-DD.pdf`); both use exactly the previewed document.
+- Content comes only from the date's verified official show schedule — the same last-known-good classification the Shows page, Dashboard and Calendar use. It is the whole official schedule for the date, independent of which shows are selected for the Passdown. Opening, previewing, printing and saving never retrieve online data, never save or change the draft, History or official data, and never change the date. Changing the Passdown date closes it.
+- The printout: "Carowinds Show Schedule", the full date ("Saturday, December 12, 2026"), then one row per show — name, venue when the official schedule gives one, and every published start time in Eastern wall-clock order (times after midnight at the end of the operating day). Rows are ordered by each show's first performance, then name. Duplicate shows and duplicate times print once; a show with no published time is not printed; missing venues and times are never invented. A small note says the times are from the official Carowinds schedule as checked on the stated date and time (ET) and that performances and times are subject to change.
+- It never prints show ids, the Passdown selection, operational or Passdown notes, staffing, Admissions Placement, prices, weather, supervisor comments or source-verification details.
+- US Letter portrait, black on white, embedded fonts, no emoji or images for text. Long names and long time lists wrap. A typical schedule fits one page; a schedule that does not fit is first tried with slightly tighter spacing and otherwise continues onto further pages with a short "continued" heading and the column labels on each page, rows never split, "Page N of M" only when there is more than one page, and no blank pages.
+- Only a verified schedule with at least one performance can print. No shows scheduled, park closed, not published, not checked, could not be checked, or nothing recorded for a past date each show their reason in words and offer nothing to print. A verified schedule kept after a later failed check still prints, with an in-app caution naming when it was last verified; a past date with a recorded schedule prints with an in-app note that it is a past date. These cautions are never printed.
+- No new database schema, sync format, preference or file. The Associate Passdown PDF, its templates, preview and finalized History PDFs are unchanged.
+
 ---
 
 ## 13. Operational Notes
@@ -983,6 +997,8 @@ Document output must reflect the latest applicable draft information.
 Printing and saving must not silently use an obsolete preview.
 
 Native printing must remain compatible with the target Windows environment.
+
+Print Shows (§12.1, Phase 41A) is a separate guest document with its own preview, Print and Save PDF; it is not a Passdown template and does not change Passdown output.
 
 Failures must preserve the underlying draft and provide understandable recovery guidance.
 
@@ -1581,6 +1597,17 @@ These criteria apply once Admissions Placement (§24A) is implemented:
 - Phase 40C: a placement file from Phase 40 opens unchanged with no rules file; rules live in their own file, so returning to an earlier build keeps every placement.
 - With Include placement on, Copy Formatted carries the placement picture inside the Morning Message; Copy Picture copies the picture alone.
 - Import reads the workbook without changing it, previews what it found, and never overwrites a date that already has a placement.
+
+### 22.16 Guest Shows printing (approved 2026-12-11; not yet released)
+
+These criteria apply once Print Shows (§12.1) is implemented:
+
+- Print Shows prints and saves only the open date's guest show schedule, and the preview shows the same document Print and Save PDF use.
+- Names, venues and every time match the verified official schedule for that exact date; nothing internal (ids, selection, notes, staffing, placement, prices, weather) appears.
+- Dates without a verified schedule explain why and print nothing; a stale verified schedule prints only with an in-app caution.
+- Opening, printing and saving never retrieve online data or change drafts, History, official data or the date; changing the date closes it.
+- A typical schedule fits one US Letter page; longer ones paginate without split rows, lost headings or blank pages.
+- Existing Passdown PDFs, templates and finalized History documents are unchanged.
 
 ---
 

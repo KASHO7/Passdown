@@ -20,6 +20,7 @@ using Carowinds.Passdown.Application.Weather;
 using Carowinds.Passdown.Desktop.Presentation;
 using Carowinds.Passdown.Desktop.Services;
 using Carowinds.Passdown.Documents.Associate;
+using Carowinds.Passdown.Documents.Shows;
 using Carowinds.Passdown.Domain;
 using Carowinds.Passdown.Domain.Ert;
 using Carowinds.Passdown.Domain.Hours;
@@ -202,6 +203,7 @@ public partial class AssociateViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(CreatePdfCommand))]
     [NotifyCanExecuteChangedFor(nameof(CopyForTeamsCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenMorningMessageCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenGuestShowsCommand))]
     public partial AssociateWorkspace? Workspace { get; set; }
 
     /// <summary>
@@ -426,6 +428,7 @@ public partial class AssociateViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(CreatePdfCommand))]
     [NotifyCanExecuteChangedFor(nameof(CopyForTeamsCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenMorningMessageCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenGuestShowsCommand))]
     public partial bool IsLoadingDate { get; set; }
 
     [ObservableProperty]
@@ -434,6 +437,7 @@ public partial class AssociateViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(CreatePdfCommand))]
     [NotifyCanExecuteChangedFor(nameof(CopyForTeamsCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenMorningMessageCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenGuestShowsCommand))]
     public partial bool IsCheckingOnline { get; set; }
 
     /// <summary>
@@ -880,7 +884,8 @@ public partial class AssociateViewModel : ViewModelBase
         IPlacementStore? placementStore = null,
         IImageClipboardWriter? imageClipboardWriter = null,
         IOperationsCalendarService? calendarService = null,
-        IPlacementRulesStore? placementRulesStore = null)
+        IPlacementRulesStore? placementRulesStore = null,
+        IGuestShowSchedulePdfGenerator? guestShowsPdfGenerator = null)
     {
         ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(clock);
@@ -914,6 +919,18 @@ public partial class AssociateViewModel : ViewModelBase
             previewDebounce,
             previewDelay,
             logger: logger);
+        // Phase 41A: Print Shows — the guest Shows printout for the open date, on the same PDFium preview and native
+        // print / save seams as the Passdown preview (its own document; the Passdown templates are untouched).
+        GuestShows = new GuestShowsPrintViewModel(
+            CaptureGuestShowSchedule,
+            () => _clock.UtcNow,
+            guestShowsPdfGenerator ?? new GuestShowSchedulePdfGenerator(),
+            pdfRasterizer,
+            pdfPageImageFactory,
+            pdfPrintService ?? new UnsupportedPlatformPdfPrintService(),
+            _pdfSavePicker,
+            previewWorkScheduler,
+            logger);
         _templatePreferenceStore = templatePreferenceStore ?? new FileAssociatePassdownTemplatePreferenceStore(FileAssociatePassdownTemplatePreferenceStore.DefaultPath);
         _clipboardService = clipboardService ?? new UnavailableClipboardService();
         _refreshCoordinator = refreshCoordinator;
@@ -1865,6 +1882,7 @@ public partial class AssociateViewModel : ViewModelBase
 
         CopyMessage = null; // a "copied" confirmation belongs to the date it was copied from.
         MorningMessage.NotifyDateChanged(); // Phase 39: an open Morning Message belongs to the previous date.
+        GuestShows.NotifyDateChanged(); // Phase 41A: an open Print Shows belongs to the previous date.
         CancelAutomaticDateCheck(); // Phase 19A: an automatic check of the previous date is superseded.
         _pendingLoad = SwitchDateAsync(value);
     }
@@ -2122,6 +2140,22 @@ public partial class AssociateViewModel : ViewModelBase
     }
 
     private bool CanCopyForTeams(AssociateTeamsCopyKind kind) => HasWorkspace && !IsBusy;
+
+    /// <summary>Phase 41A: the Print Shows overlay — the guest Shows schedule for the open date (print, save PDF, preview).</summary>
+    public GuestShowsPrintViewModel GuestShows { get; }
+
+    /// <summary>
+    /// Phase 41A: opens Print Shows for the open date. Reads the date's already-loaded official schedule only; never
+    /// retrieves, saves the draft, finalizes or changes the date.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanOpenGuestShows))]
+    private Task OpenGuestShowsAsync() => GuestShows.OpenAsync();
+
+    private bool CanOpenGuestShows() => HasWorkspace && !IsBusy;
+
+    /// <summary>Phase 41A: the open date's official show schedule — the one the Shows page lists — or null while no date is loaded.</summary>
+    private ShowScheduleView? CaptureGuestShowSchedule() =>
+        Workspace is { } workspace && workspace.OperatingDate == SelectedDate ? workspace.ShowSchedule : null;
 
     /// <summary>Phase 39 (spec §24): the Morning Message overlay for the open date.</summary>
     public MorningMessageViewModel MorningMessage { get; }

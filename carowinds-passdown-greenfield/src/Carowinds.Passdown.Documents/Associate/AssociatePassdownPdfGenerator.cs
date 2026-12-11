@@ -37,6 +37,15 @@ public sealed class AssociatePassdownPdfGenerator : IAssociatePassdownPdfGenerat
     }
 
     /// <summary>
+    /// Phase 41A: runs this type's one-time QuestPDF setup (licence and embedded fonts) for another document in
+    /// this assembly — the guest Shows printout — so the setup lives in one place. Does nothing itself: calling
+    /// any static member triggers the static constructor exactly once.
+    /// </summary>
+    internal static void EnsureInitialized()
+    {
+    }
+
+    /// <summary>
     /// Phase 21D: registers the bundled STIX Two Math font so a plain-text Daily Feature containing
     /// Unicode math symbols (∫, ∑, ≤, ∇ …) has a glyph fallback that never depends on the fonts installed
     /// on the computer. Best effort: if it cannot be registered, PDFs still generate exactly as before.

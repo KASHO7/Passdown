@@ -28,4 +28,11 @@ public interface IPdfSaveFilePicker
 {
     /// <summary>Opens the native save-file picker pre-filled with <paramref name="suggestedFileName"/>, then writes <paramref name="pdfBytes"/> to wherever the user chose. Cancelling the picker returns <see cref="PdfSaveOutcome.Cancelled"/>, never <see cref="PdfSaveOutcome.Failed"/>.</summary>
     Task<PdfSaveResult> SaveAsync(byte[] pdfBytes, string suggestedFileName, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Phase 41A: the same, with the save dialog's own title (e.g. "Save Show Schedule PDF"). Pickers without a
+    /// title of their own fall back to <see cref="SaveAsync(byte[], string, CancellationToken)"/>.
+    /// </summary>
+    Task<PdfSaveResult> SaveAsync(byte[] pdfBytes, string suggestedFileName, string dialogTitle, CancellationToken cancellationToken = default) =>
+        SaveAsync(pdfBytes, suggestedFileName, cancellationToken);
 }

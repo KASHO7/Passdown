@@ -190,6 +190,11 @@
         <views:MorningMessageView DataContext="{Binding Associate.MorningMessage}" />
     </Border>
 
+    <!-- Phase 41A: Print Shows, opened from Passdown → Shows. -->
+    <Border IsVisible="{Binding Associate.GuestShows.IsOpen}" Background="{DynamicResource PassdownOverlayScrimBrush}">
+        <views:GuestShowsPrintView DataContext="{Binding Associate.GuestShows}" />
+    </Border>
+
     <!-- Phase 23D: What's New — opened once after a confirmed in-app update, or from Settings → About this build. -->
     <Border IsVisible="{Binding IsWhatsNewOpen}" Background="{DynamicResource PassdownOverlayScrimBrush}">
         <views:WhatsNewView DataContext="{Binding WhatsNew}" />

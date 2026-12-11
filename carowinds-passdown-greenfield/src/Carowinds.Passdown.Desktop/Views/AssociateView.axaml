@@ -1967,6 +1967,13 @@
                 <Button Content="Clear" Classes="linkAction compactLink" VerticalAlignment="Center"
                         Command="{Binding ClearShowsCommand}"
                         AutomationProperties.Name="Clear the show selection" />
+                <!-- Phase 41A: a guest handout of this date's whole official show schedule (not the selection), with preview,
+                     Print and Save PDF. Never prints the Passdown. -->
+                <Button x:Name="PrintShowsButton" Content="Print Shows" Classes="secondaryAction" VerticalAlignment="Center"
+                        Command="{Binding OpenGuestShowsCommand}"
+                        ToolTip.Tip="Print or save a guest-friendly show schedule for this date"
+                        AutomationProperties.Name="Print Shows"
+                        AutomationProperties.HelpText="Opens a preview of a guest-friendly show schedule for this date, with Print and Save PDF." />
               </WrapPanel>
             </Grid>
 

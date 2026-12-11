@@ -300,6 +300,12 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
         f.Vm.Placement.LocationEditors.First(e => e.Id == "waterpark-gate").IsExpanded = true;
         f.Vm.Placement.LocationEditors.First(e => e.Id == "sales").SelectedRule = PlacementRuleOption.For(PlacementRuleKind.Weekdays); Pump(12); }),
     ("P40-SidebarCollapsed", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Collapse(f); Thread.Sleep(800); Pump(20); }),
+    // Phase 41A: Passdown → Shows → Print Shows (the generated guest PDF rendered by PDFium in the overlay).
+    ("P41A-ShowsPage", () => new Fixture(), f => { ShowsTab(f); }),
+    ("P41A-PrintShows", () => new Fixture(), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(2500); Pump(30); }),
+    ("P41A-PrintShows-Busy", () => new Fixture(associateShows: Phase41AFixtures.Busy), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(3000); Pump(30); }),
+    ("P41A-PrintShows-Closed", () => new Fixture(associateShows: d => new(d, Carowinds.Passdown.Application.Shows.ShowScheduleState.ParkClosed, [], false, Fixtures.Now.AddHours(-2), Fixtures.Now.AddHours(-2))), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(800); Pump(20); }),
+    ("P41A-PrintShows-Stale", () => new Fixture(associateShows: d => Phase41AFixtures.Busy(d) with { LastCheckFailed = true }), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(3000); Pump(30); }),
     ("P40-MorningMessage", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenMorningMessageCommand.Execute(null); Thread.Sleep(2500); Pump(30); }),
     ("P35D-Date-OtherDay", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.PreviousDayCommand.Execute(null); Pump(12); }),
     ("P35D-Date-OtherDayCollapsed", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); Collapse(f); f.Vm.Associate.NextDayCommand.Execute(null); Pump(12); }),
@@ -843,7 +849,8 @@ internal sealed class Fixture
         PdfPreviewLayoutPreferences? preview = null, InterfaceMotionController? motion = null, DashboardVariant dashboardVariant = DashboardVariant.Typical,
         string? weatherState = null, bool weatherExpanded = false, string? calendarWeatherState = null,
         Carowinds.Passdown.Application.Placement.IPlacementStore? placement = null,
-        Carowinds.Passdown.Application.Placement.AdmissionsRoster? roster = null)
+        Carowinds.Passdown.Application.Placement.AdmissionsRoster? roster = null,
+        Func<DateOnly, Carowinds.Passdown.Application.Shows.ShowScheduleView>? associateShows = null)
     {
         var clock = new FakeClock(Fixtures.Now);
         var rosterState = new Carowinds.Passdown.Desktop.Services.AdmissionsRosterState(new Phase40Fixtures.MemoryRosterStore(roster ?? Phase40Fixtures.Roster()));
@@ -855,6 +862,12 @@ internal sealed class Fixture
         if (dashboardShows is not null) Phase23BDashboardShowsFixtures.Apply(dashboard, dashboardShows);
         Phase35EDashboardFixtures.Apply(dashboard, dashboardVariant);
         BusyDayFixtures.ApplyBusyAssociate(AssociateService, partialFailure: true);
+        if (associateShows is not null)
+        {
+            // Phase 41A: replace the open date's official show schedule (synthetic) for Print Shows scenarios.
+            var busy = AssociateService.WorkspaceFactory!;
+            AssociateService.WorkspaceFactory = date => busy(date) with { ShowSchedule = associateShows(date) };
+        }
         Phase35DFixtures.SeedPersistentNotes(AssociateService);
         if (includedNote) Phase35DFixtures.IncludeFirstPersistentNote(AssociateService);
         Fixtures.ApplyCalendar(CalendarService);
