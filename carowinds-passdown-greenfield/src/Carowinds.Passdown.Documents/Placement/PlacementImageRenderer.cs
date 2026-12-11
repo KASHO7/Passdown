@@ -11,7 +11,8 @@ namespace Carowinds.Passdown.Documents.Placement;
 /// Phase 40 (spec §24A.6): renders the placement table as a PNG for pasting into Teams, through the same QuestPDF engine
 /// and embedded Lato font as the PDFs (no second rendering stack, no UI, no I/O). It keeps the workbook's look — a dark
 /// title bar and one colour per location — in the application's style: the brand navy title bar with the date and park
-/// hours, a colour stripe and soft tint per location, quiet dividers and Breaker / Float in its green.
+/// hours, a colour stripe and soft tint per location, quiet dividers and Breaker / Float in its green. Every listed
+/// location appears (closed ones greyed and marked Closed, unfilled ones with a dash) so the sheet never looks incomplete.
 /// </summary>
 public static class PlacementImageRenderer
 {
@@ -24,6 +25,7 @@ public static class PlacementImageRenderer
     private const string InkMuted = "#4A525C";
     private const string Divider = "#E4E7EB";
     private const string HeaderFill = "#EEF0F3";
+    private const string ClosedFill = "#F4F5F7";
 
     static PlacementImageRenderer()
     {
@@ -103,20 +105,33 @@ public static class PlacementImageRenderer
 
             foreach (var row in table.Rows)
             {
-                var tint = Tint(row.ColorHex, 0.22);
+                if (row.IsClosed)
+                {
+                    // Closed that day: the location stays listed (the sheet looks complete) but reads quietly.
+                    grid.Cell().Background(Tint(row.ColorHex, 0.45));
+                    grid.Cell().Element(c => BodyCell(c, ClosedFill)).Text(row.Location).FontColor(InkMuted);
+                    grid.Cell().ColumnSpan(2).Element(c => BodyCell(c, ClosedFill)).Text("Closed").Italic().FontColor(InkMuted);
+                    continue;
+                }
+
+                var tint = Tint(row.ColorHex, row.HasNames ? 0.22 : 0.10);
                 grid.Cell().Background(row.ColorHex);
                 grid.Cell().Element(c => BodyCell(c, tint)).Text(row.Location).Bold();
                 grid.Cell().Element(c => BodyCell(c, tint)).Element(c => NameText(c, row.Open));
                 grid.Cell().Element(c => BodyCell(c, tint)).Element(c => NameText(c, row.Close));
             }
 
-            if (table.Breakers.Count > 0)
             {
                 var tint = Tint(PlacementTableBuilder.BreakerColor, 0.30);
                 grid.Cell().BorderTop(3).BorderColor(Colors.White).Background(PlacementTableBuilder.BreakerColor);
                 grid.Cell().BorderTop(2).BorderColor(Colors.White).Element(c => BodyCell(c, tint)).Text("Breaker / Float").Bold();
                 grid.Cell().ColumnSpan(2).BorderTop(2).BorderColor(Colors.White).Element(c => BodyCell(c, tint)).Text(text =>
                 {
+                    if (table.Breakers.Count == 0)
+                    {
+                        text.Span("—").FontColor(InkMuted);
+                    }
+
                     for (var i = 0; i < table.Breakers.Count; i++)
                     {
                         var breaker = table.Breakers[i];

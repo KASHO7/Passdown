@@ -7,22 +7,30 @@
 | Approval | Product owner, 2026-12-10, in conversation: approved the Admissions Placement plan, with these conditions: keep the history to refer back to (no expiry, replacing the proposed 90 days); create a checkpoint so the feature can be reverted; match the current UI/UX; the picture should keep the Excel sheet's ethos but be better. |
 | Branch | `feature/admissions-placement`, created from `df60b38` |
 | Revert point | Local branch `checkpoint/pre-admissions-placement` at `df60b38` (Phase 39 commit). Reverting the feature means returning to this branch; the placement file `admissions-placement.json` is then simply never read. |
-| Source baseline | `df60b38` (Phase 39: Morning Message for team leads) |
+| Source baseline | `df60b38` (Phase 39: Morning Message for team leads); the first (overlay) version is committed as `3378235` on this branch and is the baseline of the redesign |
+| Redesign approval | Product owner, 2026-12-10, after testing the first version on the Windows VM ("it works on the vm"): copy the picture with the Morning Message instead of a table; plan by a zoomed-out view rather than day by day; keep park hours in view; show every location so the picture does not look incomplete; move Placement next to Passdown, Calendar and History with navigation and UI in mind. Answers to the follow-up questions: keep the current picture style ("we can worry about it later"); include a Month view; commit the first version first (done, `3378235`). |
 | Dirty-tree caveat | `docs/phase38a-github-repository-file-audit.md` was already staged (unrelated Phase 38A work) and is not part of this phase |
 | Version | `0.1.0-rc.15` unchanged (nothing bumped, tagged, pushed or published) |
 | Schemas | SQLite 18, Draft 4, Snapshot 2, Sync 1 — all unchanged; no migration |
 
 ## Scope implemented
 
-Spec: `AGENT_BUILD_SPEC.md` §4.1 item 12, §4.4, §22.15, §24.4, §24.6, §24.8 and new §24A.
+Spec: `AGENT_BUILD_SPEC.md` §4.1 item 12, §4.4, §22.15, §24.4, §24.6, §24.8 and §24A (§24A.2 rewritten for the redesign).
 
-- Associate → Actions → **Placement…** opens an overlay with its own date bar (‹ date › Today, a Today / Tomorrow / Yesterday / Planned ahead / Past date badge and the cached park hours). Any date, including future dates, can be edited; the Passdown date, draft and autosave never change and nothing is fetched online.
-- Grid: each location with Open, Close and Closed; Breaker / Float AM 1, AM 2, PM 1, PM 2. Name suggestions come from names already used. A name placed twice on the same shift is outlined and listed in a warning (names split on "/").
-- **Copy from previous** (most recent earlier date with a placement) and **Copy week to next week** (Monday–Sunday; fills only empty dates and says how many were kept).
-- **Copy Image**: a PNG picture for Teams — the workbook's location colours as a stripe and light tint, the app's navy title bar with date and park hours, closed and empty locations left out. A live preview sits beside the grid.
-- **Edit locations** inside the overlay (rename, reorder, hide, add). A hidden location still shows on a date that has names for it. This is a small change from the plan, which said Settings: keeping it beside the grid needs no new Settings section.
-- **Import from Excel…**: choose the workbook, pick a year sheet (newest by default), see dates found, how many already have a placement and unmatched columns, then confirm. Import fills only empty dates.
-- Morning Message: **Include placement table** (default on) adds the open date's placement to the DAP/Placement section (HTML table in Copy Formatted, plain lines in Copy Plain Text). Formatted copy now puts a blank paragraph between sections (owner request: no space between subsections when pasted).
+### Current (redesign)
+
+- **Navigation:** Placement is a sidebar section directly after Passdown (roster icon, "Placement section" accessible name, tooltip when the sidebar is collapsed). The Associate Actions entry and the overlay are removed. The section opens on Week view of the current week the first time and keeps its view and date when you come back; its dates never change the Passdown date, draft or autosave, and nothing is fetched online.
+- **Week (default):** locations down, Monday–Sunday across; type Open / Close straight into the cells (sheet-like fields that show their border on hover and focus), with a small Closed tick per cell. Each day header shows the date and cached park hours ("Park closed", hours, or "Hours not checked") and opens Day view. Spots still to fill on open days are tinted and counted in words ("13 spots still to fill this week." / "Every open day is filled."). A name placed twice on one shift is outlined and listed per date ("— Thu 10: …"). **Copy week to next week** lives here.
+- **Day:** the editor for one date beside the picture preview; the bar shows the park hours and Avenue / North Gate times. **Copy from previous** and **Copy Picture** live here.
+- **Month:** a calendar of every date's hours with a status chip — All set, N spots to fill, Not started, Planned (park-closed date with a placement) — today highlighted; a date opens its week.
+- Period bar: ‹ period › with a Today / This week / This month jump and a badge (Tomorrow, Next week, Planned ahead, Past month…) shown only when it adds something.
+- **Picture:** same style (owner decision; restyle deferred) but every shown location is listed in order: closed locations greyed with "Closed", unplaced ones with "—", the Breaker / Float row always present, a hidden location only when it has names.
+- **Morning Message:** **Include placement picture** (default on) shows the picture beside the preview and embeds it in **Copy Formatted** (HTML `<img>` data URI, 600 px, under DAP/Placement). Copy Plain Text leaves it out and the preview says so. **Copy Picture** copies the picture alone as a fallback. The placement table is gone.
+- Edit locations and Import from Excel… are in the section header and work as before.
+
+### First version (commit `3378235`, superseded)
+
+An overlay opened from Associate → Actions → Placement… with one date at a time, a picture that left out closed and empty locations, and a placement table (HTML table / plain lines) in the Morning Message. Its grid, duplicate warning, Copy from previous, Copy week, Edit locations, Excel import and file format carry over unchanged.
 
 Out of scope (spec §24A.9): sync, sharing, scheduling rules, auto-assignment, editing past years' sheets, writing back to Excel.
 
@@ -32,10 +40,10 @@ Out of scope (spec §24A.9): sync, sharing, scheduling rules, auto-assignment, e
 | --- | --- |
 | Application | `Placement/PlacementModels.cs` (models, defaults, `IPlacementStore`), `Placement/PlacementImport.cs` (`IPlacementWorkbookReader`, `PlacementLocationMatcher`), `Placement/IImageClipboardWriter.cs`; `MorningMessage/MorningMessageContent.cs` (`IncludePlacement`) |
 | Infrastructure | `Placement/FilePlacementStore.cs`, `Placement/XlsxPlacementWorkbookReader.cs`; `Clipboard/WindowsFormattedClipboardWriter.cs` (image write, `DibPayload`); `Preferences/FileMorningMessageStore.cs` |
-| Documents | `Placement/PlacementTable.cs`, `Placement/PlacementImageRenderer.cs`; `MorningMessage/MorningMessageDocument.cs`, `MorningMessageBuilder.cs`, `MorningMessageRenderers.cs` |
-| Desktop | `ViewModels/PlacementViewModel.cs`, `ViewModels/PlacementRowViewModels.cs`, `Views/PlacementView.axaml(.cs)`, `Services/PlacementServices.cs`, `Converters/PngBytesToBitmapConverter.cs`; `AssociateViewModel`, `MorningMessageViewModel`, `AssociateView.axaml`, `MorningMessageView.axaml`, `MainWindow.axaml`, `App.axaml.cs` |
-| Tests | `Documents.Tests/Placement/PlacementTableTests.cs`, `Infrastructure.Tests/Placement/PlacementInfrastructureTests.cs`, `Ui.Tests/PlacementViewModelTests.cs`; Morning Message builder and store tests extended; `Phase35DShowsNotesPolishTests` and `Phase35BPassdownWorkspaceTests` updated for the new Actions entry (13 items) |
-| Tools | `tools/visual-fixtures/Phase40Fixtures.cs` and `P40-*` scenarios (synthetic names) |
+| Documents | `Placement/PlacementTable.cs` (every shown location, `IsClosed`), `Placement/PlacementImageRenderer.cs` (closed / empty rows, Breaker row always); `MorningMessage/MorningMessageDocument.cs` (`MorningMessagePlacementPicture`), `MorningMessageBuilder.cs` (picture notice), `MorningMessageRenderers.cs` (`<img>` data URI; plain text skips it) |
+| Desktop | `ViewModels/PlacementViewModel.cs` (section: modes, periods, activation, saving), `ViewModels/PlacementDayEditor.cs` (one date's editable state), `ViewModels/PlacementRowViewModels.cs` (week, breaker-row and month-day view models), `Views/PlacementView.axaml(.cs)`, `Services/PlacementServices.cs` (`PlacementHours`, `PlacementHoursSource`), `Converters/PngBytesToBitmapConverter.cs`; `MainViewModel` (`AppSection.Placement`, activation, `FlushPendingEditsAsync`), `MainWindow.axaml` (nav item, section host), `Themes/PassdownTokens.axaml` (`PassdownPlacementIconGeometry`), `AssociateViewModel` (picture loader for the Morning Message), `MorningMessageViewModel` / `MorningMessageView.axaml` (picture, Copy Picture), `AssociateView.axaml` (Placement… removed), `App.axaml.cs` (DI, shutdown flush) |
+| Tests | `Documents.Tests/Placement/PlacementTableTests.cs`, `Documents.Tests/MorningMessage/MorningMessageBuilderTests.cs` (picture), `Infrastructure.Tests/Placement/PlacementInfrastructureTests.cs`, `Ui.Tests/PlacementViewModelTests.cs` (rewritten for the section); `Phase35DShowsNotesPolishTests` and `Phase35BPassdownWorkspaceTests` back to 12 Actions items; `MainViewModelNavigationTests` lists `Placement` |
+| Tools | `tools/visual-fixtures/Phase40Fixtures.cs` (synthetic week with gaps) and `P40-*` scenarios |
 
 Privacy: placement names are never logged (only exception types), fixtures and tests use synthetic names only, the store is local and outside the sync folder, and typed text is HTML-encoded in the formatted copy. The real workbook was read during development only by a scratch tool that printed counts; no names were recorded.
 
@@ -43,7 +51,7 @@ Privacy: placement names are never logged (only exception types), fixtures and t
 
 ### Automated (macOS, not Windows validation)
 
-Clean Release build (`--no-incremental`): 0 warnings, 0 errors. Deterministic partitions (`Category!=LiveSmoke`), 2026-12-10:
+**Redesign**, 2026-12-10: clean Release build (`--no-incremental`) 0 warnings, 0 errors. Deterministic partitions (`Category!=LiveSmoke`):
 
 | Partition | Passed |
 | --- | --- |
@@ -51,49 +59,43 @@ Clean Release build (`--no-incremental`): 0 warnings, 0 errors. Deterministic pa
 | Application | 1,531 |
 | Infrastructure | 1,500 |
 | Documents | 669 |
-| UI mixed | 2,183 |
+| UI mixed | 2,197 |
 | OperationsCalendarViewTests | 35 |
 | Phase15ERealWindowLayoutTests | 162 |
 | RealWindowStartupTimingTests | 2 |
 | SpellCheckNavigationLifecycleTests | 7 |
 | Phase21DMathEditorWindowTests | 4 |
 | Phase33PreviewWindowTests | 63 |
-| **Total** | **6,660**, 0 failed (baseline 6,610 after Phase 39; +50 new) |
+| **Total** | **6,674**, 0 failed (6,660 after the first version; +14 net) |
 
-The first full run found four failures caused by this change and fixed in it: the two Actions-menu order/count tests (new
-Placement… entry) and two missing-file references until this record existed.
+The first redesign run found failures caused by this change, all fixed in it: the shell-navigation guards (`Phase22BShellNavigationTests`, and `Phase15ERealWindowLayoutTests`, which now give the real-window shell a Placement section with an in-memory store and find History / Settings by name instead of position) now list the seventh destination. A Week-view bug was found and fixed while writing tests: a hidden location's row counted as unfilled. `CompositionRootTests` now checks that the app's `MainViewModel` receives the singleton Placement section.
 
-LOCALTEST package (local only, not a release): `artifacts/local-test/RC16-Phase40-LOCALTEST/LOCAL-ONLY-RC16-Phase40-LOCALTEST-win-x64.zip`,
-displayed version `0.1.0-rc.16-LOCALTEST.phase40`, SHA-256 `7f1d2e0054840236d2fecce1f16bc78de969643b72625ef4f272b89346cdb695`,
-308 files, release-content validation passed.
+LOCALTEST package (local only, not a release): `artifacts/local-test/RC16-Phase40b-LOCALTEST/LOCAL-ONLY-RC16-Phase40b-LOCALTEST-win-x64.zip`, displayed version `0.1.0-rc.16-LOCALTEST.phase40b`, SHA-256 `bf9573cc38d1ef27703d287c6b3e775e0a10adcc8ef1fed94dfe22e352433dfa`, 308 files, release-content validation passed.
 
-Real-workbook check (counts only, scratch tool outside the repository): the 2026 sheet reads 192 dates with no unmatched
-columns and 64 dates with breakers. Older sheets have extra columns that do not match (out of scope).
+Visual check (headless Skia, 1280×860, Light and Dark; not Windows DPI evidence): `P40-Week`, `-Week-Empty`, `-Week-Duplicate`, `-Day`, `-Month`, `-Locations`, `-SidebarCollapsed`, `-MorningMessage`. Changes after the first render: Week cells made sheet-like (no field borders until hover or focus, smaller Closed tick) because names were cut off; the period badge is hidden when it only repeats the jump button; Not started uses a neutral chip so it differs from "N spots to fill"; the Morning Message picture label says where Copy Formatted puts it.
 
-Visual check (headless Skia, 1280×860, Light and Dark; not Windows DPI evidence): `P40-Placement-Typical`,
-`-Duplicate`, `-Locations`, `-Empty`, `P40-Actions`, `P40-MorningMessage`. The Edit locations name fields were given one
-fixed width after the first render.
+**First version** (commit `3378235`): 6,660 passed, 0 failed; LOCALTEST `RC16-Phase40-LOCALTEST` (SHA-256 `7f1d2e0054840236d2fecce1f16bc78de969643b72625ef4f272b89346cdb695`); the owner reported it working on the Windows VM. Real-workbook check (counts only, scratch tool outside the repository): the 2026 sheet reads 192 dates with no unmatched columns and 64 dates with breakers.
 
 ### Windows checklist (pending — owner)
 
-Use the LOCALTEST package on a Windows computer where Teams is signed in **on that same computer**.
+Use the redesign LOCALTEST package on a Windows computer where Teams is signed in **on that same computer** (the VM strips pasted formatting). Your first-version placements are kept: the file format did not change.
 
-1. Associate → Actions → **Placement…** opens on the Passdown date. Move to tomorrow and next week: the Passdown date does not change; the badge says Tomorrow / Planned ahead; park hours show when the calendar has them.
-2. Type names, tick Closed on one location, add Breaker / Float names. Close and reopen: everything is still there. Place one name twice on the same shift: both boxes are outlined and the warning names it.
-3. **Import from Excel…** → choose `Admissions Daily Placement 1.xlsx` → sheet 2026 → check the counts → Import. Spot-check two dates against Excel. Re-import: nothing is overwritten.
-4. **Copy Image** → paste into a Teams chat box (do not send): the picture appears, readable, closed and empty locations left out.
-5. **Copy week to next week** from a week with placements: next week's empty dates fill; dates you already planned stay.
-6. Morning Message with **Include placement table** on → **Copy Formatted** → paste into Teams: the placement shows as a table (if Teams flattens it, report it — the fallback is plain lines), and there is a blank line between sections (Operations, DAP/Placement, prices, Break Plan, Reminders, OD Notes).
-7. Edit locations: rename one, hide one, move one: the grid and picture follow; a past date with names for the hidden location still shows it.
-8. Check at 100%, 125% and 150% display scaling, Light and Dark.
+1. **Sidebar:** Placement sits under Passdown. Click it: Week view of this week. Collapse the sidebar: the roster icon shows "Placement" as its tooltip. Go to Calendar and back: still on the same view and week.
+2. **Week:** each day header shows its park hours. Empty spots on open days are tinted and the bar counts them. Type names straight into a few cells and tick Closed on one; switch to Passdown and back: everything is saved. Put one name in two locations on the same day and shift: both are outlined and the warning names the day.
+3. **Next / previous week and This week:** the badge says Next week / Last week. The Passdown date never changes.
+4. **Day:** click a day header. You see the park hours and Avenue / North Gate times, the editor, and the picture with **every** location (closed ones say Closed, empty ones "—"). **Copy Picture** → paste into a Teams chat box (do not send).
+5. **Month:** each date shows its hours and All set / N spots to fill / Not started. Click a date: its week opens.
+6. **Copy week to next week**, **Copy from previous**, **Edit locations** and **Import from Excel…** still work (import fills only empty dates).
+7. **Morning Message** (Passdown → Actions → Morning Message…) with **Include placement picture** on: the picture shows under the preview. **Copy Formatted** → paste into Teams: does the picture appear under DAP/Placement? If Teams drops it, use **Copy Picture** and paste it separately, and tell me which happened.
+8. Close the app straight after typing in Week view, reopen: the names are there.
+9. Check at 100%, 125% and 150% display scaling, Light and Dark.
 
 ## Architecture and specification review
 
-**Product specification:** Updated — §4.1 item 12, §4.4 (not active until Windows-validated and released; checkpoint named), §22.15, §24.4 item 3, §24.6 (section spacing), §24.8 and new §24A.
+**Product specification:** Updated — §4.1 item 12 (own navigation section), §4.4 (not active until Windows-validated and released; checkpoint named), §22.15 (section, Week default, hours, every location in the picture, picture in Copy Formatted), §24.4 item 3 (picture, not table), §24.6 (section spacing), §24.8 (image exception) and §24A (§24A.2 access, views and dates rewritten for the redesign; §24A.6 picture and Copy Picture; §24A.9 picture restyle deferred).
 
-**Architecture documentation:** Updated — `docs/architecture.md` data-contracts line, `desktop-ui.md`, `data-and-persistence.md`, `personal-sync.md`, `domain-and-application.md`, `pdf-and-printing.md`, `tools/visual-fixtures/README.md` (`architecture-history.md` is preserved and not edited; this record is the history entry). Dependency direction unchanged (Application ports; Infrastructure and Documents implement/consume and do not reference each other; Desktop composes). No change to schemas, sync, retrieval, the Passdown PDF pipeline, finalization, startup, updater or packaging.
+**Architecture documentation:** Updated — `docs/architecture.md` data-contracts line, `desktop-ui.md` (section ownership, DI singleton, activation/flush, views), `data-and-persistence.md`, `personal-sync.md`, `domain-and-application.md`, `pdf-and-printing.md`, `tools/visual-fixtures/README.md` (`architecture-history.md` is preserved and not edited; this record is the history entry). Dependency direction unchanged (Application ports; Infrastructure and Documents implement/consume and do not reference each other; Desktop composes). Navigation gains `AppSection.Placement` (appended); the shutdown flush now also saves typed placement after the Associate draft. No change to schemas, the placement file format, sync, retrieval, the Passdown PDF pipeline, finalization, updater or packaging.
 
 ## Status
 
-Implementation and automated validation on macOS only. Windows validation, owner acceptance, commit, merge and release
-are pending. Nothing committed, merged, pushed, tagged, signed or published.
+First version committed locally as `3378235` (owner request) and reported working on the Windows VM. The redesign is implemented and validated automatically on macOS only and is uncommitted. Windows validation of the redesign, owner acceptance, its commit, merge and release are pending. Nothing merged, pushed, tagged, signed or published.

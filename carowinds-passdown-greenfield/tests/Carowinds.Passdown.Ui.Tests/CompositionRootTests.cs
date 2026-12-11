@@ -164,6 +164,19 @@ public class CompositionRootTests
         Assert.NotNull(mainViewModel);
     }
 
+    // Phase 40 (spec §24A.2): the app's MainViewModel gets the one Placement section (a singleton, so its view and date
+    // survive section changes); resolving it does no I/O (the store is read only when the section is first shown).
+    [Fact]
+    public void BuildServiceProvider_GivesTheShellItsPlacementSection()
+    {
+        var provider = App.BuildServiceProvider();
+
+        var mainViewModel = provider.GetRequiredService<MainViewModel>();
+
+        Assert.True(mainViewModel.HasPlacement);
+        Assert.Same(provider.GetRequiredService<PlacementViewModel>(), mainViewModel.Placement);
+    }
+
     // Phase 9D: the History screen's Application/Desktop seams resolve from the same composition
     // root — proves IPassdownHistoryService/IFinalizedPdfLauncher/PassdownHistoryViewModel are wired,
     // without doing any I/O (registering a singleton/transient does none by itself).

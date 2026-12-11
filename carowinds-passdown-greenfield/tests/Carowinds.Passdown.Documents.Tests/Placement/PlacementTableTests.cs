@@ -3,7 +3,7 @@ using Carowinds.Passdown.Documents.Placement;
 
 namespace Carowinds.Passdown.Documents.Tests.Placement;
 
-/// <summary>Phase 40 (spec §24A.6): the copied placement table, its plain lines, HTML table and PNG. Synthetic names only.</summary>
+/// <summary>Phase 40 (spec §24A.6): the placement table (every shown location, closed and empty rows marked) and its PNG. Synthetic names only.</summary>
 public sealed class PlacementTableTests
 {
     private static readonly DateOnly Date = new(2026, 12, 12);
@@ -19,51 +19,50 @@ public sealed class PlacementTableTests
         ["L. Foster", "", "B. Hayes", ""]);
 
     [Fact]
-    public void Build_KeepsLocationOrder_LeavesOutClosedAndEmpty()
+    public void Build_ListsEveryShownLocation_InOrder_MarkingClosedAndEmpty()
     {
         var table = PlacementTableBuilder.Build(Date, "12:00 PM – 8:00 PM", PlacementDefaults.Locations, SampleDay());
 
-        Assert.Equal(["Admissions One", "Access Control (1220)", "Guest Services (1230)", "Toll Plaza (1260)"], table.Rows.Select(r => r.Location));
+        Assert.Equal(PlacementDefaults.Locations.Where(l => !l.IsHidden).Select(l => l.Name), table.Rows.Select(r => r.Location));
+        var waterpark = Assert.Single(table.Rows, r => r.LocationId == "waterpark-gate");
+        Assert.True(waterpark.IsClosed);
+        Assert.False(waterpark.HasNames);
+        var unplaced = Assert.Single(table.Rows, r => r.LocationId == "sales");
+        Assert.False(unplaced.IsClosed);
+        Assert.False(unplaced.HasNames);
+        var toll = Assert.Single(table.Rows, r => r.LocationId == "toll-plaza");
+        Assert.Equal(("D. Brooks", ""), (toll.Open, toll.Close));
         Assert.Equal([("AM 1", "L. Foster"), ("PM 1", "B. Hayes")], table.Breakers.Select(b => (b.Slot, b.Name)));
         Assert.Equal("#F4B084", table.Rows[0].ColorHex);
     }
 
     [Fact]
-    public void HiddenLocation_WithNames_StillShows()
+    public void HiddenLocation_ShowsOnlyWithNames()
     {
-        var locations = PlacementDefaults.Locations.Select(l => l.Id == "toll-plaza" ? l with { IsHidden = true } : l).ToArray();
+        var hiddenToll = PlacementDefaults.Locations.Select(l => l.Id == "toll-plaza" ? l with { IsHidden = true } : l).ToArray();
+        var hiddenSales = PlacementDefaults.Locations.Select(l => l.Id == "sales" ? l with { IsHidden = true } : l).ToArray();
 
-        var table = PlacementTableBuilder.Build(Date, null, locations, SampleDay());
-
-        Assert.Contains(table.Rows, r => r.LocationId == "toll-plaza");
+        Assert.Contains(PlacementTableBuilder.Build(Date, null, hiddenToll, SampleDay()).Rows, r => r.LocationId == "toll-plaza");
+        Assert.DoesNotContain(PlacementTableBuilder.Build(Date, null, hiddenSales, SampleDay()).Rows, r => r.LocationId == "sales");
     }
 
     [Fact]
-    public void PlainLines_ReadNaturally()
+    public void ClosedLocation_DropsAnyNames()
     {
-        var table = PlacementTableBuilder.Build(Date, null, PlacementDefaults.Locations, SampleDay());
+        var day = new PlacementDay([new PlacementAssignment("admissions-one", "J. Rivera", "A. Lopez", true)], []);
 
-        Assert.Equal(
-        [
-            "Admissions One: Open J. Rivera · Close A. Lopez",
-            "Access Control (1220): Open T. Nguyen · Close M. Carter/S. Kim",
-            "Guest Services (1230): K. Patel (all day)",
-            "Toll Plaza (1260): Open D. Brooks",
-            "Breaker / Float: AM 1 L. Foster · PM 1 B. Hayes",
-        ], PlacementTableBuilder.PlainLines(table));
+        var row = PlacementTableBuilder.Build(Date, null, PlacementDefaults.Locations, day).Rows[0];
+
+        Assert.True(row.IsClosed);
+        Assert.False(row.HasNames);
     }
 
     [Fact]
-    public void HtmlTable_EncodesNames_AndHasOneRowPerLocation()
+    public void OnlyClosedLocations_IsStillEmpty()
     {
-        var day = new PlacementDay([new PlacementAssignment("admissions-one", "<b>x</b>", "A & B", false)], []);
-        var html = PlacementTableBuilder.HtmlTable(PlacementTableBuilder.Build(Date, null, PlacementDefaults.Locations, day));
+        var day = new PlacementDay([new PlacementAssignment("waterpark-gate", "", "", true)], []);
 
-        Assert.StartsWith("<table", html, StringComparison.Ordinal);
-        Assert.Contains("&lt;b&gt;x&lt;/b&gt;", html, StringComparison.Ordinal);
-        Assert.Contains("A &amp; B", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("<b>x</b>", html, StringComparison.Ordinal);
-        Assert.Equal(2, html.Split("<tr>").Length - 1);
+        Assert.True(PlacementTableBuilder.Build(Date, null, PlacementDefaults.Locations, day).IsEmpty);
     }
 
     [Fact]
@@ -84,7 +83,7 @@ public sealed class PlacementTableTests
         var width = (png[16] << 24) | (png[17] << 16) | (png[18] << 8) | png[19];
         var height = (png[20] << 24) | (png[21] << 16) | (png[22] << 8) | png[23];
         Assert.InRange(width, 1380, 1390); // 520 pt at 192 dpi
-        Assert.InRange(height, 300, 900);
+        Assert.InRange(height, 700, 1400); // every shown location (11) plus the Breaker row
 
         if (Environment.GetEnvironmentVariable("PLACEMENT_IMAGE_OUT") is { Length: > 0 } outPath)
         {

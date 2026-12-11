@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Carowinds.Passdown.Desktop.ViewModels"
+             xmlns:converters="using:Carowinds.Passdown.Desktop.Converters"
              x:Class="Carowinds.Passdown.Desktop.Views.MorningMessageView"
              x:DataType="vm:MorningMessageViewModel">
 
@@ -48,9 +49,9 @@
               <CheckBox Content="Include DAP/Placement heading" IsChecked="{Binding IncludeDapPlacementHeading}"
                         AutomationProperties.Name="Include DAP and Placement heading"
                         AutomationProperties.HelpText="Attach the DAP and placement images in Teams under this heading." />
-              <CheckBox Content="Include placement table" IsChecked="{Binding IncludePlacement}" IsVisible="{Binding CanIncludePlacement}"
-                        AutomationProperties.Name="Include placement table"
-                        AutomationProperties.HelpText="Adds this date's Admissions Placement under DAP/Placement, as a table when copied formatted." />
+              <CheckBox Content="Include placement picture" IsChecked="{Binding IncludePlacement}" IsVisible="{Binding CanIncludePlacement}"
+                        AutomationProperties.Name="Include placement picture"
+                        AutomationProperties.HelpText="Adds this date's Admissions Placement picture under DAP/Placement when copied formatted." />
               <TextBox Text="{Binding DapNote}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44" MaxLength="2000"
                        PlaceholderText="Optional DAP/Placement note"
                        AutomationProperties.Name="DAP and Placement note" />
@@ -91,8 +92,17 @@
           <Border Grid.Row="1" BorderThickness="1" CornerRadius="6" Padding="12,10"
                   BorderBrush="{DynamicResource PassdownDividerBrush}">
             <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-              <SelectableTextBlock x:Name="PreviewText" Text="{Binding PreviewText}" TextWrapping="Wrap"
-                                   AutomationProperties.Name="Morning Message preview" />
+              <StackPanel Spacing="10">
+                <SelectableTextBlock x:Name="PreviewText" Text="{Binding PreviewText}" TextWrapping="Wrap"
+                                     AutomationProperties.Name="Morning Message preview" />
+                <!-- Phase 40: the placement picture Copy Formatted places under DAP/Placement. -->
+                <StackPanel Spacing="4" IsVisible="{Binding ShowPlacementPicture}">
+                  <TextBlock Text="Placement picture: Copy Formatted puts it under DAP/Placement" Classes="muted" FontSize="12" FontWeight="SemiBold" />
+                  <Image Source="{Binding PlacementPicturePng, Converter={x:Static converters:PngBytesToBitmapConverter.Instance}}"
+                         Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" MaxWidth="460"
+                         AutomationProperties.Name="Placement picture" />
+                </StackPanel>
+              </StackPanel>
             </ScrollViewer>
           </Border>
           <ItemsControl Grid.Row="2" ItemsSource="{Binding Notices}" IsVisible="{Binding HasNotices}" Margin="0,8,0,0">
@@ -106,15 +116,19 @@
       </Grid>
 
       <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource PassdownDividerBrush}" Padding="20,10,20,14">
-        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
           <TextBlock Grid.Column="0" Text="{Binding StatusMessage}" IsVisible="{Binding HasStatusMessage}"
                      Classes.muted="{Binding !StatusIsError}" Classes.copyError="{Binding StatusIsError}"
                      TextWrapping="Wrap" VerticalAlignment="Center"
                      AutomationProperties.LiveSetting="Polite"
                      AutomationProperties.Name="{Binding StatusMessage}" />
-          <Button Grid.Column="1" Content="Copy Plain Text" Command="{Binding CopyPlainTextCommand}"
+          <Button Grid.Column="1" Content="Copy Picture" Command="{Binding CopyPictureCommand}"
+                  Classes="secondaryAction" IsVisible="{Binding ShowPlacementPicture}"
+                  AutomationProperties.Name="Copy the placement picture alone"
+                  AutomationProperties.HelpText="Use this if Teams leaves the picture out of the formatted message." />
+          <Button Grid.Column="2" Content="Copy Plain Text" Command="{Binding CopyPlainTextCommand}"
                   Classes="secondaryAction" AutomationProperties.Name="Copy Morning Message as plain text" />
-          <Button Grid.Column="2" x:Name="CopyFormattedButton" Content="Copy Formatted" Command="{Binding CopyFormattedCommand}"
+          <Button Grid.Column="3" x:Name="CopyFormattedButton" Content="Copy Formatted" Command="{Binding CopyFormattedCommand}"
                   Classes="primaryAction"
                   AutomationProperties.Name="Copy Morning Message formatted for Teams"
                   AutomationProperties.HelpText="Copies bold labels, coloured headings and bullets, with plain text as a fallback." />

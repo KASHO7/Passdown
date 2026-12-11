@@ -113,7 +113,7 @@ public class Phase35BPassdownWorkspaceTests
         string[] commands =
         [
             "Preview.PrintCommand", "Preview.SavePdfCommand", "CopyForTeamsCommand", "CopyForTeamsCommand", "CopyForTeamsCommand",
-            "OpenMorningMessageCommand", "OpenPlacementCommand", "Preview.TogglePreviewCommand", "SelectTemplateCommand", "SelectTemplateCommand", "SelectTemplateCommand",
+            "OpenMorningMessageCommand", "Preview.TogglePreviewCommand", "SelectTemplateCommand", "SelectTemplateCommand", "SelectTemplateCommand",
             "CheckOnlineCommand", "OpenPriceHistoryCommand",
         ];
         var bound = Regex.Matches(menu, "Command=\"\\{Binding ([\\w.]+)\\}\"").Select(m => m.Groups[1].Value).ToArray();
@@ -146,7 +146,7 @@ public class Phase35BPassdownWorkspaceTests
         Assert.False(string.IsNullOrEmpty(AutomationProperties.GetHelpText(button)));
 
         var items = Assert.IsType<MenuFlyout>(button.Flyout).Items.OfType<MenuItem>().ToList();
-        Assert.Equal(13, items.Count); // Print, Save PDF, 3 × Copy, Morning Message (Phase 39), Placement (Phase 40), Show/Hide Preview, 3 × PDF style, Check Online, Price History
+        Assert.Equal(12, items.Count); // Print, Save PDF, 3 × Copy, Morning Message (Phase 39) (Placement moved to its own section in Phase 40), Show/Hide Preview, 3 × PDF style, Check Online, Price History
         Assert.All(items.Where(i => i.Name != "TogglePreviewMenuItem"), i => Assert.False(string.IsNullOrEmpty(AutomationProperties.GetName(i))));
         Assert.Contains("AutomationProperties.Name=\"{Binding Preview.TogglePreviewLabel}\"", Element(Markup, "TogglePreviewMenuItem"));
         Assert.Equal(4, Assert.IsType<MenuFlyout>(button.Flyout).Items.OfType<Separator>().Count()); // output · copy · preview · style · online

@@ -202,7 +202,6 @@ public partial class AssociateViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(CreatePdfCommand))]
     [NotifyCanExecuteChangedFor(nameof(CopyForTeamsCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenMorningMessageCommand))]
-    [NotifyCanExecuteChangedFor(nameof(OpenPlacementCommand))]
     public partial AssociateWorkspace? Workspace { get; set; }
 
     /// <summary>
@@ -427,7 +426,6 @@ public partial class AssociateViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(CreatePdfCommand))]
     [NotifyCanExecuteChangedFor(nameof(CopyForTeamsCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenMorningMessageCommand))]
-    [NotifyCanExecuteChangedFor(nameof(OpenPlacementCommand))]
     public partial bool IsLoadingDate { get; set; }
 
     [ObservableProperty]
@@ -436,7 +434,6 @@ public partial class AssociateViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(CreatePdfCommand))]
     [NotifyCanExecuteChangedFor(nameof(CopyForTeamsCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenMorningMessageCommand))]
-    [NotifyCanExecuteChangedFor(nameof(OpenPlacementCommand))]
     public partial bool IsCheckingOnline { get; set; }
 
     /// <summary>
@@ -881,8 +878,6 @@ public partial class AssociateViewModel : ViewModelBase
         IMorningMessageStore? morningMessageStore = null,
         IFormattedClipboardWriter? formattedClipboardWriter = null,
         IPlacementStore? placementStore = null,
-        IPlacementWorkbookReader? placementWorkbookReader = null,
-        IPlacementWorkbookPicker? placementWorkbookPicker = null,
         IImageClipboardWriter? imageClipboardWriter = null,
         IOperationsCalendarService? calendarService = null)
     {
@@ -928,21 +923,9 @@ public partial class AssociateViewModel : ViewModelBase
         OfficialDataStatus = officialDataStatus;
         OfficialDetails = new OfficialDetailsDialogViewModel(externalLinkLauncher);
 
-        // Phase 40 (spec §24A): Admissions Placement. Available only where a placement store is registered (the app);
-        // tests and fixtures without one get no Placement entry point and no placement in the Morning Message.
-        _calendarService = calendarService;
-        if (placementStore is not null)
-        {
-            Placement = new PlacementViewModel(
-                placementStore,
-                imageClipboardWriter is null ? null : new AvaloniaPlacementImageCopier(imageClipboardWriter),
-                placementWorkbookReader,
-                placementWorkbookPicker,
-                LookupPlacementHoursAsync,
-                () => EasternToday,
-                logger,
-                _autosaveDelay);
-        }
+        // Phase 40 (spec §24A.6): the Morning Message carries the open date's saved placement picture. Placement itself is
+        // its own navigation section (MainViewModel.Placement); without a store (tests, fixtures) there is no picture.
+        var placementHours = calendarService is null ? null : new PlacementHoursSource(calendarService);
 
         // Phase 39 (spec §24): the Morning Message overlay. Without a store (tests, fixtures) it keeps its text in memory.
         MorningMessage = new MorningMessageViewModel(
@@ -952,7 +935,8 @@ public partial class AssociateViewModel : ViewModelBase
             CaptureMorningMessageSource,
             logger,
             _autosaveDelay,
-            placementStore is null ? null : date => LoadPlacementTableAsync(placementStore, date));
+            placementStore is null ? null : date => LoadPlacementTableAsync(placementStore, placementHours, date),
+            imageClipboardWriter is null ? null : new AvaloniaPlacementImageCopier(imageClipboardWriter));
         PriceEditor = new PriceEditorViewModel(IsPriceEditTargetCurrent);
 
         // Phase 36C: created before the first SelectedDate assignment below, whose workspace load closes the panel.
@@ -2150,48 +2134,20 @@ public partial class AssociateViewModel : ViewModelBase
 
     private bool CanOpenMorningMessage() => HasWorkspace && !IsBusy;
 
-    private readonly IOperationsCalendarService? _calendarService;
-
-    /// <summary>Phase 40 (spec §24A): the Admissions Placement overlay; null where no placement store is registered.</summary>
-    public PlacementViewModel? Placement { get; }
-
-    public bool HasPlacement => Placement is not null;
-
-    /// <summary>
-    /// Phase 40: opens Admissions Placement on the open date. The editor has its own date from then on; it never changes
-    /// this date, retrieves, saves the draft or finalizes.
-    /// </summary>
-    [RelayCommand(CanExecute = nameof(CanOpenPlacement))]
-    private Task OpenPlacementAsync() => Placement?.OpenAsync(SelectedDate) ?? Task.CompletedTask;
-
-    private bool CanOpenPlacement() => Placement is not null && !IsBusy;
-
-    /// <summary>
-    /// Phase 40 (spec §24A.2): a date's park hours for the Placement editor from the Operations Calendar's local read
-    /// model (saved official data and saved overrides; no HTTP is reachable from it), formatted like everywhere else.
-    /// </summary>
-    private async Task<PlacementHours> LookupPlacementHoursAsync(DateOnly date)
-    {
-        if (_calendarService is null)
-        {
-            return PlacementHours.Unknown;
-        }
-
-        var snapshot = await _calendarService.LoadAsync(new DateOnly(date.Year, date.Month, 1), date).ConfigureAwait(true);
-        var hours = ParkHoursPresentation.Build(snapshot.Selected.ParkHours);
-        return hours.BadgeKind switch
-        {
-            ParkHoursBadgeKind.Closed => new PlacementHours(null, IsClosed: true, IsKnown: true),
-            ParkHoursBadgeKind.NotChecked => PlacementHours.Unknown,
-            _ => new PlacementHours(hours.HeadlineText, IsClosed: false, IsKnown: true),
-        };
-    }
-
-    private static async Task<Documents.Placement.PlacementTable?> LoadPlacementTableAsync(IPlacementStore store, DateOnly date)
+    /// <summary>Phase 40: the date's saved placement as its picture table, with the date's park hours from saved data.</summary>
+    private static async Task<Documents.Placement.PlacementTable?> LoadPlacementTableAsync(IPlacementStore store, PlacementHoursSource? hoursSource, DateOnly date)
     {
         var locations = await store.LoadLocationsAsync().ConfigureAwait(true);
         var day = await store.LoadDayAsync(date).ConfigureAwait(true);
-        return day.IsEmpty ? null : Documents.Placement.PlacementTableBuilder.Build(date, null, locations, day);
+        if (day.IsEmpty)
+        {
+            return null;
+        }
+
+        var hours = hoursSource is null
+            ? PlacementHours.Unknown
+            : (await hoursSource.LoadMonthAsync(date).ConfigureAwait(true)).GetValueOrDefault(date) ?? PlacementHours.Unknown;
+        return Documents.Placement.PlacementTableBuilder.Build(date, hours.IsClosed ? "Park closed" : hours.HoursText, locations, day);
     }
 
     /// <summary>

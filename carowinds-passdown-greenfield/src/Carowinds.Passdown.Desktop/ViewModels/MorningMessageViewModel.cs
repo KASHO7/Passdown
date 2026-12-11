@@ -33,9 +33,11 @@ public sealed partial class MorningMessageViewModel : ObservableObject
     private readonly ILogger? _logger;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly Func<DateOnly, Task<PlacementTable?>>? _loadPlacement;
+    private readonly IPlacementImageCopier? _pictureCopier;
+    private readonly Func<PlacementTable, byte[]> _renderPng;
 
     private MorningMessageSource? _source;
-    private PlacementTable? _placement;
+    private MorningMessagePlacementPicture? _placement;
     private bool _isLoading;
     private bool _contentDirty;
     private bool _preferencesDirty;
@@ -49,7 +51,9 @@ public sealed partial class MorningMessageViewModel : ObservableObject
         Func<MorningMessageSource?> captureSource,
         ILogger? logger = null,
         Func<TimeSpan, CancellationToken, Task>? saveDelay = null,
-        Func<DateOnly, Task<PlacementTable?>>? loadPlacement = null)
+        Func<DateOnly, Task<PlacementTable?>>? loadPlacement = null,
+        IPlacementImageCopier? pictureCopier = null,
+        Func<PlacementTable, byte[]>? renderPng = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _clipboard = clipboard ?? throw new ArgumentNullException(nameof(clipboard));
@@ -58,6 +62,8 @@ public sealed partial class MorningMessageViewModel : ObservableObject
         _logger = logger;
         _delay = saveDelay ?? Task.Delay;
         _loadPlacement = loadPlacement;
+        _pictureCopier = pictureCopier;
+        _renderPng = renderPng ?? PlacementImageRenderer.RenderPng;
     }
 
     [ObservableProperty]
@@ -75,9 +81,18 @@ public sealed partial class MorningMessageViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IncludeDapPlacementHeading { get; set; } = true;
 
-    /// <summary>Phase 40 (spec §24A.6): the date's Admissions placement table under DAP/Placement (remembered).</summary>
+    /// <summary>Phase 40 (spec §24A.6): the date's Admissions placement picture under DAP/Placement in Copy Formatted (remembered).</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowPlacementPicture))]
     public partial bool IncludePlacement { get; set; } = true;
+
+    /// <summary>Phase 40 redesign: the open date's placement picture (null when the date has no placement).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowPlacementPicture))]
+    public partial byte[]? PlacementPicturePng { get; private set; }
+
+    /// <summary>The picture is shown beside the text preview while it will be copied.</summary>
+    public bool ShowPlacementPicture => IncludePlacement && PlacementPicturePng is not null;
 
     /// <summary>Phase 40: shown only where Admissions Placement is available.</summary>
     public bool CanIncludePlacement => _loadPlacement is not null;
@@ -140,7 +155,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
             }
 
             _source = source;
-            _placement = placement;
+            SetPlacement(placement);
             OperatingDateText = source.OperatingDate.ToString("dddd, MMMM d, yyyy", CultureInfo.GetCultureInfo("en-US"));
             Greeting = preferences.Greeting;
             IncludeWeather = preferences.IncludeWeather;
@@ -300,12 +315,48 @@ public sealed partial class MorningMessageViewModel : ObservableObject
             var placement = await LoadPlacementAsync(source.OperatingDate).ConfigureAwait(true);
             if (_source?.OperatingDate == source.OperatingDate)
             {
-                _placement = placement;
+                SetPlacement(placement);
             }
         }
     }
 
-    private async Task<PlacementTable?> LoadPlacementAsync(DateOnly date)
+    private void SetPlacement(MorningMessagePlacementPicture? placement)
+    {
+        _placement = placement;
+        PlacementPicturePng = placement?.Png;
+    }
+
+    /// <summary>Copies the open date's placement picture alone (if Teams drops a picture pasted inside formatted text).</summary>
+    [RelayCommand]
+    private async Task CopyPictureAsync()
+    {
+        await RefreshPlacementAsync().ConfigureAwait(true);
+        if (_placement is not { } picture)
+        {
+            SetStatus("This date has no placement picture yet.", isError: false);
+            return;
+        }
+
+        if (_pictureCopier is not { IsSupported: true } copier)
+        {
+            SetStatus("Copying the placement picture works on Windows.", isError: true);
+            return;
+        }
+
+        try
+        {
+            await copier.CopyAsync(picture.Png).ConfigureAwait(true);
+            SetStatus("Placement picture copied. Paste it into Teams.", isError: false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogError("Placement picture copy failed ({ExceptionType}).", ex.GetType().Name);
+            SetStatus("Couldn't copy the picture to the clipboard. Try again.", isError: true);
+        }
+    }
+
+    /// <summary>The date's saved placement as its picture (rendered off the UI thread); null when there is none.</summary>
+    private async Task<MorningMessagePlacementPicture?> LoadPlacementAsync(DateOnly date)
     {
         if (_loadPlacement is null)
         {
@@ -314,7 +365,13 @@ public sealed partial class MorningMessageViewModel : ObservableObject
 
         try
         {
-            return await _loadPlacement(date).ConfigureAwait(true);
+            if (await _loadPlacement(date).ConfigureAwait(true) is not { IsEmpty: false } table)
+            {
+                return null;
+            }
+
+            var png = await Task.Run(() => _renderPng(table)).ConfigureAwait(true);
+            return new MorningMessagePlacementPicture(date, png);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

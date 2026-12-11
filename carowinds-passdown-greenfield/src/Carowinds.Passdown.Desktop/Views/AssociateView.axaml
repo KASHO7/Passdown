@@ -939,10 +939,6 @@
                             Command="{Binding OpenMorningMessageCommand}"
                             AutomationProperties.Name="Morning Message"
                             AutomationProperties.HelpText="Builds the team-lead Teams message for this date and copies it, formatted or as plain text." />
-                  <MenuItem x:Name="PlacementMenuItem" Header="Placement…"
-                            Command="{Binding OpenPlacementCommand}" IsVisible="{Binding HasPlacement}"
-                            AutomationProperties.Name="Admissions Placement"
-                            AutomationProperties.HelpText="Plans the Admissions placement for this or any other date and copies it as a picture for Teams." />
                   <Separator />
                   <!-- Phase 33: Show / Hide the live PDF preview (remembered on this computer). -->
                   <MenuItem x:Name="TogglePreviewMenuItem"

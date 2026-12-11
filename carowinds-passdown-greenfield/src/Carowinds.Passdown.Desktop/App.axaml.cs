@@ -428,7 +428,7 @@ public partial class App : global::Avalonia.Application
 
         try
         {
-            var flush = mainViewModel.Associate.FlushPendingAutosaveAsync();
+            var flush = mainViewModel.FlushPendingEditsAsync();
             var completed = await Task.WhenAny(flush, Task.Delay(effectiveTimeout)).ConfigureAwait(true);
 
             if (completed != flush)
@@ -659,6 +659,20 @@ public partial class App : global::Avalonia.Application
         services.AddSingleton<IPlacementWorkbookReader>(provider => new XlsxPlacementWorkbookReader(
             provider.GetRequiredService<ILogger<XlsxPlacementWorkbookReader>>()));
         services.AddSingleton<IPlacementWorkbookPicker, AvaloniaPlacementWorkbookPicker>();
+        services.AddSingleton<PlacementHoursSource>();
+        services.AddSingleton(provider =>
+        {
+            var clock = provider.GetRequiredService<IClock>();
+            var writer = provider.GetRequiredService<IImageClipboardWriter>();
+            return new PlacementViewModel(
+                provider.GetRequiredService<IPlacementStore>(),
+                new AvaloniaPlacementImageCopier(writer),
+                provider.GetRequiredService<IPlacementWorkbookReader>(),
+                provider.GetRequiredService<IPlacementWorkbookPicker>(),
+                provider.GetRequiredService<PlacementHoursSource>().LoadMonthAsync,
+                () => DateOnly.FromDateTime(EasternTimeZone.ConvertFromUtc(clock.UtcNow).DateTime),
+                provider.GetRequiredService<ILogger<PlacementViewModel>>());
+        });
         services.AddSingleton<IMorningMessageStore>(provider => new FileMorningMessageStore(
             FileMorningMessageStore.DefaultPath, provider.GetRequiredService<ILogger<FileMorningMessageStore>>()));
 

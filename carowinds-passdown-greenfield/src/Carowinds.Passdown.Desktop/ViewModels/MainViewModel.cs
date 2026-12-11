@@ -13,6 +13,9 @@ public enum AppSection
     OperationalNotes,
     History,
     Settings,
+
+    /// <summary>Phase 40 (spec §24A.2): Admissions Placement, shown after Passdown in the sidebar.</summary>
+    Placement,
 }
 
 /// <summary>
@@ -44,7 +47,8 @@ public partial class MainViewModel : ViewModelBase
 
     /// <summary>Phase 23D: <paramref name="whatsNew"/> is the What's New overlay (defaults to the Settings updates panel's own).</summary>
     /// <param name="sidebarStore">Phase 35A: where the sidebar's expanded/collapsed state is kept on this computer; null keeps it in memory only (tests, fixtures).</param>
-    public MainViewModel(OperationsDashboardViewModel dashboard, OperationsCalendarViewModel calendar, AssociateViewModel associate, OperationalNotesViewModel notes, PassdownHistoryViewModel history, PersonalSyncSettingsViewModel settings, PriceHistoryViewModel? priceHistory, WhatsNewViewModel? whatsNew, INavigationSidebarPreferenceStore? sidebarStore = null)
+    /// <param name="placement">Phase 40: the Admissions Placement section; null hides it (tests, fixtures without a placement store).</param>
+    public MainViewModel(OperationsDashboardViewModel dashboard, OperationsCalendarViewModel calendar, AssociateViewModel associate, OperationalNotesViewModel notes, PassdownHistoryViewModel history, PersonalSyncSettingsViewModel settings, PriceHistoryViewModel? priceHistory, WhatsNewViewModel? whatsNew, INavigationSidebarPreferenceStore? sidebarStore = null, PlacementViewModel? placement = null)
     {
         ArgumentNullException.ThrowIfNull(dashboard);
         ArgumentNullException.ThrowIfNull(calendar);
@@ -60,6 +64,7 @@ public partial class MainViewModel : ViewModelBase
         History = history;
         Settings = settings;
         PriceHistory = priceHistory;
+        Placement = placement;
         WhatsNew = whatsNew ?? settings.Updates.WhatsNew;
 
         // Phase 35A: the sidebar starts in the state saved on this computer (Expanded when nothing is saved).
@@ -232,8 +237,53 @@ public partial class MainViewModel : ViewModelBase
                 ShowAssociateSectionCommand.NotifyCanExecuteChanged();
                 ShowHistorySectionCommand.NotifyCanExecuteChanged();
                 ShowSettingsSectionCommand.NotifyCanExecuteChanged();
+                ShowPlacementSectionCommand.NotifyCanExecuteChanged();
             }
         };
+    }
+
+    /// <summary>Phase 40 (spec §24A): the Admissions Placement section; null where no placement store is registered.</summary>
+    public PlacementViewModel? Placement { get; }
+
+    public bool HasPlacement => Placement is not null;
+
+    /// <summary>
+    /// Phase 40 (spec §24A.2): Placement saves what was typed when the section is left, and re-reads saved hours and
+    /// placement each time it is shown. It never changes the Passdown date or draft.
+    /// </summary>
+    partial void OnSelectedSectionChanged(AppSection oldValue, AppSection newValue)
+    {
+        if (Placement is null)
+        {
+            return;
+        }
+
+        if (oldValue == AppSection.Placement && newValue != AppSection.Placement)
+        {
+            PendingPlacementTransition = Placement.DeactivateAsync();
+        }
+        else if (newValue == AppSection.Placement && oldValue != AppSection.Placement)
+        {
+            PendingPlacementTransition = Placement.ActivateAsync();
+        }
+    }
+
+    /// <summary>Completes when the latest Placement activation or save-on-leave has finished (tests).</summary>
+    internal Task PendingPlacementTransition { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// Shutdown flush: the Associate draft (whose result decides whether closing may continue), then any typed placement
+    /// (best effort; a placement that cannot be saved is reported in the section and logged without names).
+    /// </summary>
+    internal async Task<bool> FlushPendingEditsAsync()
+    {
+        var saved = await Associate.FlushPendingAutosaveAsync().ConfigureAwait(true);
+        if (Placement is not null)
+        {
+            await Placement.FlushAsync().ConfigureAwait(true);
+        }
+
+        return saved;
     }
 
     public OperationsDashboardViewModel Dashboard { get; }
@@ -357,11 +407,13 @@ public partial class MainViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(IsOperationalNotesSectionSelected))]
     [NotifyPropertyChangedFor(nameof(IsHistorySectionSelected))]
     [NotifyPropertyChangedFor(nameof(IsSettingsSectionSelected))]
+    [NotifyPropertyChangedFor(nameof(IsPlacementSectionSelected))]
     [NotifyCanExecuteChangedFor(nameof(ShowDashboardSectionCommand))]
     [NotifyCanExecuteChangedFor(nameof(ShowOperationsCalendarSectionCommand))]
     [NotifyCanExecuteChangedFor(nameof(ShowAssociateSectionCommand))]
     [NotifyCanExecuteChangedFor(nameof(ShowHistorySectionCommand))]
     [NotifyCanExecuteChangedFor(nameof(ShowSettingsSectionCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ShowPlacementSectionCommand))]
     public partial AppSection SelectedSection { get; set; } = AppSection.Dashboard;
 
     public bool IsDashboardSectionSelected => SelectedSection == AppSection.Dashboard;
@@ -375,6 +427,8 @@ public partial class MainViewModel : ViewModelBase
     public bool IsHistorySectionSelected => SelectedSection == AppSection.History;
 
     public bool IsSettingsSectionSelected => SelectedSection == AppSection.Settings;
+
+    public bool IsPlacementSectionSelected => SelectedSection == AppSection.Placement;
 
     [RelayCommand(CanExecute = nameof(CanLeaveOperationalNotesSection))]
     private void ShowDashboardSection() => SelectedSection = AppSection.Dashboard;
@@ -393,6 +447,11 @@ public partial class MainViewModel : ViewModelBase
 
     [RelayCommand(CanExecute = nameof(CanLeaveOperationalNotesSection))]
     private void ShowSettingsSection() => SelectedSection = AppSection.Settings;
+
+    [RelayCommand(CanExecute = nameof(CanShowPlacementSection))]
+    private void ShowPlacementSection() => SelectedSection = AppSection.Placement;
+
+    private bool CanShowPlacementSection() => Placement is not null && CanLeaveOperationalNotesSection();
 
     /// <summary>Spec Part X: true unless the Operational Notes section is both currently shown and mid-create/edit — in which case a supervisor must Save or Cancel before any other top-level section becomes reachable.</summary>
     private bool CanLeaveOperationalNotesSection() => !(SelectedSection == AppSection.OperationalNotes && Notes.IsEditing);

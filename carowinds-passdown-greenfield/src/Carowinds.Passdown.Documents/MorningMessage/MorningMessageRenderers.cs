@@ -44,9 +44,8 @@ public static class MorningMessagePlainTextRenderer
                 case MorningMessageBullet bullet:
                     lines.Add(bullet.Level > 1 ? $"    ◦ {bullet.Text}" : $"• {bullet.Text}");
                     break;
-                case MorningMessagePlacementTable placement:
-                    lines.AddRange(Placement.PlacementTableBuilder.PlainLines(placement.Table));
-                    break;
+                case MorningMessagePlacementPicture:
+                    break; // plain text cannot carry a picture (spec §24A.6); the preview notice says so.
             }
         }
 
@@ -56,7 +55,7 @@ public static class MorningMessagePlainTextRenderer
 
 /// <summary>
 /// Phase 39: the Morning Message as an HTML fragment for Copy Formatted. Uses only tags Teams keeps on paste
-/// (<c>p, br, b, i, span, ul, li</c>, and since Phase 40 <c>table</c> for placement) with inline colours; every piece of
+/// (<c>p, br, b, i, span, ul, li</c>, and since Phase 40 one <c>img</c> for the placement picture as a PNG data URI) with inline colours; every piece of
 /// text is HTML-encoded. Teams drops paragraph margins on paste, so sections are separated by an empty paragraph
 /// (Phase 40 fix). The Desktop clipboard writer wraps this fragment in the platform's clipboard format.
 /// </summary>
@@ -81,6 +80,9 @@ public static class MorningMessageHtmlRenderer
 
     /// <summary>The blank line between sections (Teams keeps an empty paragraph that holds a non-breaking space).</summary>
     public const string SectionGap = "<p>&nbsp;</p>";
+
+    /// <summary>Display width of the placement picture (CSS pixels); the PNG has twice the pixels for crisp text.</summary>
+    public const int PlacementPictureWidth = 600;
 
     public static string? ColorOf(MorningMessageAccent accent) => accent switch
     {
@@ -118,9 +120,10 @@ public static class MorningMessageHtmlRenderer
             FlushBullets(html, bullets);
             switch (block)
             {
-                case MorningMessagePlacementTable placement:
+                case MorningMessagePlacementPicture picture:
                     FlushParagraph(html, paragraph);
-                    html.Append(Placement.PlacementTableBuilder.HtmlTable(placement.Table));
+                    html.Append("<p><img src=\"data:image/png;base64,").Append(Convert.ToBase64String(picture.Png))
+                        .Append("\" width=\"").Append(PlacementPictureWidth).Append("\" alt=\"Admissions Placement\"></p>");
                     break;
                 case MorningMessageSubheading subheading:
                     FlushParagraph(html, paragraph);

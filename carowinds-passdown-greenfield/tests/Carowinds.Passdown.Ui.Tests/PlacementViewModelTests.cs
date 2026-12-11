@@ -1,3 +1,4 @@
+using Carowinds.Passdown.Application.MorningMessage;
 using Carowinds.Passdown.Application.Placement;
 using Carowinds.Passdown.Desktop.Services;
 using Carowinds.Passdown.Desktop.ViewModels;
@@ -6,7 +7,7 @@ using Carowinds.Passdown.Ui.Tests.TestSupport;
 
 namespace Carowinds.Passdown.Ui.Tests;
 
-/// <summary>Phase 40 (spec §24A): the Admissions Placement editor. Synthetic names only.</summary>
+/// <summary>Phase 40 (spec §24A): the Admissions Placement section (Week, Day, Month) and its picture in the Morning Message. Synthetic names only.</summary>
 public sealed class PlacementViewModelTests
 {
     private static readonly DateOnly Today = new(2026, 12, 10); // a Thursday
@@ -110,7 +111,27 @@ public sealed class PlacementViewModelTests
         public Task<string?> PickAsync(CancellationToken cancellationToken = default) => Task.FromResult(path);
     }
 
-    private sealed record Harness(PlacementViewModel Placement, InMemoryPlacementStore Store, FakeCopier Copier, ManualDebounceScheduler Scheduler, List<PlacementTable> Rendered);
+    private sealed class FakeFormattedWriter : IFormattedClipboardWriter
+    {
+        public bool IsSupported => true;
+
+        public List<(string Html, string Plain)> Writes { get; } = [];
+
+        public void Write(string htmlFragment, string plainText) => Writes.Add((htmlFragment, plainText));
+    }
+
+    private sealed record Harness(PlacementViewModel Placement, InMemoryPlacementStore Store, FakeCopier Copier, ManualDebounceScheduler Scheduler, List<PlacementTable> Rendered)
+    {
+        public List<DateOnly> HoursMonths { get; } = [];
+    }
+
+    private static readonly int VisibleCount = PlacementDefaults.Locations.Count(l => !l.IsHidden);
+
+    /// <summary>Mondays closed; other days 12–8; Today (Thursday) also carries gate times.</summary>
+    private static PlacementHours HoursFor(DateOnly date) => date.DayOfWeek == DayOfWeek.Monday
+        ? new PlacementHours(null, IsClosed: true, IsKnown: true)
+        : new PlacementHours("12:00 PM – 8:00 PM", IsClosed: false, IsKnown: true,
+            AvenueText: date == Today ? "11:15 AM" : null, NorthGateText: date == Today ? "11:30 AM" : null);
 
     private static Harness Create(IPlacementWorkbookReader? reader = null, IPlacementWorkbookPicker? picker = null)
     {
@@ -118,11 +139,20 @@ public sealed class PlacementViewModelTests
         var copier = new FakeCopier();
         var scheduler = new ManualDebounceScheduler();
         var rendered = new List<PlacementTable>();
+        Harness? harness = null;
         var placement = new PlacementViewModel(
             store, copier, reader, picker,
-            date => Task.FromResult(date.DayOfWeek == DayOfWeek.Monday
-                ? new PlacementHours(null, IsClosed: true, IsKnown: true)
-                : new PlacementHours("12:00 PM – 8:00 PM", IsClosed: false, IsKnown: true)),
+            month =>
+            {
+                harness!.HoursMonths.Add(month);
+                var map = new Dictionary<DateOnly, PlacementHours>();
+                for (var d = month; d.Month == month.Month; d = d.AddDays(1))
+                {
+                    map[d] = HoursFor(d);
+                }
+
+                return Task.FromResult<IReadOnlyDictionary<DateOnly, PlacementHours>>(map);
+            },
             () => Today,
             delay: scheduler.Delay,
             renderPng: table =>
@@ -130,126 +160,291 @@ public sealed class PlacementViewModelTests
                 rendered.Add(table);
                 return [1, 2, 3];
             });
-        return new Harness(placement, store, copier, scheduler, rendered);
+        harness = new Harness(placement, store, copier, scheduler, rendered);
+        return harness;
+    }
+
+    private static async Task<Harness> ActivatedAsync(IPlacementWorkbookReader? reader = null, IPlacementWorkbookPicker? picker = null, Action<InMemoryPlacementStore>? seed = null)
+    {
+        var h = Create(reader, picker);
+        seed?.Invoke(h.Store);
+        await h.Placement.ActivateAsync();
+        return h;
     }
 
     private static PlacementDay Sample(string name = "A. Alpha") =>
         new([new PlacementAssignment("admissions-one", name, "B. Bravo", false)], ["", "", "", ""]);
 
-    private static PlacementRowViewModel Row(Harness h, string id) => h.Placement.Rows.Single(r => r.LocationId == id);
+    private static readonly DateOnly WeekMonday = new(2026, 12, 7);
 
-    [Fact]
-    public async Task Open_ShowsTheDate_Hours_AndVisibleLocations()
+    private static PlacementWeekRowViewModel WeekRow(Harness h, string id) =>
+        h.Placement.WeekRows.Single(r => r.Cells[0].LocationId == id);
+
+    private static PlacementRowViewModel DayRow(Harness h, string id) => h.Placement.DayEditor!.Rows.Single(r => r.LocationId == id);
+
+    private static async Task DayViewAsync(Harness h, DateOnly date)
     {
-        var h = Create();
-        h.Store.Days[Today] = Sample();
-
-        await h.Placement.OpenAsync(Today);
+        await h.Placement.OpenDayCommand.ExecuteAsync(h.Placement.WeekDays.Single(d => d.Date == date));
         await h.Placement.PendingPreview;
+    }
 
-        Assert.True(h.Placement.IsOpen);
-        Assert.Equal("Thursday, December 10, 2026", h.Placement.DateText);
-        Assert.Equal("Today", h.Placement.DateBadgeText);
-        Assert.Equal("Park hours 12:00 PM – 8:00 PM", h.Placement.HoursText);
-        Assert.Equal(PlacementDefaults.Locations.Count, h.Placement.Rows.Count);
-        Assert.Equal("A. Alpha", Row(h, "admissions-one").Open);
-        Assert.Equal(4, h.Placement.Breakers.Count);
+    // ----- Week (the default view) -----
+
+    [Fact]
+    public async Task Activate_OpensWeekView_OnTheCurrentWeek_WithHoursPerDay()
+    {
+        var h = await ActivatedAsync(seed: s => s.Days[Today] = Sample());
+
+        Assert.True(h.Placement.IsWeekMode);
+        Assert.True(h.Placement.IsWeekEditing);
+        Assert.Equal(WeekMonday, h.Placement.WeekStart);
+        Assert.Equal("Dec 7 – 13, 2026", h.Placement.PeriodText);
+        Assert.Equal("This week", h.Placement.TodayLabel);
+        Assert.False(h.Placement.HasPeriodBadge); // it would only repeat "This week"
+        Assert.Equal(Enumerable.Range(0, 7).Select(i => WeekMonday.AddDays(i)), h.Placement.WeekDays.Select(d => d.Date));
+        Assert.Equal("Park closed", h.Placement.WeekDays[0].HoursShortText);
+        Assert.Equal("12:00 PM – 8:00 PM", h.Placement.WeekDays[3].HoursShortText);
+        Assert.True(h.Placement.WeekDays[3].IsToday);
+        Assert.Equal(VisibleCount, h.Placement.WeekRows.Count);
+        Assert.All(h.Placement.WeekRows, r => Assert.Equal(7, r.Cells.Count));
+        Assert.Equal(4, h.Placement.WeekBreakerRows.Count);
+        Assert.Equal("A. Alpha", WeekRow(h, "admissions-one").Cells[3].Open);
         Assert.Equal(["A. Alpha", "B. Bravo"], h.Placement.KnownNames);
-        Assert.True(h.Placement.HasPreview);
     }
 
     [Fact]
-    public async Task FutureDates_AreEditable_AndSavedOnTheirOwnDate()
+    public async Task WeekEdits_SaveOnTheirOwnDates_AfterThePause()
     {
-        var h = Create();
-        await h.Placement.OpenAsync(Today);
+        var h = await ActivatedAsync();
 
-        await h.Placement.NextDayCommand.ExecuteAsync(null);
-        await h.Placement.NextDayCommand.ExecuteAsync(null);
-        Row(h, "admissions-one").Open = "C. Charlie";
-        await h.Placement.CloseCommand.ExecuteAsync(null);
-
-        Assert.Equal("Planned ahead", h.Placement.DateBadgeText);
-        Assert.Equal("C. Charlie", h.Store.Days[Today.AddDays(2)].For("admissions-one")!.Open);
-        Assert.False(h.Store.Days.ContainsKey(Today));
-    }
-
-    [Fact]
-    public async Task MovingDates_FlushesTheEditedDateFirst()
-    {
-        var h = Create();
-        await h.Placement.OpenAsync(Today);
-        Row(h, "admissions-one").Open = "A. Alpha";
-
-        await h.Placement.PreviousDayCommand.ExecuteAsync(null);
-
-        Assert.Equal("A. Alpha", h.Store.Days[Today].For("admissions-one")!.Open);
-        Assert.Equal(Today.AddDays(-1), h.Placement.Date);
-        Assert.Equal("Yesterday", h.Placement.DateBadgeText);
-        Assert.Equal(string.Empty, Row(h, "admissions-one").Open);
-    }
-
-    [Fact]
-    public async Task Edits_SaveAfterTheDebounce()
-    {
-        var h = Create();
-        await h.Placement.OpenAsync(Today);
-
-        h.Placement.Breakers[2].Name = "F. Float";
+        WeekRow(h, "admissions-one").Cells[5].Open = "C. Charlie";
+        h.Placement.WeekBreakerRows[2].Cells[1].Name = "F. Float";
         Assert.Empty(h.Store.SavedDates);
-        h.Scheduler.ElapseLatest(); // preview
-        h.Scheduler.ElapseLatest(); // save
+        h.Scheduler.ElapseLatest();
         await h.Placement.PendingSave;
 
-        Assert.Equal(["", "", "F. Float", ""], h.Store.Days[Today].Breakers);
+        Assert.Equal([WeekMonday.AddDays(1), WeekMonday.AddDays(5)], h.Store.SavedDates.Order());
+        Assert.Equal("C. Charlie", h.Store.Days[WeekMonday.AddDays(5)].For("admissions-one")!.Open);
+        Assert.Equal(["", "", "F. Float", ""], h.Store.Days[WeekMonday.AddDays(1)].Breakers);
+    }
+
+    [Fact]
+    public async Task WeekSummary_CountsUnfilledSpots_OnOpenDaysOnly()
+    {
+        var h = await ActivatedAsync();
+        var openDays = 6; // Monday is closed
+
+        Assert.Equal($"{openDays * VisibleCount} spots still to fill this week.", h.Placement.WeekSummaryText);
+        var row = WeekRow(h, "admissions-one");
+        Assert.False(row.Cells[0].IsUnfilled); // park closed
+        Assert.True(row.Cells[1].IsUnfilled);
+
+        row.Cells[1].Open = "A. Alpha";
+        Assert.True(row.Cells[1].IsUnfilled); // still needs a closer
+        row.Cells[1].Close = "B. Bravo";
+        row.Cells[2].IsClosed = true;
+
+        Assert.False(row.Cells[1].IsUnfilled);
+        Assert.False(row.Cells[2].IsUnfilled);
+        Assert.Equal($"{(openDays * VisibleCount) - 2} spots still to fill this week.", h.Placement.WeekSummaryText);
+    }
+
+    [Fact]
+    public async Task WeekSummary_SaysWhenEveryOpenDayIsFilled()
+    {
+        var full = new PlacementDay(PlacementDefaults.Locations.Select(l => new PlacementAssignment(l.Id, "A. Alpha", "B. Bravo", false)).ToArray(), []);
+        var h = await ActivatedAsync(seed: s =>
+        {
+            for (var i = 1; i < 7; i++)
+            {
+                s.Days[WeekMonday.AddDays(i)] = full;
+            }
+        });
+
+        Assert.Equal("Every open day is filled.", h.Placement.WeekSummaryText);
+    }
+
+    [Fact]
+    public async Task WeekDuplicate_IsFlaggedPerDate_NotAcrossDates()
+    {
+        var h = await ActivatedAsync();
+
+        WeekRow(h, "admissions-one").Cells[3].Open = "A. Alpha";
+        WeekRow(h, "guest-services").Cells[4].Open = "A. Alpha";
+        Assert.False(h.Placement.HasDuplicateWarning);
+
+        WeekRow(h, "access-control").Cells[3].Open = "B. Bravo/a. alpha";
+
+        Assert.True(WeekRow(h, "admissions-one").Cells[3].OpenIsDuplicate);
+        Assert.False(WeekRow(h, "guest-services").Cells[4].OpenIsDuplicate);
+        Assert.StartsWith("Placed in two locations on the same shift — Thu 10:", h.Placement.DuplicateWarning, StringComparison.Ordinal);
+        Assert.Contains("A. Alpha", h.Placement.DuplicateWarning, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task NextWeek_FlushesFirst_AndSaysWhereItIs()
+    {
+        var h = await ActivatedAsync();
+        WeekRow(h, "admissions-one").Cells[2].Open = "A. Alpha";
+
+        await h.Placement.NextCommand.ExecuteAsync(null);
+
+        Assert.Equal("A. Alpha", h.Store.Days[WeekMonday.AddDays(2)].For("admissions-one")!.Open);
+        Assert.Equal(WeekMonday.AddDays(7), h.Placement.WeekStart);
+        Assert.Equal("Next week", h.Placement.PeriodBadgeText);
+        Assert.True(h.Placement.HasPeriodBadge);
+        Assert.Equal(string.Empty, WeekRow(h, "admissions-one").Cells[2].Open);
+
+        await h.Placement.TodayCommand.ExecuteAsync(null);
+        Assert.Equal(WeekMonday, h.Placement.WeekStart);
+    }
+
+    [Fact]
+    public async Task HiddenLocation_ShowsOnlyForAWeekWithNamesForIt_AndIsNeverUnfilled()
+    {
+        var h = await ActivatedAsync(seed: s =>
+        {
+            s.Locations = PlacementDefaults.Locations.Select(l => l.Id == "training" ? l with { IsHidden = true } : l).ToArray();
+            s.Days[WeekMonday.AddDays(-5)] = new PlacementDay([new PlacementAssignment("training", "T. Tango", "", false)], []);
+        });
+
+        Assert.DoesNotContain(h.Placement.WeekRows, r => r.Cells[0].LocationId == "training");
+        await h.Placement.PreviousCommand.ExecuteAsync(null);
+
+        var row = WeekRow(h, "training");
+        Assert.True(row.IsHiddenLocation);
+        Assert.All(row.Cells, c => Assert.False(c.IsUnfilled));
+    }
+
+    [Fact]
+    public async Task CopyWeek_FillsOnlyEmptyDatesOfNextWeek()
+    {
+        var h = await ActivatedAsync(seed: s =>
+        {
+            s.Days[WeekMonday] = Sample("Mon");
+            s.Days[WeekMonday.AddDays(3)] = Sample("Thu");
+            s.Days[WeekMonday.AddDays(10)] = Sample("Already planned"); // next Thursday
+        });
+
+        await h.Placement.CopyWeekToNextWeekCommand.ExecuteAsync(null);
+
+        Assert.Equal("Mon", h.Store.Days[WeekMonday.AddDays(7)].For("admissions-one")!.Open);
+        Assert.Equal("Already planned", h.Store.Days[WeekMonday.AddDays(10)].For("admissions-one")!.Open);
+        Assert.Equal("Copied 1 date into the week of December 14. 1 date already had a placement and was left as it was.", h.Placement.StatusMessage);
+    }
+
+    [Fact]
+    public async Task SaveFailure_KeepsTheEntries_AndStaysOnTheWeek()
+    {
+        var h = await ActivatedAsync();
+        h.Store.FailSavesWith = new InvalidDataException("unreadable");
+        WeekRow(h, "admissions-one").Cells[3].Open = "A. Alpha";
+
+        await h.Placement.NextCommand.ExecuteAsync(null);
+
+        Assert.True(h.Placement.StatusIsError);
+        Assert.Equal(WeekMonday, h.Placement.WeekStart);
+        Assert.Equal("A. Alpha", WeekRow(h, "admissions-one").Cells[3].Open);
+        Assert.False(await h.Placement.FlushAsync());
+
+        h.Store.FailSavesWith = null;
+        Assert.True(await h.Placement.FlushAsync());
+        Assert.Equal("A. Alpha", h.Store.Days[Today].For("admissions-one")!.Open);
+    }
+
+    // ----- Day -----
+
+    [Fact]
+    public async Task OpenDay_ShowsTheDate_Hours_Gates_AndPreview()
+    {
+        var h = await ActivatedAsync(seed: s => s.Days[Today] = Sample());
+
+        await DayViewAsync(h, Today);
+
+        Assert.True(h.Placement.IsDayEditing);
+        Assert.Equal(Today, h.Placement.Date);
+        Assert.Equal("Thursday, December 10, 2026", h.Placement.PeriodText);
+        Assert.Equal("Park hours 12:00 PM – 8:00 PM", h.Placement.HoursText);
+        Assert.Equal("Avenue 11:15 AM · North Gate 11:30 AM", h.Placement.GateText);
+        Assert.Equal(VisibleCount, h.Placement.DayEditor!.Rows.Count);
+        Assert.Equal("A. Alpha", DayRow(h, "admissions-one").Open);
+        Assert.True(h.Placement.HasPreview);
+        Assert.Empty(h.Placement.WeekRows);
     }
 
     [Fact]
     public async Task ClosedDay_IsSaid_AndClosedLocationsSaveAsClosed()
     {
-        var h = Create();
-        var monday = new DateOnly(2026, 12, 14);
-        await h.Placement.OpenAsync(monday);
+        var h = await ActivatedAsync();
+        await DayViewAsync(h, WeekMonday);
 
-        Row(h, "waterpark-gate").IsClosed = true;
-        await h.Placement.CloseCommand.ExecuteAsync(null);
+        DayRow(h, "waterpark-gate").IsClosed = true;
+        await h.Placement.ShowWeekCommand.ExecuteAsync(null);
 
+        Assert.True(h.Store.Days[WeekMonday].For("waterpark-gate")!.IsClosed);
+        Assert.True(WeekRow(h, "waterpark-gate").Cells[0].IsClosed);
+        await DayViewAsync(h, WeekMonday);
         Assert.True(h.Placement.IsParkClosed);
         Assert.Equal("Park closed", h.Placement.HoursText);
-        Assert.True(h.Store.Days[monday].For("waterpark-gate")!.IsClosed);
     }
 
     [Fact]
-    public async Task Duplicate_OnOneShift_IsFlagged_ButNotAcrossShifts()
+    public async Task DayEdits_ShowInTheWeek_AfterSwitchingBack()
     {
-        var h = Create();
-        await h.Placement.OpenAsync(Today);
+        var h = await ActivatedAsync();
+        await DayViewAsync(h, Today);
 
-        Row(h, "admissions-one").Open = "A. Alpha";
-        Row(h, "access-control").Close = "A. Alpha";
-        Assert.False(h.Placement.HasDuplicateWarning);
+        DayRow(h, "admissions-one").Open = "D. Delta";
+        await h.Placement.ShowWeekCommand.ExecuteAsync(null);
 
-        Row(h, "guest-services").Open = "B. Bravo/a. alpha";
+        Assert.Equal("D. Delta", h.Store.Days[Today].For("admissions-one")!.Open);
+        Assert.Equal("D. Delta", WeekRow(h, "admissions-one").Cells[3].Open);
+    }
 
-        Assert.True(Row(h, "admissions-one").OpenIsDuplicate);
-        Assert.True(Row(h, "guest-services").OpenIsDuplicate);
-        Assert.False(Row(h, "access-control").CloseIsDuplicate);
-        Assert.Contains("A. Alpha", h.Placement.DuplicateWarning, StringComparison.OrdinalIgnoreCase);
+    [Fact]
+    public async Task DayEdits_SaveAfterTheDebounce_AndRedrawThePreview()
+    {
+        var h = await ActivatedAsync();
+        await DayViewAsync(h, Today);
 
-        Row(h, "guest-services").IsClosed = true;
-        Assert.False(h.Placement.HasDuplicateWarning);
+        h.Placement.DayEditor!.Breakers[2].Name = "F. Float";
+        Assert.Empty(h.Store.SavedDates);
+        h.Scheduler.ElapseLatest(); // save (scheduled last)
+        await h.Placement.PendingSave;
+        h.Scheduler.ElapseLatest(); // preview
+        await h.Placement.PendingPreview;
+
+        Assert.Equal(["", "", "F. Float", ""], h.Store.Days[Today].Breakers);
+        Assert.Contains(h.Rendered, t => t.Breakers.Any(b => b.Name == "F. Float"));
+    }
+
+    [Fact]
+    public async Task DayPreviousNext_MoveOneDay_AndBadgeSaysWhere()
+    {
+        var h = await ActivatedAsync();
+        await DayViewAsync(h, Today);
+        Assert.Equal("Today", h.Placement.PeriodBadgeText);
+        Assert.False(h.Placement.HasPeriodBadge);
+
+        await h.Placement.NextCommand.ExecuteAsync(null);
+        Assert.Equal("Tomorrow", h.Placement.PeriodBadgeText);
+        await h.Placement.NextCommand.ExecuteAsync(null);
+        Assert.Equal("Planned ahead", h.Placement.PeriodBadgeText);
+        Assert.Equal(Today.AddDays(2), h.Placement.Date);
     }
 
     [Fact]
     public async Task CopyFromPrevious_UsesTheMostRecentEarlierDate()
     {
-        var h = Create();
-        h.Store.Days[Today.AddDays(-3)] = Sample("Old");
-        h.Store.Days[Today.AddDays(-1)] = Sample("Recent");
-        await h.Placement.OpenAsync(Today);
+        var h = await ActivatedAsync(seed: s =>
+        {
+            s.Days[Today.AddDays(-3)] = Sample("Old");
+            s.Days[Today.AddDays(-1)] = Sample("Recent");
+        });
+        await DayViewAsync(h, Today);
 
         await h.Placement.CopyFromPreviousCommand.ExecuteAsync(null);
-        await h.Placement.CloseCommand.ExecuteAsync(null);
+        await h.Placement.FlushAsync();
 
         Assert.Equal("Recent", h.Store.Days[Today].For("admissions-one")!.Open);
         Assert.Contains("Wednesday, December 9", h.Placement.StatusMessage, StringComparison.Ordinal);
@@ -258,8 +453,8 @@ public sealed class PlacementViewModelTests
     [Fact]
     public async Task CopyFromPrevious_WithNothingEarlier_ChangesNothing()
     {
-        var h = Create();
-        await h.Placement.OpenAsync(Today);
+        var h = await ActivatedAsync();
+        await DayViewAsync(h, Today);
 
         await h.Placement.CopyFromPreviousCommand.ExecuteAsync(null);
 
@@ -268,35 +463,20 @@ public sealed class PlacementViewModelTests
     }
 
     [Fact]
-    public async Task CopyWeek_FillsOnlyEmptyDatesOfNextWeek()
+    public async Task CopyImage_ListsEveryShownLocation_AndUsesTheCopier()
     {
-        var h = Create();
-        var monday = new DateOnly(2026, 12, 7);
-        h.Store.Days[monday] = Sample("Mon");
-        h.Store.Days[monday.AddDays(3)] = Sample("Thu");
-        h.Store.Days[monday.AddDays(10)] = Sample("Already planned"); // next Thursday
-        await h.Placement.OpenAsync(Today);
-
-        await h.Placement.CopyWeekToNextWeekCommand.ExecuteAsync(null);
-
-        Assert.Equal("Mon", h.Store.Days[monday.AddDays(7)].For("admissions-one")!.Open);
-        Assert.Equal("Already planned", h.Store.Days[monday.AddDays(10)].For("admissions-one")!.Open);
-        Assert.Equal("Copied 1 date into the week of December 14. 1 date already had a placement and was left as it was.", h.Placement.StatusMessage);
-    }
-
-    [Fact]
-    public async Task CopyImage_RendersTheCurrentEntries_AndUsesTheCopier()
-    {
-        var h = Create();
-        await h.Placement.OpenAsync(Today);
-        Row(h, "admissions-one").Open = "A. Alpha";
-        Row(h, "waterpark-gate").IsClosed = true;
+        var h = await ActivatedAsync();
+        await DayViewAsync(h, Today);
+        DayRow(h, "admissions-one").Open = "A. Alpha";
+        DayRow(h, "waterpark-gate").IsClosed = true;
 
         await h.Placement.CopyImageCommand.ExecuteAsync(null);
 
         Assert.Single(h.Copier.Copies);
         var table = h.Rendered[^1];
-        Assert.Equal(["Admissions One"], table.Rows.Select(r => r.Location));
+        Assert.Equal(VisibleCount, table.Rows.Count);
+        Assert.Equal("A. Alpha", table.Rows.Single(r => r.LocationId == "admissions-one").Open);
+        Assert.True(table.Rows.Single(r => r.LocationId == "waterpark-gate").IsClosed);
         Assert.Equal("12:00 PM – 8:00 PM", table.HoursText);
         Assert.Equal("Placement picture copied. Paste it into Teams.", h.Placement.StatusMessage);
         Assert.True(h.Store.Days.ContainsKey(Today)); // flushed before copying
@@ -305,56 +485,169 @@ public sealed class PlacementViewModelTests
     [Fact]
     public async Task CopyImage_WithNothingPlaced_OrOffWindows_SaysSo()
     {
-        var h = Create();
-        await h.Placement.OpenAsync(Today);
+        var h = await ActivatedAsync();
+        await DayViewAsync(h, Today);
 
         await h.Placement.CopyImageCommand.ExecuteAsync(null);
         Assert.Empty(h.Copier.Copies);
         Assert.False(h.Placement.StatusIsError);
 
         h.Copier.IsSupported = false;
-        Row(h, "admissions-one").Open = "A. Alpha";
+        DayRow(h, "admissions-one").Open = "A. Alpha";
         await h.Placement.CopyImageCommand.ExecuteAsync(null);
         Assert.Empty(h.Copier.Copies);
         Assert.True(h.Placement.StatusIsError);
     }
 
+    // ----- Month -----
+
     [Fact]
-    public async Task SaveFailure_KeepsTheEntries_AndSaysSo()
+    public async Task Month_ShowsEveryDateOfTheGrid_WithHoursAndStatus()
     {
-        var h = Create();
-        await h.Placement.OpenAsync(Today);
-        h.Store.FailSavesWith = new InvalidDataException("unreadable");
-        Row(h, "admissions-one").Open = "A. Alpha";
+        var full = new PlacementDay(PlacementDefaults.Locations.Select(l => new PlacementAssignment(l.Id, "A. Alpha", "B. Bravo", false)).ToArray(), []);
+        var h = await ActivatedAsync(seed: s =>
+        {
+            s.Days[Today] = full;
+            s.Days[Today.AddDays(1)] = Sample();
+        });
 
-        await h.Placement.CloseCommand.ExecuteAsync(null);
+        await h.Placement.ShowMonthCommand.ExecuteAsync(null);
 
-        Assert.True(h.Placement.StatusIsError);
-        Assert.Equal("A. Alpha", Row(h, "admissions-one").Open);
+        Assert.True(h.Placement.IsMonthShown);
+        Assert.Equal("December 2026", h.Placement.PeriodText);
+        Assert.Equal(35, h.Placement.MonthDays.Count); // Mon Nov 30 – Sun Jan 3
+        Assert.Equal(new DateOnly(2026, 11, 30), h.Placement.MonthDays[0].Date);
+        Assert.False(h.Placement.MonthDays[0].IsInMonth);
+        var today = h.Placement.MonthDays.Single(d => d.Date == Today);
+        Assert.True(today.IsToday);
+        Assert.Equal("All set", today.StatusText);
+        Assert.Equal($"{VisibleCount - 1} spots to fill", h.Placement.MonthDays.Single(d => d.Date == Today.AddDays(1)).StatusText);
+        Assert.Equal("Not started", h.Placement.MonthDays.Single(d => d.Date == Today.AddDays(2)).StatusText);
+        Assert.Equal(string.Empty, h.Placement.MonthDays.Single(d => d.Date == new DateOnly(2026, 12, 14)).StatusText); // a closed Monday
+        Assert.Equal(new DateOnly[] { new(2026, 11, 1), new(2026, 12, 1), new(2027, 1, 1) }, h.HoursMonths.Distinct().Order());
     }
 
     [Fact]
-    public async Task HiddenLocation_ShowsOnlyWhenTheDateHasNamesForIt()
+    public void MonthStatus_CoversEveryCase()
+    {
+        var open = new PlacementHours("12:00 PM – 8:00 PM", IsClosed: false, IsKnown: true);
+        var closed = new PlacementHours(null, IsClosed: true, IsKnown: true);
+        PlacementLocation[] visible = [new("a", "A"), new("b", "B")];
+
+        Assert.Equal((PlacementMonthStatus.NotStarted, "Not started"), PlacementViewModel.MonthStatus(open, null, visible));
+        Assert.Equal((PlacementMonthStatus.NotStarted, "Not started"), PlacementViewModel.MonthStatus(PlacementHours.Unknown, null, visible));
+        Assert.Equal((PlacementMonthStatus.None, string.Empty), PlacementViewModel.MonthStatus(closed, null, visible));
+        var oneFilled = new PlacementDay([new PlacementAssignment("a", "X", "Y", false)], []);
+        Assert.Equal((PlacementMonthStatus.Complete, "Planned"), PlacementViewModel.MonthStatus(closed, oneFilled, visible));
+        Assert.Equal((PlacementMonthStatus.Partial, "1 spot to fill"), PlacementViewModel.MonthStatus(open, oneFilled, visible));
+        var done = new PlacementDay([new PlacementAssignment("a", "X", "Y", false), new PlacementAssignment("b", "", "", true)], []);
+        Assert.Equal((PlacementMonthStatus.Complete, "All set"), PlacementViewModel.MonthStatus(open, done, visible));
+    }
+
+    [Fact]
+    public async Task MonthDate_OpensItsWeek()
+    {
+        var h = await ActivatedAsync();
+        await h.Placement.ShowMonthCommand.ExecuteAsync(null);
+        await h.Placement.NextCommand.ExecuteAsync(null);
+        Assert.Equal("January 2027", h.Placement.PeriodText);
+        Assert.Equal("Next month", h.Placement.PeriodBadgeText);
+
+        await h.Placement.OpenWeekCommand.ExecuteAsync(h.Placement.MonthDays.Single(d => d.Date == new DateOnly(2027, 1, 20)));
+
+        Assert.True(h.Placement.IsWeekMode);
+        Assert.Equal(new DateOnly(2027, 1, 18), h.Placement.WeekStart);
+    }
+
+    // ----- Section lifecycle -----
+
+    [Fact]
+    public async Task Section_KeepsItsViewAndDate_AndRereadsTheStore_OnReturn()
+    {
+        var h = await ActivatedAsync();
+        await h.Placement.ShowMonthCommand.ExecuteAsync(null);
+        await h.Placement.NextCommand.ExecuteAsync(null);
+        await h.Placement.ShowWeekCommand.ExecuteAsync(null);
+        Assert.True(await h.Placement.DeactivateAsync());
+
+        h.Store.Days[new DateOnly(2026, 12, 29)] = Sample("Synced"); // e.g. arrived from another computer
+        await h.Placement.ActivateAsync();
+
+        Assert.True(h.Placement.IsWeekMode);
+        Assert.Equal(new DateOnly(2026, 12, 28), h.Placement.WeekStart); // the week of January 1, where Month left off
+        Assert.Equal("Synced", WeekRow(h, "admissions-one").Cells[1].Open);
+    }
+
+    [Fact]
+    public async Task MainWindow_PlacementSection_ActivatesOnShow_AndSavesOnLeave()
     {
         var h = Create();
-        h.Store.Locations = PlacementDefaults.Locations.Select(l => l.Id == "training" ? l with { IsHidden = true } : l).ToArray();
-        h.Store.Days[Today.AddDays(-1)] = new PlacementDay([new PlacementAssignment("training", "T. Tango", "", false)], []);
-        await h.Placement.OpenAsync(Today);
+        var main = CreateMain(h.Placement);
 
-        Assert.DoesNotContain(h.Placement.Rows, r => r.LocationId == "training");
-        await h.Placement.PreviousDayCommand.ExecuteAsync(null);
-        Assert.True(Row(h, "training").IsHiddenLocation);
+        Assert.True(main.HasPlacement);
+        Assert.True(main.ShowPlacementSectionCommand.CanExecute(null));
+        main.ShowPlacementSectionCommand.Execute(null);
+        await main.PendingPlacementTransition;
+        Assert.True(main.IsPlacementSectionSelected);
+        Assert.True(h.Placement.IsWeekMode);
+
+        WeekRow(h, "admissions-one").Cells[3].Open = "A. Alpha";
+        main.ShowAssociateSectionCommand.Execute(null);
+        await main.PendingPlacementTransition;
+
+        Assert.Equal("A. Alpha", h.Store.Days[Today].For("admissions-one")!.Open);
     }
+
+    [Fact]
+    public async Task MainWindow_ShutdownFlush_SavesTypedPlacement()
+    {
+        var h = Create();
+        var main = CreateMain(h.Placement);
+        main.ShowPlacementSectionCommand.Execute(null);
+        await main.PendingPlacementTransition;
+        WeekRow(h, "admissions-one").Cells[4].Open = "E. Echo";
+
+        Assert.True(await main.FlushPendingEditsAsync());
+
+        Assert.Equal("E. Echo", h.Store.Days[Today.AddDays(1)].For("admissions-one")!.Open);
+    }
+
+    [Fact]
+    public void MainWindow_WithoutPlacement_HidesTheSection()
+    {
+        var main = CreateMain(null);
+
+        Assert.False(main.HasPlacement);
+        Assert.False(main.ShowPlacementSectionCommand.CanExecute(null));
+    }
+
+    private static MainViewModel CreateMain(PlacementViewModel? placement)
+    {
+        var clock = new FakeClock(FixedNow);
+        var settings = new PersonalSyncSettingsViewModel(new FakePersonalSyncSettingsService(), new FakeSyncFolderPicker(), new FakePersonalSyncConflictResolutionService(), new FakePersonalSyncCoordinator());
+        return new MainViewModel(
+            new OperationsDashboardViewModel(new FakeOperationsDashboardService()),
+            new OperationsCalendarViewModel(new FakeOperationsCalendarService(), clock),
+            new AssociateViewModel(new FakeAssociatePassdownService(), clock),
+            new OperationalNotesViewModel(new FakeOperationalNotesService(), clock),
+            new PassdownHistoryViewModel(new FakePassdownHistoryService(), new FakeFinalizedPassdownPdfRetrievalService()),
+            settings,
+            priceHistory: null,
+            whatsNew: null,
+            placement: placement);
+    }
+
+    // ----- Edit locations and import -----
 
     [Fact]
     public async Task EditLocations_RenamesReordersHidesAndAdds()
     {
-        var h = Create();
-        await h.Placement.OpenAsync(Today);
+        var h = await ActivatedAsync();
 
         await h.Placement.EditLocationsCommand.ExecuteAsync(null);
         Assert.True(h.Placement.IsEditingLocations);
         Assert.False(h.Placement.IsEditingPlacement);
+        Assert.False(h.Placement.IsWeekEditing);
         h.Placement.LocationEditors[0].Name = "Admissions 1";
         h.Placement.LocationEditors[1].IsHidden = true;
         h.Placement.MoveLocationDownCommand.Execute(h.Placement.LocationEditors[0]);
@@ -369,8 +662,8 @@ public sealed class PlacementViewModelTests
         Assert.Equal("Admissions 1", h.Store.Locations[1].Name);
         Assert.Equal("Guest Services (1230)", h.Store.Locations[2].Name); // blank restores the name
         Assert.Equal(new PlacementLocation("custom-1", "Scarowinds"), h.Store.Locations[^1]);
-        Assert.DoesNotContain(h.Placement.Rows, r => r.LocationId == "access-control");
-        Assert.Equal("Scarowinds", h.Placement.Rows[^1].Location);
+        Assert.DoesNotContain(h.Placement.WeekRows, r => r.Cells[0].LocationId == "access-control");
+        Assert.Equal("Scarowinds", h.Placement.WeekRows[^1].Location);
     }
 
     [Fact]
@@ -378,9 +671,7 @@ public sealed class PlacementViewModelTests
     {
         var days = new Dictionary<DateOnly, PlacementDay> { [Today] = Sample("Imported"), [Today.AddDays(1)] = Sample("Imported") };
         var reader = new FakeReader(new PlacementWorkbookReadResult("2026", days, ["Festival of Music"], ["2026", "2025"]));
-        var h = Create(reader, new FakePicker("/synthetic/book.xlsx"));
-        h.Store.Days[Today] = Sample("Mine");
-        await h.Placement.OpenAsync(Today);
+        var h = await ActivatedAsync(reader, new FakePicker("/synthetic/book.xlsx"), s => s.Days[Today] = Sample("Mine"));
 
         await h.Placement.ImportCommand.ExecuteAsync(null);
 
@@ -396,14 +687,14 @@ public sealed class PlacementViewModelTests
         Assert.False(h.Placement.IsImporting);
         Assert.Equal("Mine", h.Store.Days[Today].For("admissions-one")!.Open);
         Assert.Equal("Imported", h.Store.Days[Today.AddDays(1)].For("admissions-one")!.Open);
+        Assert.Equal("Imported", WeekRow(h, "admissions-one").Cells[4].Open);
         Assert.Equal("Imported 1 date from sheet 2026. 1 date already had a placement here and was kept.", h.Placement.StatusMessage);
     }
 
     [Fact]
     public async Task Import_Cancelled_ChangesNothing()
     {
-        var h = Create(new FakeReader(new PlacementWorkbookReadResult("2026", new Dictionary<DateOnly, PlacementDay>(), [], ["2026"])), new FakePicker(null));
-        await h.Placement.OpenAsync(Today);
+        var h = await ActivatedAsync(new FakeReader(new PlacementWorkbookReadResult("2026", new Dictionary<DateOnly, PlacementDay>(), [], ["2026"])), new FakePicker(null));
 
         await h.Placement.ImportCommand.ExecuteAsync(null);
 
@@ -411,57 +702,79 @@ public sealed class PlacementViewModelTests
         Assert.Empty(h.Store.Days);
     }
 
-    [Fact]
-    public async Task AssociatePlacement_OpensOnTheOpenDate_AndNeverChangesItOrTheDraft()
+    // ----- Morning Message: the placement picture (spec §24.4 item 3, §24A.6) -----
+
+    private static async Task<(AssociateViewModel Associate, FakeFormattedWriter Writer, InMemoryPlacementStore Store)> AssociateAsync()
     {
-        var service = new FakeAssociatePassdownService();
         var store = new InMemoryPlacementStore();
-        var associate = new AssociateViewModel(service, new FakeClock(FixedNow), placementStore: store);
+        var writer = new FakeFormattedWriter();
+        var associate = new AssociateViewModel(new FakeAssociatePassdownService(), new FakeClock(FixedNow), placementStore: store, formattedClipboardWriter: writer);
         await associate.PendingLoad;
-        var saves = service.SaveCalls.Count;
-        var checks = service.CheckOnlineCalls.Count;
-        var date = associate.SelectedDate;
-
-        Assert.True(associate.HasPlacement);
-        await associate.OpenPlacementCommand.ExecuteAsync(null);
-        var placement = associate.Placement!;
-        Assert.Equal(date, placement.Date);
-        await placement.NextDayCommand.ExecuteAsync(null);
-        placement.Rows[0].Open = "A. Alpha";
-        await placement.CloseCommand.ExecuteAsync(null);
-
-        Assert.Equal(date, associate.SelectedDate);
-        Assert.Equal(saves, service.SaveCalls.Count);
-        Assert.Equal(checks, service.CheckOnlineCalls.Count);
-        Assert.True(store.Days.ContainsKey(date.AddDays(1)));
+        return (associate, writer, store);
     }
 
     [Fact]
-    public async Task Associate_WithoutAPlacementStore_HasNoPlacement()
+    public async Task MorningMessage_CopyFormatted_CarriesThePicture_PlainTextDoesNot()
     {
-        var associate = new AssociateViewModel(new FakeAssociatePassdownService(), new FakeClock(FixedNow));
-        await associate.PendingLoad;
+        var (associate, writer, store) = await AssociateAsync();
+        store.Days[associate.SelectedDate] = Sample();
 
-        Assert.False(associate.HasPlacement);
-        Assert.Null(associate.Placement);
-        Assert.False(associate.OpenPlacementCommand.CanExecute(null));
-        Assert.False(associate.MorningMessage.CanIncludePlacement);
+        await associate.OpenMorningMessageCommand.ExecuteAsync(null);
+        var message = associate.MorningMessage;
+
+        Assert.True(message.CanIncludePlacement);
+        Assert.True(message.ShowPlacementPicture);
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, message.PlacementPicturePng![..4]);
+        Assert.DoesNotContain("Admissions One", message.PreviewText, StringComparison.Ordinal);
+        Assert.Contains(message.Notices, n => n.Contains("Copy Formatted only", StringComparison.Ordinal));
+
+        await message.CopyFormattedCommand.ExecuteAsync(null);
+        var (html, plain) = Assert.Single(writer.Writes);
+        Assert.Contains("<img src=\"data:image/png;base64,", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("base64", plain, StringComparison.Ordinal);
+
+        message.IncludePlacement = false;
+        Assert.False(message.ShowPlacementPicture);
     }
 
     [Fact]
-    public async Task MorningMessage_IncludesThePlacementTable_UnlessSwitchedOff()
+    public async Task MorningMessage_NoPlacement_NoPicture_AndCopyPictureSaysSo()
+    {
+        var (associate, _, _) = await AssociateAsync();
+
+        await associate.OpenMorningMessageCommand.ExecuteAsync(null);
+        await associate.MorningMessage.CopyPictureCommand.ExecuteAsync(null);
+
+        Assert.False(associate.MorningMessage.ShowPlacementPicture);
+        Assert.Equal("This date has no placement picture yet.", associate.MorningMessage.StatusMessage);
+    }
+
+    [Fact]
+    public async Task MorningMessage_CopyPicture_OffWindows_SaysSo_AndNeverTouchesTheDraft()
     {
         var service = new FakeAssociatePassdownService();
         var store = new InMemoryPlacementStore();
         var associate = new AssociateViewModel(service, new FakeClock(FixedNow), placementStore: store);
         await associate.PendingLoad;
         store.Days[associate.SelectedDate] = Sample();
+        var saves = service.SaveCalls.Count;
+        var checks = service.CheckOnlineCalls.Count;
 
         await associate.OpenMorningMessageCommand.ExecuteAsync(null);
+        await associate.MorningMessage.CopyPictureCommand.ExecuteAsync(null);
 
-        Assert.True(associate.MorningMessage.CanIncludePlacement);
-        Assert.Contains("DAP/Placement\r\nAdmissions One: Open A. Alpha · Close B. Bravo", associate.MorningMessage.PreviewText, StringComparison.Ordinal);
-        associate.MorningMessage.IncludePlacement = false;
-        Assert.DoesNotContain("Admissions One:", associate.MorningMessage.PreviewText, StringComparison.Ordinal);
+        Assert.True(associate.MorningMessage.StatusIsError);
+        Assert.Equal("Copying the placement picture works on Windows.", associate.MorningMessage.StatusMessage);
+        Assert.Equal(saves, service.SaveCalls.Count);
+        Assert.Equal(checks, service.CheckOnlineCalls.Count);
+    }
+
+    [Fact]
+    public async Task Associate_WithoutAPlacementStore_LeavesThePictureOut()
+    {
+        var associate = new AssociateViewModel(new FakeAssociatePassdownService(), new FakeClock(FixedNow));
+        await associate.PendingLoad;
+
+        Assert.False(associate.MorningMessage.CanIncludePlacement);
     }
 }

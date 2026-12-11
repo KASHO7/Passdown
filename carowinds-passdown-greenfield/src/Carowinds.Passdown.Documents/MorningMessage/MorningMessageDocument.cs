@@ -38,8 +38,11 @@ public sealed record MorningMessageSubheading(string Text) : MorningMessageBlock
 /// <summary>A bullet; <see cref="Level"/> 1 is a top-level bullet, 2 a sub-bullet.</summary>
 public sealed record MorningMessageBullet(string Text, int Level) : MorningMessageBlock;
 
-/// <summary>Phase 40 (spec §24A.6): the date's placement table, under DAP/Placement.</summary>
-public sealed record MorningMessagePlacementTable(Placement.PlacementTable Table) : MorningMessageBlock;
+/// <summary>
+/// Phase 40 (spec §24A.6, redesign 2026-12-10): the date's placement picture (PNG bytes from
+/// <see cref="Placement.PlacementImageRenderer"/>), under DAP/Placement. Only Copy Formatted carries it.
+/// </summary>
+public sealed record MorningMessagePlacementPicture(DateOnly Date, byte[] Png) : MorningMessageBlock;
 
 /// <summary>One section. <see cref="Heading"/> is null when the section has none (Operations).</summary>
 public sealed record MorningMessageSection(

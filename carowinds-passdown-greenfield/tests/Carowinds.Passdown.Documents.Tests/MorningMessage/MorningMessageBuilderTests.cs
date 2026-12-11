@@ -210,10 +210,10 @@ public sealed class MorningMessageBuilderTests
         Assert.Equal(Words(MorningMessagePlainTextRenderer.Render(document)), Words(MorningMessageHtmlRenderer.Render(document)));
     }
 
-    // Phase 40 (spec §24.4 item 3, §24.6, §24A.6): section spacing and the placement table.
-    private static PlacementTable Placement(DateOnly? date = null) => PlacementTableBuilder.Build(
-        date ?? Date, "12:00 PM - 9:00 PM", PlacementDefaults.Locations,
-        new PlacementDay([new PlacementAssignment("admissions-one", "Sample A", "Sample <B>", false)], ["Sample F", "", "", ""]));
+    // Phase 40 (spec §24.4 item 3, §24.6, §24A.6): section spacing and the placement picture.
+    private static readonly byte[] SamplePng = [0x89, 0x50, 0x4E, 0x47, 1, 2, 3];
+
+    private static MorningMessagePlacementPicture Placement(DateOnly? date = null) => new(date ?? Date, SamplePng);
 
     [Fact]
     public void Html_PutsABlankParagraphBetweenSections()
@@ -226,27 +226,38 @@ public sealed class MorningMessageBuilderTests
     }
 
     [Fact]
-    public void PlacementTable_JoinsTheDapSection_InBothRenderings_Encoded()
+    public void PlacementPicture_IsEmbeddedInHtml_AndLeftOutOfPlainText_WithANotice()
     {
         var document = MorningMessageBuilder.Build(Model(), Content, MorningMessagePreferences.BuiltIn, Weather(), Placement());
 
-        var plain = MorningMessagePlainTextRenderer.Render(document);
-        Assert.Contains("DAP/Placement\r\nAdmissions One: Open Sample A · Close Sample <B>\r\nBreaker / Float: AM 1 Sample F", plain, StringComparison.Ordinal);
         var html = MorningMessageHtmlRenderer.Render(document);
-        Assert.Contains("<table", html, StringComparison.Ordinal);
-        Assert.Contains("Sample &lt;B&gt;", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("Sample <B>", html, StringComparison.Ordinal);
+        var dap = html.IndexOf("DAP/Placement", StringComparison.Ordinal);
+        var img = html.IndexOf("<img src=\"data:image/png;base64," + Convert.ToBase64String(SamplePng) + "\"", StringComparison.Ordinal);
+        Assert.True(dap >= 0 && img > dap, "the picture sits under the DAP/Placement heading");
+        Assert.Contains("width=\"" + MorningMessageHtmlRenderer.PlacementPictureWidth + "\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<table", html, StringComparison.Ordinal);
+
+        var plain = MorningMessagePlainTextRenderer.Render(document);
+        Assert.DoesNotContain("base64", plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("Admissions Placement", plain, StringComparison.Ordinal);
+        Assert.Contains(MorningMessageBuilder.PlacementPictureNotice, document.Notices);
     }
 
     [Fact]
-    public void PlacementTable_IsLeftOut_WhenSwitchedOff_EmptyOrForAnotherDate()
+    public void PlacementPicture_IsLeftOut_WhenSwitchedOff_EmptyOrForAnotherDate()
     {
-        static string Plain(MorningMessagePreferences preferences, PlacementTable table) =>
-            MorningMessagePlainTextRenderer.Render(MorningMessageBuilder.Build(Model(), Content, preferences, Weather(), table));
+        static MorningMessageDocument Doc(MorningMessagePreferences preferences, MorningMessagePlacementPicture picture) =>
+            MorningMessageBuilder.Build(Model(), Content, preferences, Weather(), picture);
 
-        Assert.DoesNotContain("Admissions One", Plain(MorningMessagePreferences.BuiltIn with { IncludePlacement = false }, Placement()), StringComparison.Ordinal);
-        Assert.DoesNotContain("Admissions One", Plain(MorningMessagePreferences.BuiltIn, Placement(Date.AddDays(1))), StringComparison.Ordinal);
-        Assert.DoesNotContain("Breaker", Plain(MorningMessagePreferences.BuiltIn,
-            PlacementTableBuilder.Build(Date, null, PlacementDefaults.Locations, PlacementDay.Empty)), StringComparison.Ordinal);
+        foreach (var document in new[]
+        {
+            Doc(MorningMessagePreferences.BuiltIn with { IncludePlacement = false }, Placement()),
+            Doc(MorningMessagePreferences.BuiltIn, Placement(Date.AddDays(1))),
+            Doc(MorningMessagePreferences.BuiltIn, new MorningMessagePlacementPicture(Date, [])),
+        })
+        {
+            Assert.DoesNotContain("<img", MorningMessageHtmlRenderer.Render(document), StringComparison.Ordinal);
+            Assert.DoesNotContain(MorningMessageBuilder.PlacementPictureNotice, document.Notices);
+        }
     }
 }

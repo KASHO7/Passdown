@@ -239,14 +239,18 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     // Phase 35D follow-up: the compact date selector on today (no Today button) and on another date (Today shown).
     ("P35D-Date-Today", () => new Fixture(), f => Go(f, AppSection.AssociatePassdown)),
     // Phase 40: Admissions Placement (synthetic names, in-memory store), the Actions entry and the Morning Message table.
-    ("P40-Placement-Typical", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenPlacementCommand.Execute(null); Pump(10); Thread.Sleep(1500); Pump(20); }),
-    ("P40-Placement-Empty", () => new Fixture(placement: Phase40Fixtures.Store(empty: true)), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenPlacementCommand.Execute(null); Pump(10); }),
-    ("P40-Placement-Duplicate", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenPlacementCommand.Execute(null); Pump(10);
-        f.Vm.Associate.Placement!.Rows.First(r => r.LocationId == "toll-plaza").Open = "Synthetic Rivera"; Pump(10); Thread.Sleep(1500); Pump(20); }),
-    ("P40-Placement-Locations", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenPlacementCommand.Execute(null); Pump(10);
-        f.Vm.Associate.Placement!.EditLocationsCommand.Execute(null); Pump(10); }),
-    ("P40-Actions", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); OpenFlyout(f.Window, "Passdown actions"); }),
-    ("P40-MorningMessage", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenMorningMessageCommand.Execute(null); Pump(14); }),
+    ("P40-Week", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(20); }),
+    ("P40-Week-Empty", () => new Fixture(placement: Phase40Fixtures.Store(empty: true)), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(20); }),
+    ("P40-Week-Duplicate", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(20);
+        f.Vm.Placement!.WeekRows.First(r => r.Location.StartsWith("Toll", StringComparison.Ordinal)).Cells[2].Open = "Synthetic Rivera"; Pump(10); }),
+    ("P40-Day", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.ShowDayCommand.Execute(null); Thread.Sleep(2500); Pump(30); }),
+    ("P40-Month", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.ShowMonthCommand.Execute(null); Thread.Sleep(800); Pump(20); }),
+    ("P40-Locations", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.EditLocationsCommand.Execute(null); Pump(10); }),
+    ("P40-SidebarCollapsed", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Collapse(f); Thread.Sleep(800); Pump(20); }),
+    ("P40-MorningMessage", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenMorningMessageCommand.Execute(null); Thread.Sleep(2500); Pump(30); }),
     ("P35D-Date-OtherDay", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.PreviousDayCommand.Execute(null); Pump(12); }),
     ("P35D-Date-OtherDayCollapsed", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); Collapse(f); f.Vm.Associate.NextDayCommand.Execute(null); Pump(12); }),
     ("Associate-Notes", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.ShowNotesSectionCommand.Execute(null); Pump(8); }),
@@ -811,7 +815,11 @@ internal sealed class Fixture
             new PassdownHistoryViewModel(history, new FakeFinalizedPassdownPdfRetrievalService()),
             new PersonalSyncSettingsViewModel(settingsService, new FakeSyncFolderPicker(), conflicts, coordinator, buildIdentity: build, diagnostics: diagnostics,
                 appearance: new AppearanceSettingsViewModel(Appearance, motion), calendarDisplay: calendarDisplay),
-            new PriceHistoryViewModel(priceHistory));
+            new PriceHistoryViewModel(priceHistory),
+            whatsNew: null,
+            // Phase 40: the Placement section over an in-memory synthetic store (never the real profile's file).
+            placement: placement is null ? null : new PlacementViewModel(
+                placement, null, null, null, new PlacementHoursSource(CalendarService).LoadMonthAsync, () => Fixtures.Today));
         Window = new MainWindow { DataContext = Vm };
     }
 }

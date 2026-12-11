@@ -1,20 +1,21 @@
 using System.Globalization;
-using System.Net;
-using System.Text;
 using Carowinds.Passdown.Application.Placement;
 
 namespace Carowinds.Passdown.Documents.Placement;
 
 /// <summary>Phase 40 (spec §24A.6): one location row of the copied placement table.</summary>
-public sealed record PlacementTableRow(string LocationId, string Location, string Open, string Close, string ColorHex);
+public sealed record PlacementTableRow(string LocationId, string Location, string Open, string Close, string ColorHex, bool IsClosed = false)
+{
+    public bool HasNames => !IsClosed && (Open.Length > 0 || Close.Length > 0);
+}
 
 /// <summary>Phase 40 (spec §24A.6): one Breaker / Float slot with a name.</summary>
 public sealed record PlacementTableBreaker(string Slot, string Name);
 
 /// <summary>
-/// Phase 40 (spec §24A.6): the placement as it is copied — only locations with names (closed and empty locations left
-/// out), in location order, then the Breaker / Float slots with names. One model for the image, the Morning Message
-/// table and its plain-text lines, so they always agree.
+/// Phase 40 (spec §24A.6, redesign 2026-12-10): the placement as it is copied — every location that is not hidden, in
+/// location order (closed ones marked, unfilled ones with empty names; a hidden location only when it has names), then the
+/// Breaker / Float slots with names. One model for the picture wherever it is copied.
 /// </summary>
 public sealed record PlacementTable(
     DateOnly Date,
@@ -24,7 +25,8 @@ public sealed record PlacementTable(
 {
     public const string Title = "Admissions Placement";
 
-    public bool IsEmpty => Rows.Count == 0 && Breakers.Count == 0;
+    /// <summary>True when no location and no Breaker / Float slot has a name: there is nothing to copy.</summary>
+    public bool IsEmpty => !Rows.Any(r => r.HasNames) && Breakers.Count == 0;
 
     public string DateText => Date.ToString("dddd, MMMM d, yyyy", CultureInfo.GetCultureInfo("en-US"));
 
@@ -66,12 +68,15 @@ public static class PlacementTableBuilder
         var rows = new List<PlacementTableRow>();
         foreach (var location in locations)
         {
-            if (day.For(location.Id) is not { IsClosed: false, HasNames: true } assignment)
+            var assignment = day.For(location.Id);
+            if (location.IsHidden && assignment is not { IsClosed: false, HasNames: true })
             {
                 continue;
             }
 
-            rows.Add(new PlacementTableRow(location.Id, location.Name, assignment.Open.Trim(), assignment.Close.Trim(), colors[location.Id]));
+            rows.Add(assignment is { IsClosed: true }
+                ? new PlacementTableRow(location.Id, location.Name, string.Empty, string.Empty, colors[location.Id], IsClosed: true)
+                : new PlacementTableRow(location.Id, location.Name, assignment?.Open.Trim() ?? string.Empty, assignment?.Close.Trim() ?? string.Empty, colors[location.Id]));
         }
 
         var breakers = day.Breakers
@@ -95,56 +100,4 @@ public static class PlacementTableBuilder
 
         return result;
     }
-
-    /// <summary>Plain text: "Admissions One: Open J. Rivera · Close A. Lopez", one line per location, then Breaker / Float.</summary>
-    public static IReadOnlyList<string> PlainLines(PlacementTable table)
-    {
-        ArgumentNullException.ThrowIfNull(table);
-        var lines = table.Rows.Select(row => $"{row.Location}: {ShiftText(row)}").ToList();
-        if (table.Breakers.Count > 0)
-        {
-            lines.Add($"Breaker / Float: {table.BreakersText}");
-        }
-
-        return lines;
-    }
-
-    /// <summary>
-    /// The placement as an HTML table for the formatted Morning Message: header row, one row per location with its colour
-    /// as a left stripe, then Breaker / Float. Inline styles only (Teams keeps few). Every value is HTML-encoded.
-    /// </summary>
-    public static string HtmlTable(PlacementTable table)
-    {
-        ArgumentNullException.ThrowIfNull(table);
-        const string Cell = "padding:3px 10px;border:1px solid #D6DAE0";
-        var html = new StringBuilder();
-        html.Append("<table style=\"border-collapse:collapse\">");
-        html.Append($"<tr><th style=\"{Cell};background:#17324D;color:#FFFFFF;text-align:left\">Location</th>");
-        html.Append($"<th style=\"{Cell};background:#17324D;color:#FFFFFF;text-align:left\">Open</th>");
-        html.Append($"<th style=\"{Cell};background:#17324D;color:#FFFFFF;text-align:left\">Close</th></tr>");
-        foreach (var row in table.Rows)
-        {
-            html.Append($"<tr><td style=\"{Cell};border-left:6px solid {row.ColorHex}\"><b>{Encode(row.Location)}</b></td>");
-            html.Append($"<td style=\"{Cell}\">{Encode(row.Open)}</td><td style=\"{Cell}\">{Encode(row.Close)}</td></tr>");
-        }
-
-        if (table.Breakers.Count > 0)
-        {
-            html.Append($"<tr><td style=\"{Cell};border-left:6px solid {BreakerColor}\"><b>Breaker / Float</b></td>");
-            html.Append($"<td style=\"{Cell}\" colspan=\"2\">{Encode(table.BreakersText)}</td></tr>");
-        }
-
-        html.Append("</table>");
-        return html.ToString();
-    }
-
-    private static string ShiftText(PlacementTableRow row) => (row.Open.Length, row.Close.Length) switch
-    {
-        ( > 0, > 0) when string.Equals(row.Open, row.Close, StringComparison.OrdinalIgnoreCase) => $"{row.Open} (all day)",
-        ( > 0, > 0) => $"Open {row.Open} · Close {row.Close}",
-        ( > 0, _) => $"Open {row.Open}",
-        _ => $"Close {row.Close}",
-    };
-
-    private static string Encode(string text) => WebUtility.HtmlEncode(text);
 }

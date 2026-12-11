@@ -95,8 +95,14 @@ public partial class Phase15ERealWindowLayoutTests
         };
         var history = new PassdownHistoryViewModel(historyService, new FakeFinalizedPassdownPdfRetrievalService());
         var settings = new PersonalSyncSettingsViewModel(new FakePersonalSyncSettingsService(), new FakeSyncFolderPicker(), new FakePersonalSyncConflictResolutionService(), new FakePersonalSyncCoordinator());
-        return new MainViewModel(dashboard, calendar, associate, notes, history, settings);
+        return new MainViewModel(dashboard, calendar, associate, notes, history, settings, priceHistory: null, whatsNew: null, placement: CreatePlacement());
     }
+
+    // Phase 40: the shell's seventh destination, over an in-memory store with no placements (no file, no hours lookups online).
+    private static PlacementViewModel CreatePlacement() => new(
+        new PlacementViewModelTests.InMemoryPlacementStore(), null, null, null,
+        _ => Task.FromResult<IReadOnlyDictionary<DateOnly, Desktop.Services.PlacementHours>>(new Dictionary<DateOnly, Desktop.Services.PlacementHours>()),
+        () => FixedDate);
 
     // Phase 35A: the sidebar replaced the Phase 22B horizontal strip (whose wrap fix this test guarded). Same
     // guarantee in the new geometry: every destination and the toggle is realized inside the window at every
@@ -113,7 +119,7 @@ public partial class Phase15ERealWindowLayoutTests
         var window = ShowMainWindow(CreateMainViewModel(), width, height);
 
         var items = SectionButtons(window).Cast<Control>().Append(Named(window, "NavigationToggle")).ToList();
-        Assert.Equal(7, items.Count);
+        Assert.Equal(8, items.Count); // seven destinations (Placement since Phase 40) and the toggle
         foreach (var item in items)
         {
             var bounds = AbsoluteBounds(item, window);
@@ -139,6 +145,8 @@ public partial class Phase15ERealWindowLayoutTests
     }
 
     // Phase 35A: the six sidebar destinations (Settings last); the toggle is an iconAction, not a navItem.
+    private static Button HistoryButton(IEnumerable<Button> buttons) => buttons.Single(b => AutomationProperties.GetName(b) == "History section");
+
     private static List<Button> SectionButtons(Window window) =>
         window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("navItem")).ToList();
 
@@ -177,7 +185,7 @@ public partial class Phase15ERealWindowLayoutTests
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
             var buttons = SectionButtons(window);
-            Assert.Equal(6, buttons.Count);
+            Assert.Equal(7, buttons.Count);
             Assert.Single(buttons, b => b.Classes.Contains("active"));
             var positions = buttons.Select(b => AbsoluteBounds(b, window)).ToList();
             for (var i = 1; i < positions.Count; i++)
@@ -209,7 +217,7 @@ public partial class Phase15ERealWindowLayoutTests
         {
             // Phase 35A: sidebar labels (the sidebar has room for "Operational Notes"; Settings is labelled too).
             [AppSection.Dashboard] = "Dashboard", [AppSection.OperationsCalendar] = "Calendar",
-            [AppSection.AssociatePassdown] = "Passdown", [AppSection.OperationalNotes] = "Operational Notes",
+            [AppSection.AssociatePassdown] = "Passdown", [AppSection.Placement] = "Placement", [AppSection.OperationalNotes] = "Operational Notes",
             [AppSection.History] = "History", [AppSection.Settings] = "Settings",
         };
 
@@ -251,12 +259,13 @@ public partial class Phase15ERealWindowLayoutTests
             Assert.Contains(":focus-visible", ((Avalonia.Controls.Primitives.TemplatedControl)expected).Classes); // visible keyboard focus
         }
 
-        Assert.True(buttons[4].Focus(NavigationMethod.Tab)); // History
+        var historyItem = HistoryButton(buttons);
+        Assert.True(historyItem.Focus(NavigationMethod.Tab));
         window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
         window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         Assert.Equal(AppSection.History, viewModel.SelectedSection);
-        Assert.True(buttons[4].IsFocused, "activating a section must not drop keyboard focus");
+        Assert.True(historyItem.IsFocused, "activating a section must not drop keyboard focus");
 
         window.Close();
     }
@@ -271,8 +280,8 @@ public partial class Phase15ERealWindowLayoutTests
         var viewModel = CreateMainViewModel();
         var window = ShowMainWindow(viewModel, width, height);
         var buttons = SectionButtons(window);
-        var history = buttons[4];
-        var gear = buttons[5];
+        var history = HistoryButton(buttons);
+        var gear = buttons[^1];
 
         Assert.Equal("SettingsNavigationItem", gear.Name);
         Assert.Equal("Settings", AutomationProperties.GetName(gear));
@@ -1676,7 +1685,7 @@ public partial class Phase15ERealWindowLayoutTests
         var window = ShowMainWindow(CreateMainViewModel(), width, height);
         var texts = Named(window, "AppNavigation").GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).ToList();
 
-        Assert.Equal(["Dashboard", "Calendar", "Passdown", "Operational Notes", "History", "Settings"], texts.Select(t => t.Text));
+        Assert.Equal(["Dashboard", "Calendar", "Passdown", "Placement", "Operational Notes", "History", "Settings"], texts.Select(t => t.Text));
         Assert.All(texts, t => Assert.Contains("navLabel", t.Classes));
         Assert.All(texts, t => Assert.Single(t.TextLayout.TextLines));
         Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text is "Carowinds Operations" or "CAROWINDS OPERATIONS" or "Admissions Supervision" or "ADMISSIONS" or "OPERATIONS");
@@ -2291,7 +2300,7 @@ public partial class Phase15ERealWindowLayoutTests
         var baseline = CreateMainViewModel();
         var settings = new PersonalSyncSettingsViewModel(new FakePersonalSyncSettingsService(), new FakeSyncFolderPicker(), new FakePersonalSyncConflictResolutionService(), new FakePersonalSyncCoordinator(),
             appearance: new AppearanceSettingsViewModel(motion: motion));
-        return new MainViewModel(baseline.Dashboard, baseline.Calendar, baseline.Associate, baseline.Notes, baseline.History, settings, baseline.PriceHistory, whatsNew: null, sidebarStore: sidebar ?? new Phase35AShellStateTests.FakeSidebarStore());
+        return new MainViewModel(baseline.Dashboard, baseline.Calendar, baseline.Associate, baseline.Notes, baseline.History, settings, baseline.PriceHistory, whatsNew: null, sidebarStore: sidebar ?? new Phase35AShellStateTests.FakeSidebarStore(), placement: baseline.Placement);
     }
 
     private static Avalonia.Controls.Presenters.ContentPresenter TemplatePresenter(Button button) =>
@@ -2512,7 +2521,7 @@ public partial class Phase15ERealWindowLayoutTests
 
         viewModel.ShowHistorySectionCommand.Execute(null);
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        Assert.Contains("active", SectionButtons(window)[4].Classes);
+        Assert.Contains("active", HistoryButton(SectionButtons(window)).Classes);
         Assert.True(window.GetVisualDescendants().OfType<HistoryView>().Single().IsEffectivelyVisible);
         window.Close();
     }
@@ -2525,7 +2534,7 @@ public partial class Phase15ERealWindowLayoutTests
         var window = ShowMainWindow(viewModel, 1280, 860);
         var buttons = SectionButtons(window);
 
-        for (var i = 0; i < 60; i++)
+        for (var i = 0; i < 63; i++)
         {
             buttons[i % buttons.Count].Command!.Execute(null);
             if (i % 5 == 0)
@@ -2537,7 +2546,7 @@ public partial class Phase15ERealWindowLayoutTests
             Assert.Single(SectionButtons(window), b => b.Classes.Contains("active"));
         }
 
-        Assert.Equal(AppSection.Settings, viewModel.SelectedSection); // 59 % 6 == 5
+        Assert.Equal(AppSection.Settings, viewModel.SelectedSection); // 62 % 7 == 6 (the last item)
         Assert.Contains("noMotion", window.Classes);
         window.Close();
     }

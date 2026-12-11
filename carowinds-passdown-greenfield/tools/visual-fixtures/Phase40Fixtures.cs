@@ -8,16 +8,27 @@ internal static class Phase40Fixtures
         var store = new MemoryPlacementStore();
         if (!empty)
         {
-            store.Days[Fixtures.Today] = new PlacementDay(
-                [
-                    new PlacementAssignment("admissions-one", "Synthetic Rivera", "Synthetic Lopez", false),
-                    new PlacementAssignment("access-control", "Synthetic Nguyen", "Synthetic Carter/Synthetic Kim", false),
-                    new PlacementAssignment("guest-services", "Synthetic Patel", "Synthetic Patel", false),
-                    new PlacementAssignment("waterpark-gate", "", "", true),
-                    new PlacementAssignment("toll-plaza", "Synthetic Brooks", "Synthetic Evans", false),
-                    new PlacementAssignment("sales", "", "", true),
-                ],
-                ["Synthetic Foster", "", "Synthetic Hayes", ""]);
+            // The fixture's week (Mon Oct 12 – Sun Oct 18, 2026; today is Saturday Oct 17) with a few gaps left on purpose.
+            var monday = Fixtures.Today.AddDays(-5);
+            string[] open = ["Synthetic Rivera", "Synthetic Rivera", "Synthetic Patel", "Synthetic Rivera", "Synthetic Rivera", "Synthetic Rivera"];
+            for (var i = 0; i < 6; i++)
+            {
+                store.Days[monday.AddDays(i)] = new PlacementDay(
+                    [
+                        new PlacementAssignment("admissions-one", open[i], "Synthetic Lopez", false),
+                        new PlacementAssignment("access-control", i == 4 ? "" : "Synthetic Nguyen", "Synthetic Carter/Synthetic Kim", false),
+                        new PlacementAssignment("guest-services", "Synthetic Patel", i == 2 ? "Synthetic Hayes" : "Synthetic Patel", false),
+                        new PlacementAssignment("waterpark-gate", "", "", true),
+                        new PlacementAssignment("toll-plaza", "Synthetic Brooks", i == 5 ? "" : "Synthetic Evans", false),
+                        new PlacementAssignment("sales", "", "", true),
+                        new PlacementAssignment("south-gate", "Synthetic Foster", "Synthetic Foster", false),
+                        new PlacementAssignment("guest-experience", "Synthetic Kim", "Synthetic Hayes", false),
+                        new PlacementAssignment("lost-and-found", "", "", true),
+                        new PlacementAssignment("training", "", "", true),
+                        new PlacementAssignment("administration", "Synthetic Office", "Synthetic Office", false),
+                    ],
+                    [i % 2 == 0 ? "Synthetic Foster" : "", "", "Synthetic Hayes", ""]);
+            }
         }
 
         return store;

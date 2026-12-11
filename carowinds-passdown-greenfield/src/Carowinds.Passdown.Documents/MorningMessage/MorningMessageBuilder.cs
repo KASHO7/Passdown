@@ -16,12 +16,14 @@ public static class MorningMessageBuilder
 
     private const int MaxLabelLength = 40;
 
+    public const string PlacementPictureNotice = "The placement picture goes in Copy Formatted only; Copy Plain Text leaves it out.";
+
     public static MorningMessageDocument Build(
         AssociatePassdownDocumentModel model,
         MorningMessageContent content,
         MorningMessagePreferences preferences,
         PdfWeatherOutlook? weather,
-        Placement.PlacementTable? placement = null)
+        MorningMessagePlacementPicture? placement = null)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(content);
@@ -38,9 +40,10 @@ public static class MorningMessageBuilder
         sections.Add(Operations(model, preferences, weather, notices));
 
         var dapLines = FreeText(content.DapNote, labelled: false).ToList();
-        if (preferences.IncludePlacement && placement is { IsEmpty: false } table && table.Date == model.OperatingDate)
+        if (preferences.IncludePlacement && placement is { Png.Length: > 0 } picture && picture.Date == model.OperatingDate)
         {
-            dapLines.Add(new MorningMessagePlacementTable(table));
+            dapLines.Add(picture);
+            notices.Add(PlacementPictureNotice);
         }
 
         if (preferences.IncludeDapPlacementHeading || dapLines.Count > 0)
