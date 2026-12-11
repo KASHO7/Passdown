@@ -5,9 +5,10 @@ using Carowinds.Passdown.Application.Placement;
 namespace Carowinds.Passdown.Documents.Placement;
 
 /// <summary>
-/// Phase 40C (spec §24A.6): one location panel of the placement picture — a location with at least one name. A location
-/// with names that its rule closes on this date stays a panel (owner decision D6: staff are never hidden), with
-/// <see cref="IsRuleConflict"/> set so the editor can point it out.
+/// Phase 40C / 40E (spec §24A.6): one row of the placement picture's assignment list — a location with names (or text such
+/// as "Closed" typed into a field), or a location the user closed for this date (<see cref="IsClosedForDate"/>, shown as
+/// Closed in both columns). A location with names that its rule closes on this date stays a row (owner decision D6:
+/// staff are never hidden), with <see cref="IsRuleConflict"/> set so the editor can point it out.
 /// </summary>
 public sealed record PlacementTableRow(
     string LocationId,
@@ -15,7 +16,8 @@ public sealed record PlacementTableRow(
     string Open,
     string Close,
     string ColorHex,
-    bool IsRuleConflict = false)
+    bool IsRuleConflict = false,
+    bool IsClosedForDate = false)
 {
     /// <summary>The name without a trailing "(1220)" location number.</summary>
     public string DisplayName => PlacementTableBuilder.SplitNumber(Location).Name;
@@ -23,45 +25,56 @@ public sealed record PlacementTableRow(
     /// <summary>The location number ("1220"), or null.</summary>
     public string? Number => PlacementTableBuilder.SplitNumber(Location).Number;
 
+    /// <summary>Some text in Open or Close (people, or a typed status such as "Closed").</summary>
     public bool HasNames => Open.Length > 0 || Close.Length > 0;
+
+    /// <summary>The Open field as shown: one line per person ("A / B" and "A, B" are two lines), in the order typed.</summary>
+    public IReadOnlyList<string> OpenLines => PlacementTable.Lines(Open);
+
+    public IReadOnlyList<string> CloseLines => PlacementTable.Lines(Close);
 }
 
-/// <summary>Phase 40C (spec §24A.6): a location closed on the date — by the date's Closed choice, an exception or its rule.</summary>
-public sealed record PlacementTableClosedLocation(string LocationId, string Location, string ColorHex, bool IsAutomatic)
-{
-    public string DisplayName => PlacementTableBuilder.SplitNumber(Location).Name;
-
-    public string? Number => PlacementTableBuilder.SplitNumber(Location).Number;
-}
-
-/// <summary>Phase 40 (spec §24A.6): one Breaker / Float slot with a name.</summary>
+/// <summary>Phase 40 (spec §24A.6): one Breaker / Float field with a name, with its editor slot (kept for order only; the picture shows no slot labels).</summary>
 public sealed record PlacementTableBreaker(string Slot, string Name);
 
 /// <summary>
-/// Phase 40C (spec §24A.6): the placement as it is pictured, wherever it is copied (Placement's Copy Image and preview,
-/// and the Morning Message). Panels for the locations with names, in location order; the closed locations (explicit or
-/// automatic) as a compact list; the Breaker / Float slots that have names. Empty locations that are not closed are left
-/// out — a missing name is never shown as Closed.
+/// Phase 40C / 40E (spec §24A.6): the placement as it is pictured, wherever it is copied (Placement's Copy Picture and
+/// preview, and the Morning Message). One continuous list in location order: the locations with names, and the locations
+/// the user closed for this date. Automatically closed locations (rules, seasons, exceptions) and empty locations are
+/// left out — a missing name is never shown as Closed. The Breaker / Float fields that have names, in field order.
 /// </summary>
-public sealed record PlacementTable(
+public sealed partial record PlacementTable(
     DateOnly Date,
     PlacementParkDay Park,
     IReadOnlyList<PlacementTableRow> Rows,
-    IReadOnlyList<PlacementTableClosedLocation> ClosedLocations,
     IReadOnlyList<PlacementTableBreaker> Breakers)
 {
-    public const string Title = "Admissions Placement";
+    public const string Kicker = "Carowinds · Admissions Placement";
 
-    /// <summary>True when no location and no Breaker / Float slot has a name: there is nothing to copy.</summary>
-    public bool IsEmpty => Rows.Count == 0 && Breakers.Count == 0;
+    private static readonly CultureInfo UnitedStates = CultureInfo.GetCultureInfo("en-US");
 
-    public string DateText => Date.ToString("dddd, MMMM d, yyyy", CultureInfo.GetCultureInfo("en-US"));
+    /// <summary>True when no location and no Breaker / Float field has a name: there is nothing to copy (a closure alone is not a placement).</summary>
+    public bool IsEmpty => !Rows.Any(r => r.HasNames && !r.IsClosedForDate) && Breakers.Count == 0;
+
+    /// <summary>
+    /// The picture's title: the full date ("Saturday, December 12, 2026"). Owner decision 2026-12-11: the date, not
+    /// "Today's" / "Tomorrow's" / the weekday's, so a picture read later still says which day it is.
+    /// </summary>
+    public string Title => DateText;
+
+    public string DateText => Date.ToString("dddd, MMMM d, yyyy", UnitedStates);
 
     /// <summary>The effective hours ("12:00 PM – 8:00 PM"), or null when the park is closed or its hours are not known.</summary>
     public string? HoursText => Park.IsOperating ? Park.HoursText : null;
 
     /// <summary>The header's main hours line: the hours, "Park closed", or why the hours are not known.</summary>
     public string HoursLine => Park.IsOperating && Park.HoursText is null && Park.KindText is not null ? "Hours not set" : Park.ShortText;
+
+    /// <summary>The hours line with whole hours shortened ("12:00 PM – 9:00 PM" → "12 PM – 9 PM"); other text unchanged.</summary>
+    public string CompactHoursLine => WholeHour().Replace(HoursLine, "$1 ");
+
+    /// <summary>True when <see cref="HoursLine"/> is the park's hours (so the header labels it "Park hours").</summary>
+    public bool HasHours => HoursText is not null;
 
     /// <summary>
     /// The header's second line, only when something applies: Private buyout / Manual hours and changed Avenue / North
@@ -82,10 +95,18 @@ public sealed record PlacementTable(
         }
     }
 
-    public string BreakersText => string.Join(" · ", Breakers.Select(b => $"{b.Slot} {b.Name}"));
+    /// <summary>Every breaker as an equal assignment: each field's people in field order ("A / B" in one field is two names).</summary>
+    public IReadOnlyList<string> BreakerNames => Breakers.SelectMany(b => Lines(b.Name)).ToArray();
 
-    /// <summary>How many columns of panels the picture uses: two, or three for a large placement.</summary>
-    public int ColumnCount => Rows.Count > 8 ? 3 : 2;
+    /// <summary>A field's people, one per entry: split on "/" and ",", trimmed, blanks dropped, order kept.</summary>
+    public static IReadOnlyList<string> Lines(string? text) =>
+        (text ?? string.Empty).Split(['/', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>The word "Closed" typed as a status (not a person).</summary>
+    public static bool IsClosedWord(string? text) => string.Equals(text?.Trim(), "Closed", StringComparison.OrdinalIgnoreCase);
+
+    [GeneratedRegex(@"(\d{1,2}):00\s")]
+    private static partial Regex WholeHour();
 }
 
 /// <summary>Phase 40 / 40C (spec §24A.6): builds the pictured placement. Pure; no I/O.</summary>
@@ -112,12 +133,12 @@ public static partial class PlacementTableBuilder
 
     private static readonly string[] ExtraColors = ["#C5B0D5", "#9DD9D2", "#F2C6DE", "#D9D2A6", "#A7C7E7"];
 
-    public const string BreakerColor = "#C6E0B4";
-
     /// <summary>
-    /// The picture of <paramref name="day"/> on <paramref name="date"/>. Each location's status comes from
-    /// <see cref="PlacementLocationRuleEvaluator"/> with <paramref name="rules"/> and the date's effective park operation.
-    /// Hidden locations appear only when they have names (or the date's own Closed choice).
+    /// The picture of <paramref name="day"/> on <paramref name="date"/> (Phase 40E). A location appears when it has text
+    /// in Open or Close, or when the date's own Closed choice is set (the user closed it for this date — shown Closed in
+    /// both columns). A location closed by its rule, a season or an exception, with no names, is left out. Each location's
+    /// status comes from <see cref="PlacementLocationRuleEvaluator"/> only to flag names on a rule-closed location.
+    /// <paramref name="today"/> words the title (Today's / Tomorrow's / the weekday's).
     /// </summary>
     public static PlacementTable Build(
         DateOnly date,
@@ -133,27 +154,25 @@ public static partial class PlacementTableBuilder
 
         var colors = ColorsFor(locations, rules);
         var rows = new List<PlacementTableRow>();
-        var closed = new List<PlacementTableClosedLocation>();
         foreach (var location in locations)
         {
             var assignment = day.For(location.Id);
-            var open = assignment is { IsClosed: false } ? assignment.Open.Trim() : string.Empty;
-            var close = assignment is { IsClosed: false } ? assignment.Close.Trim() : string.Empty;
-            var hasNames = open.Length > 0 || close.Length > 0;
-            if (location.IsHidden && !hasNames && assignment is not { IsClosed: true })
+            if (assignment is { IsClosed: true })
+            {
+                rows.Add(new PlacementTableRow(location.Id, location.Name, "Closed", "Closed", colors[location.Id], IsClosedForDate: true));
+                continue;
+            }
+
+            var open = (assignment?.Open ?? string.Empty).Trim();
+            var close = (assignment?.Close ?? string.Empty).Trim();
+            if (open.Length == 0 && close.Length == 0)
             {
                 continue;
             }
 
-            var state = PlacementLocationRuleEvaluator.Evaluate(location.Id, date, park, rules, closedOnDate: assignment is { IsClosed: true });
-            if (hasNames)
-            {
-                rows.Add(new PlacementTableRow(location.Id, location.Name, open, close, colors[location.Id], IsRuleConflict: state.IsClosed));
-            }
-            else if (state.IsClosed && !location.IsHidden || assignment is { IsClosed: true })
-            {
-                closed.Add(new PlacementTableClosedLocation(location.Id, location.Name, colors[location.Id], state.IsAutomaticallyClosed));
-            }
+            var hasPeople = PlacementEligibility.Names(open).Count > 0 || PlacementEligibility.Names(close).Count > 0;
+            var state = PlacementLocationRuleEvaluator.Evaluate(location.Id, date, park, rules);
+            rows.Add(new PlacementTableRow(location.Id, location.Name, open, close, colors[location.Id], IsRuleConflict: hasPeople && state.IsClosed));
         }
 
         var breakers = day.Breakers
@@ -161,7 +180,7 @@ public static partial class PlacementTableBuilder
             .Where(b => b.Name.Length > 0)
             .ToArray();
 
-        return new PlacementTable(date, park, rows, closed, breakers);
+        return new PlacementTable(date, park, rows, breakers);
     }
 
     /// <summary>

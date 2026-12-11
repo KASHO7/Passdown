@@ -39,6 +39,17 @@ public sealed class PlacementDisplayPreferenceStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task RosterPanel_RoundTrips_AndAnOlderFileReadsAsHidden()
+    {
+        var store = new FilePlacementDisplayPreferenceStore(FilePath);
+        await store.SaveAsync(new PlacementDisplayPreferences(IsPreviewVisible: false, IsRosterPanelVisible: true));
+        Assert.Equal(new PlacementDisplayPreferences(false, true), await new FilePlacementDisplayPreferenceStore(FilePath).LoadAsync());
+
+        await File.WriteAllTextAsync(FilePath, "{ \"IsPreviewVisible\": true }"); // written by a Phase 40C build
+        Assert.Equal(new PlacementDisplayPreferences(true, false), await new FilePlacementDisplayPreferenceStore(FilePath).LoadAsync());
+    }
+
+    [Fact]
     public async Task UnreadableFile_FallsBackToHidden()
     {
         await File.WriteAllTextAsync(FilePath, "{ not json");

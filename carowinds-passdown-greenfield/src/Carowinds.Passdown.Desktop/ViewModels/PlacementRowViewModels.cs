@@ -9,12 +9,13 @@ namespace Carowinds.Passdown.Desktop.ViewModels;
 public sealed partial class PlacementRowViewModel : ObservableObject
 {
     private readonly Action _changed;
-    private readonly string _dateText;
+    private string _dateText;
 
     public PlacementRowViewModel(string locationId, string location, string colorHex, bool isHiddenLocation, Action changed, string dateText = "")
     {
         LocationId = locationId;
         Location = location;
+        ColorHex = colorHex;
         ColorBrush = SolidColorBrush.Parse(colorHex);
         IsHiddenLocation = isHiddenLocation;
         _changed = changed;
@@ -24,6 +25,35 @@ public sealed partial class PlacementRowViewModel : ObservableObject
     public string LocationId { get; }
 
     public string Location { get; }
+
+    /// <summary>The colour as given (Phase 40D: decides whether a reloaded date can keep this row).</summary>
+    internal string ColorHex { get; }
+
+    /// <summary>
+    /// Phase 40D (Milestone F): the row is reused for another date (or the same date re-read) instead of being re-created,
+    /// so the screen keeps its controls. Everything that belongs to a date is replaced; nothing is reported as an edit.
+    /// </summary>
+    internal void Reload(string dateText, PlacementNameContext? names, bool flagsSavedEntries, PlacementAssignment? assignment)
+    {
+        Suppress = true;
+        if (_dateText != dateText)
+        {
+            _dateText = dateText;
+            OnPropertyChanged(nameof(OpenAutomationName));
+            OnPropertyChanged(nameof(CloseAutomationName));
+            OnPropertyChanged(nameof(ClosedAutomationName));
+        }
+
+        AttachNames(names, flagsSavedEntries);
+        SavedOpen = (assignment?.Open ?? string.Empty).Trim();
+        SavedClose = (assignment?.Close ?? string.Empty).Trim();
+        Open = assignment?.Open ?? string.Empty;
+        Close = assignment?.Close ?? string.Empty;
+        IsClosed = assignment?.IsClosed ?? false;
+        _openShown = _closeShown = false;
+        Suppress = false;
+        RefreshNames();
+    }
 
     /// <summary>The location's colour (the same stripe the copied picture uses).</summary>
     public IBrush ColorBrush { get; }
@@ -65,6 +95,12 @@ public sealed partial class PlacementRowViewModel : ObservableObject
 
     public bool HasNames => !string.IsNullOrWhiteSpace(Open) || !string.IsNullOrWhiteSpace(Close);
 
+    /// <summary>
+    /// Phase 40E: at least one person in Open or Close. The word "Closed" typed into a field is a status, not a person: it
+    /// keeps the field's text (and shows in the picture) but is never counted as assigned or as a conflict.
+    /// </summary>
+    public bool HasPeople => PlacementEligibility.Names(Open).Count > 0 || PlacementEligibility.Names(Close).Count > 0;
+
     /// <summary>Phase 40C: the location's status on this date (rule, exception or the date's Closed choice).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEditable), nameof(ShowsNameFields), nameof(IsConflict), nameof(StatusText), nameof(StatusAutomationName), nameof(Category),
@@ -74,7 +110,7 @@ public sealed partial class PlacementRowViewModel : ObservableObject
     private static readonly PlacementLocationState Unset = new(PlacementLocationStatus.Manual, PlacementStatusSource.Rule, string.Empty);
 
     /// <summary>Names on a location that a rule or exception closes on this date: shown, never removed silently.</summary>
-    public bool IsConflict => State.IsAutomaticallyClosed && HasNames;
+    public bool IsConflict => State.IsAutomaticallyClosed && HasPeople;
 
     public bool IsStatusClosed => State.IsClosed && !HasNames;
 
@@ -87,7 +123,8 @@ public sealed partial class PlacementRowViewModel : ObservableObject
     public string StatusText => this switch
     {
         { IsConflict: true } => $"Has names, but {Lower(State.Reason)}",
-        { HasNames: true, State.IsClosed: false } => "Assigned",
+        { HasPeople: true, State.IsClosed: false } => "Assigned",
+        { HasNames: true, HasPeople: false, IsClosed: false } => "Closed (typed in the field)",
         { State.Status: PlacementLocationStatus.Manual } => "—",
         _ => State.Reason,
     };
@@ -97,7 +134,8 @@ public sealed partial class PlacementRowViewModel : ObservableObject
     /// <summary>Phase 40C: which Day filter the row belongs to.</summary>
     public PlacementDayFilter Category => this switch
     {
-        { HasNames: true, IsClosed: false } => PlacementDayFilter.Assigned,
+        { HasPeople: true, IsClosed: false } => PlacementDayFilter.Assigned,
+        { HasNames: true, IsClosed: false } => PlacementDayFilter.Closed, // only "Closed" typed in
         { State.IsClosed: true } => PlacementDayFilter.Closed,
         _ => PlacementDayFilter.Unassigned,
     };
@@ -119,9 +157,177 @@ public sealed partial class PlacementRowViewModel : ObservableObject
 
     internal bool Suppress { get; set; }
 
-    partial void OnOpenChanged(string value) => Notify();
+    // ----- Phase 40D: roster suggestions and who may be placed here (owner decisions R3–R6) -----
 
-    partial void OnCloseChanged(string value) => Notify();
+    private PlacementNameContext? _names;
+    private bool _flagsSaved;
+    private bool _openShown;
+    private bool _closeShown;
+
+    /// <summary>The text last saved (or loaded) for each shift: an entry that isn't allowed falls back to it when saving.</summary>
+    internal string SavedOpen { get; set; } = string.Empty;
+
+    internal string SavedClose { get; set; } = string.Empty;
+
+    internal void AttachNames(PlacementNameContext? names, bool flagsSavedEntries)
+    {
+        _names = names;
+        _flagsSaved = flagsSavedEntries;
+    }
+
+    public bool IsAdmissionsOne => PlacementEligibility.IsRestricted(LocationId);
+
+    /// <summary>Admissions One: active Supervisor &amp; Above; elsewhere the active roster, then names used before.</summary>
+    public IReadOnlyList<string> Suggestions => _names?.SuggestionsFor(LocationId) ?? [];
+
+    /// <summary>A new entry here that isn't allowed (it is never saved; the saved text stays in the file).</summary>
+    public bool OpenIsBlocked => IsBlocked(Open, SavedOpen);
+
+    public bool CloseIsBlocked => IsBlocked(Close, SavedClose);
+
+    /// <summary>Shown once the field is left (or a save is held), never while typing.</summary>
+    public bool OpenShowsError => OpenIsBlocked && _openShown;
+
+    public bool CloseShowsError => CloseIsBlocked && _closeShown;
+
+    /// <summary>R6: an entry saved earlier that today's rule would not allow (today and later dates only).</summary>
+    public bool OpenShowsWarning => IsSavedConflict(Open, SavedOpen);
+
+    public bool CloseShowsWarning => IsSavedConflict(Close, SavedClose);
+
+    /// <summary>What a save writes for each shift.</summary>
+    internal string SavableOpen => OpenIsBlocked ? SavedOpen : (Open ?? string.Empty).Trim();
+
+    internal string SavableClose => CloseIsBlocked ? SavedClose : (Close ?? string.Empty).Trim();
+
+    /// <summary>One line under the row (Day) or a tooltip (Week): not allowed, saved earlier, or inactive on the roster.</summary>
+    public string? NameNote
+    {
+        get
+        {
+            if (_names is null)
+            {
+                return null;
+            }
+
+            var notes = new List<string>();
+            void Add(string? note)
+            {
+                if (!string.IsNullOrEmpty(note) && !notes.Contains(note))
+                {
+                    notes.Add(note);
+                }
+            }
+
+            var open = _names.Check(LocationId, Open);
+            var close = _names.Check(LocationId, Close);
+            if (OpenShowsError)
+            {
+                Add(open.Message + " Not saved.");
+            }
+
+            if (CloseShowsError)
+            {
+                Add(close.Message + " Not saved.");
+            }
+
+            if (OpenShowsWarning)
+            {
+                Add("Saved earlier — " + open.Message);
+            }
+
+            if (CloseShowsWarning)
+            {
+                Add("Saved earlier — " + close.Message);
+            }
+
+            Add(open.Note);
+            Add(close.Note);
+            return notes.Count == 0 ? null : string.Join(" ", notes);
+        }
+    }
+
+    public bool HasNameNote => NameNote is not null;
+
+    public bool NameNoteIsError => OpenShowsError || CloseShowsError;
+
+    public bool NameNoteIsWarning => !NameNoteIsError && (OpenShowsWarning || CloseShowsWarning);
+
+    /// <summary>The field was left: shows why a new entry isn't allowed.</summary>
+    internal void CommitOpen()
+    {
+        _openShown = true;
+        RaiseNames();
+    }
+
+    internal void CommitClose()
+    {
+        _closeShown = true;
+        RaiseNames();
+    }
+
+    /// <summary>A save is held for this row: shows every reason at once.</summary>
+    internal void ShowProblems()
+    {
+        _openShown = _closeShown = true;
+        RaiseNames();
+    }
+
+    /// <summary>The roster or known names changed.</summary>
+    internal void RefreshNames()
+    {
+        OnPropertyChanged(nameof(Suggestions));
+        RaiseNames();
+    }
+
+    /// <summary>The first message for a held save, or null.</summary>
+    internal string? BlockedMessage => !OpenIsBlocked && !CloseIsBlocked || _names is null
+        ? null
+        : _names.Check(LocationId, OpenIsBlocked ? Open : Close).Message;
+
+    private bool IsBlocked(string? text, string saved) =>
+        _names is { IsEnforced: true } names
+        && !string.Equals((text ?? string.Empty).Trim(), saved, StringComparison.Ordinal)
+        && !names.Check(LocationId, text).IsAllowed;
+
+    private bool IsSavedConflict(string? text, string saved) =>
+        _flagsSaved && _names is not null
+        && string.Equals((text ?? string.Empty).Trim(), saved, StringComparison.Ordinal)
+        && !_names.Check(LocationId, text).IsAllowed;
+
+    private void RaiseNames()
+    {
+        OnPropertyChanged(nameof(OpenShowsError));
+        OnPropertyChanged(nameof(CloseShowsError));
+        OnPropertyChanged(nameof(OpenShowsWarning));
+        OnPropertyChanged(nameof(CloseShowsWarning));
+        OnPropertyChanged(nameof(NameNote));
+        OnPropertyChanged(nameof(HasNameNote));
+        OnPropertyChanged(nameof(NameNoteIsError));
+        OnPropertyChanged(nameof(NameNoteIsWarning));
+    }
+
+    partial void OnOpenChanged(string value)
+    {
+        if (!OpenIsBlocked)
+        {
+            _openShown = false;
+        }
+
+        RaiseNames();
+        Notify();
+    }
+
+    partial void OnCloseChanged(string value)
+    {
+        if (!CloseIsBlocked)
+        {
+            _closeShown = false;
+        }
+
+        RaiseNames();
+        Notify();
+    }
 
     partial void OnIsClosedChanged(bool value) => Notify();
 
@@ -159,9 +365,33 @@ public sealed partial class PlacementBreakerViewModel(string slot, Action change
     public string AutomationName => $"Breaker / Float {Slot}";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NameNote), nameof(HasNameNote))]
     public partial string Name { get; set; } = string.Empty;
 
     internal bool Suppress { get; set; }
+
+    private PlacementNameContext? _names;
+
+    internal void AttachNames(PlacementNameContext? names)
+    {
+        _names = names;
+        RefreshNames();
+    }
+
+    /// <summary>Phase 40D: the active roster, then names used before (Breaker / Float takes either group).</summary>
+    public IReadOnlyList<string> Suggestions => _names?.SuggestionsFor(null) ?? [];
+
+    /// <summary>Phase 40D (R5): a quiet note for an inactive roster member; never blocks.</summary>
+    public string? NameNote => _names?.Check(null, Name).Note;
+
+    public bool HasNameNote => NameNote is not null;
+
+    internal void RefreshNames()
+    {
+        OnPropertyChanged(nameof(Suggestions));
+        OnPropertyChanged(nameof(NameNote));
+        OnPropertyChanged(nameof(HasNameNote));
+    }
 
     partial void OnNameChanged(string value)
     {
@@ -172,24 +402,118 @@ public sealed partial class PlacementBreakerViewModel(string slot, Action change
     }
 }
 
-/// <summary>Phase 40 redesign (spec §24A.2): a Week view row — one location across the seven dates' editors.</summary>
-public sealed class PlacementWeekRowViewModel(string location, IBrush colorBrush, bool isHiddenLocation, IReadOnlyList<PlacementRowViewModel> cells)
+/// <summary>
+/// Phase 40D: Week view row height — one line per person (a field holding "A/B" shows two lines), shared by the pinned
+/// location column and the grid so they always line up, and never so short that names are cut off.
+/// </summary>
+public static class PlacementWeekRowHeight
 {
-    public string Location { get; } = location;
+    public const double LineHeight = 16;
+    public const double Padding = 14;
+    public const double Minimum = 40;
+    public const double BreakerMinimum = 30;
 
-    public IBrush ColorBrush { get; } = colorBrush;
+    public static int Lines(string? text) =>
+        Math.Max(1, (text ?? string.Empty).Split(['/', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length);
 
-    public bool IsHiddenLocation { get; } = isHiddenLocation;
-
-    public IReadOnlyList<PlacementRowViewModel> Cells { get; } = cells;
+    public static double For(int lines, double minimum) => Math.Max(minimum, (lines * LineHeight) + Padding);
 }
 
-/// <summary>Phase 40 redesign (spec §24A.2): a Week view Breaker / Float row — one slot across the seven dates.</summary>
-public sealed class PlacementWeekBreakerRowViewModel(string slot, IReadOnlyList<PlacementBreakerViewModel> cells)
+/// <summary>Phase 40 redesign (spec §24A.2): a Week view row — one location across the shown dates' editors.</summary>
+public sealed partial class PlacementWeekRowViewModel : ObservableObject
 {
-    public string Label { get; } = $"Breaker {slot}";
+    public PlacementWeekRowViewModel(string location, IBrush colorBrush, bool isHiddenLocation, IReadOnlyList<PlacementRowViewModel> cells)
+    {
+        Location = location;
+        ColorBrush = colorBrush;
+        IsHiddenLocation = isHiddenLocation;
+        Cells = cells;
+        foreach (var cell in cells)
+        {
+            cell.PropertyChanged += OnCellChanged;
+        }
 
-    public IReadOnlyList<PlacementBreakerViewModel> Cells { get; } = cells;
+        Height = Measure();
+    }
+
+    public string Location { get; }
+
+    public IBrush ColorBrush { get; }
+
+    public bool IsHiddenLocation { get; }
+
+    public IReadOnlyList<PlacementRowViewModel> Cells { get; }
+
+    /// <summary>Phase 40D: grows with the most people in any one shift of this row.</summary>
+    [ObservableProperty]
+    public partial double Height { get; private set; }
+
+    /// <summary>Stops following the cells (the row is being replaced).</summary>
+    internal void Detach()
+    {
+        foreach (var cell in Cells)
+        {
+            cell.PropertyChanged -= OnCellChanged;
+        }
+    }
+
+    private void OnCellChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(PlacementRowViewModel.Open) or nameof(PlacementRowViewModel.Close) or nameof(PlacementRowViewModel.IsClosed))
+        {
+            Height = Measure();
+        }
+    }
+
+    private double Measure() => PlacementWeekRowHeight.For(
+        Cells.Count == 0 ? 1 : Cells.Max(c => Math.Max(PlacementWeekRowHeight.Lines(c.Open), PlacementWeekRowHeight.Lines(c.Close))),
+        PlacementWeekRowHeight.Minimum);
+}
+
+/// <summary>Phase 40 redesign (spec §24A.2): a Week view Breaker / Float row — one slot across the shown dates.</summary>
+public sealed partial class PlacementWeekBreakerRowViewModel : ObservableObject
+{
+    public PlacementWeekBreakerRowViewModel(string slot, IReadOnlyList<PlacementBreakerViewModel> cells)
+    {
+        Slot = slot;
+        Cells = cells;
+        foreach (var cell in cells)
+        {
+            cell.PropertyChanged += OnCellChanged;
+        }
+
+        Height = Measure();
+    }
+
+    /// <summary>"AM 1" — the section is headed "Breaker / Float".</summary>
+    public string Slot { get; }
+
+    public string Label => $"Breaker {Slot}";
+
+    public IReadOnlyList<PlacementBreakerViewModel> Cells { get; }
+
+    [ObservableProperty]
+    public partial double Height { get; private set; }
+
+    internal void Detach()
+    {
+        foreach (var cell in Cells)
+        {
+            cell.PropertyChanged -= OnCellChanged;
+        }
+    }
+
+    private void OnCellChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(PlacementBreakerViewModel.Name))
+        {
+            Height = Measure();
+        }
+    }
+
+    private double Measure() => PlacementWeekRowHeight.For(
+        Cells.Count == 0 ? 1 : Cells.Max(c => PlacementWeekRowHeight.Lines(c.Name)),
+        PlacementWeekRowHeight.BreakerMinimum);
 }
 
 public enum PlacementViewMode

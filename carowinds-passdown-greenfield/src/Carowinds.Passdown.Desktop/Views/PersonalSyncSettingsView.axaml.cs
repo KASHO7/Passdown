@@ -7,10 +7,39 @@ namespace Carowinds.Passdown.Desktop.Views;
 
 public partial class PersonalSyncSettingsView : UserControl
 {
+    private ViewModels.PersonalSyncSettingsViewModel? _viewModel;
+
     public PersonalSyncSettingsView()
     {
         InitializeComponent();
     }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (_viewModel is not null)
+        {
+            _viewModel.SectionRequested -= OnSectionRequested;
+        }
+
+        _viewModel = DataContext as ViewModels.PersonalSyncSettingsViewModel;
+        if (_viewModel is not null)
+        {
+            _viewModel.SectionRequested += OnSectionRequested;
+        }
+    }
+
+    /// <summary>Phase 40D: scrolls to a requested group once the page has been laid out (it may have just been shown).</summary>
+    private void OnSectionRequested(object? sender, string sectionName) =>
+        Avalonia.Threading.Dispatcher.UIThread.Post(
+            () =>
+            {
+                if (SettingsSectionList.Children.OfType<Button>().FirstOrDefault(b => Equals(b.Tag, sectionName)) is { } entry)
+                {
+                    ScrollTo(entry);
+                }
+            },
+            Avalonia.Threading.DispatcherPriority.Loaded);
 
     /// <summary>
     /// Phase 23C: in the Appearance radio group an arrow key moves the selection, as in a native Windows
@@ -86,7 +115,15 @@ public partial class PersonalSyncSettingsView : UserControl
     /// </summary>
     private void OnSectionNavClick(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: string sectionName } button || this.FindControl<Control>(sectionName) is not { } section)
+        if (sender is Button button)
+        {
+            ScrollTo(button);
+        }
+    }
+
+    private void ScrollTo(Button button)
+    {
+        if (button.Tag is not string sectionName || this.FindControl<Control>(sectionName) is not { } section)
         {
             return;
         }

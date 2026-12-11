@@ -349,7 +349,7 @@ public class Phase35FNotesHistorySettingsTests
         var markup = Markup("PersonalSyncSettingsView");
         var targets = Regex.Matches(markup, "Classes=\"settingsNavItem[^\"]*\" Content=\"([^\"]+)\" Tag=\"([^\"]+)\"").Select(m => (Label: m.Groups[1].Value, Name: m.Groups[2].Value)).ToList();
 
-        Assert.Equal(["Appearance", "Passdown Defaults", "Calendar", "Data Refresh", "Personal Sync", "Diagnostics", "Application Updates", "About"], targets.Select(t => t.Label));
+        Assert.Equal(["Appearance", "Passdown Defaults", "Admissions Roster", "Calendar", "Data Refresh", "Personal Sync", "Diagnostics", "Application Updates", "About"], targets.Select(t => t.Label));
         var positions = targets.Select(t => markup.IndexOf($"x:Name=\"{t.Name}\" Classes=\"panel\"", StringComparison.Ordinal)).ToList();
         Assert.DoesNotContain(-1, positions);
         Assert.Equal(positions.Order(), positions);

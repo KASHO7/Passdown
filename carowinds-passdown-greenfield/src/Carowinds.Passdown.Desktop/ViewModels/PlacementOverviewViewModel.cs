@@ -236,7 +236,8 @@ public sealed partial class PlacementOverviewViewModel : ObservableObject
         foreach (var location in Shown(day))
         {
             var assignment = day.For(location.Id);
-            var hasNames = assignment is { } a && (a.Open.Trim().Length > 0 || a.Close.Trim().Length > 0);
+            // Phase 40E: "Closed" typed into a field is a status, not a person.
+            var hasNames = assignment is { } a && (PlacementEligibility.Names(a.Open).Count > 0 || PlacementEligibility.Names(a.Close).Count > 0);
             var state = PlacementLocationRuleEvaluator.Evaluate(location.Id, date, hours, _rules, assignment?.IsClosed ?? false);
             if (hasNames && assignment?.IsClosed != true)
             {

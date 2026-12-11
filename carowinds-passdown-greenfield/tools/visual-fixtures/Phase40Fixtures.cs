@@ -6,6 +6,39 @@ internal static class Phase40Fixtures
     /// <summary>A synthetic name the Overview search fixture looks for.</summary>
     public const string SearchName = "Synthetic Hayes";
 
+    /// <summary>Phase 40D: a synthetic roster — four Supervisor &amp; Above (one inactive), seven Team Leads (one inactive).</summary>
+    public static AdmissionsRoster Roster(bool lopezIsTeamLead = false)
+    {
+        var roster = AdmissionsRoster.Empty;
+        foreach (var name in new[] { "Synthetic Rivera", "Synthetic Patel", "Synthetic Lopez", "Synthetic Avery" })
+        {
+            roster = roster.Add(name, AdmissionsRosterGroup.SupervisorAndAbove);
+        }
+
+        foreach (var name in new[] { "Synthetic Nguyen", "Synthetic Carter", "Synthetic Kim", "Synthetic Brooks", "Synthetic Evans", "Synthetic Foster", "Synthetic Hayes", "Synthetic Dale" })
+        {
+            roster = roster.Add(name, AdmissionsRosterGroup.TeamLead);
+        }
+
+        roster = roster.SetActive(roster.Find("Synthetic Avery")!.Id, false).SetActive(roster.Find("Synthetic Dale")!.Id, false);
+        return lopezIsTeamLead ? roster.Move(roster.Find("Synthetic Lopez")!.Id, AdmissionsRosterGroup.TeamLead) : roster;
+    }
+
+    /// <summary>Phase 40D: an in-memory roster store (never the real profile's file).</summary>
+    public sealed class MemoryRosterStore(AdmissionsRoster roster) : IAdmissionsRosterStore
+    {
+        private AdmissionsRoster _roster = roster;
+
+        public Task<AdmissionsRosterLoadResult> LoadAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new AdmissionsRosterLoadResult(_roster, IsReadable: true, Existed: true));
+
+        public Task SaveAsync(AdmissionsRoster updated, CancellationToken cancellationToken = default)
+        {
+            _roster = updated;
+            return Task.CompletedTask;
+        }
+    }
+
     public static IPlacementStore Store(bool empty = false)
     {
         var store = new MemoryPlacementStore();

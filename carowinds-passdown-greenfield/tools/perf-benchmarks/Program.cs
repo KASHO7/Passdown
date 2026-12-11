@@ -57,6 +57,9 @@ switch (args[0])
     case "calendar-weather":
         InitializeHeadlessSkia();
         return CalendarWeatherBenchmark.Run(args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 2000);
+    case "placement":
+        InitializeHeadlessSkia();
+        return await PlacementBenchmark.RunAsync(RequireScratch(args), args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : 30);
     case "all":
         var scratch = RequireScratch(args);
         var status = PdfStartupBenchmark.RunSuite(7);

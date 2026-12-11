@@ -261,35 +261,53 @@ public sealed class PlacementViewModelTests
     }
 
     [Fact]
-    public async Task WeekSummary_IsFactual_AndNeverCountsSpotsToFill()
+    public async Task WeekSummary_CountsOperatingAndClosedDates_NotLocations_AndTypingLeavesIt()
     {
         var h = await ActivatedAsync();
 
-        // Phase 40C: Monday's park closure closes the three locations that follow the park; empty is never "to fill".
-        Assert.Equal("3 closed", h.Placement.WeekSummaryText);
+        // Phase 40D polish (supersedes the 40C location counts): the fake hours close Mondays, so 6 + 1, whether or not
+        // closed days are hidden; names and per-date Closed ticks don't change it, and nothing is "to fill".
+        Assert.Equal("6 operating days · 1 closed day", h.Placement.WeekSummaryText);
         var row = WeekRow(h, "admissions-one");
         row.Cells[1].Open = "A. Alpha";
-        Assert.Equal("1 assigned · 3 closed", h.Placement.WeekSummaryText);
-        row.Cells[1].Close = "B. Bravo";
         row.Cells[2].IsClosed = true;
-
-        Assert.Equal("1 assigned · 4 closed", h.Placement.WeekSummaryText);
+        Assert.Equal("6 operating days · 1 closed day", h.Placement.WeekSummaryText);
+        h.Placement.ToggleClosedDaysCommand.Execute(null);
+        Assert.Equal("6 operating days · 1 closed day", h.Placement.WeekSummaryText);
         Assert.DoesNotContain("fill", h.Placement.WeekSummaryText!, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("assigned", h.Placement.WeekSummaryText!, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public async Task WeekSummary_CountsAssignedLocations()
+    public async Task WeekGrid_HiddenLocation_ShowsOnlyWhenAShownDateHasNamesOrASavedClosure()
     {
-        var full = new PlacementDay(PlacementDefaults.Locations.Select(l => new PlacementAssignment(l.Id, "A. Alpha", "B. Bravo", false)).ToArray(), []);
         var h = await ActivatedAsync(seed: s =>
         {
-            for (var i = 1; i < 7; i++)
-            {
-                s.Days[WeekMonday.AddDays(i)] = full;
-            }
+            s.Locations = s.Locations.Select(l => l.Id is "sales" or "training" or "lost-and-found" ? l with { IsHidden = true } : l).ToArray();
+            // Monday (park closed, nothing placed) holds only a saved Closed tick for Sales; Tuesday has a name for Training.
+            s.Days[WeekMonday] = new PlacementDay([new PlacementAssignment("sales", "", "", true)], []);
+            s.Days[WeekMonday.AddDays(1)] = new PlacementDay([new PlacementAssignment("training", "T. Tango", "", false)], []);
         });
+        bool Shows(string id) => h.Placement.WeekRows.Any(r => r.Cells[0].LocationId == id);
 
-        Assert.Equal($"{6 * PlacementDefaults.Locations.Count} assigned · 3 closed", h.Placement.WeekSummaryText);
+        // Closed days shown: Monday is a column, so its saved closure keeps Sales; Lost & Found has nothing and stays out.
+        Assert.True(Shows("sales"));
+        Assert.True(Shows("training"));
+        Assert.False(Shows("lost-and-found"));
+        Assert.All(h.Placement.WeekRows, r => Assert.Equal(h.Placement.WeekDays.Count, r.Cells.Count));
+
+        h.Placement.ToggleClosedDaysCommand.Execute(null); // Monday hidden: Sales has nothing on a shown date
+        Assert.Equal(6, h.Placement.WeekColumnCount);
+        Assert.False(Shows("sales"));
+        Assert.True(Shows("training"));
+        Assert.All(h.Placement.WeekRows, r => Assert.Equal(6, r.Cells.Count));
+        Assert.All(h.Placement.WeekRows, r => Assert.Equal(r.Cells[0].LocationId, r.Cells[5].LocationId));
+
+        h.Placement.ToggleClosedDaysCommand.Execute(null); // and back: the record was only out of view
+        Assert.True(Shows("sales"));
+        Assert.True(WeekRow(h, "sales").Cells[0].IsClosed);
+        Assert.True(WeekRow(h, "sales").IsHiddenLocation);
+        Assert.Equal("T. Tango", WeekRow(h, "training").Cells[1].Open);
     }
 
     [Fact]
@@ -493,7 +511,7 @@ public sealed class PlacementViewModelTests
     }
 
     [Fact]
-    public async Task CopyImage_ShowsAssignedAndClosedLocations_AndUsesTheCopier()
+    public async Task CopyImage_ListsAssignedAndDateClosedLocations_AndUsesTheCopier()
     {
         var h = await ActivatedAsync();
         await DayViewAsync(h, Today);
@@ -504,13 +522,33 @@ public sealed class PlacementViewModelTests
 
         Assert.Single(h.Copier.Copies);
         var table = h.Rendered[^1];
-        // Phase 40C (spec §24A.6): panels only for locations with names; closed locations listed compactly; empty ones left out.
-        Assert.Equal("A. Alpha", Assert.Single(table.Rows).Open);
-        Assert.Equal("admissions-one", table.Rows[0].LocationId);
-        Assert.Equal(["waterpark-gate"], table.ClosedLocations.Select(c => c.LocationId));
+        // Phase 40E (spec §24A.6): one list of the locations with names and the ones closed for this date, in location order;
+        // empty and automatically closed locations left out; no separate closed list.
+        Assert.Equal(["admissions-one", "waterpark-gate"], table.Rows.Select(r => r.LocationId));
+        Assert.Equal("A. Alpha", table.Rows[0].Open);
+        Assert.True(table.Rows[1].IsClosedForDate);
+        Assert.Equal(("Closed", "Closed"), (table.Rows[1].Open, table.Rows[1].Close));
         Assert.Equal("12:00 PM – 8:00 PM", table.HoursText);
         Assert.Equal("Placement picture copied. Paste it into Teams.", h.Placement.StatusMessage);
         Assert.True(h.Store.Days.ContainsKey(Today)); // flushed before copying
+    }
+
+    [Fact]
+    public async Task ClosedTypedInADayField_IsNotCountedAsAssigned()
+    {
+        var h = await ActivatedAsync();
+        await DayViewAsync(h, Today);
+        var row = DayRow(h, "toll-plaza");
+
+        row.Open = "Closed";
+
+        Assert.False(row.HasPeople);
+        Assert.False(row.IsConflict);
+        Assert.Equal("Closed (typed in the field)", row.StatusText);
+        Assert.NotEqual(PlacementDayFilter.Assigned, row.Category);
+        row.Close = "Closed / C. Gamma";
+        Assert.True(row.HasPeople);
+        Assert.Equal(PlacementDayFilter.Assigned, row.Category);
     }
 
     [Fact]

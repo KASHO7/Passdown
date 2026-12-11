@@ -33,7 +33,13 @@ public class Phase23CAppearancePreferenceTests
     private static string AppearanceSectionMarkup()
     {
         var markup = Markup("src/Carowinds.Passdown.Desktop/Views/PersonalSyncSettingsView.axaml");
-        return markup[markup.IndexOf("x:Name=\"AppearanceSection\"", StringComparison.Ordinal)..markup.IndexOf("x:Name=\"DataRefreshSection\"", StringComparison.Ordinal)];
+        var section = markup[markup.IndexOf("x:Name=\"AppearanceSection\"", StringComparison.Ordinal)..markup.IndexOf("x:Name=\"DataRefreshSection\"", StringComparison.Ordinal)];
+
+        // Phase 40D placed Admissions Roster (its own buttons and radio groups) between Passdown Defaults and Calendar; it is
+        // covered by Phase40DRosterSettingsTests, so it is cut out here and the checks keep covering exactly what they did.
+        var rosterStart = section.IndexOf("x:Name=\"AdmissionsRosterSection\"", StringComparison.Ordinal);
+        var rosterEnd = section.IndexOf("x:Name=\"CalendarDisplaySection\"", StringComparison.Ordinal);
+        return rosterStart < 0 ? section : section[..rosterStart] + section[rosterEnd..];
     }
 
     // ---------------------------------------------------------------- resolution rules

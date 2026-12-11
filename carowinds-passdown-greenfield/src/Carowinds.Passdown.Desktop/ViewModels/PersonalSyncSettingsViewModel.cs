@@ -50,6 +50,17 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
     /// </summary>
     public PassdownWeatherOutlookSettingsViewModel WeatherOutlook { get; }
 
+    /// <summary>Phase 40D: Settings → Admissions Roster (Supervisor &amp; Above and Team Leads), local to this computer.</summary>
+    public AdmissionsRosterSettingsViewModel AdmissionsRoster { get; }
+
+    /// <summary>
+    /// Phase 40D: asks the Settings page to scroll to one of its groups (by the group's name in the view), e.g. when
+    /// Placement's roster panel opens "Edit roster in Settings…". Presentation only; nothing is read or saved.
+    /// </summary>
+    public event EventHandler<string>? SectionRequested;
+
+    public void RequestSection(string sectionName) => SectionRequested?.Invoke(this, sectionName);
+
     /// <summary>Phase 23D: Settings → Application Updates, and About this build → What's New.</summary>
     public ApplicationUpdatesViewModel Updates { get; }
 
@@ -145,7 +156,8 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         PassdownPreferencesSettingsViewModel? passdownPreferences = null,
         CalendarDisplaySettingsViewModel? calendarDisplay = null,
         IUiDispatcher? uiDispatcher = null,
-        PassdownWeatherOutlookSettingsViewModel? weatherOutlook = null)
+        PassdownWeatherOutlookSettingsViewModel? weatherOutlook = null,
+        AdmissionsRosterSettingsViewModel? admissionsRoster = null)
     {
         ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(folderPicker);
@@ -163,6 +175,7 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         PassdownPreferences = passdownPreferences ?? new PassdownPreferencesSettingsViewModel();
         CalendarDisplay = calendarDisplay ?? new CalendarDisplaySettingsViewModel();
         WeatherOutlook = weatherOutlook ?? new PassdownWeatherOutlookSettingsViewModel();
+        AdmissionsRoster = admissionsRoster ?? new AdmissionsRosterSettingsViewModel(new Services.AdmissionsRosterState());
         Updates = updates ?? new ApplicationUpdatesViewModel(installedVersion: Build.Version);
 
         AutomationStatus = coordinator.CurrentStatus;

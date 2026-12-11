@@ -29,7 +29,9 @@ public sealed class FilePlacementDisplayPreferenceStore(string configFilePath, I
         {
             var json = await File.ReadAllTextAsync(ConfigFilePath, cancellationToken).ConfigureAwait(false);
             var file = JsonSerializer.Deserialize<PreferencesFile>(json, Options);
-            return new PlacementDisplayPreferences(file?.IsPreviewVisible ?? PlacementDisplayPreferences.BuiltIn.IsPreviewVisible);
+            return new PlacementDisplayPreferences(
+                file?.IsPreviewVisible ?? PlacementDisplayPreferences.BuiltIn.IsPreviewVisible,
+                file?.IsRosterPanelVisible ?? PlacementDisplayPreferences.BuiltIn.IsRosterPanelVisible);
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
@@ -41,9 +43,10 @@ public sealed class FilePlacementDisplayPreferenceStore(string configFilePath, I
     public async Task SaveAsync(PlacementDisplayPreferences preferences, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(preferences);
-        var json = JsonSerializer.Serialize(new PreferencesFile(preferences.IsPreviewVisible), Options);
+        var json = JsonSerializer.Serialize(new PreferencesFile(preferences.IsPreviewVisible, preferences.IsRosterPanelVisible), Options);
         await AtomicFileWriter.WriteTextAsync(ConfigFilePath, json, cancellationToken).ConfigureAwait(false);
     }
 
-    private sealed record PreferencesFile(bool? IsPreviewVisible);
+    /// <summary>Phase 40D added <c>IsRosterPanelVisible</c>; older files without it read as hidden, and older builds ignore it.</summary>
+    private sealed record PreferencesFile(bool? IsPreviewVisible, bool? IsRosterPanelVisible = null);
 }

@@ -659,6 +659,13 @@ public partial class App : global::Avalonia.Application
         // Phase 40C (spec §24A.12): location operating rules, colours and exceptions in their own file beside the placements.
         services.AddSingleton<IPlacementRulesStore>(provider => new FilePlacementRulesStore(
             FilePlacementRulesStore.DefaultPath, provider.GetRequiredService<ILogger<FilePlacementRulesStore>>()));
+        // Phase 40D (owner decision R1): the Admissions roster in its own local file, never synced; one shared in-memory copy
+        // for Settings → Admissions Roster and Placement.
+        services.AddSingleton<IAdmissionsRosterStore>(provider => new FileAdmissionsRosterStore(
+            FileAdmissionsRosterStore.DefaultPath, provider.GetRequiredService<ILogger<FileAdmissionsRosterStore>>()));
+        services.AddSingleton(provider => new AdmissionsRosterState(
+            provider.GetRequiredService<IAdmissionsRosterStore>(), provider.GetRequiredService<ILogger<AdmissionsRosterState>>()));
+        services.AddSingleton<AdmissionsRosterSettingsViewModel>();
         services.AddSingleton<IPlacementDisplayPreferenceStore>(provider => new FilePlacementDisplayPreferenceStore(
             FilePlacementDisplayPreferenceStore.DefaultPath, provider.GetRequiredService<ILogger<FilePlacementDisplayPreferenceStore>>()));
         services.AddSingleton<IPlacementWorkbookReader>(provider => new XlsxPlacementWorkbookReader(
@@ -678,7 +685,8 @@ public partial class App : global::Avalonia.Application
                 () => DateOnly.FromDateTime(EasternTimeZone.ConvertFromUtc(clock.UtcNow).DateTime),
                 provider.GetRequiredService<ILogger<PlacementViewModel>>(),
                 rulesStore: provider.GetRequiredService<IPlacementRulesStore>(),
-                displayStore: provider.GetRequiredService<IPlacementDisplayPreferenceStore>());
+                displayStore: provider.GetRequiredService<IPlacementDisplayPreferenceStore>(),
+                roster: provider.GetRequiredService<AdmissionsRosterState>());
         });
         services.AddSingleton<IMorningMessageStore>(provider => new FileMorningMessageStore(
             FileMorningMessageStore.DefaultPath, provider.GetRequiredService<ILogger<FileMorningMessageStore>>()));

@@ -194,6 +194,13 @@ public partial class MainViewModel : ViewModelBase
                 Associate.SelectedSection = AssociateSection.Overview;
                 ShowAssociateSection();
             };
+
+            // Phase 40D: the roster panel's "Edit roster in Settings…" (Placement saved its entries first).
+            Placement.EditRosterRequested += (_, _) =>
+            {
+                ShowSettingsSection();
+                Settings.RequestSection("AdmissionsRosterSection");
+            };
         }
 
         Calendar.OpenAssociateRequested += (_, date) =>

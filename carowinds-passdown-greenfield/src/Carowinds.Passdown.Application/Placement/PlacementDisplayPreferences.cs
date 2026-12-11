@@ -4,10 +4,12 @@ namespace Carowinds.Passdown.Application.Placement;
 /// Phase 40C (spec §24A.13): how the Admissions Placement section is shown on this computer. A device preference saved
 /// locally only — never synced, never in drafts, placements or release packages. Holds no names.
 /// </summary>
-public sealed record PlacementDisplayPreferences(bool IsPreviewVisible)
+/// <param name="IsPreviewVisible">Day view's picture preview is shown.</param>
+/// <param name="IsRosterPanelVisible">Phase 40D (R9): Day view's roster panel is shown.</param>
+public sealed record PlacementDisplayPreferences(bool IsPreviewVisible, bool IsRosterPanelVisible = false)
 {
-    /// <summary>Built-in default when nothing is saved: the Day view's picture preview is hidden.</summary>
-    public static PlacementDisplayPreferences BuiltIn { get; } = new(IsPreviewVisible: false);
+    /// <summary>Built-in default when nothing is saved: the picture preview and the roster panel are hidden.</summary>
+    public static PlacementDisplayPreferences BuiltIn { get; } = new(IsPreviewVisible: false, IsRosterPanelVisible: false);
 }
 
 /// <summary>Local persistence for <see cref="PlacementDisplayPreferences"/> (one small file outside any sync folder).</summary>

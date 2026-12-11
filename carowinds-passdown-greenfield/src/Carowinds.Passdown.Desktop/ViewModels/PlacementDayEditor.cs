@@ -20,25 +20,58 @@ public sealed partial class PlacementDayEditor : ObservableObject
     private bool _isLoading;
     private PlacementRuleSet _rules = PlacementRuleSet.Defaults;
     private readonly PlacementRowActions? _actions;
+    private readonly PlacementNameContext? _names;
 
-    public PlacementDayEditor(DateOnly date, PlacementParkDay hours, DateOnly today, Action<PlacementDayEditor> edited, PlacementRowActions? actions = null)
+    public PlacementDayEditor(DateOnly date, PlacementParkDay hours, DateOnly today, Action<PlacementDayEditor> edited, PlacementRowActions? actions = null, PlacementNameContext? names = null)
     {
         _actions = actions;
+        _names = names;
         Date = date;
         Hours = hours;
         IsToday = date == today;
         _edited = edited;
         foreach (var slot in PlacementDay.BreakerSlotLabels)
         {
-            Breakers.Add(new PlacementBreakerViewModel(slot, OnEdited));
+            var breaker = new PlacementBreakerViewModel(slot, OnEdited);
+            breaker.AttachNames(names);
+            Breakers.Add(breaker);
         }
     }
 
-    public DateOnly Date { get; }
+    public DateOnly Date { get; private set; }
 
-    public PlacementParkDay Hours { get; }
+    public PlacementParkDay Hours { get; private set; }
 
-    public bool IsToday { get; }
+    public bool IsToday { get; private set; }
+
+    /// <summary>
+    /// Phase 40D (Milestone F): this editor now shows another date (or the same date re-read); <see cref="Load"/> follows.
+    /// Week and Day keep their editors and rows instead of re-creating them, so the screen is refilled, not rebuilt.
+    /// </summary>
+    internal void MoveTo(DateOnly date, PlacementParkDay hours, DateOnly today)
+    {
+        var dateChanged = Date != date;
+        var hoursChanged = !Equals(Hours, hours);
+        Date = date;
+        Hours = hours;
+        IsToday = date == today;
+        if (dateChanged)
+        {
+            OnPropertyChanged(nameof(Date));
+            OnPropertyChanged(nameof(ShortDateText));
+            OnPropertyChanged(nameof(DateText));
+        }
+
+        if (dateChanged || hoursChanged)
+        {
+            OnPropertyChanged(nameof(Hours));
+            OnPropertyChanged(nameof(IsParkClosed));
+            OnPropertyChanged(nameof(HoursShortText));
+            OnPropertyChanged(nameof(HeaderAutomationName));
+        }
+
+        OnPropertyChanged(nameof(IsToday));
+    }
 
     public bool IsParkClosed => Hours.IsClosed;
 
@@ -74,20 +107,18 @@ public sealed partial class PlacementDayEditor : ObservableObject
         _isLoading = true;
         try
         {
-            Rows.Clear();
-            foreach (var location in shown)
+            if (CanKeepRows(shown, colors))
             {
-                var assignment = day.For(location.Id);
-                var row = new PlacementRowViewModel(location.Id, location.Name, colors[location.Id], location.IsHidden, OnEdited, DateText)
+                // Phase 40D (Milestone F): same locations in the same order — refill the rows the screen already shows.
+                var flags = _names?.FlagsSavedEntriesOn(Date) ?? false;
+                foreach (var row in Rows)
                 {
-                    Suppress = true,
-                    Actions = _actions,
-                };
-                row.Open = assignment?.Open ?? string.Empty;
-                row.Close = assignment?.Close ?? string.Empty;
-                row.IsClosed = assignment?.IsClosed ?? false;
-                row.Suppress = false;
-                Rows.Add(row);
+                    row.Reload(DateText, _names, flags, day.For(row.LocationId));
+                }
+            }
+            else
+            {
+                LoadRows(shown, colors, day);
             }
 
             for (var i = 0; i < Breakers.Count; i++)
@@ -107,10 +138,101 @@ public sealed partial class PlacementDayEditor : ObservableObject
         Refresh();
     }
 
-    /// <summary>The placement as typed (trimmed). Locations not shown keep nothing.</summary>
+    private bool CanKeepRows(IReadOnlyList<PlacementLocation> shown, IReadOnlyDictionary<string, string> colors)
+    {
+        if (Rows.Count == 0 || Rows.Count != shown.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < shown.Count; i++)
+        {
+            var row = Rows[i];
+            var location = shown[i];
+            if (row.LocationId != location.Id || row.Location != location.Name || row.IsHiddenLocation != location.IsHidden
+                || row.ColorHex != colors[location.Id])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void LoadRows(IReadOnlyList<PlacementLocation> shown, IReadOnlyDictionary<string, string> colors, PlacementDay day)
+    {
+        {
+            Rows.Clear();
+            foreach (var location in shown)
+            {
+                var assignment = day.For(location.Id);
+                var row = new PlacementRowViewModel(location.Id, location.Name, colors[location.Id], location.IsHidden, OnEdited, DateText)
+                {
+                    Suppress = true,
+                    Actions = _actions,
+                };
+                row.AttachNames(_names, _names?.FlagsSavedEntriesOn(Date) ?? false);
+                row.SavedOpen = (assignment?.Open ?? string.Empty).Trim();
+                row.SavedClose = (assignment?.Close ?? string.Empty).Trim();
+                row.Open = assignment?.Open ?? string.Empty;
+                row.Close = assignment?.Close ?? string.Empty;
+                row.IsClosed = assignment?.IsClosed ?? false;
+                row.Suppress = false;
+                Rows.Add(row);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The placement as typed (trimmed). Locations not shown keep nothing. Phase 40D (R3): a new Admissions One entry that
+    /// isn't allowed is left out — the field's saved text is kept — so it is never saved or put in the picture.
+    /// </summary>
     internal PlacementDay CurrentDay() => new(
-        Rows.Select(r => new PlacementAssignment(r.LocationId, (r.Open ?? string.Empty).Trim(), (r.Close ?? string.Empty).Trim(), r.IsClosed)).ToArray(),
+        Rows.Select(r => new PlacementAssignment(r.LocationId, r.SavableOpen, r.SavableClose, r.IsClosed)).ToArray(),
         Breakers.Select(b => b.Name ?? string.Empty).ToArray());
+
+    /// <summary>Phase 40D: an entry on screen that isn't allowed and so is not saved.</summary>
+    internal bool HasBlockedEntries => Rows.Any(r => r.OpenIsBlocked || r.CloseIsBlocked);
+
+    /// <summary>Phase 40D: shows every held entry's reason; returns the first message.</summary>
+    internal string? ShowProblems()
+    {
+        string? first = null;
+        foreach (var row in Rows.Where(r => r.OpenIsBlocked || r.CloseIsBlocked))
+        {
+            row.ShowProblems();
+            first ??= row.BlockedMessage;
+        }
+
+        return first;
+    }
+
+    /// <summary>Phase 40D: <paramref name="day"/> was saved — it becomes each row's saved text.</summary>
+    internal void MarkSaved(PlacementDay day)
+    {
+        foreach (var row in Rows)
+        {
+            var saved = day.For(row.LocationId);
+            row.SavedOpen = saved?.Open ?? string.Empty;
+            row.SavedClose = saved?.Close ?? string.Empty;
+            row.RefreshNames();
+        }
+    }
+
+    /// <summary>Phase 40D: the roster or known names changed.</summary>
+    internal void RefreshNames()
+    {
+        foreach (var row in Rows)
+        {
+            row.AttachNames(_names, _names?.FlagsSavedEntriesOn(Date) ?? false);
+            row.RefreshNames();
+        }
+
+        foreach (var breaker in Breakers)
+        {
+            breaker.RefreshNames();
+        }
+    }
 
     /// <summary>Phase 40C: the rules changed (an exception was added or removed): re-evaluates every row's status.</summary>
     internal void ApplyRules(PlacementRuleSet rules)

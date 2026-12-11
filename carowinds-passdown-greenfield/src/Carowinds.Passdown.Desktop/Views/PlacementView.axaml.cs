@@ -1,14 +1,16 @@
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 using Carowinds.Passdown.Desktop.ViewModels;
 
 namespace Carowinds.Passdown.Desktop.Views;
 
 /// <summary>
-/// Phase 40 (spec §24A.2): the Admissions Placement section. Code-behind is presentation only: since Phase 40C it keeps
+/// Phase 40 (spec §24A.2): the Admissions Placement section. Code-behind is presentation and focus only: since Phase 40C it keeps
 /// Week view's pinned location column and date headers scrolled with the grid, and sizes the grid's columns (shared
-/// width, never narrower than <see cref="PlacementViewModel.WeekMinColumnWidth"/>).
+/// width, never narrower than <see cref="PlacementViewModel.WeekMinColumnWidth"/>); since Phase 40D it places the Day
+/// roster panel beside or over the table.
 /// </summary>
 public partial class PlacementView : UserControl
 {
@@ -23,6 +25,27 @@ public partial class PlacementView : UserControl
         WeekBodyScroll.ScrollChanged += (_, _) => SyncFromBody();
         WeekLocationScroll.ScrollChanged += (_, _) => SyncFromLocations();
         WeekBodyScroll.SizeChanged += (_, _) => SizeWeekColumns();
+        DayLayout.SizeChanged += (_, _) => PlaceRosterPanel();
+        // Phase 40D: leaving a name field is the moment an entry is checked (never while typing).
+        AddHandler(LostFocusEvent, OnNameFieldLostFocus, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
+    }
+
+    private static void OnNameFieldLostFocus(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        var field = e.Source as AutoCompleteBox ?? (e.Source as Control)?.FindAncestorOfType<AutoCompleteBox>();
+        if (field?.DataContext is not PlacementRowViewModel row || field.IsKeyboardFocusWithin)
+        {
+            return;
+        }
+
+        if (Equals(field.Tag, "Open"))
+        {
+            row.CommitOpen();
+        }
+        else if (Equals(field.Tag, "Close"))
+        {
+            row.CommitClose();
+        }
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -48,6 +71,25 @@ public partial class PlacementView : UserControl
         {
             SizeWeekColumns();
         }
+    }
+
+    /// <summary>
+    /// Phase 40D: the roster panel sits beside the Day table, or — when the section is narrower than
+    /// <see cref="PlacementViewModel.RosterPanelOverlayBelow"/> — over the table's right edge, so the table is never squeezed.
+    /// Layout only.
+    /// </summary>
+    private void PlaceRosterPanel()
+    {
+        var overlay = DayLayout.Bounds.Width > 0 && DayLayout.Bounds.Width < PlacementViewModel.RosterPanelOverlayBelow;
+        if (RosterPanelHost.Classes.Contains("overlay") == overlay && Grid.GetColumn(RosterPanelHost) == (overlay ? 0 : 1))
+        {
+            return;
+        }
+
+        RosterPanelHost.Classes.Set("overlay", overlay);
+        Grid.SetColumn(RosterPanelHost, overlay ? 0 : 1);
+        Grid.SetColumnSpan(RosterPanelHost, overlay ? 2 : 1);
+        RosterPanelHost.Margin = overlay ? new Thickness(0) : new Thickness(12, 0, 0, 0);
     }
 
     private void SizeWeekColumns()
