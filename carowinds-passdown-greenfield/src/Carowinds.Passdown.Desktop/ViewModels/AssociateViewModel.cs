@@ -3,6 +3,7 @@ using System.Globalization;
 using Carowinds.Passdown.Application.Associate;
 using Carowinds.Passdown.Application.Changes;
 using Carowinds.Passdown.Application.Ert;
+using Carowinds.Passdown.Application.MorningMessage;
 using Carowinds.Passdown.Application.OperationalNotes;
 using Carowinds.Passdown.Application.PersonalSync;
 using Carowinds.Passdown.Application.Preferences;
@@ -198,6 +199,7 @@ public partial class AssociateViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(SaveStatusText))]
     [NotifyCanExecuteChangedFor(nameof(CreatePdfCommand))]
     [NotifyCanExecuteChangedFor(nameof(CopyForTeamsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenMorningMessageCommand))]
     public partial AssociateWorkspace? Workspace { get; set; }
 
     /// <summary>
@@ -421,6 +423,7 @@ public partial class AssociateViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(CheckOnlineCommand))]
     [NotifyCanExecuteChangedFor(nameof(CreatePdfCommand))]
     [NotifyCanExecuteChangedFor(nameof(CopyForTeamsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenMorningMessageCommand))]
     public partial bool IsLoadingDate { get; set; }
 
     [ObservableProperty]
@@ -428,6 +431,7 @@ public partial class AssociateViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(CheckOnlineCommand))]
     [NotifyCanExecuteChangedFor(nameof(CreatePdfCommand))]
     [NotifyCanExecuteChangedFor(nameof(CopyForTeamsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenMorningMessageCommand))]
     public partial bool IsCheckingOnline { get; set; }
 
     /// <summary>
@@ -868,7 +872,9 @@ public partial class AssociateViewModel : ViewModelBase
         Func<TimeSpan, CancellationToken, Task>? previewDelay = null,
         IWeatherMonitor? weatherMonitor = null,
         IPassdownWeatherOutlookPreferenceStore? weatherOutlookPreferenceStore = null,
-        PassdownWeatherOutlookSettingsViewModel? weatherOutlookPreference = null)
+        PassdownWeatherOutlookSettingsViewModel? weatherOutlookPreference = null,
+        IMorningMessageStore? morningMessageStore = null,
+        IFormattedClipboardWriter? formattedClipboardWriter = null)
     {
         ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(clock);
@@ -911,6 +917,15 @@ public partial class AssociateViewModel : ViewModelBase
         _importantDetailsService = importantDetailsService;
         OfficialDataStatus = officialDataStatus;
         OfficialDetails = new OfficialDetailsDialogViewModel(externalLinkLauncher);
+
+        // Phase 39 (spec §24): the Morning Message overlay. Without a store (tests, fixtures) it keeps its text in memory.
+        MorningMessage = new MorningMessageViewModel(
+            morningMessageStore ?? new InMemoryMorningMessageStore(),
+            _clipboardService,
+            formattedClipboardWriter,
+            CaptureMorningMessageSource,
+            logger,
+            _autosaveDelay);
         PriceEditor = new PriceEditorViewModel(IsPriceEditTargetCurrent);
 
         // Phase 36C: created before the first SelectedDate assignment below, whose workspace load closes the panel.
@@ -1837,6 +1852,7 @@ public partial class AssociateViewModel : ViewModelBase
         }
 
         CopyMessage = null; // a "copied" confirmation belongs to the date it was copied from.
+        MorningMessage.NotifyDateChanged(); // Phase 39: an open Morning Message belongs to the previous date.
         CancelAutomaticDateCheck(); // Phase 19A: an automatic check of the previous date is superseded.
         _pendingLoad = SwitchDateAsync(value);
     }
@@ -2094,6 +2110,35 @@ public partial class AssociateViewModel : ViewModelBase
     }
 
     private bool CanCopyForTeams(AssociateTeamsCopyKind kind) => HasWorkspace && !IsBusy;
+
+    /// <summary>Phase 39 (spec §24): the Morning Message overlay for the open date.</summary>
+    public MorningMessageViewModel MorningMessage { get; }
+
+    /// <summary>
+    /// Phase 39: opens the Morning Message for the open date. Reads the same in-memory model as Copy for Teams (unsaved
+    /// edits included); never retrieves, saves the draft, finalizes or changes the date.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanOpenMorningMessage))]
+    private Task OpenMorningMessageAsync() => MorningMessage.OpenAsync();
+
+    private bool CanOpenMorningMessage() => HasWorkspace && !IsBusy;
+
+    /// <summary>
+    /// The open date's passdown as the PDF would print it now, plus its cached NWS outlook (independent of the PDF's
+    /// Include Weather Outlook choice; the Morning Message has its own). Pure read of in-memory state and cached weather.
+    /// </summary>
+    private MorningMessageSource? CaptureMorningMessageSource()
+    {
+        if (Workspace is not { } workspace)
+        {
+            return null;
+        }
+
+        var effective = _draftDateInEdit == workspace.OperatingDate ? WithDraftApplied(workspace, BuildDraft()) : workspace;
+        var model = AssociatePassdownDocumentModelBuilder.Build(effective, DateTimeOffset.Now);
+        var weather = PassdownWeatherOutlookSource.For(_weatherMonitor?.Current, effective, _clock.UtcNow);
+        return new MorningMessageSource(workspace.OperatingDate, model, weather);
+    }
 
     /// <summary>
     /// Phase 21B: "More → PDF Style". Sets the same <see cref="SelectedTemplateOption"/> the PDF Style

@@ -108,6 +108,7 @@ The application includes:
 8. Settings.
 9. PDF Preview and Document Output.
 10. Application Updates.
+11. Morning Message (the team-lead Teams message, opened from Associate Passdown; §24) — approved 2026-12-10, see §4.4.
 
 Some capabilities are integrated into other workspaces rather than exposed as independent navigation destinations.
 
@@ -123,15 +124,19 @@ Preserve existing compatibility infrastructure where required.
 
 ### 4.3 Retired functionality
 
-Morning Message is retired.
+The Phase 29–30 Morning Message Builder (its composer, formatted copy, local files and Morning Message synchronization) is retired (rollback of 2026-10-23).
 
-Do not restore its production interface, services, dependencies, or synchronization channels without explicit authorization.
+Do not restore that implementation, its local files or its synchronization channel without explicit authorization.
+
+The product owner approved a new Morning Message on 2026-12-10 (§24.1). It is a new implementation, not a restoration of the retired one, and its approval does not reactivate Morning Message synchronization.
 
 Preserve compatibility safeguards required for existing installations and historical files.
 
 ### 4.4 Approved, not yet implemented
 
 Weather information (§6.6) is approved by the product owner (2026-11-27, recorded in `docs/phase37a-weather-source-architecture-plan.md`). It is not active functionality until an implementation milestone delivers it and that milestone is validated and approved for release. Do not describe it as available before then. Status (2026-11-28): implemented, Windows-accepted as part of the integrated Phase 37E2 test build and released in RC.15 (`0.1.0-rc.15`, GitHub prerelease published 2026-11-28; `docs/releases/rc15-release-preparation.md` §21) (§6.6).
+
+The Morning Message (§24) is approved by the product owner (2026-12-10). It is not active functionality until its implementation is validated on Windows, accepted by the product owner and released. Do not describe it as available before then.
 
 ---
 
@@ -1536,13 +1541,24 @@ Deferred features are not active acceptance requirements.
 
 These criteria apply once weather information (§6.6) is implemented:
 
-- Every weather value shows its NWS source and its time.
+- Every weather value shows its NWS source and its time, except the Morning Message weather line copied to Teams (§24.5; product-owner decision, 2026-12-10).
 - Observed, forecast, alert, stale, and unavailable information are distinguishable without relying on color alone.
 - Alerts cover both the North Carolina and South Carolina portions of the park, and expired alerts are never shown as active.
 - Date selection and navigation cause no weather retrieval; startup, Passdown editing, autosave, PDF preview, printing, and navigation never wait for weather.
 - A provider outage or failed refresh keeps last-known-good weather with an honest status and leaves the rest of the application usable.
 - No weather data appears in Personal Sync, Passdown drafts, or finalized History snapshots; PDF output carries only the compact Passdown Weather Outlook of §6.6, never an alert.
 - No weather information drives an operational decision automatically.
+
+### 22.14 Morning Message (approved 2026-12-10; not yet released)
+
+These criteria apply once the Morning Message (§24) is implemented:
+
+- It shows the open date's passdown values, including unsaved edits, and never another date's.
+- Opening it, editing its fields and copying never retrieve online data, save the passdown draft, change official data or change the date.
+- Copy Formatted pastes into Microsoft Teams on the same Windows computer with bold labels and bullets; Copy Plain Text and the plain fallback carry the same words in the same order.
+- The three existing Copy for Teams outputs are byte-identical to before.
+- The weather line shows temperature, condition and rain chance without source, time or parentheses, and is left out when no forecast exists.
+- Message-only text is kept per date on this computer, is never synchronized, and the retired Builder's files and sync folder are left untouched.
 
 ---
 
@@ -1593,16 +1609,65 @@ Do not automatically restore the original Phase 5 implementation plan.
 
 ---
 
-## 24. Retired Morning Message functionality
+## 24. Morning Message
 
-Morning Message has been retired from the active product.
+### 24.1 Status and approval
 
-The following must not be reintroduced without explicit authorization:
+Approved by the product owner on 2026-12-10 (`docs/phase39-morning-message.md`). Preconditions met before approval: a scripted HTML clipboard write was shown to paste with its formatting into Microsoft Teams (Mac host, 2026-12-10) and into a Chromium paste target on the Windows test machine (2026-12-10). Earlier "formatting lost" results came from copying in the Windows virtual machine and pasting on the Mac host, which carries plain text only.
 
-- Morning Message composer.
-- Morning Message production navigation.
-- Morning Message content-generation workflows.
-- Morning Message production dependencies.
+Status: approved, implementation in progress; not active until §4.4 is satisfied.
+
+### 24.2 Purpose and audience
+
+The Morning Message is the daily Microsoft Teams post for team leads. It is assembled from the open date's passdown values and a few message-only fields, then copied to the clipboard for the user to paste and send in Teams. The application never posts to Teams itself.
+
+### 24.3 Access
+
+- Opened from Associate Passdown → Actions → Morning Message…, as an overlay; it is not a navigation section.
+- It shows the message for the date open in Associate Passdown. Changing that date closes the overlay.
+- The three existing Copy for Teams actions are unchanged: same entries, same plain-text output.
+
+### 24.4 Content and order
+
+1. Greeting — a remembered preference ("Good Morning!" by default).
+2. Operations — park hours, Avenue and North Gate times, projected attendance, pre-solds and Early Ride Time, with the same wording and omission rules as Copy for Teams (§15.6), then a Weather line (§24.5).
+3. DAP/Placement — a heading (on by default, can be switched off) and an optional note. Images are attached in Teams by the user; the message carries no images.
+4. Prices — the Daily Admission and Fast Lane products selected for the PDF, with the PDF's names and effective prices. Prices that could not be re-verified today are shown as the last confirmed official prices with a note saying so. Prices are never invented.
+5. Tentative Break Plan — message-only text.
+6. Reminders — message-only text. Lines starting with "- ", "* " or "• " become bullets; an indented bullet becomes a sub-bullet.
+7. OD Notes — message-only text, same bullet rules, last.
+
+A section with nothing to show is left out. Passdown values are read-only in the Morning Message; they are edited in Associate Passdown.
+
+### 24.5 Weather line
+
+- Uses the same NWS forecast summary as the PDF Weather Outlook (§6.6) for the open date and its park hours, read from the cached weather only (no retrieval).
+- Shows temperature range, condition and rain chance where known, as plain text with no source or issue time and no parentheses (product-owner decision, 2026-12-10). The Morning Message's own weather choice is labelled as an NWS forecast in the application.
+- Left out when no valid forecast exists; never invented; never an alert. Can be switched off (remembered).
+
+### 24.6 Copying
+
+- Copy Formatted places formatted text (bold labels, coloured section headings, bullets) together with the same words as plain text. Copy Plain Text places plain text only.
+- If formatted copy is unavailable or fails, the plain text is copied and the user is told.
+- Copying never checks online, saves the passdown draft, finalizes or changes the date.
+
+### 24.7 Storage and privacy
+
+- Message-only text is saved per operating date on this computer, separately from the passdown draft, the PDF, History and official data. The most recent 60 dates are kept.
+- It is never synchronized. Morning Message synchronization remains retired.
+- It uses new local files. Files left by the retired Builder (`morning-message.json`, `morning-message-content.json`, `morning-message-sync-state.json`) and the retired `morning-message/` sync folder are never read, written or deleted.
+- Message text is never written to logs.
+
+### 24.8 Out of scope
+
+The placement grid, images inside the message, section re-ordering, Daily Feature in the message and Morning Message synchronization are not part of this approval.
+
+### 24.9 Retired Morning Message Builder (historical)
+
+The Phase 29–30 Builder was retired on 2026-10-23. The following must not be reintroduced without explicit authorization:
+
+- Its composer and production navigation.
+- Its content-generation workflows and production dependencies.
 - Morning Message synchronization.
 
 Preserve required compatibility safeguards for historical local and synchronized files.

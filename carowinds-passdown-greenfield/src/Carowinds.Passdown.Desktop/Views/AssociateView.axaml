@@ -900,7 +900,7 @@
                  saves, or changes the date. Nothing destructive lives here (finalization stays automatic, Phase 9). -->
             <Button x:Name="PassdownActionsButton" Classes="secondaryAction"
                     AutomationProperties.Name="Passdown actions"
-                    AutomationProperties.HelpText="Print, Save PDF, Copy for Teams, PDF style, preview, Check Online and Season Price History."
+                    AutomationProperties.HelpText="Print, Save PDF, Copy for Teams, Morning Message, PDF style, preview, Check Online and Season Price History."
                     ToolTip.Tip="Print, save, copy and other passdown actions">
               <StackPanel Classes="dropdownLabel">
                 <TextBlock Text="Actions" />
@@ -934,6 +934,11 @@
                             Command="{Binding CopyForTeamsCommand}"
                             CommandParameter="{x:Static documents:AssociateTeamsCopyKind.OperationsAndPricing}"
                             AutomationProperties.Name="Copy operations summary and pricing" />
+                  <!-- Phase 39 (spec §24): the team-lead Morning Message overlay. -->
+                  <MenuItem x:Name="MorningMessageMenuItem" Header="Morning Message…"
+                            Command="{Binding OpenMorningMessageCommand}"
+                            AutomationProperties.Name="Morning Message"
+                            AutomationProperties.HelpText="Builds the team-lead Teams message for this date and copies it, formatted or as plain text." />
                   <Separator />
                   <!-- Phase 33: Show / Hide the live PDF preview (remembered on this computer). -->
                   <MenuItem x:Name="TogglePreviewMenuItem"

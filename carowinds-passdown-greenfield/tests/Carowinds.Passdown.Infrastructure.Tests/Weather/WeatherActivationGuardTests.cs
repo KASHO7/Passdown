@@ -40,6 +40,7 @@ public class WeatherActivationGuardTests
         "src/Carowinds.Passdown.Desktop/Services/IWeatherLinkLauncher.cs",
         "src/Carowinds.Passdown.Desktop/ViewModels/AssociateViewModel.cs",
         "src/Carowinds.Passdown.Desktop/ViewModels/DashboardWeatherViewModel.cs",
+        "src/Carowinds.Passdown.Desktop/ViewModels/MorningMessageViewModel.cs", // Phase 39 (spec §24.5): the Morning Message weather line
         "src/Carowinds.Passdown.Desktop/ViewModels/OperationsCalendarViewModel.cs",
         "src/Carowinds.Passdown.Desktop/ViewModels/OperationsDashboardViewModel.cs",
         "src/Carowinds.Passdown.Desktop/ViewModels/PassdownPdfPreviewViewModel.cs",
@@ -47,6 +48,7 @@ public class WeatherActivationGuardTests
         "src/Carowinds.Passdown.Desktop/ViewModels/PersonalSyncSettingsViewModel.cs",
         "src/Carowinds.Passdown.Desktop/Views/AssociateView.axaml",
         "src/Carowinds.Passdown.Desktop/Views/DashboardView.axaml",
+        "src/Carowinds.Passdown.Desktop/Views/MorningMessageView.axaml", // Phase 39: the "Include weather" choice
         "src/Carowinds.Passdown.Desktop/Views/OperationsCalendarView.axaml",
         "src/Carowinds.Passdown.Desktop/Views/PersonalSyncSettingsView.axaml",
     ];
@@ -62,6 +64,7 @@ public class WeatherActivationGuardTests
         "src/Carowinds.Passdown.Documents/Associate/Templates/CompactAssociatePassdownTemplateRenderer.cs",
         "src/Carowinds.Passdown.Documents/Associate/Templates/ModernAssociatePassdownTemplateRenderer.cs",
         "src/Carowinds.Passdown.Documents/Associate/Templates/PdfWeatherOutlookComponent.cs",
+        "src/Carowinds.Passdown.Documents/MorningMessage/MorningMessageBuilder.cs", // Phase 39 (spec §24.5): words the same outlook as one line
     ];
 
     [Fact]
@@ -107,6 +110,19 @@ public class WeatherActivationGuardTests
 
         Assert.DoesNotContain("Weather", RepositoryFiles.ReadText("src/Carowinds.Passdown.Documents/Associate/FinalizedPassdownSnapshotBuilder.cs"), StringComparison.Ordinal);
         Assert.DoesNotContain("Weather", RepositoryFiles.ReadText("src/Carowinds.Passdown.Documents/Associate/AssociateTeamsTextFormatter.cs"), StringComparison.Ordinal);
+    }
+
+    /// <summary>Phase 39 (spec §24.5): the Morning Message only receives the already-captured outlook; it never reaches the monitor or a refresh.</summary>
+    [Fact]
+    public void MorningMessage_NeverReadsTheMonitorOrRequestsWeather()
+    {
+        foreach (var file in new[] { "src/Carowinds.Passdown.Desktop/ViewModels/MorningMessageViewModel.cs", "src/Carowinds.Passdown.Documents/MorningMessage/MorningMessageBuilder.cs" })
+        {
+            var text = RepositoryFiles.ReadText(file);
+            Assert.DoesNotContain("IWeatherMonitor", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("WeatherRefresh", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("Alert", text, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

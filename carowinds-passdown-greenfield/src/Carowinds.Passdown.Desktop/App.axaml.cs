@@ -10,6 +10,8 @@ using Carowinds.Passdown.Application.Dashboard;
 using Carowinds.Passdown.Application.Diagnostics;
 using Carowinds.Passdown.Application.HistoricalBackfill;
 using Carowinds.Passdown.Application.Ert;
+using Carowinds.Passdown.Application.MorningMessage;
+using Carowinds.Passdown.Infrastructure.Clipboard;
 using Carowinds.Passdown.Application.Finalization;
 using Carowinds.Passdown.Application.Freshness;
 using Carowinds.Passdown.Application.History;
@@ -642,6 +644,12 @@ public partial class App : global::Avalonia.Application
 
         // Phase 18F: plain-text clipboard seam for the Associate screen's Teams "Copy" actions.
         services.AddSingleton<IClipboardService, AvaloniaClipboardService>();
+
+        // Phase 39 (spec §24): Morning Message — formatted clipboard copy (Windows; plain text elsewhere) and its local,
+        // never-synchronized store (a new file; the retired Builder's files are never touched).
+        services.AddSingleton<IFormattedClipboardWriter>(_ => new WindowsFormattedClipboardWriter(MainWindowHandle));
+        services.AddSingleton<IMorningMessageStore>(provider => new FileMorningMessageStore(
+            FileMorningMessageStore.DefaultPath, provider.GetRequiredService<ILogger<FileMorningMessageStore>>()));
 
         // Phase 17C §15/§39: the local Associate Passdown template preference (Classic/Compact/
         // Modern) — one flat JSON file, mirroring the PersonalSync file-based stores below. Consumed

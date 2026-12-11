@@ -169,6 +169,11 @@
         <views:OfficialDetailsView DataContext="{Binding Associate.OfficialDetails}" />
     </Border>
 
+    <!-- Phase 39: the Morning Message, opened from Associate → Actions. -->
+    <Border IsVisible="{Binding Associate.MorningMessage.IsOpen}" Background="{DynamicResource PassdownOverlayScrimBrush}">
+        <views:MorningMessageView DataContext="{Binding Associate.MorningMessage}" />
+    </Border>
+
     <!-- Phase 23D: What's New — opened once after a confirmed in-app update, or from Settings → About this build. -->
     <Border IsVisible="{Binding IsWhatsNewOpen}" Background="{DynamicResource PassdownOverlayScrimBrush}">
         <views:WhatsNewView DataContext="{Binding WhatsNew}" />
