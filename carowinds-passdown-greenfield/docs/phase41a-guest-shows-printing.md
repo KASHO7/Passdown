@@ -206,3 +206,53 @@ Use test data you are comfortable printing. Report each item as pass, or what yo
   style defined only inside `AssociateView`, so its error text is not red in the shell overlay; and the
   Passdown footer's page indicator also uses `ShowIf(TotalPages > 1)` — not investigated here for the blank-page
   behaviour observed with this document's layout (existing Passdown pagination tests pass).
+
+## 12. Follow-up investigation: "Season passes and shows are not showing up in the preview"
+
+Owner report while testing `RC16-Phase41A-LOCALTEST` on Windows (2026-12-11). Investigated both the full Passdown
+preview and the Print Shows preview with synthetic data; no production code was changed.
+
+**Result: not reproduced as a code defect.** Phase 41A does not touch the full Passdown pipeline, and the
+established inclusion rules explain every case where either section is absent.
+
+Evidence:
+
+- **Diff review (`841f0de..646c032`).** Every source change is additive. In the full Passdown path the only edits
+  are an empty `AssociatePassdownPdfGenerator.EnsureInitialized()` and a titled save-dialog overload whose
+  two-argument form still says "Save Passdown PDF". The model builder, templates, `WithDraftApplied`,
+  `BuildDraft`, section selection, Shows composition (`AssociateWorkspace.Shows`) and product composition are
+  unchanged. Print Shows reads `Workspace.ShowSchedule` only and writes nothing. The shared preview scheduler
+  is stateless (`Task.Run`), and the PDFium rasterizer serializes on `PdfiumNative.Sync`.
+- **Reproduction.** `Phase41AFullPassdownSectionsRegressionTests` (17 tests) drives the real `AssociateViewModel`
+  live preview through the real QuestPDF generators with a synthetic Gold Season Pass ($99) and synthetic
+  official show schedules.
+  - With Season Passes on, Shows on and the date's show selected, both print in Classic, Modern and Compact.
+  - Each switch controls its own section independently.
+  - Switching dates prints only the new date's shows.
+  - Print Shows prints the whole confirmed schedule, never a Season Pass, and hands Print and Save the same
+    bytes. The full Passdown preview bytes, its switches and the draft are unchanged (no save calls).
+  - Closed, not-published, not-checked and could-not-check schedules print no shows anywhere, while Season
+    Passes still print.
+- **Baseline comparison.** The 12 full-Passdown tests from that class, run unchanged on a temporary detached
+  worktree at `841f0de` (Phase 40D/E, the Windows-accepted 40E1 source), pass there too: identical behaviour
+  before and after Phase 41A. The worktree was removed afterwards.
+
+Conditions that leave a section out (all pre-existing, unchanged by 41A):
+
+| Preview | Section absent when |
+|---|---|
+| Full Passdown — Season Passes | The **Season Passes** Include in Passdown switch is off. This is the built-in default for a date with no saved draft unless Settings → Passdown Preferences turns it on (Phase 31D). The pass's own include box can also be unchecked. Absent too when the pass has no official price (unavailable option), is archived or expired in the catalog, or is a renewal or membership row (only new-purchase Season Pass prices print, Phase 25). |
+| Full Passdown — Shows | The **Shows** switch is off (built-in default), or no show is ticked (shows are never pre-selected, Phase 21C). Also absent when the date's official show schedule has not been checked online on this computer (selecting a date never retrieves), or says closed or not published, or a selected show is no longer listed. |
+| Print Shows | Only a confirmed (Scheduled) official schedule prints; any other state shows a message instead (decision D4). Season Passes never appear by design (spec §12.1). |
+
+Validation after adding the tests: clean `--no-incremental` Release build, 0 warnings and 0 errors.
+Deterministic partitions: **6,936** passed, 0 failed (Domain 504, Application 1,604, Infrastructure 1,522
+including repository guards, Documents 715, Ui mixed 2,315; run-alone 35/165/2/7/4/63). The memory guard killed
+nothing.
+
+**Product specification:** Reviewed — no changes required (the observed behaviour matches §12, §12.1 and the
+Phase 21C/25/31D rules). **Architecture documentation:** Reviewed — no changes required (tests and this record
+only).
+
+If the owner still sees a missing section with both switches on and a show ticked, the date, the template, which
+preview, and a screenshot of the Season Passes rows and the Shows list are needed to investigate further.
