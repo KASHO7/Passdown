@@ -11,6 +11,8 @@ using Carowinds.Passdown.Application.Diagnostics;
 using Carowinds.Passdown.Application.HistoricalBackfill;
 using Carowinds.Passdown.Application.Ert;
 using Carowinds.Passdown.Application.MorningMessage;
+using Carowinds.Passdown.Application.Placement;
+using Carowinds.Passdown.Infrastructure.Placement;
 using Carowinds.Passdown.Infrastructure.Clipboard;
 using Carowinds.Passdown.Application.Finalization;
 using Carowinds.Passdown.Application.Freshness;
@@ -647,7 +649,16 @@ public partial class App : global::Avalonia.Application
 
         // Phase 39 (spec §24): Morning Message — formatted clipboard copy (Windows; plain text elsewhere) and its local,
         // never-synchronized store (a new file; the retired Builder's files are never touched).
-        services.AddSingleton<IFormattedClipboardWriter>(_ => new WindowsFormattedClipboardWriter(MainWindowHandle));
+        services.AddSingleton<WindowsFormattedClipboardWriter>(_ => new WindowsFormattedClipboardWriter(MainWindowHandle));
+        services.AddSingleton<IFormattedClipboardWriter>(provider => provider.GetRequiredService<WindowsFormattedClipboardWriter>());
+
+        // Phase 40 (spec §24A): Admissions Placement — local file, workbook import, picture copy (PNG + CF_DIB on Windows).
+        services.AddSingleton<IImageClipboardWriter>(provider => provider.GetRequiredService<WindowsFormattedClipboardWriter>());
+        services.AddSingleton<IPlacementStore>(provider => new FilePlacementStore(
+            FilePlacementStore.DefaultPath, provider.GetRequiredService<ILogger<FilePlacementStore>>()));
+        services.AddSingleton<IPlacementWorkbookReader>(provider => new XlsxPlacementWorkbookReader(
+            provider.GetRequiredService<ILogger<XlsxPlacementWorkbookReader>>()));
+        services.AddSingleton<IPlacementWorkbookPicker, AvaloniaPlacementWorkbookPicker>();
         services.AddSingleton<IMorningMessageStore>(provider => new FileMorningMessageStore(
             FileMorningMessageStore.DefaultPath, provider.GetRequiredService<ILogger<FileMorningMessageStore>>()));
 

@@ -238,6 +238,15 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     ("P35D-Actions", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); OpenFlyout(f.Window, "Passdown actions"); }),
     // Phase 35D follow-up: the compact date selector on today (no Today button) and on another date (Today shown).
     ("P35D-Date-Today", () => new Fixture(), f => Go(f, AppSection.AssociatePassdown)),
+    // Phase 40: Admissions Placement (synthetic names, in-memory store), the Actions entry and the Morning Message table.
+    ("P40-Placement-Typical", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenPlacementCommand.Execute(null); Pump(10); Thread.Sleep(1500); Pump(20); }),
+    ("P40-Placement-Empty", () => new Fixture(placement: Phase40Fixtures.Store(empty: true)), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenPlacementCommand.Execute(null); Pump(10); }),
+    ("P40-Placement-Duplicate", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenPlacementCommand.Execute(null); Pump(10);
+        f.Vm.Associate.Placement!.Rows.First(r => r.LocationId == "toll-plaza").Open = "Synthetic Rivera"; Pump(10); Thread.Sleep(1500); Pump(20); }),
+    ("P40-Placement-Locations", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenPlacementCommand.Execute(null); Pump(10);
+        f.Vm.Associate.Placement!.EditLocationsCommand.Execute(null); Pump(10); }),
+    ("P40-Actions", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); OpenFlyout(f.Window, "Passdown actions"); }),
+    ("P40-MorningMessage", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenMorningMessageCommand.Execute(null); Pump(14); }),
     ("P35D-Date-OtherDay", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.PreviousDayCommand.Execute(null); Pump(12); }),
     ("P35D-Date-OtherDayCollapsed", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); Collapse(f); f.Vm.Associate.NextDayCommand.Execute(null); Pump(12); }),
     ("Associate-Notes", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.ShowNotesSectionCommand.Execute(null); Pump(8); }),
@@ -722,7 +731,8 @@ internal sealed class Fixture
 
     public Fixture(bool includedNote = false, bool emptyNotes = false, bool emptyHistory = false, SyncFixture sync = SyncFixture.Off, Carowinds.Passdown.Application.Shows.ShowScheduleView? dashboardShows = null, bool showPassPerks = true,
         PdfPreviewLayoutPreferences? preview = null, InterfaceMotionController? motion = null, DashboardVariant dashboardVariant = DashboardVariant.Typical,
-        string? weatherState = null, bool weatherExpanded = false, string? calendarWeatherState = null)
+        string? weatherState = null, bool weatherExpanded = false, string? calendarWeatherState = null,
+        Carowinds.Passdown.Application.Placement.IPlacementStore? placement = null)
     {
         var clock = new FakeClock(Fixtures.Now);
         var passPerks = Phase32Fixtures.Service();
@@ -794,7 +804,9 @@ internal sealed class Fixture
                 pdfPrintService: new FakePdfPrintService(),
                 pdfPreviewLayoutStore: new InMemoryPdfPreviewLayoutPreferenceStore(preview),
                 previewWorkScheduler: new InlinePreviewWorkScheduler(),
-                previewDelay: (_, _) => Task.CompletedTask),
+                previewDelay: (_, _) => Task.CompletedTask,
+                placementStore: placement,
+                calendarService: placement is null ? null : CalendarService),
             new OperationalNotesViewModel(notes, clock),
             new PassdownHistoryViewModel(history, new FakeFinalizedPassdownPdfRetrievalService()),
             new PersonalSyncSettingsViewModel(settingsService, new FakeSyncFolderPicker(), conflicts, coordinator, buildIdentity: build, diagnostics: diagnostics,

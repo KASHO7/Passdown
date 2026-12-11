@@ -3,6 +3,7 @@ using Carowinds.Passdown.Application.MorningMessage;
 using Carowinds.Passdown.Desktop.Services;
 using Carowinds.Passdown.Documents.Associate;
 using Carowinds.Passdown.Documents.MorningMessage;
+using Carowinds.Passdown.Documents.Placement;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
@@ -31,8 +32,10 @@ public sealed partial class MorningMessageViewModel : ObservableObject
     private readonly Func<MorningMessageSource?> _captureSource;
     private readonly ILogger? _logger;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+    private readonly Func<DateOnly, Task<PlacementTable?>>? _loadPlacement;
 
     private MorningMessageSource? _source;
+    private PlacementTable? _placement;
     private bool _isLoading;
     private bool _contentDirty;
     private bool _preferencesDirty;
@@ -45,7 +48,8 @@ public sealed partial class MorningMessageViewModel : ObservableObject
         IFormattedClipboardWriter? formattedWriter,
         Func<MorningMessageSource?> captureSource,
         ILogger? logger = null,
-        Func<TimeSpan, CancellationToken, Task>? saveDelay = null)
+        Func<TimeSpan, CancellationToken, Task>? saveDelay = null,
+        Func<DateOnly, Task<PlacementTable?>>? loadPlacement = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _clipboard = clipboard ?? throw new ArgumentNullException(nameof(clipboard));
@@ -53,6 +57,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
         _captureSource = captureSource ?? throw new ArgumentNullException(nameof(captureSource));
         _logger = logger;
         _delay = saveDelay ?? Task.Delay;
+        _loadPlacement = loadPlacement;
     }
 
     [ObservableProperty]
@@ -69,6 +74,13 @@ public sealed partial class MorningMessageViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IncludeDapPlacementHeading { get; set; } = true;
+
+    /// <summary>Phase 40 (spec §24A.6): the date's Admissions placement table under DAP/Placement (remembered).</summary>
+    [ObservableProperty]
+    public partial bool IncludePlacement { get; set; } = true;
+
+    /// <summary>Phase 40: shown only where Admissions Placement is available.</summary>
+    public bool CanIncludePlacement => _loadPlacement is not null;
 
     [ObservableProperty]
     public partial string DapNote { get; set; } = string.Empty;
@@ -121,16 +133,19 @@ public sealed partial class MorningMessageViewModel : ObservableObject
         {
             var preferences = await _store.LoadPreferencesAsync().ConfigureAwait(true);
             var content = await _store.LoadContentAsync(source.OperatingDate).ConfigureAwait(true);
+            var placement = await LoadPlacementAsync(source.OperatingDate).ConfigureAwait(true);
             if (generation != _openGeneration)
             {
                 return;
             }
 
             _source = source;
+            _placement = placement;
             OperatingDateText = source.OperatingDate.ToString("dddd, MMMM d, yyyy", CultureInfo.GetCultureInfo("en-US"));
             Greeting = preferences.Greeting;
             IncludeWeather = preferences.IncludeWeather;
             IncludeDapPlacementHeading = preferences.IncludeDapPlacementHeading;
+            IncludePlacement = preferences.IncludePlacement;
             DapNote = content.DapNote;
             BreakPlan = content.BreakPlan;
             Reminders = content.Reminders;
@@ -169,6 +184,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
     [RelayCommand]
     private async Task CopyFormattedAsync()
     {
+        await RefreshPlacementAsync().ConfigureAwait(true);
         if (BuildForCopy() is not { } document)
         {
             return;
@@ -199,6 +215,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
     [RelayCommand]
     private async Task CopyPlainTextAsync()
     {
+        await RefreshPlacementAsync().ConfigureAwait(true);
         if (BuildForCopy() is not { } document)
         {
             return;
@@ -272,7 +289,39 @@ public sealed partial class MorningMessageViewModel : ObservableObject
         source.Model,
         CurrentContent(),
         CurrentPreferences(),
-        source.Weather);
+        source.Weather,
+        _placement);
+
+    /// <summary>The latest saved placement for the open date (Placement may have been edited since opening).</summary>
+    private async Task RefreshPlacementAsync()
+    {
+        if (_source is { } source)
+        {
+            var placement = await LoadPlacementAsync(source.OperatingDate).ConfigureAwait(true);
+            if (_source?.OperatingDate == source.OperatingDate)
+            {
+                _placement = placement;
+            }
+        }
+    }
+
+    private async Task<PlacementTable?> LoadPlacementAsync(DateOnly date)
+    {
+        if (_loadPlacement is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await _loadPlacement(date).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogWarning("Placement for the Morning Message could not be read ({ExceptionType}).", ex.GetType().Name);
+            return null;
+        }
+    }
 
     private void RebuildPreview()
     {
@@ -290,7 +339,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
 
     private MorningMessageContent CurrentContent() => new(DapNote ?? string.Empty, BreakPlan ?? string.Empty, Reminders ?? string.Empty, OdNotes ?? string.Empty);
 
-    private MorningMessagePreferences CurrentPreferences() => new(Greeting ?? string.Empty, IncludeWeather, IncludeDapPlacementHeading);
+    private MorningMessagePreferences CurrentPreferences() => new(Greeting ?? string.Empty, IncludeWeather, IncludeDapPlacementHeading, IncludePlacement);
 
     private void SetStatus(string message, bool isError)
     {
@@ -303,6 +352,8 @@ public sealed partial class MorningMessageViewModel : ObservableObject
     partial void OnIncludeWeatherChanged(bool value) => OnPreferenceEdited();
 
     partial void OnIncludeDapPlacementHeadingChanged(bool value) => OnPreferenceEdited();
+
+    partial void OnIncludePlacementChanged(bool value) => OnPreferenceEdited();
 
     partial void OnDapNoteChanged(string value) => OnContentEdited();
 

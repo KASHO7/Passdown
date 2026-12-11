@@ -9,6 +9,8 @@ Verification states (`AssociateVerificationState`) project `LastKnownGood` per c
 
 Phase 39 adds two Application ports in `Application/MorningMessage`: `IMorningMessageStore` (local preferences and per-date message text; `MorningMessageContent`, `MorningMessagePreferences`) and `IFormattedClipboardWriter` (HTML plus plain text in one clipboard write). Infrastructure implements them (`Preferences/FileMorningMessageStore`, `Clipboard/WindowsFormattedClipboardWriter` with the pure `CfHtmlPayload`, Win32 `LibraryImport`, Windows only); Documents builds the message (`MorningMessage/MorningMessageBuilder` and the plain/HTML renderers) from `AssociatePassdownDocumentModel`, reusing `AssociateTeamsTextFormatter.OperationsSummaryLines`. No Domain change.
 
+Phase 40 adds `Application/Placement`: models (`PlacementLocation`, `PlacementAssignment`, `PlacementDay` with exactly four Breaker/Float slots, `PlacementDefaults`), the `IPlacementStore` port (locations, per-date load/save, fill-only-empty batch save, range, most recent earlier date, known names), `IPlacementWorkbookReader` with `PlacementLocationMatcher`, and `IImageClipboardWriter`. Infrastructure implements them (`Placement/FilePlacementStore`, `Placement/XlsxPlacementWorkbookReader`, and `WindowsFormattedClipboardWriter` also as the image writer with the pure `DibPayload`); Documents builds the table and picture (`Placement/PlacementTable`, `Placement/PlacementImageRenderer`). `MorningMessagePreferences` gains `IncludePlacement` (default on). No Domain change.
+
 ## Evidence and detailed implementation records
 
 - [phase31-dynamic-seasons-and-deals.md](../phase31-dynamic-seasons-and-deals.md)

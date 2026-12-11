@@ -15,8 +15,9 @@ public sealed record MorningMessageContent(string DapNote, string BreakPlan, str
 
 /// <summary>
 /// Phase 39 (spec §24): Morning Message settings remembered on this computer (not per date, never synchronized).
+/// Phase 40 (spec §24A.6) added <paramref name="IncludePlacement"/>: the date's placement table under DAP/Placement.
 /// </summary>
-public sealed record MorningMessagePreferences(string Greeting, bool IncludeWeather, bool IncludeDapPlacementHeading)
+public sealed record MorningMessagePreferences(string Greeting, bool IncludeWeather, bool IncludeDapPlacementHeading, bool IncludePlacement = true)
 {
     public const string DefaultGreeting = "Good Morning!";
 

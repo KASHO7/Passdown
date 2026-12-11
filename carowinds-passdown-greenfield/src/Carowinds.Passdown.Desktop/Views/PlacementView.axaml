@@ -1,0 +1,292 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Carowinds.Passdown.Desktop.ViewModels"
+             xmlns:converters="using:Carowinds.Passdown.Desktop.Converters"
+             x:Class="Carowinds.Passdown.Desktop.Views.PlacementView"
+             x:DataType="vm:PlacementViewModel">
+
+  <!-- Escape closes only while focus is inside the dialog (not a window-wide hot key). -->
+  <UserControl.KeyBindings>
+    <KeyBinding Gesture="Escape" Command="{Binding CloseCommand}" />
+  </UserControl.KeyBindings>
+
+  <UserControl.Styles>
+    <!-- The same quiet date bar as Associate Passdown's ‹ date › Today group (AssociateView.axaml), local to this dialog. -->
+    <Style Selector="Border.dateBar">
+      <Setter Property="Background" Value="{DynamicResource PassdownSurfaceSecondaryBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PassdownBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource PassdownRadiusControl}" />
+      <Setter Property="Padding" Value="2" />
+    </Style>
+    <Style Selector="Button.dateNavIcon, Button.dateTodayButton">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource PassdownTextPrimaryBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{DynamicResource PassdownRadiusSmall}" />
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.dateNavIcon">
+      <Setter Property="Width" Value="30" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.dateTodayButton">
+      <Setter Property="Padding" Value="10,4" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeMetadata}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.dateNavIcon:pointerover /template/ ContentPresenter, Button.dateTodayButton:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PassdownHoverBackgroundBrush}" />
+    </Style>
+    <Style Selector="Button.dateNavIcon:pressed /template/ ContentPresenter, Button.dateTodayButton:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PassdownPressedBackgroundBrush}" />
+    </Style>
+    <Style Selector="Path.navGlyph">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Stroke" Value="{DynamicResource PassdownAccentForegroundBrush}" />
+      <Setter Property="StrokeThickness" Value="1.8" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="StrokeJoin" Value="Round" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Placement grid: compact rows; a name placed twice on one shift gets a warning outline (and is listed in text). -->
+    <Style Selector="TextBlock.columnHeader">
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeMetadata}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
+    </Style>
+    <Style Selector="Border.nameCell">
+      <Setter Property="BorderThickness" Value="1.5" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="{DynamicResource PassdownRadiusControl}" />
+    </Style>
+    <Style Selector="Border.nameCell.duplicate">
+      <Setter Property="BorderBrush" Value="{DynamicResource PassdownWarningBrush}" />
+    </Style>
+    <Style Selector="AutoCompleteBox.name">
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="FilterMode" Value="Contains" />
+      <Setter Property="MinimumPrefixLength" Value="1" />
+      <Setter Property="MaxDropDownHeight" Value="220" />
+    </Style>
+    <Style Selector="Border.badge">
+      <Setter Property="Background" Value="{DynamicResource PassdownChipAccentBrush}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource PassdownRadiusSmall}" />
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </UserControl.Styles>
+
+  <!-- Phase 40 (spec §24A): Admissions Placement, a centered surface over the shell's scrim (the same pattern as the
+       Morning Message). Its date is its own: ‹ › and Today move only this editor, never the Passdown date, and never
+       retrieve. Left: the grid for this date. Right: the picture Copy Image will copy. -->
+  <Border x:Name="DialogSurface" MaxWidth="1180" MaxHeight="800" Margin="24" CornerRadius="8" BorderThickness="1"
+          BorderBrush="{DynamicResource PassdownDividerBrush}"
+          Background="{DynamicResource PassdownPopupSurfaceBrush}"
+          VerticalAlignment="Center"
+          KeyboardNavigation.TabNavigation="Cycle">
+    <Grid RowDefinitions="Auto,*,Auto">
+
+      <!-- Header: title, this editor's date navigation and park hours; Import / Edit locations / Close. -->
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="20,16,20,10">
+        <StackPanel Grid.Column="0" Spacing="8">
+          <TextBlock Text="Admissions Placement" FontSize="18" FontWeight="SemiBold" AutomationProperties.HeadingLevel="1" />
+          <WrapPanel Orientation="Horizontal" ItemSpacing="10" LineSpacing="6">
+            <Border Classes="dateBar" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Classes="dateNavIcon" Command="{Binding PreviousDayCommand}"
+                        AutomationProperties.Name="Previous day" ToolTip.Tip="Previous day">
+                  <Path Classes="navGlyph" Data="M 10,2 L 4,8 L 10,14" />
+                </Button>
+                <TextBlock Text="{Binding DateText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0" MinWidth="200"
+                           TextAlignment="Center"
+                           AutomationProperties.Name="{Binding DateText}" AutomationProperties.LiveSetting="Polite" />
+                <Button Classes="dateNavIcon" Command="{Binding NextDayCommand}"
+                        AutomationProperties.Name="Next day" ToolTip.Tip="Next day">
+                  <Path Classes="navGlyph" Data="M 6,2 L 12,8 L 6,14" />
+                </Button>
+                <Button Classes="dateTodayButton" Content="Today" Command="{Binding TodayCommand}"
+                        AutomationProperties.Name="Go to today" />
+              </StackPanel>
+            </Border>
+            <Border Classes="badge">
+              <TextBlock Text="{Binding DateBadgeText}" FontSize="12" FontWeight="SemiBold"
+                         Foreground="{DynamicResource PassdownChipAccentForegroundBrush}" />
+            </Border>
+            <TextBlock Text="{Binding HoursText}" Classes="muted" VerticalAlignment="Center" />
+          </WrapPanel>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+          <Button Content="Import from Excel…" Command="{Binding ImportCommand}" Classes="linkAction"
+                  IsVisible="{Binding CanImport}"
+                  AutomationProperties.Name="Import placement from Excel"
+                  AutomationProperties.HelpText="Reads one year's sheet of the placement workbook. Dates that already have a placement here are kept." />
+          <Button Content="Edit locations" Command="{Binding EditLocationsCommand}" Classes="linkAction"
+                  AutomationProperties.Name="Edit placement locations" />
+          <Button x:Name="CloseButton" Content="Close" Command="{Binding CloseCommand}" Classes="secondaryAction"
+                  AutomationProperties.Name="Close Admissions Placement" />
+        </StackPanel>
+      </Grid>
+
+      <!-- Body: placement grid and preview -->
+      <Grid Grid.Row="1" ColumnDefinitions="1.25*,*" ColumnSpacing="20" Margin="20,0,20,0" IsVisible="{Binding IsEditingPlacement}">
+        <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="4" Margin="0,0,8,12">
+            <TextBlock Text="The park is closed this date. You can still plan placement." Classes="muted" FontSize="12"
+                       IsVisible="{Binding IsParkClosed}" Margin="0,0,0,4" />
+            <Grid ColumnDefinitions="4,1.4*,*,*,Auto" ColumnSpacing="8" Margin="0,0,0,2">
+              <TextBlock Grid.Column="1" Text="Location" Classes="columnHeader" />
+              <TextBlock Grid.Column="2" Text="Open" Classes="columnHeader" />
+              <TextBlock Grid.Column="3" Text="Close" Classes="columnHeader" />
+              <TextBlock Grid.Column="4" Text="Closed" Classes="columnHeader" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Rows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PlacementRowViewModel">
+                  <Grid ColumnDefinitions="4,1.4*,*,*,Auto" ColumnSpacing="8" Margin="0,2">
+                    <Border Grid.Column="0" Background="{Binding ColorBrush}" CornerRadius="2" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Location}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="Hidden location" Classes="muted" FontSize="11" IsVisible="{Binding IsHiddenLocation}" />
+                    </StackPanel>
+                    <Border Grid.Column="2" Classes="nameCell" Classes.duplicate="{Binding OpenIsDuplicate}">
+                      <AutoCompleteBox Classes="name" Text="{Binding Open, Mode=TwoWay}" IsEnabled="{Binding IsEditable}"
+                                       ItemsSource="{Binding $parent[UserControl].((vm:PlacementViewModel)DataContext).KnownNames}"
+                                       AutomationProperties.Name="{Binding OpenAutomationName}" />
+                    </Border>
+                    <Border Grid.Column="3" Classes="nameCell" Classes.duplicate="{Binding CloseIsDuplicate}">
+                      <AutoCompleteBox Classes="name" Text="{Binding Close, Mode=TwoWay}" IsEnabled="{Binding IsEditable}"
+                                       ItemsSource="{Binding $parent[UserControl].((vm:PlacementViewModel)DataContext).KnownNames}"
+                                       AutomationProperties.Name="{Binding CloseAutomationName}" />
+                    </Border>
+                    <CheckBox Grid.Column="4" IsChecked="{Binding IsClosed}" HorizontalAlignment="Center" MinWidth="0"
+                              AutomationProperties.Name="{Binding ClosedAutomationName}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <TextBlock Text="Breaker / Float" Classes="subsectionTitle" Margin="0,10,0,2" />
+            <ItemsControl ItemsSource="{Binding Breakers}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <UniformGrid Columns="4" ColumnSpacing="8" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PlacementBreakerViewModel">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="{Binding Slot}" Classes="columnHeader" />
+                    <AutoCompleteBox Classes="name" Text="{Binding Name, Mode=TwoWay}"
+                                     ItemsSource="{Binding $parent[UserControl].((vm:PlacementViewModel)DataContext).KnownNames}"
+                                     AutomationProperties.Name="{Binding AutomationName}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <TextBlock Text="{Binding DuplicateWarning}" IsVisible="{Binding HasDuplicateWarning}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource PassdownWarningBrush}" FontSize="12" Margin="0,8,0,0"
+                       AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding DuplicateWarning}" />
+          </StackPanel>
+        </ScrollViewer>
+
+        <Grid Grid.Column="1" RowDefinitions="Auto,*" Margin="0,0,0,12">
+          <TextBlock Grid.Row="0" Text="Picture for Teams" Classes="subsectionTitle" Margin="0,0,0,4" AutomationProperties.HeadingLevel="2" />
+          <Border Grid.Row="1" BorderThickness="1" CornerRadius="6" Padding="10"
+                  BorderBrush="{DynamicResource PassdownDividerBrush}" Background="{DynamicResource PassdownPdfCanvasBrush}">
+            <Panel>
+              <ScrollViewer HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasPreview}">
+                <Image Source="{Binding PreviewPng, Converter={x:Static converters:PngBytesToBitmapConverter.Instance}}"
+                       Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Top"
+                       AutomationProperties.Name="Placement picture preview" />
+              </ScrollViewer>
+              <TextBlock IsVisible="{Binding ShowEmptyPreview}" Classes="muted" TextWrapping="Wrap"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" MaxWidth="260"
+                         Text="Nothing placed for this date yet. Add names, or copy them from an earlier date." />
+            </Panel>
+          </Border>
+        </Grid>
+      </Grid>
+
+      <!-- Body: Edit locations -->
+      <Grid Grid.Row="1" RowDefinitions="Auto,*,Auto" Margin="20,0,20,12" IsVisible="{Binding IsEditingLocations}">
+        <StackPanel Grid.Row="0" Spacing="2" Margin="0,0,0,8">
+          <TextBlock Text="Edit locations" Classes="subsectionTitle" AutomationProperties.HeadingLevel="2" />
+          <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                     Text="Rename, reorder or hide locations. Hiding keeps past placements; a hidden location still shows on a date that has names for it." />
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl ItemsSource="{Binding LocationEditors}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PlacementLocationEditorViewModel">
+                <Grid ColumnDefinitions="360,Auto,Auto,Auto" ColumnSpacing="8" Margin="0,2" HorizontalAlignment="Left">
+                  <TextBox Grid.Column="0" Text="{Binding Name}" MaxLength="80" AutomationProperties.Name="{Binding AutomationName}" />
+                  <CheckBox Grid.Column="1" Content="Hidden" IsChecked="{Binding IsHidden}" AutomationProperties.Name="Hide this location" />
+                  <Button Grid.Column="2" Classes="iconAction" ToolTip.Tip="Move up" AutomationProperties.Name="Move location up"
+                          Command="{Binding $parent[UserControl].((vm:PlacementViewModel)DataContext).MoveLocationUpCommand}"
+                          CommandParameter="{Binding}">
+                    <Path Classes="navGlyph" Data="M 2,10 L 8,4 L 14,10" />
+                  </Button>
+                  <Button Grid.Column="3" Classes="iconAction" ToolTip.Tip="Move down" AutomationProperties.Name="Move location down"
+                          Command="{Binding $parent[UserControl].((vm:PlacementViewModel)DataContext).MoveLocationDownCommand}"
+                          CommandParameter="{Binding}">
+                    <Path Classes="navGlyph" Data="M 2,6 L 8,12 L 14,6" />
+                  </Button>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
+          <Button Content="Add location" Command="{Binding AddLocationCommand}" Classes="secondaryAction" />
+          <Button Content="Cancel" Command="{Binding CancelLocationsCommand}" Classes="secondaryAction" />
+          <Button Content="Save locations" Command="{Binding SaveLocationsCommand}" Classes="primaryAction" />
+        </StackPanel>
+      </Grid>
+
+      <!-- Body: Import preview -->
+      <StackPanel Grid.Row="1" Spacing="10" Margin="20,0,20,12" MaxWidth="720" HorizontalAlignment="Left" IsVisible="{Binding IsImporting}">
+        <TextBlock Text="Import from Excel" Classes="subsectionTitle" AutomationProperties.HeadingLevel="2" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="Sheet" VerticalAlignment="Center" />
+          <ComboBox ItemsSource="{Binding ImportSheets}" SelectedItem="{Binding ImportSheet}" MinWidth="120"
+                    AutomationProperties.Name="Workbook sheet to import" />
+        </StackPanel>
+        <TextBlock Text="{Binding ImportSummary}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                   AutomationProperties.Name="{Binding ImportSummary}" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="Cancel" Command="{Binding CancelImportCommand}" Classes="secondaryAction" />
+          <Button Content="Import" Command="{Binding ConfirmImportCommand}" Classes="primaryAction" IsEnabled="{Binding CanConfirmImport}"
+                  AutomationProperties.Name="Import these dates" />
+        </StackPanel>
+      </StackPanel>
+
+      <!-- Footer -->
+      <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource PassdownDividerBrush}" Padding="20,10,20,14">
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+          <TextBlock Grid.Column="0" Text="{Binding StatusMessage}" IsVisible="{Binding HasStatusMessage}"
+                     Classes.muted="{Binding !StatusIsError}" Classes.copyError="{Binding StatusIsError}"
+                     TextWrapping="Wrap" VerticalAlignment="Center"
+                     AutomationProperties.LiveSetting="Polite"
+                     AutomationProperties.Name="{Binding StatusMessage}" />
+          <Button Grid.Column="1" Content="Copy from previous" Command="{Binding CopyFromPreviousCommand}"
+                  Classes="secondaryAction" IsVisible="{Binding IsEditingPlacement}"
+                  AutomationProperties.Name="Copy placement from the previous date"
+                  AutomationProperties.HelpText="Replaces this date's placement with the most recent earlier date's." />
+          <Button Grid.Column="2" Content="Copy week to next week" Command="{Binding CopyWeekToNextWeekCommand}"
+                  Classes="secondaryAction" IsVisible="{Binding IsEditingPlacement}"
+                  AutomationProperties.Name="Copy this week's placement to next week"
+                  AutomationProperties.HelpText="Fills only next week's dates that have no placement yet." />
+          <Button Grid.Column="3" x:Name="CopyImageButton" Content="Copy Image" Command="{Binding CopyImageCommand}"
+                  Classes="primaryAction" IsVisible="{Binding IsEditingPlacement}"
+                  AutomationProperties.Name="Copy placement picture for Teams" />
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</UserControl>

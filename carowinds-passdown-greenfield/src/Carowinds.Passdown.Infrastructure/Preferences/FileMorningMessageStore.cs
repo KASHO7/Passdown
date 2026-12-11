@@ -39,7 +39,8 @@ public sealed class FileMorningMessageStore(string filePath, ILogger<FileMorning
             : new MorningMessagePreferences(
                 stored.Greeting ?? builtIn.Greeting,
                 stored.IncludeWeather ?? builtIn.IncludeWeather,
-                stored.IncludeDapPlacementHeading ?? builtIn.IncludeDapPlacementHeading);
+                stored.IncludeDapPlacementHeading ?? builtIn.IncludeDapPlacementHeading,
+                stored.IncludePlacement ?? builtIn.IncludePlacement);
     }
 
     public Task SavePreferencesAsync(MorningMessagePreferences preferences, CancellationToken cancellationToken = default)
@@ -47,7 +48,7 @@ public sealed class FileMorningMessageStore(string filePath, ILogger<FileMorning
         ArgumentNullException.ThrowIfNull(preferences);
         return UpdateAsync(file => file with
         {
-            Preferences = new PreferencesEntry(preferences.Greeting, preferences.IncludeWeather, preferences.IncludeDapPlacementHeading),
+            Preferences = new PreferencesEntry(preferences.Greeting, preferences.IncludeWeather, preferences.IncludeDapPlacementHeading, preferences.IncludePlacement),
         }, cancellationToken);
     }
 
@@ -152,7 +153,7 @@ public sealed class FileMorningMessageStore(string filePath, ILogger<FileMorning
     /// <summary>The file's shape; nullable members so a missing value falls back to its default.</summary>
     private sealed record StoreFile(PreferencesEntry? Preferences, Dictionary<string, ContentEntry?>? Dates);
 
-    private sealed record PreferencesEntry(string? Greeting, bool? IncludeWeather, bool? IncludeDapPlacementHeading);
+    private sealed record PreferencesEntry(string? Greeting, bool? IncludeWeather, bool? IncludeDapPlacementHeading, bool? IncludePlacement = null);
 
     private sealed record ContentEntry(string? DapNote, string? BreakPlan, string? Reminders, string? OdNotes);
 }

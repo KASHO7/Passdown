@@ -48,6 +48,9 @@
               <CheckBox Content="Include DAP/Placement heading" IsChecked="{Binding IncludeDapPlacementHeading}"
                         AutomationProperties.Name="Include DAP and Placement heading"
                         AutomationProperties.HelpText="Attach the DAP and placement images in Teams under this heading." />
+              <CheckBox Content="Include placement table" IsChecked="{Binding IncludePlacement}" IsVisible="{Binding CanIncludePlacement}"
+                        AutomationProperties.Name="Include placement table"
+                        AutomationProperties.HelpText="Adds this date's Admissions Placement under DAP/Placement, as a table when copied formatted." />
               <TextBox Text="{Binding DapNote}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44" MaxLength="2000"
                        PlaceholderText="Optional DAP/Placement note"
                        AutomationProperties.Name="DAP and Placement note" />

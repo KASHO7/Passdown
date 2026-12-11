@@ -109,6 +109,7 @@ The application includes:
 9. PDF Preview and Document Output.
 10. Application Updates.
 11. Morning Message (the team-lead Teams message, opened from Associate Passdown; §24) — approved 2026-12-10, see §4.4.
+12. Admissions Placement (daily placement planning, opened from Associate Passdown; §24A) — approved 2026-12-10, see §4.4.
 
 Some capabilities are integrated into other workspaces rather than exposed as independent navigation destinations.
 
@@ -137,6 +138,8 @@ Preserve compatibility safeguards required for existing installations and histor
 Weather information (§6.6) is approved by the product owner (2026-11-27, recorded in `docs/phase37a-weather-source-architecture-plan.md`). It is not active functionality until an implementation milestone delivers it and that milestone is validated and approved for release. Do not describe it as available before then. Status (2026-11-28): implemented, Windows-accepted as part of the integrated Phase 37E2 test build and released in RC.15 (`0.1.0-rc.15`, GitHub prerelease published 2026-11-28; `docs/releases/rc15-release-preparation.md` §21) (§6.6).
 
 The Morning Message (§24) is approved by the product owner (2026-12-10). It is not active functionality until its implementation is validated on Windows, accepted by the product owner and released. Do not describe it as available before then.
+
+Admissions Placement (§24A) is approved by the product owner (2026-12-10). The same condition applies. The owner may still decide not to keep it; `checkpoint/pre-admissions-placement` marks the source state without it.
 
 ---
 
@@ -1560,6 +1563,17 @@ These criteria apply once the Morning Message (§24) is implemented:
 - The weather line shows temperature, condition and rain chance without source, time or parentheses, and is left out when no forecast exists.
 - Message-only text is kept per date on this computer, is never synchronized, and the retired Builder's files and sync folder are left untouched.
 
+### 22.15 Admissions Placement (approved 2026-12-10; not yet released)
+
+These criteria apply once Admissions Placement (§24A) is implemented:
+
+- Any date, past, today or future, can be opened and edited; moving between dates in the editor never changes the Passdown date and never retrieves online data.
+- Each date's placement is kept on this computer with no expiry, is never synchronized and is never written to logs.
+- Copy from previous fills an empty or current date from the most recent earlier placement; Copy week to next week never overwrites a date that already has a placement.
+- The same name in two locations on one shift is flagged without blocking.
+- The placement image shows only locations with names, leaves out locations closed all day, and pastes into Microsoft Teams on the same Windows computer.
+- Import reads the workbook without changing it, previews what it found, and never overwrites a date that already has a placement.
+
 ---
 
 ## 23. Deferred Manager Passdown requirements
@@ -1631,7 +1645,7 @@ The Morning Message is the daily Microsoft Teams post for team leads. It is asse
 
 1. Greeting — a remembered preference ("Good Morning!" by default).
 2. Operations — park hours, Avenue and North Gate times, projected attendance, pre-solds and Early Ride Time, with the same wording and omission rules as Copy for Teams (§15.6), then a Weather line (§24.5).
-3. DAP/Placement — a heading (on by default, can be switched off) and an optional note. Images are attached in Teams by the user; the message carries no images.
+3. DAP/Placement — a heading (on by default, can be switched off), an optional note and, when Include placement is on (the default) and the date has a placement, the placement table (§24A.6). Images are attached in Teams by the user; the message carries no images.
 4. Prices — the Daily Admission and Fast Lane products selected for the PDF, with the PDF's names and effective prices. Prices that could not be re-verified today are shown as the last confirmed official prices with a note saying so. Prices are never invented.
 5. Tentative Break Plan — message-only text.
 6. Reminders — message-only text. Lines starting with "- ", "* " or "• " become bullets; an indented bullet becomes a sub-bullet.
@@ -1647,7 +1661,7 @@ A section with nothing to show is left out. Passdown values are read-only in the
 
 ### 24.6 Copying
 
-- Copy Formatted places formatted text (bold labels, coloured section headings, bullets) together with the same words as plain text. Copy Plain Text places plain text only.
+- Copy Formatted places formatted text (bold labels, coloured section headings, bullets, a blank line between sections) together with the same words as plain text. Copy Plain Text places plain text only.
 - If formatted copy is unavailable or fails, the plain text is copied and the user is told.
 - Copying never checks online, saves the passdown draft, finalizes or changes the date.
 
@@ -1660,7 +1674,7 @@ A section with nothing to show is left out. Passdown values are read-only in the
 
 ### 24.8 Out of scope
 
-The placement grid, images inside the message, section re-ordering, Daily Feature in the message and Morning Message synchronization are not part of this approval.
+Images inside the message, section re-ordering, Daily Feature in the message and Morning Message synchronization are not part of this approval. The placement grid was approved separately (§24A).
 
 ### 24.9 Retired Morning Message Builder (historical)
 
@@ -1673,6 +1687,60 @@ The Phase 29–30 Builder was retired on 2026-10-23. The following must not be r
 Preserve required compatibility safeguards for historical local and synchronized files.
 
 Retirement is not an instruction to delete historical user information.
+
+---
+
+## 24A. Admissions Placement
+
+### 24A.1 Status and approval
+
+Approved by the product owner on 2026-12-10 (`docs/phase40-admissions-placement.md`), to replace preparing the daily Admissions placement in an Excel workbook. Status: approved, implementation in progress; not active until §4.4 is satisfied. The owner may decide not to keep it; the branch `checkpoint/pre-admissions-placement` marks the source without it.
+
+### 24A.2 Access and dates
+
+- Opened from Associate Passdown → Actions → Placement…, as an overlay; it is not a navigation section.
+- It opens on the date open in Associate Passdown and has its own previous, next and today controls. Any date can be edited, including future dates, so placement can be planned ahead.
+- Moving between dates in the editor never changes the Passdown date, never retrieves online data and never saves the passdown draft.
+- The park hours shown for each date come from saved official data only. A date the park is closed is marked as closed; placement can still be entered.
+
+### 24A.3 Content
+
+- One row per location with an Open and a Close name, and a Closed choice for the location that day.
+- Breaker / Float: four slots, AM 1, AM 2, PM 1 and PM 2.
+- Names are free text. Suggestions come from names already used in placements on this computer.
+- The same name in two locations on the same shift is flagged; it does not block saving or copying.
+
+### 24A.4 Locations
+
+- The default locations are those of the Admissions placement workbook: Admissions One, Access Control (1220), Guest Services (1230), Waterpark Gate (1250), Toll Plaza (1260), Sales (1240), South Gate (1270), Guest Experience (1280), Lost & Found (1285), Training and Administration / Office.
+- Locations can be added, renamed, reordered and hidden from the Placement editor. Hiding a location keeps its past placements; a hidden location is not offered for new dates but still shows on a date that has names for it.
+
+### 24A.5 Planning helpers
+
+- Copy from previous replaces the open date's placement with the most recent earlier date that has one. It says which date it copied.
+- Copy week to next week copies the open date's Monday–Sunday week into the following week, only into dates with no placement. It says how many dates were filled and how many were left as they were.
+
+### 24A.6 Output
+
+- Copy placement image places a picture of the placement table on the clipboard for pasting into Teams. It shows the date and park hours, then each location with names, then Breaker / Float. Locations closed all day and locations with no names are left out. The picture follows the application's visual style.
+- When Include placement is on in the Morning Message (§24.4), the same table appears under the DAP/Placement heading: as a table in Copy Formatted and as one line per location in plain text.
+- If the picture cannot be placed on the clipboard, the user is told; nothing else is copied in its place.
+
+### 24A.7 Import from the workbook
+
+- Reads one year's sheet (for example `2026`) of an `.xlsx` workbook the user chooses: dates in column A, each location's Open and Close names in the columns under its name, and Breaker / Float AM 1–PM 2.
+- Reads only stored cell values; formulas are not evaluated. The workbook is never changed.
+- Shows a summary before saving (dates found, dates that already have a placement, columns it could not match). It fills only dates with no placement, so running it again is safe.
+
+### 24A.8 Storage and privacy
+
+- Placement is saved per date on this computer with no expiry, so earlier dates stay available to refer back to (product-owner decision, 2026-12-10).
+- It is never synchronized and its names are never written to logs.
+- It is separate from the passdown draft, the PDF, History and official data. The PDF is unchanged.
+
+### 24A.9 Out of scope
+
+Staffing schedules and hours, a manager view, sharing placement with other people, import of years other than the chosen sheet, departments other than Admissions and synchronization.
 
 ---
 

@@ -1,7 +1,9 @@
 using Carowinds.Passdown.Application.Associate;
 using Carowinds.Passdown.Application.MorningMessage;
+using Carowinds.Passdown.Application.Placement;
 using Carowinds.Passdown.Documents.Associate;
 using Carowinds.Passdown.Documents.MorningMessage;
+using Carowinds.Passdown.Documents.Placement;
 using Carowinds.Passdown.Domain.Ert;
 
 namespace Carowinds.Passdown.Documents.Tests.MorningMessage;
@@ -206,5 +208,45 @@ public sealed class MorningMessageBuilderTests
             .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 
         Assert.Equal(Words(MorningMessagePlainTextRenderer.Render(document)), Words(MorningMessageHtmlRenderer.Render(document)));
+    }
+
+    // Phase 40 (spec §24.4 item 3, §24.6, §24A.6): section spacing and the placement table.
+    private static PlacementTable Placement(DateOnly? date = null) => PlacementTableBuilder.Build(
+        date ?? Date, "12:00 PM - 9:00 PM", PlacementDefaults.Locations,
+        new PlacementDay([new PlacementAssignment("admissions-one", "Sample A", "Sample <B>", false)], ["Sample F", "", "", ""]));
+
+    [Fact]
+    public void Html_PutsABlankParagraphBetweenSections()
+    {
+        var html = MorningMessageHtmlRenderer.Render(Build());
+
+        Assert.Contains(MorningMessageHtmlRenderer.SectionGap, html, StringComparison.Ordinal);
+        Assert.False(html.StartsWith(MorningMessageHtmlRenderer.SectionGap, StringComparison.Ordinal));
+        Assert.DoesNotContain(MorningMessageHtmlRenderer.SectionGap + MorningMessageHtmlRenderer.SectionGap, html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PlacementTable_JoinsTheDapSection_InBothRenderings_Encoded()
+    {
+        var document = MorningMessageBuilder.Build(Model(), Content, MorningMessagePreferences.BuiltIn, Weather(), Placement());
+
+        var plain = MorningMessagePlainTextRenderer.Render(document);
+        Assert.Contains("DAP/Placement\r\nAdmissions One: Open Sample A · Close Sample <B>\r\nBreaker / Float: AM 1 Sample F", plain, StringComparison.Ordinal);
+        var html = MorningMessageHtmlRenderer.Render(document);
+        Assert.Contains("<table", html, StringComparison.Ordinal);
+        Assert.Contains("Sample &lt;B&gt;", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Sample <B>", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PlacementTable_IsLeftOut_WhenSwitchedOff_EmptyOrForAnotherDate()
+    {
+        static string Plain(MorningMessagePreferences preferences, PlacementTable table) =>
+            MorningMessagePlainTextRenderer.Render(MorningMessageBuilder.Build(Model(), Content, preferences, Weather(), table));
+
+        Assert.DoesNotContain("Admissions One", Plain(MorningMessagePreferences.BuiltIn with { IncludePlacement = false }, Placement()), StringComparison.Ordinal);
+        Assert.DoesNotContain("Admissions One", Plain(MorningMessagePreferences.BuiltIn, Placement(Date.AddDays(1))), StringComparison.Ordinal);
+        Assert.DoesNotContain("Breaker", Plain(MorningMessagePreferences.BuiltIn,
+            PlacementTableBuilder.Build(Date, null, PlacementDefaults.Locations, PlacementDay.Empty)), StringComparison.Ordinal);
     }
 }

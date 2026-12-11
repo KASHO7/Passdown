@@ -20,7 +20,8 @@ public static class MorningMessageBuilder
         AssociatePassdownDocumentModel model,
         MorningMessageContent content,
         MorningMessagePreferences preferences,
-        PdfWeatherOutlook? weather)
+        PdfWeatherOutlook? weather,
+        Placement.PlacementTable? placement = null)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(content);
@@ -36,7 +37,12 @@ public static class MorningMessageBuilder
 
         sections.Add(Operations(model, preferences, weather, notices));
 
-        var dapLines = FreeText(content.DapNote, labelled: false);
+        var dapLines = FreeText(content.DapNote, labelled: false).ToList();
+        if (preferences.IncludePlacement && placement is { IsEmpty: false } table && table.Date == model.OperatingDate)
+        {
+            dapLines.Add(new MorningMessagePlacementTable(table));
+        }
+
         if (preferences.IncludeDapPlacementHeading || dapLines.Count > 0)
         {
             sections.Add(new MorningMessageSection(MorningMessageSectionKind.DapPlacement, "DAP/Placement", MorningMessageAccent.None, dapLines));

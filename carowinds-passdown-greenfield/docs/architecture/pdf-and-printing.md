@@ -8,6 +8,8 @@ QuestPDF generates shared document bytes; PDFium rasterizes live preview and sup
 
 **Morning Message text (Phase 39).** `Documents/MorningMessage` renders the Morning Message as plain text and an HTML fragment for the clipboard. It uses no QuestPDF, adds no template and does not touch the PDF pipeline, preview or finalization.
 
+**Admissions Placement picture (Phase 40).** `Documents/Placement` builds a `PlacementTable` (`PlacementTableBuilder`: open, non-empty locations in list order, workbook colours, plain lines and an HTML table for the Morning Message) and `PlacementImageRenderer` draws it as a PNG with QuestPDF's image generation (one continuous page, 520 pt wide, 192 dpi, embedded Lato registered by the Associate generator's static constructor). It is a separate small document, not a Passdown template: the Passdown PDF, preview scheduling, finalization and stored PDFs are unchanged. The Desktop copier decodes the PNG and Infrastructure writes the registered "PNG" format plus CF_DIB on Windows only.
+
 ## Evidence and detailed implementation records
 
 - [phase33-live-pdf-preview-printing.md](../phase33-live-pdf-preview-printing.md)

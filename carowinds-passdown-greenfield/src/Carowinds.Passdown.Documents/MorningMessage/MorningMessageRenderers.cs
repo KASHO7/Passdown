@@ -44,6 +44,9 @@ public static class MorningMessagePlainTextRenderer
                 case MorningMessageBullet bullet:
                     lines.Add(bullet.Level > 1 ? $"    ◦ {bullet.Text}" : $"• {bullet.Text}");
                     break;
+                case MorningMessagePlacementTable placement:
+                    lines.AddRange(Placement.PlacementTableBuilder.PlainLines(placement.Table));
+                    break;
             }
         }
 
@@ -53,8 +56,9 @@ public static class MorningMessagePlainTextRenderer
 
 /// <summary>
 /// Phase 39: the Morning Message as an HTML fragment for Copy Formatted. Uses only tags Teams keeps on paste
-/// (<c>p, br, b, i, span, ul, li</c>) with inline colours; every piece of text is HTML-encoded. The Desktop clipboard
-/// writer wraps this fragment in the platform's clipboard format.
+/// (<c>p, br, b, i, span, ul, li</c>, and since Phase 40 <c>table</c> for placement) with inline colours; every piece of
+/// text is HTML-encoded. Teams drops paragraph margins on paste, so sections are separated by an empty paragraph
+/// (Phase 40 fix). The Desktop clipboard writer wraps this fragment in the platform's clipboard format.
 /// </summary>
 public static class MorningMessageHtmlRenderer
 {
@@ -62,13 +66,21 @@ public static class MorningMessageHtmlRenderer
     {
         ArgumentNullException.ThrowIfNull(document);
         var html = new StringBuilder();
-        foreach (var section in document.Sections)
+        for (var i = 0; i < document.Sections.Count; i++)
         {
-            RenderSection(html, section);
+            if (i > 0)
+            {
+                html.Append(SectionGap);
+            }
+
+            RenderSection(html, document.Sections[i]);
         }
 
         return html.ToString();
     }
+
+    /// <summary>The blank line between sections (Teams keeps an empty paragraph that holds a non-breaking space).</summary>
+    public const string SectionGap = "<p>&nbsp;</p>";
 
     public static string? ColorOf(MorningMessageAccent accent) => accent switch
     {
@@ -106,6 +118,10 @@ public static class MorningMessageHtmlRenderer
             FlushBullets(html, bullets);
             switch (block)
             {
+                case MorningMessagePlacementTable placement:
+                    FlushParagraph(html, paragraph);
+                    html.Append(Placement.PlacementTableBuilder.HtmlTable(placement.Table));
+                    break;
                 case MorningMessageSubheading subheading:
                     FlushParagraph(html, paragraph);
                     paragraph.Add(Bold(subheading.Text, MorningMessageAccent.None));

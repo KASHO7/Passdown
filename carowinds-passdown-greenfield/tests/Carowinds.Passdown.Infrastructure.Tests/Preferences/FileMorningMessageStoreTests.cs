@@ -50,6 +50,15 @@ public sealed class FileMorningMessageStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task IncludePlacement_DefaultsOn_AndSurvivesARestart()
+    {
+        Assert.True((await NewStore().LoadPreferencesAsync()).IncludePlacement);
+        await NewStore().SavePreferencesAsync(MorningMessagePreferences.BuiltIn with { IncludePlacement = false });
+
+        Assert.False((await NewStore().LoadPreferencesAsync()).IncludePlacement);
+    }
+
+    [Fact]
     public async Task SavingEmptyContent_RemovesTheDate()
     {
         var store = NewStore();
