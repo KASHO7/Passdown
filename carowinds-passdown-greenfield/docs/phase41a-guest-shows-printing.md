@@ -7,7 +7,7 @@ Not pushed, merged, tagged or released.
 |---|---|
 | Branch | `feature/admissions-placement` |
 | Starting commit | `841f0de` (Phase 40D/40E; owner-accepted on Windows per the Phase 41A brief) |
-| Implementation commit | see §9 (the commit containing this record) |
+| Implementation commit | `e3913e3` (this record's §9 package details were added in a docs-only follow-up commit) |
 | Reviewed source baseline | `841f0de` + this phase's changes (all in the implementation commit) |
 | Dirty-tree caveats | `docs/phase38a-github-repository-file-audit.md` was already staged before this phase, is unrelated and was left untouched and uncommitted |
 | Authorization | Owner brief "Carowinds Operations — Phase 41A, Guest-Friendly Daily Shows Printing" (2026-12-11), an RC.16 development feature |
@@ -146,7 +146,23 @@ the UI thread, and are released on close.
 
 ## 9. Windows local-test package
 
-Recorded in the follow-up commit after building from the implementation commit.
+| Item | Value |
+|---|---|
+| Label | `RC16-Phase41A-LOCALTEST` (new folder; Phase 40E1 and every other earlier package untouched) |
+| Built from | `e3913e3` (clean tree apart from the unrelated staged `docs/phase38a-github-repository-file-audit.md`) |
+| Version shown in the app | `0.1.0-rc.16-LOCALTEST.phase41a` |
+| ZIP | `artifacts/local-test/RC16-Phase41A-LOCALTEST/LOCAL-ONLY-RC16-Phase41A-LOCALTEST-win-x64.zip` |
+| SHA-256 | `64224d858a95d6237bd3b0e23258883bba4fadc2ae8c806b0c8cdcfb961282de` |
+| Size | 77,383,054 bytes (73.8 MB), 308 files |
+| Command | `pwsh` 7.6.10: `Build-PortableRelease.ps1 -LocalTestLabel RC16-Phase41A-LOCALTEST -LocalTestVersion 0.1.0-rc.16-LOCALTEST.phase41a` |
+
+Checks after the build:
+
+- Release-content validation passed for the folder and the ZIP (script output).
+- `CAROWINDS_RELEASE_ZIP=<zip>` with the `RealReleaseZip` and `RepositoryGuards` filters: 32 passed, 0 failed.
+- The ZIP contains no database, WAL/SHM, draft, sync, key or signature files.
+- A SHA-256 listing of every file under `artifacts/releases` and `artifacts/local-test`, excluding the new folder, is identical before and after the build (6,291 files), so RC.15 assets and Phase 40E1 are unchanged.
+- This is an unsigned local-only test package, not a release; nothing was signed, tagged, pushed or published.
 
 ## 10. Windows checklist (pending — owner)
 
