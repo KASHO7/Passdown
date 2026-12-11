@@ -256,3 +256,37 @@ needs no change (tests and this record only). The phase's status lines in §8 ar
 
 If the owner still sees a missing section with both switches on and a show ticked, the date, the template, which
 preview, and a screenshot of the Season Passes rows and the Shows list are needed to investigate further.
+
+### 12.1 Owner re-verification package
+
+| Item | Value |
+|---|---|
+| Label | `RC16-Phase41A2-LOCALTEST` (new folder; `RC16-Phase41A-LOCALTEST`, Phase 40E1 and every earlier package untouched) |
+| Built from | `fe6b428` (app source identical to `e3913e3`; this build adds only tests and this record, so app behaviour matches Phase 41A) |
+| Version shown in the app | `0.1.0-rc.16-LOCALTEST.phase41a2` |
+| ZIP | `artifacts/local-test/RC16-Phase41A2-LOCALTEST/LOCAL-ONLY-RC16-Phase41A2-LOCALTEST-win-x64.zip` |
+| SHA-256 | `03ea54d07154d7dd5d9484f101a2374ebe3cab966805d86365a9b3276c355099` |
+| Size | 77,383,729 bytes (73.8 MB), 308 files |
+
+Checks after the build: the script's release validation passed for the folder and the ZIP. The `RealReleaseZip`
+check and the repository guards: 32 passed, 0 failed. The ZIP has no database, WAL/SHM, draft, sync or key files.
+The sorted SHA-256 listing of all 6,857 files under `artifacts/releases` and `artifacts/local-test`, excluding the
+new folder, is identical before and after the build. The package is unsigned and local-only.
+
+Windows re-check (owner):
+
+1. Settings → Passdown Preferences: note whether **Season Passes** and **Shows** start checked. The built-in
+   default is off for both.
+2. Open the Passdown for a date with a show schedule, then **Check Online** for that date (selecting a date never
+   retrieves). The Shows page should list shows with times.
+3. Products: turn **Season Passes** on under Include in Passdown and make sure the Season Pass rows are ticked.
+   Expected: Season Passes appear in the live preview.
+4. Shows: turn **Include in Passdown** on and tick one or more shows (or **Select all**). Expected: those shows
+   appear in the live preview.
+5. Switch the template to Classic, Modern and Compact. Expected: both sections appear in each.
+6. Turn either section off. Expected: only that section disappears.
+7. Open **Print Shows**. Expected: the date's whole show schedule, with no Season Passes. Print and Save PDF give
+   the same document.
+8. Close Print Shows. Expected: the live preview, both switches and the save status are unchanged.
+9. If a section is still missing after steps 3–4, send the date, template, which preview, and a screenshot of the
+   Season Passes rows and the Shows list.
