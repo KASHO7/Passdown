@@ -109,7 +109,7 @@ The application includes:
 9. PDF Preview and Document Output.
 10. Application Updates.
 11. Morning Message (the team-lead Teams message, opened from Associate Passdown; §24) — approved 2026-12-10, see §4.4.
-12. Admissions Placement (placement planning by day, week and month; its own navigation section; §24A) — approved 2026-12-10, redesign approved the same day, see §4.4.
+12. Admissions Placement (placement planning by day and week with an overview, and location operating rules; its own navigation section; §24A) — approved 2026-12-10, redesign approved the same day, Phase 40C refinement approved 2026-12-11, see §4.4.
 
 Some capabilities are integrated into other workspaces rather than exposed as independent navigation destinations.
 
@@ -1567,13 +1567,18 @@ These criteria apply once the Morning Message (§24) is implemented:
 
 These criteria apply once Admissions Placement (§24A) is implemented:
 
-- Placement is its own navigation section, after Passdown. It opens in Week view and offers Day, Week and Month views.
+- Placement is its own navigation section, after Passdown. It opens in Week view and offers Day, Week and Month views. (Superseded by Phase 40C, owner-approved 2026-12-11: it opens in Day view and offers Day, Week and Overview; see §24A.13.)
 - Any date, past, today or future, can be opened and edited in Day or Week view; moving between dates never changes the Passdown date and never retrieves online data.
-- Week and Month views show each date's park hours from saved official data; Week view marks unfilled spots on dates the park is open.
+- Week and Month views show each date's park hours from saved official data; Week view marks unfilled spots on dates the park is open. (Superseded by Phase 40C: Day, Week and Overview show park hours from saved official data; unfilled tints and "spots to fill" counts are retired for factual counts.)
 - Each date's placement is kept on this computer with no expiry, is never synchronized and is never written to logs.
 - Copy from previous fills an empty or current date from the most recent earlier placement; Copy week to next week never overwrites a date that already has a placement.
 - The same name in two locations on one shift is flagged without blocking.
-- The placement picture lists every location that is not hidden (closed ones as Closed, unfilled ones with a dash) and pastes into Microsoft Teams on the same Windows computer.
+- The placement picture lists every location that is not hidden (closed ones as Closed, unfilled ones with a dash) and pastes into Microsoft Teams on the same Windows computer. (Superseded by the Phase 40C board, §24A.6: locations with names as panels, closed locations as a "Closed" list, empty open locations left out; it still pastes into Teams.)
+- Phase 40C (approved 2026-12-11): each location's status follows its operating rule, the date's choices and the effective park operation from saved official data, with the reason in words; rules never fill in names, and empty locations are never reported as unfilled.
+- Phase 40C: a location a rule closes takes no new names until opened for the date; names already there are kept and shown as a conflict.
+- Phase 40C: Week hides confirmed park-closed dates with nothing placed (never buyout, manual-hours, unknown-hours or planned dates) and can show them again; Overview lists upcoming dates, saved history and search results, and opens a date in Day view without changing the Passdown date.
+- Phase 40C: copies skip locations closed on the destination and confirmed park-closed dates, never carry Closed choices, and report what was skipped.
+- Phase 40C: a placement file from Phase 40 opens unchanged with no rules file; rules live in their own file, so returning to an earlier build keeps every placement.
 - With Include placement on, Copy Formatted carries the placement picture inside the Morning Message; Copy Picture copies the picture alone.
 - Import reads the workbook without changing it, previews what it found, and never overwrites a date that already has a placement.
 
@@ -1697,24 +1702,24 @@ Retirement is not an instruction to delete historical user information.
 
 ### 24A.1 Status and approval
 
-Approved by the product owner on 2026-12-10 (`docs/phase40-admissions-placement.md`), to replace preparing the daily Admissions placement in an Excel workbook. Status: approved, implementation in progress; not active until §4.4 is satisfied. The owner may decide not to keep it; the branch `checkpoint/pre-admissions-placement` marks the source without it.
+Approved by the product owner on 2026-12-10 (`docs/phase40-admissions-placement.md`), to replace preparing the daily Admissions placement in an Excel workbook. Status: approved, implementation in progress; not active until §4.4 is satisfied. The owner may decide not to keep it; the branch `checkpoint/pre-admissions-placement` marks the source without it. The Phase 40C refinement (§24A.10–13, approved 2026-12-11) is implemented locally and awaits Windows validation and owner acceptance; `checkpoint/pre-placement-refinement` marks the source before it.
 
 ### 24A.2 Access, views and dates
 
 Redesign approved by the product owner on 2026-12-10 after testing the first version on Windows ("i don't want to do it day by day i want like a zoomed out versions of it"; "move the placement next to passdown, calendar, history"). The first version (an overlay opened from Associate Passdown → Actions) is superseded and kept in commit `3378235`.
 
 - Placement is a navigation section, after Passdown in the sidebar. Associate Passdown no longer has a Placement action.
-- It opens in **Week** view on the current week. A Day / Week / Month switch changes the view; the section keeps its view and date while the user visits other sections.
-- **Week view** (Monday–Sunday) shows one row per location and one column per date, with each date's park hours (or "Park closed") in its header. Open and Close names are typed directly into the grid; Breaker / Float AM 1–PM 2 are rows under the locations. On a date the park is open (or its hours are unknown), a location that is not closed and is missing its Open or Close name is marked as unfilled. Selecting a date's header opens it in Day view.
-- **Day view** is the single-date editor with the picture preview. Its header shows the park hours and, when known, the Avenue and North Gate opening times.
-- **Month view** is a calendar for spotting gaps: each date shows its park hours and whether its placement is complete, partly filled or not started. Selecting a date opens it in Week view on that date's week. Month view is not edited directly.
-- Previous, next and today controls move by day, week or month according to the view. Any date can be edited, including future dates.
+- It opens in **Day** view on today (Phase 40C, owner-approved 2026-12-11; previously Week). A Day / Week / Overview switch changes the view (Month was retired in Phase 40C); the section keeps its view and date while the user visits other sections.
+- **Week view** (Monday–Sunday) shows one row per location and one column per date, with each date's park hours (or "Park closed") in its header. Open and Close names are typed directly into the grid; Breaker / Float AM 1–PM 2 are rows under the locations. Selecting a date's header opens it in Day view. Phase 40C (owner-approved 2026-12-11): confirmed park-closed dates with nothing placed are hidden, with "Park closed Mon 7, Tue 8 — hidden" and **Show closed days** (not remembered); private-buyout, manual-hours and unknown-hours dates and any date with names are never hidden, and a week that is closed every day still shows its dates. The shown dates share the width; below a readable minimum the grid scrolls sideways, and the location column and date headers stay in place while it scrolls. Empty cells are neutral (the unfilled tint is retired); the summary counts assigned and closed locations only. A cell for a location closed that date reads "Closed" (reason on hover); names on a location its rule closes are kept and shown as a conflict; each cell's menu offers Open / Closed / Follow its rule for this date and Clear names.
+- **Day view** (Phase 40C) is the single-date editor. Its header shows the effective park hours (with Private buyout / Manual hours when they apply, or why the hours are not known) and, when known, the Avenue and North Gate opening times, plus **Edit hours in Passdown…**, which saves the placement and opens Passdown's Overview on that date — the one Placement action that changes the Passdown date, because the user chose it; hours, buyout and entrance overrides are edited only there. Each location row has Open and Close names and a **Status** in words: Assigned, the reason the location is open (e.g. "Open with the park"), the reason it is closed (e.g. "Closed — park closed", "Closed for this date"), a conflict ("Has names, but closed — …") or "—" for a manual location. Empty fields are neutral (no unfilled tint) and a closed location with no names shows a dash. Filters show All, Assigned, Unassigned or Closed locations; a row stays visible while it is being edited until the filter or date changes. A factual summary ("7 assigned · 4 closed · 2 open by rule") replaces counts of spots to fill. Copy Picture is the primary action; Copy from previous date, Show / Hide picture preview, Import from Excel… and Edit locations and rules are in an **Actions** menu. The picture preview is hidden by default, shown under the table when the user turns it on, and that choice is remembered on this computer.
+- **Overview** (Phase 40C, owner-approved 2026-12-11; replaces the retired Month view) is read-only and navigates by month. **Upcoming** lists every date of the shown month from today on with its park hours and a factual status — "Not started", "Park closed", or "Placement saved · 4 assigned · 1 closed" (counted as in Day view). **History** lists the shown month's saved placements before today, newest first. One search box finds saved placements by employee name, location or date across every saved date on the chosen side of today, and says what matched (e.g. "Synthetic Rivera — Admissions One, Close"). Selecting a date shows its park line, each location with names (Open / Close, a conflict when that location is closed that date), the closed locations and Breaker / Float; **Open placement** opens that date in Day view. The Overview never saves and never changes the Passdown date.
+- Previous, next and today controls move by day, week or month (Overview) according to the view. Any date can be edited, including future dates.
 - Moving between dates and views never changes the Passdown date, never retrieves online data and never saves the passdown draft. Edits are saved after a short pause and before changing date, view or section, and when the application closes.
 - Park hours come from saved official data only (the Operations Calendar's local data). A date the park is closed is marked as closed; placement can still be entered.
 
 ### 24A.3 Content
 
-- One row per location with an Open and a Close name, and a Closed choice for the location that day.
+- One row per location with an Open and a Close name, and a Closed choice for the location that day (since Phase 40C chosen from the row's status menu: Open for this date, Closed for this date, Follow its rule for this date, Set for a date range…, and Clear names on a conflict; see §24A.11).
 - Breaker / Float: four slots, AM 1, AM 2, PM 1 and PM 2.
 - Names are free text. Suggestions come from names already used in placements on this computer.
 - The same name in two locations on the same shift is flagged; it does not block saving or copying.
@@ -1728,11 +1733,12 @@ Redesign approved by the product owner on 2026-12-10 after testing the first ver
 
 - Copy from previous (Day view) replaces the open date's placement with the most recent earlier date that has one. It says which date it copied.
 - Copy week to next week (Week view) copies the shown Monday–Sunday week into the following week, only into dates with no placement. It says how many dates were filled and how many were left as they were.
+- Phase 40C (owner-approved 2026-12-11, D7): both copies follow each destination date's park operation and location rules. Names are not copied to a location closed on the destination (the result names it and why); nothing is copied to a date the park is confirmed closed (Copy from previous says so and changes nothing; Copy week reports the skipped dates) — private-buyout, manual-hours and unknown-hours dates are eligible; per-date Closed choices are never copied (the destination's rules decide); Breaker / Float names are copied to eligible dates; existing placements on the following week are still kept.
 
 ### 24A.6 Output
 
-- Copy Picture places a picture of the date's placement on the clipboard for pasting into Teams. It shows the date and park hours, then every location that is not hidden in list order (a location closed that day reads Closed; a location with no names shows a dash), then Breaker / Float. A hidden location appears only on a date that has names for it. The picture keeps its current visual style (owner decision 2026-12-10: a restyle is deferred).
-- When Include placement is on in the Morning Message (§24.4), Copy Formatted places the same picture inside the message under the DAP/Placement heading, and the Morning Message shows the picture beside its text preview. Copy Plain Text leaves the placement out. The Morning Message also offers Copy Picture, so the picture can be pasted separately if Teams drops a picture pasted inside formatted text.
+- Copy Picture places a picture of the date's placement on the clipboard for pasting into Teams. Phase 40C restyle (owner-approved 2026-12-11, `docs/phase40c-admissions-placement-refinement.md`; supersedes the 2026-12-10 "keep the current style" decision): a wide, landscape assignment board on a white background whatever the application theme — a compact navy header with "Admissions Placement", the full date and the effective park hours (or "Park closed" / why the hours are not known; hours are never invented), plus Private buyout, Manual hours and changed Avenue / North Gate opening times only when they apply; one softly tinted panel per location that has at least one name, in list order, with the location name and number and the Open and Close names side by side (names more prominent than labels; a missing side shows a dash); the locations closed that day — by the date's Closed choice, an exception or the location's operating rule — as a compact labelled "Closed" list; and the Breaker / Float slots that have names in one full-width footer. Locations with no names that are not closed are left out; a missing name is never shown as Closed. A location with names that its rule closes that day still shows as a panel with its names. Two columns of panels, three when there are more than eight; the picture grows taller as needed and never omits, truncates or shrinks content. A hidden location appears only on a date that has names (or its Closed choice) for it. No gradients, shadows, icons or decorative branding.
+- When Include placement is on in the Morning Message (§24.4), Copy Formatted places the same picture (embedded 760 px wide since Phase 40C) inside the message under the DAP/Placement heading, and the Morning Message shows the picture beside its text preview. Copy Plain Text leaves the placement out. The Morning Message also offers Copy Picture, so the picture can be pasted separately if Teams drops a picture pasted inside formatted text.
 - If the picture cannot be placed on the clipboard, the user is told; nothing else is copied in its place.
 
 ### 24A.7 Import from the workbook
@@ -1749,7 +1755,35 @@ Redesign approved by the product owner on 2026-12-10 after testing the first ver
 
 ### 24A.9 Out of scope
 
-Staffing schedules and hours, a picture restyle (deferred by the owner), a manager view, sharing placement with other people, import of years other than the chosen sheet, departments other than Admissions and synchronization.
+Staffing schedules and hours, employee scheduling, automatic assignment of names, labour forecasting or staffing optimization (location operating rules, §24A.10, decide only which locations operate), automatic detection of private events (only the existing Private Buyout override counts, owner decision D9 2026-12-11), a manager view, sharing placement with other people, import of years other than the chosen sheet, departments other than Admissions and synchronization.
+
+### 24A.10 Location operating rules (Phase 40C)
+
+Approved by the product owner on 2026-12-11 (`docs/phase40c-admissions-placement-refinement.md`, decisions D1–D9). The application decides when the park operates; Placement decides which locations operate; the user decides who works.
+
+- **Effective park operation** comes from the Operations Calendar's existing classification (official hours with the date's saved manual-hours, private-buyout and Avenue / North Gate overrides applied by the single hours engine). Operating = open, open on manual hours, or private buyout (even when public hours are absent). Closed = confirmed closed with no buyout. Hours not checked, not published or unavailable = unknown: never treated as closed and never given invented hours. Placement does not interpret park hours itself and does not change how they are decided elsewhere. Overnight hours are not modelled anywhere in the application and are not added.
+- Each location has one operating rule, set in **Edit locations and operating rules**: **Manual** (no automatic status), **Follows park operations**, **Selected weekdays**, **Seasonal** (one or more date ranges, each with its own weekdays; the last may have no last day yet), or **Closed until reopened** (no reopening date; different from hiding a location). Selected weekdays and Seasonal close the location on confirmed park-closed dates unless "Only when the park operates" is turned off. Outside every seasonal range the location is closed; a seasonal rule with no ranges behaves as Manual and says so.
+- Initial rules: Access Control (1220), Guest Services (1230) and Toll Plaza (1260) follow the park; Waterpark Gate (1250) is Seasonal with no dates (the user enters each year's season; no dates are invented); every other location, and every new custom location, is Manual. Rules are matched by the stable location id, never by name.
+- Rules decide availability only: an operating location is never given names automatically, an empty location is never treated as closed, and an empty location is never reported as a staffing failure.
+
+### 24A.11 Manual exceptions (Phase 40C)
+
+- A location can be set Open, Closed or "Follow its rule" for one date or a date range, without going to Settings.
+- Precedence: (1) the date's own Closed choice saved with the placement, or a single-date exception; (2) a date-range exception — when several cover the date, the shortest range wins, then the most recently created; (3) the location's rule in effect on that date, using the effective park operation as an input. "Follow its rule" skips (1)–(2). The reason for an automatic status is shown in words.
+- Exceptions are stored as dates and ranges, never as one record per day.
+
+### 24A.12 History and storage of rules (Phase 40C)
+
+- Rules are effective-dated: changing a rule applies from a chosen date (today by default) and earlier dates keep the status they had. Seasonal ranges are absolute dates, so a later season never changes an earlier one.
+- Rules, rule versions, exceptions and each location's colour are kept in a separate local file beside the placements; the placement file's format is unchanged, so returning to an earlier build never loses rules or placements. Location colours are stored once and no longer change when locations are reordered. An unreadable rules file shows every location as manual, is never overwritten, and does not affect placements. Rules hold no names.
+
+### 24A.13 Approved Phase 40C workspace changes — implemented
+
+Approved on 2026-12-11. Day, Week and Overview are implemented (§24A.2); the Month view is retired.
+
+- Month is retired and replaced by **Overview** (§24A.2).
+- Day view, Week view, the Actions menu, date and range choices, the new-names block and rule-aware copies are implemented (§24A.2, §24A.3, §24A.5, §24A.11).
+- A location an automatic rule closes cannot receive new names until it is opened for the date; names already there are never removed silently and are shown as a conflict to resolve. (Implemented in Day and Week.)
 
 ---
 

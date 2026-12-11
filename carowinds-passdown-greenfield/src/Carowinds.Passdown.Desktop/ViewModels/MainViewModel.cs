@@ -184,6 +184,18 @@ public partial class MainViewModel : ViewModelBase
         // through its own existing SwitchDateAsync path (flush-pending-autosave-then-load), so a
         // supervisor mid-edit on another date never loses unsaved work just because Calendar routed
         // here (Phase 12D Part G/H) — no second dirty-state framework is introduced.
+        // Phase 40C (D5): Placement's "Edit hours in Passdown…" opens Passdown's Overview on that date — the same explicit,
+        // flush-then-load date route as the Calendar's "Open Passdown" (Placement saved its own entries first).
+        if (Placement is not null)
+        {
+            Placement.OpenPassdownRequested += (_, date) =>
+            {
+                Associate.SelectedDate = date;
+                Associate.SelectedSection = AssociateSection.Overview;
+                ShowAssociateSection();
+            };
+        }
+
         Calendar.OpenAssociateRequested += (_, date) =>
         {
             Associate.SelectedDate = date;

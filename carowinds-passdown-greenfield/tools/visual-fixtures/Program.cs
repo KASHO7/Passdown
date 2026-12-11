@@ -9,6 +9,7 @@ using Carowinds.Passdown.Application.Diagnostics;
 using Carowinds.Passdown.Application.OperationalNotes;
 using Carowinds.Passdown.Application.PdfOutput;
 using Carowinds.Passdown.Application.PersonalSync;
+using Carowinds.Passdown.Application.Placement;
 using Carowinds.Passdown.Application.Preferences;
 using Carowinds.Passdown.Desktop;
 using Carowinds.Passdown.Desktop.Services;
@@ -239,16 +240,40 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     // Phase 35D follow-up: the compact date selector on today (no Today button) and on another date (Today shown).
     ("P35D-Date-Today", () => new Fixture(), f => Go(f, AppSection.AssociatePassdown)),
     // Phase 40: Admissions Placement (synthetic names, in-memory store), the Actions entry and the Morning Message table.
-    ("P40-Week", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(20); }),
-    ("P40-Week-Empty", () => new Fixture(placement: Phase40Fixtures.Store(empty: true)), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(20); }),
-    ("P40-Week-Duplicate", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(20);
+    // Phase 40C: Day is the default view, so the Week scenarios switch to Week first.
+    ("P40-Week", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(20); f.Vm.Placement!.ShowWeekCommand.Execute(null); Thread.Sleep(600); Pump(20); }),
+    ("P40-Week-Empty", () => new Fixture(placement: Phase40Fixtures.Store(empty: true)), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(20); f.Vm.Placement!.ShowWeekCommand.Execute(null); Thread.Sleep(600); Pump(20); }),
+    ("P40-Week-Duplicate", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(20); f.Vm.Placement!.ShowWeekCommand.Execute(null); Thread.Sleep(600); Pump(20);
         f.Vm.Placement!.WeekRows.First(r => r.Location.StartsWith("Toll", StringComparison.Ordinal)).Cells[2].Open = "Synthetic Rivera"; Pump(10); }),
     ("P40-Day", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
         f.Vm.Placement!.ShowDayCommand.Execute(null); Thread.Sleep(2500); Pump(30); }),
-    ("P40-Month", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
-        f.Vm.Placement!.ShowMonthCommand.Execute(null); Thread.Sleep(800); Pump(20); }),
+    // Phase 40C Milestone E: an empty week with its closed dates shown again.
+    ("P40C-WeekShowClosed", () => new Fixture(placement: Phase40Fixtures.Store(empty: true)), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.ShowWeekCommand.Execute(null); Thread.Sleep(600); Pump(10); f.Vm.Placement.ToggleClosedDaysCommand.Execute(null); Pump(20); }),
+    // Phase 40C Milestone D: the default Day view (preview hidden), with the preview shown, filtered to Closed, and the
+    // date-range panel for Waterpark Gate.
+    ("P40C-Day", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(20); }),
+    ("P40C-DayPreview", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.TogglePreviewCommand.Execute(null); Thread.Sleep(2500); Pump(30); }),
+    ("P40C-DayClosedFilter", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.SetFilterCommand.Execute(PlacementDayFilter.Closed); Pump(12); }),
+    ("P40C-DayRange", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.StartRangeCommand.Execute(f.Vm.Placement.DayEditor!.Rows.First(r => r.LocationId == "guest-services")); Pump(12); }),
+    // Phase 40C Milestone F: Overview (replaces Month) — Upcoming, History, and a name search.
+    ("P40C-Overview", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.ShowOverviewCommand.Execute(null); Thread.Sleep(800); Pump(20); }),
+    ("P40C-OverviewHistory", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.ShowOverviewCommand.Execute(null); Thread.Sleep(800); Pump(10); f.Vm.Placement.Overview.ShowHistoryCommand.Execute(null); Thread.Sleep(400); Pump(20); }),
+    ("P40C-OverviewSearch", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.ShowOverviewCommand.Execute(null); Thread.Sleep(800); Pump(10); f.Vm.Placement.Overview.ShowHistoryCommand.Execute(null); Thread.Sleep(300); Pump(5);
+        f.Vm.Placement.Overview.SearchText = Phase40Fixtures.SearchName; Thread.Sleep(400); Pump(20); }),
     ("P40-Locations", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
         f.Vm.Placement!.EditLocationsCommand.Execute(null); Pump(10); }),
+    // Phase 40C: Edit locations and operating rules with Waterpark Gate's seasonal ranges expanded.
+    ("P40C-LocationRules", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.EditLocationsCommand.Execute(null); Pump(10);
+        f.Vm.Placement.LocationEditors.First(e => e.Id == "waterpark-gate").IsExpanded = true;
+        f.Vm.Placement.LocationEditors.First(e => e.Id == "sales").SelectedRule = PlacementRuleOption.For(PlacementRuleKind.Weekdays); Pump(12); }),
     ("P40-SidebarCollapsed", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Collapse(f); Thread.Sleep(800); Pump(20); }),
     ("P40-MorningMessage", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenMorningMessageCommand.Execute(null); Thread.Sleep(2500); Pump(30); }),
     ("P35D-Date-OtherDay", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.PreviousDayCommand.Execute(null); Pump(12); }),
@@ -819,7 +844,8 @@ internal sealed class Fixture
             whatsNew: null,
             // Phase 40: the Placement section over an in-memory synthetic store (never the real profile's file).
             placement: placement is null ? null : new PlacementViewModel(
-                placement, null, null, null, new PlacementHoursSource(CalendarService).LoadMonthAsync, () => Fixtures.Today));
+                placement, null, null, null, new PlacementHoursSource(CalendarService).LoadMonthAsync, () => Fixtures.Today,
+                rulesStore: Phase40Fixtures.Rules()));
         Window = new MainWindow { DataContext = Vm };
     }
 }

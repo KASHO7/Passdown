@@ -656,6 +656,11 @@ public partial class App : global::Avalonia.Application
         services.AddSingleton<IImageClipboardWriter>(provider => provider.GetRequiredService<WindowsFormattedClipboardWriter>());
         services.AddSingleton<IPlacementStore>(provider => new FilePlacementStore(
             FilePlacementStore.DefaultPath, provider.GetRequiredService<ILogger<FilePlacementStore>>()));
+        // Phase 40C (spec §24A.12): location operating rules, colours and exceptions in their own file beside the placements.
+        services.AddSingleton<IPlacementRulesStore>(provider => new FilePlacementRulesStore(
+            FilePlacementRulesStore.DefaultPath, provider.GetRequiredService<ILogger<FilePlacementRulesStore>>()));
+        services.AddSingleton<IPlacementDisplayPreferenceStore>(provider => new FilePlacementDisplayPreferenceStore(
+            FilePlacementDisplayPreferenceStore.DefaultPath, provider.GetRequiredService<ILogger<FilePlacementDisplayPreferenceStore>>()));
         services.AddSingleton<IPlacementWorkbookReader>(provider => new XlsxPlacementWorkbookReader(
             provider.GetRequiredService<ILogger<XlsxPlacementWorkbookReader>>()));
         services.AddSingleton<IPlacementWorkbookPicker, AvaloniaPlacementWorkbookPicker>();
@@ -671,7 +676,9 @@ public partial class App : global::Avalonia.Application
                 provider.GetRequiredService<IPlacementWorkbookPicker>(),
                 provider.GetRequiredService<PlacementHoursSource>().LoadMonthAsync,
                 () => DateOnly.FromDateTime(EasternTimeZone.ConvertFromUtc(clock.UtcNow).DateTime),
-                provider.GetRequiredService<ILogger<PlacementViewModel>>());
+                provider.GetRequiredService<ILogger<PlacementViewModel>>(),
+                rulesStore: provider.GetRequiredService<IPlacementRulesStore>(),
+                displayStore: provider.GetRequiredService<IPlacementDisplayPreferenceStore>());
         });
         services.AddSingleton<IMorningMessageStore>(provider => new FileMorningMessageStore(
             FileMorningMessageStore.DefaultPath, provider.GetRequiredService<ILogger<FileMorningMessageStore>>()));

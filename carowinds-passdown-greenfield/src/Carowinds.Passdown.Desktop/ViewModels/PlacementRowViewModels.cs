@@ -1,4 +1,5 @@
 using Avalonia.Media;
+using Carowinds.Passdown.Application.Placement;
 using Carowinds.Passdown.Desktop.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -41,16 +42,74 @@ public sealed partial class PlacementRowViewModel : ObservableObject
     public partial bool IsUnfilled { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNames), nameof(IsEditable), nameof(ShowsNameFields), nameof(IsConflict), nameof(StatusText), nameof(StatusAutomationName), nameof(Category))]
     public partial string Open { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNames), nameof(IsEditable), nameof(ShowsNameFields), nameof(IsConflict), nameof(StatusText), nameof(StatusAutomationName), nameof(Category))]
     public partial string Close { get; set; } = string.Empty;
 
+    /// <summary>The date's own Closed choice, saved with the placement (the long-standing per-date Closed tick).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEditable))]
+    [NotifyPropertyChangedFor(nameof(IsEditable), nameof(ShowsNameFields))]
     public partial bool IsClosed { get; set; }
 
-    public bool IsEditable => !IsClosed;
+    /// <summary>
+    /// Phase 40C (spec §24A.13): names can be typed unless the date's Closed choice is set, or a rule or exception closes
+    /// the location and it has no names yet (names already there stay editable so the conflict can be resolved).
+    /// </summary>
+    public bool IsEditable => !IsClosed && !(State.IsAutomaticallyClosed && !HasNames);
+
+    /// <summary>Phase 40C: a closed location with no names shows a quiet dash in the Day view instead of two disabled fields.</summary>
+    public bool ShowsNameFields => IsEditable || HasNames;
+
+    public bool HasNames => !string.IsNullOrWhiteSpace(Open) || !string.IsNullOrWhiteSpace(Close);
+
+    /// <summary>Phase 40C: the location's status on this date (rule, exception or the date's Closed choice).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEditable), nameof(ShowsNameFields), nameof(IsConflict), nameof(StatusText), nameof(StatusAutomationName), nameof(Category),
+        nameof(IsStatusClosed), nameof(HasDateChoice), nameof(StatusReason))]
+    public partial PlacementLocationState State { get; set; } = Unset;
+
+    private static readonly PlacementLocationState Unset = new(PlacementLocationStatus.Manual, PlacementStatusSource.Rule, string.Empty);
+
+    /// <summary>Names on a location that a rule or exception closes on this date: shown, never removed silently.</summary>
+    public bool IsConflict => State.IsAutomaticallyClosed && HasNames;
+
+    public bool IsStatusClosed => State.IsClosed && !HasNames;
+
+    /// <summary>The date has its own Open / Closed choice for this location (Follow its rule undoes it).</summary>
+    public bool HasDateChoice => State.Source is PlacementStatusSource.DateClosed or PlacementStatusSource.DateException;
+
+    public string StatusReason => State.Reason;
+
+    /// <summary>Phase 40C (spec §24A.13): the status column, factual and in words.</summary>
+    public string StatusText => this switch
+    {
+        { IsConflict: true } => $"Has names, but {Lower(State.Reason)}",
+        { HasNames: true, State.IsClosed: false } => "Assigned",
+        { State.Status: PlacementLocationStatus.Manual } => "—",
+        _ => State.Reason,
+    };
+
+    public string StatusAutomationName => StatusText == "—" ? $"{Location}: no automatic status" : $"{Location}: {StatusText}";
+
+    /// <summary>Phase 40C: which Day filter the row belongs to.</summary>
+    public PlacementDayFilter Category => this switch
+    {
+        { HasNames: true, IsClosed: false } => PlacementDayFilter.Assigned,
+        { State.IsClosed: true } => PlacementDayFilter.Closed,
+        _ => PlacementDayFilter.Unassigned,
+    };
+
+    /// <summary>Phase 40C: the section's status commands, reachable from the row's menu (a flyout can't see the page's view model).</summary>
+    public PlacementRowActions? Actions { get; init; }
+
+    /// <summary>Phase 40C: shown under the Day view's current filter (set when the filter or date changes, not while typing).</summary>
+    [ObservableProperty]
+    public partial bool IsShown { get; set; } = true;
+
+    private static string Lower(string reason) => reason.Length == 0 ? reason : char.ToLowerInvariant(reason[0]) + reason[1..];
 
     [ObservableProperty]
     public partial bool OpenIsDuplicate { get; set; }
@@ -75,6 +134,23 @@ public sealed partial class PlacementRowViewModel : ObservableObject
     }
 }
 
+/// <summary>Phase 40C: the status commands a row's menu offers; each takes the row as its parameter.</summary>
+public sealed record PlacementRowActions(
+    System.Windows.Input.ICommand OpenForDate,
+    System.Windows.Input.ICommand CloseForDate,
+    System.Windows.Input.ICommand FollowRuleForDate,
+    System.Windows.Input.ICommand StartRange,
+    System.Windows.Input.ICommand ClearNames);
+
+/// <summary>Phase 40C (spec §24A.13): the Day view's location filter.</summary>
+public enum PlacementDayFilter
+{
+    All,
+    Assigned,
+    Unassigned,
+    Closed,
+}
+
 /// <summary>Phase 40 (spec §24A.3): one Breaker / Float slot (AM 1, AM 2, PM 1, PM 2).</summary>
 public sealed partial class PlacementBreakerViewModel(string slot, Action changed) : ObservableObject
 {
@@ -94,24 +170,6 @@ public sealed partial class PlacementBreakerViewModel(string slot, Action change
             changed();
         }
     }
-}
-
-/// <summary>Phase 40 (spec §24A.4): one location in Edit locations.</summary>
-public sealed partial class PlacementLocationEditorViewModel(string id, string name, bool isHidden) : ObservableObject
-{
-    public string Id { get; } = id;
-
-    /// <summary>The name before editing, restored if the field is left blank.</summary>
-    public string OriginalName { get; } = name;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AutomationName))]
-    public partial string Name { get; set; } = name;
-
-    [ObservableProperty]
-    public partial bool IsHidden { get; set; } = isHidden;
-
-    public string AutomationName => $"Location name {Name}";
 }
 
 /// <summary>Phase 40 redesign (spec §24A.2): a Week view row — one location across the seven dates' editors.</summary>
@@ -134,44 +192,9 @@ public sealed class PlacementWeekBreakerRowViewModel(string slot, IReadOnlyList<
     public IReadOnlyList<PlacementBreakerViewModel> Cells { get; } = cells;
 }
 
-/// <summary>Phase 40 redesign (spec §24A.2): one Month view date — its hours and how complete its placement is.</summary>
-public sealed class PlacementMonthDayViewModel(DateOnly date, bool isInMonth, bool isToday, PlacementHours hours, string statusText, PlacementMonthStatus status)
-{
-    public DateOnly Date { get; } = date;
-
-    public string DayNumber { get; } = date.Day.ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-    public bool IsInMonth { get; } = isInMonth;
-
-    public bool IsToday { get; } = isToday;
-
-    public string HoursText { get; } = hours.ShortText;
-
-    public bool IsParkClosed { get; } = hours.IsClosed;
-
-    public string StatusText { get; } = statusText;
-
-    public bool IsComplete { get; } = status == PlacementMonthStatus.Complete;
-
-    public bool IsPartial { get; } = status == PlacementMonthStatus.Partial;
-
-    public bool IsNotStarted { get; } = status == PlacementMonthStatus.NotStarted;
-
-    public string AutomationName { get; } =
-        $"{date.ToString("dddd, MMMM d", System.Globalization.CultureInfo.GetCultureInfo("en-US"))}, {hours.ShortText}, {statusText}. Open this week";
-}
-
-public enum PlacementMonthStatus
-{
-    None,
-    NotStarted,
-    Partial,
-    Complete,
-}
-
 public enum PlacementViewMode
 {
     Day,
     Week,
-    Month,
+    Overview,
 }

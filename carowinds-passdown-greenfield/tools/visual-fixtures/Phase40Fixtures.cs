@@ -3,6 +3,9 @@ using Carowinds.Passdown.Application.Placement;
 /// <summary>Phase 40: an in-memory Admissions placement with synthetic names (never the real profile's file).</summary>
 internal static class Phase40Fixtures
 {
+    /// <summary>A synthetic name the Overview search fixture looks for.</summary>
+    public const string SearchName = "Synthetic Hayes";
+
     public static IPlacementStore Store(bool empty = false)
     {
         var store = new MemoryPlacementStore();
@@ -32,6 +35,30 @@ internal static class Phase40Fixtures
         }
 
         return store;
+    }
+
+    /// <summary>Phase 40C: in-memory location rules — the initial rules plus a two-range Waterpark season (synthetic dates).</summary>
+    public static IPlacementRulesStore Rules() => new MemoryRulesStore(PlacementRuleSet.Defaults.WithRule(
+        "waterpark-gate",
+        new PlacementLocationRule(PlacementRuleKind.Seasonal, [],
+        [
+            new PlacementSeason(new DateOnly(2026, 5, 23), new DateOnly(2026, 8, 9), []),
+            new PlacementSeason(new DateOnly(2026, 8, 10), new DateOnly(2026, 9, 7), [DayOfWeek.Saturday, DayOfWeek.Sunday]),
+        ]),
+        DateOnly.MinValue));
+
+    private sealed class MemoryRulesStore(PlacementRuleSet rules) : IPlacementRulesStore
+    {
+        private PlacementRuleSet _rules = rules;
+
+        public Task<PlacementRulesLoadResult> LoadAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new PlacementRulesLoadResult(_rules, IsReadable: true, Existed: true));
+
+        public Task SaveAsync(PlacementRuleSet rules, CancellationToken cancellationToken = default)
+        {
+            _rules = rules;
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class MemoryPlacementStore : IPlacementStore

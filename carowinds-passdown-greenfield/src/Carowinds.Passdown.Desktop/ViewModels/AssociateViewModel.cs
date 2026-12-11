@@ -879,7 +879,8 @@ public partial class AssociateViewModel : ViewModelBase
         IFormattedClipboardWriter? formattedClipboardWriter = null,
         IPlacementStore? placementStore = null,
         IImageClipboardWriter? imageClipboardWriter = null,
-        IOperationsCalendarService? calendarService = null)
+        IOperationsCalendarService? calendarService = null,
+        IPlacementRulesStore? placementRulesStore = null)
     {
         ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(clock);
@@ -935,7 +936,7 @@ public partial class AssociateViewModel : ViewModelBase
             CaptureMorningMessageSource,
             logger,
             _autosaveDelay,
-            placementStore is null ? null : date => LoadPlacementTableAsync(placementStore, placementHours, date),
+            placementStore is null ? null : date => LoadPlacementTableAsync(placementStore, placementRulesStore, placementHours, date),
             imageClipboardWriter is null ? null : new AvaloniaPlacementImageCopier(imageClipboardWriter));
         PriceEditor = new PriceEditorViewModel(IsPriceEditTargetCurrent);
 
@@ -2134,8 +2135,11 @@ public partial class AssociateViewModel : ViewModelBase
 
     private bool CanOpenMorningMessage() => HasWorkspace && !IsBusy;
 
-    /// <summary>Phase 40: the date's saved placement as its picture table, with the date's park hours from saved data.</summary>
-    private static async Task<Documents.Placement.PlacementTable?> LoadPlacementTableAsync(IPlacementStore store, PlacementHoursSource? hoursSource, DateOnly date)
+    /// <summary>
+    /// Phase 40 / 40C: the date's saved placement as its picture table — the same builder Placement uses — with the date's
+    /// effective park operation from saved data and the location operating rules.
+    /// </summary>
+    private static async Task<Documents.Placement.PlacementTable?> LoadPlacementTableAsync(IPlacementStore store, IPlacementRulesStore? rulesStore, PlacementHoursSource? hoursSource, DateOnly date)
     {
         var locations = await store.LoadLocationsAsync().ConfigureAwait(true);
         var day = await store.LoadDayAsync(date).ConfigureAwait(true);
@@ -2145,9 +2149,11 @@ public partial class AssociateViewModel : ViewModelBase
         }
 
         var hours = hoursSource is null
-            ? PlacementHours.Unknown
-            : (await hoursSource.LoadMonthAsync(date).ConfigureAwait(true)).GetValueOrDefault(date) ?? PlacementHours.Unknown;
-        return Documents.Placement.PlacementTableBuilder.Build(date, hours.IsClosed ? "Park closed" : hours.HoursText, locations, day);
+            ? PlacementParkDay.NotChecked
+            : (await hoursSource.LoadMonthAsync(date).ConfigureAwait(true)).GetValueOrDefault(date) ?? PlacementParkDay.NotChecked;
+        var rules = rulesStore is null ? PlacementRuleSet.Defaults : (await rulesStore.LoadAsync().ConfigureAwait(true)).Rules;
+        var table = Documents.Placement.PlacementTableBuilder.Build(date, hours, locations, day, rules);
+        return table.IsEmpty ? null : table;
     }
 
     /// <summary>

@@ -101,7 +101,7 @@ public partial class Phase15ERealWindowLayoutTests
     // Phase 40: the shell's seventh destination, over an in-memory store with no placements (no file, no hours lookups online).
     private static PlacementViewModel CreatePlacement() => new(
         new PlacementViewModelTests.InMemoryPlacementStore(), null, null, null,
-        _ => Task.FromResult<IReadOnlyDictionary<DateOnly, Desktop.Services.PlacementHours>>(new Dictionary<DateOnly, Desktop.Services.PlacementHours>()),
+        _ => Task.FromResult<IReadOnlyDictionary<DateOnly, Application.Placement.PlacementParkDay>>(new Dictionary<DateOnly, Application.Placement.PlacementParkDay>()),
         () => FixedDate);
 
     // Phase 35A: the sidebar replaced the Phase 22B horizontal strip (whose wrap fix this test guarded). Same

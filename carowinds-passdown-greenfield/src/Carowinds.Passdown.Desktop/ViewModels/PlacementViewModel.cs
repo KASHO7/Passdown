@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 namespace Carowinds.Passdown.Desktop.ViewModels;
 
 /// <summary>
-/// Phase 40 (spec §24A; redesign approved 2026-12-10): the Admissions Placement section. Day, Week (the default) and Month
+/// Phase 40 (spec §24A; redesign approved 2026-12-10, refined in Phase 40C): the Admissions Placement section. Day (the default), Week and Overview
 /// views over any past, today or future date. It never changes the Passdown date, retrieves online data or saves the
 /// passdown draft. Edits save on this computer through <see cref="IPlacementStore"/> after a short pause and are flushed
 /// before changing date, view or section and at shutdown. Park hours come from saved official data only (a month at a
@@ -27,15 +27,21 @@ public sealed partial class PlacementViewModel : ObservableObject
     private readonly IPlacementImageCopier? _imageCopier;
     private readonly IPlacementWorkbookReader? _workbookReader;
     private readonly IPlacementWorkbookPicker? _workbookPicker;
-    private readonly Func<DateOnly, Task<IReadOnlyDictionary<DateOnly, PlacementHours>>> _monthHours;
+    private readonly Func<DateOnly, Task<IReadOnlyDictionary<DateOnly, PlacementParkDay>>> _monthHours;
     private readonly Func<DateOnly> _today;
     private readonly ILogger? _logger;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly Func<PlacementTable, byte[]> _renderPng;
-    private readonly Dictionary<DateOnly, IReadOnlyDictionary<DateOnly, PlacementHours>> _hoursByMonth = [];
+    private readonly Dictionary<DateOnly, IReadOnlyDictionary<DateOnly, PlacementParkDay>> _hoursByMonth = [];
     private readonly List<PlacementDayEditor> _editors = [];
 
+    private readonly IPlacementRulesStore? _rulesStore;
+    private readonly IPlacementDisplayPreferenceStore? _displayStore;
+    private readonly Func<DateTimeOffset> _now;
+
     private IReadOnlyList<PlacementLocation> _locations = PlacementDefaults.Locations;
+    private PlacementRuleSet _rules = PlacementRuleSet.Defaults;
+    private bool _rulesReadable = true;
     private bool _activated;
     private int _loadGeneration;
     private int _previewGeneration;
@@ -49,44 +55,59 @@ public sealed partial class PlacementViewModel : ObservableObject
         IPlacementImageCopier? imageCopier,
         IPlacementWorkbookReader? workbookReader,
         IPlacementWorkbookPicker? workbookPicker,
-        Func<DateOnly, Task<IReadOnlyDictionary<DateOnly, PlacementHours>>>? monthHours,
+        Func<DateOnly, Task<IReadOnlyDictionary<DateOnly, PlacementParkDay>>>? monthHours,
         Func<DateOnly> today,
         ILogger? logger = null,
         Func<TimeSpan, CancellationToken, Task>? delay = null,
-        Func<PlacementTable, byte[]>? renderPng = null)
+        Func<PlacementTable, byte[]>? renderPng = null,
+        IPlacementRulesStore? rulesStore = null,
+        IPlacementDisplayPreferenceStore? displayStore = null,
+        Func<DateTimeOffset>? now = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _imageCopier = imageCopier;
         _workbookReader = workbookReader;
         _workbookPicker = workbookPicker;
-        _monthHours = monthHours ?? (_ => Task.FromResult<IReadOnlyDictionary<DateOnly, PlacementHours>>(new Dictionary<DateOnly, PlacementHours>()));
+        _monthHours = monthHours ?? (_ => Task.FromResult<IReadOnlyDictionary<DateOnly, PlacementParkDay>>(new Dictionary<DateOnly, PlacementParkDay>()));
         _today = today ?? throw new ArgumentNullException(nameof(today));
         _logger = logger;
         _delay = delay ?? Task.Delay;
         _renderPng = renderPng ?? PlacementImageRenderer.RenderPng;
+        _rulesStore = rulesStore;
+        _displayStore = displayStore;
+        _now = now ?? (() => DateTimeOffset.UtcNow);
         Date = _today();
+        Overview = new PlacementOverviewViewModel(HoursAsync, date => SwitchAsync(PlacementViewMode.Day, date), _today);
     }
+
+    /// <summary>Phase 40C: Week view row heights, shared by the pinned location column and the grid so they line up.</summary>
+    public static double WeekRowHeight => 60;
+
+    public static double WeekBreakerRowHeight => 34;
+
+    /// <summary>Phase 40C: the narrowest readable Week column; below this the grid scrolls sideways.</summary>
+    public static double WeekMinColumnWidth => 120;
 
     public static IReadOnlyList<string> WeekdayHeaders { get; } = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
     // ----- View and date -----
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsDayMode), nameof(IsWeekMode), nameof(IsMonthMode), nameof(PeriodText), nameof(PeriodBadgeText), nameof(HasPeriodBadge), nameof(TodayLabel),
-        nameof(PreviousLabel), nameof(NextLabel), nameof(IsDayEditing), nameof(IsWeekEditing), nameof(IsMonthShown))]
-    public partial PlacementViewMode Mode { get; private set; } = PlacementViewMode.Week;
+    [NotifyPropertyChangedFor(nameof(IsDayMode), nameof(IsWeekMode), nameof(IsOverviewMode), nameof(PeriodText), nameof(PeriodBadgeText), nameof(HasPeriodBadge), nameof(TodayLabel),
+        nameof(PreviousLabel), nameof(NextLabel), nameof(IsDayEditing), nameof(IsWeekEditing), nameof(IsOverviewShown), nameof(IsDayPreviewShown))]
+    public partial PlacementViewMode Mode { get; private set; } = PlacementViewMode.Day;
 
     public bool IsDayMode => Mode == PlacementViewMode.Day;
 
     public bool IsWeekMode => Mode == PlacementViewMode.Week;
 
-    public bool IsMonthMode => Mode == PlacementViewMode.Month;
+    public bool IsOverviewMode => Mode == PlacementViewMode.Overview;
 
     public bool IsDayEditing => IsDayMode && IsEditingPlacement;
 
     public bool IsWeekEditing => IsWeekMode && IsEditingPlacement;
 
-    public bool IsMonthShown => IsMonthMode && IsEditingPlacement;
+    public bool IsOverviewShown => IsOverviewMode && IsEditingPlacement;
 
     /// <summary>The date the view is anchored on: the day, a date in the week, or a date in the month.</summary>
     [ObservableProperty]
@@ -99,7 +120,7 @@ public sealed partial class PlacementViewModel : ObservableObject
     public string PeriodText => Mode switch
     {
         PlacementViewMode.Day => Date.ToString("dddd, MMMM d, yyyy", UnitedStates),
-        PlacementViewMode.Month => Date.ToString("MMMM yyyy", UnitedStates),
+        PlacementViewMode.Overview => Date.ToString("MMMM yyyy", UnitedStates),
         _ => WeekText(WeekStart),
     };
 
@@ -119,7 +140,7 @@ public sealed partial class PlacementViewModel : ObservableObject
                     > 1 => "Planned ahead",
                     _ => "Past date",
                 },
-                PlacementViewMode.Month => ((Date.Year * 12) + Date.Month - ((today.Year * 12) + today.Month)) switch
+                PlacementViewMode.Overview => ((Date.Year * 12) + Date.Month - ((today.Year * 12) + today.Month)) switch
                 {
                     0 => "This month",
                     1 => "Next month",
@@ -144,21 +165,21 @@ public sealed partial class PlacementViewModel : ObservableObject
     public string TodayLabel => Mode switch
     {
         PlacementViewMode.Day => "Today",
-        PlacementViewMode.Month => "This month",
+        PlacementViewMode.Overview => "This month",
         _ => "This week",
     };
 
     public string PreviousLabel => Mode switch
     {
         PlacementViewMode.Day => "Previous day",
-        PlacementViewMode.Month => "Previous month",
+        PlacementViewMode.Overview => "Previous month",
         _ => "Previous week",
     };
 
     public string NextLabel => Mode switch
     {
         PlacementViewMode.Day => "Next day",
-        PlacementViewMode.Month => "Next month",
+        PlacementViewMode.Overview => "Next month",
         _ => "Next week",
     };
 
@@ -168,7 +189,7 @@ public sealed partial class PlacementViewModel : ObservableObject
 
     // ----- Day view -----
 
-    /// <summary>The date being edited in Day view (null in Week and Month view).</summary>
+    /// <summary>The date being edited in Day view (null in Week view and Overview).</summary>
     [ObservableProperty]
     public partial PlacementDayEditor? DayEditor { get; private set; }
 
@@ -194,6 +215,365 @@ public sealed partial class PlacementViewModel : ObservableObject
 
     public bool ShowEmptyPreview => PreviewPng is null;
 
+    /// <summary>
+    /// Phase 40C (spec §24A.13): the picture preview beside the Day editor — hidden by default, remembered on this
+    /// computer. Copy Picture works either way; the picture is only drawn for the preview while it is shown.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDayPreviewShown), nameof(PreviewToggleText))]
+    public partial bool IsPreviewVisible { get; private set; }
+
+    public bool IsDayPreviewShown => IsPreviewVisible && IsDayEditing;
+
+    public string PreviewToggleText => IsPreviewVisible ? "Hide picture preview" : "Show picture preview";
+
+    [RelayCommand]
+    private async Task TogglePreviewAsync()
+    {
+        IsPreviewVisible = !IsPreviewVisible;
+        SchedulePreview(immediate: true);
+        if (_displayStore is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _displayStore.SaveAsync(new PlacementDisplayPreferences(IsPreviewVisible)).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogWarning("Placement display preference could not be saved ({ExceptionType}).", ex.GetType().Name);
+        }
+    }
+
+    private async Task LoadDisplayPreferencesAsync()
+    {
+        if (_displayStore is not null)
+        {
+            IsPreviewVisible = (await _displayStore.LoadAsync().ConfigureAwait(true)).IsPreviewVisible;
+        }
+    }
+
+    /// <summary>Phase 40C (spec §24A.13): All / Assigned / Unassigned / Closed. A row stays until the filter or date changes.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFilterAll), nameof(IsFilterAssigned), nameof(IsFilterUnassigned), nameof(IsFilterClosed))]
+    public partial PlacementDayFilter Filter { get; private set; }
+
+    public bool IsFilterAll => Filter == PlacementDayFilter.All;
+
+    public bool IsFilterAssigned => Filter == PlacementDayFilter.Assigned;
+
+    public bool IsFilterUnassigned => Filter == PlacementDayFilter.Unassigned;
+
+    public bool IsFilterClosed => Filter == PlacementDayFilter.Closed;
+
+    [ObservableProperty]
+    public partial bool HasNoFilteredRows { get; private set; }
+
+    /// <summary>"4 assigned · 1 closed · 3 open by rule" (Day view).</summary>
+    [ObservableProperty]
+    public partial string? DaySummaryText { get; private set; }
+
+    [RelayCommand]
+    private void SetFilter(PlacementDayFilter filter)
+    {
+        Filter = filter;
+        ApplyFilter();
+    }
+
+    private void ApplyFilter()
+    {
+        if (DayEditor is not { } editor)
+        {
+            HasNoFilteredRows = false;
+            return;
+        }
+
+        foreach (var row in editor.Rows)
+        {
+            row.IsShown = Filter == PlacementDayFilter.All || row.Category == Filter;
+        }
+
+        HasNoFilteredRows = editor.Rows.Count > 0 && editor.Rows.All(r => !r.IsShown);
+    }
+
+    private void RefreshDaySummary() => DaySummaryText = DayEditor?.SummaryText;
+
+    // ----- Phase 40C: location status for a date or a date range (spec §24A.11) -----
+
+    /// <summary>Opens the location on the row's date: clears the date's Closed choice, and adds an Open exception when the rule would not open it.</summary>
+    [RelayCommand]
+    private async Task OpenForDateAsync(PlacementRowViewModel? row)
+    {
+        if (row is null || EditorOf(row) is not { } editor)
+        {
+            return;
+        }
+
+        var rules = WithoutDateExceptions(_rules, row.LocationId, editor.Date);
+        if (PlacementLocationRuleEvaluator.Evaluate(row.LocationId, editor.Date, editor.Hours, rules).Status != PlacementLocationStatus.Operating)
+        {
+            rules = rules.WithException(new PlacementLocationException(rules.NewExceptionId(), row.LocationId, editor.Date, editor.Date, PlacementExceptionState.Open, _now()));
+        }
+
+        if (await UpdateRulesAsync(rules).ConfigureAwait(true))
+        {
+            row.IsClosed = false;
+            AfterStatusChange();
+        }
+    }
+
+    /// <summary>Closes the location on the row's date (the date's own Closed choice, saved with the placement).</summary>
+    [RelayCommand]
+    private async Task CloseForDateAsync(PlacementRowViewModel? row)
+    {
+        if (row is null || EditorOf(row) is not { } editor)
+        {
+            return;
+        }
+
+        if (await UpdateRulesAsync(WithoutDateExceptions(_rules, row.LocationId, editor.Date)).ConfigureAwait(true))
+        {
+            row.IsClosed = true;
+            AfterStatusChange();
+        }
+    }
+
+    /// <summary>Removes the date's own Open / Closed choice so the location's rule (or a range exception) decides again.</summary>
+    [RelayCommand]
+    private async Task FollowRuleForDateAsync(PlacementRowViewModel? row)
+    {
+        if (row is null || EditorOf(row) is not { } editor)
+        {
+            return;
+        }
+
+        if (await UpdateRulesAsync(WithoutDateExceptions(_rules, row.LocationId, editor.Date)).ConfigureAwait(true))
+        {
+            row.IsClosed = false;
+            AfterStatusChange();
+        }
+    }
+
+    /// <summary>Resolves a conflict by clearing the names (only when the user asks).</summary>
+    [RelayCommand]
+    private void ClearNames(PlacementRowViewModel? row)
+    {
+        if (row is null)
+        {
+            return;
+        }
+
+        row.Open = string.Empty;
+        row.Close = string.Empty;
+        AfterStatusChange();
+    }
+
+    public static IReadOnlyList<PlacementExceptionStateOption> ExceptionStateOptions { get; } = PlacementExceptionStateOption.All;
+
+    /// <summary>The location whose date-range panel is open (Day view), or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEditingRange), nameof(RangeTitle))]
+    public partial PlacementRowViewModel? RangeRow { get; private set; }
+
+    public bool IsEditingRange => RangeRow is not null;
+
+    public string RangeTitle => RangeRow is null ? string.Empty : $"{RangeRow.Location}: status for a date range";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RangeFromForPicker), nameof(RangeError), nameof(HasRangeError))]
+    public partial DateOnly RangeFrom { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RangeToForPicker), nameof(RangeError), nameof(HasRangeError))]
+    public partial DateOnly RangeTo { get; set; }
+
+    public DateTime? RangeFromForPicker
+    {
+        get => RangeFrom.ToDateTime(TimeOnly.MinValue);
+        set
+        {
+            if (value is { } picked)
+            {
+                RangeFrom = DateOnly.FromDateTime(picked);
+            }
+        }
+    }
+
+    public DateTime? RangeToForPicker
+    {
+        get => RangeTo.ToDateTime(TimeOnly.MinValue);
+        set
+        {
+            if (value is { } picked)
+            {
+                RangeTo = DateOnly.FromDateTime(picked);
+            }
+        }
+    }
+
+    [ObservableProperty]
+    public partial PlacementExceptionStateOption RangeState { get; set; } = PlacementExceptionStateOption.All[1];
+
+    public string? RangeError => RangeTo < RangeFrom ? "The last day is before the first day." : null;
+
+    public bool HasRangeError => RangeError is not null;
+
+    /// <summary>The location's saved exceptions (newest first), each removable.</summary>
+    public ObservableCollection<PlacementExceptionItemViewModel> RangeExceptions { get; } = [];
+
+    [ObservableProperty]
+    public partial bool HasRangeExceptions { get; private set; }
+
+    [RelayCommand]
+    private void StartRange(PlacementRowViewModel? row)
+    {
+        if (row is null || EditorOf(row) is not { } editor)
+        {
+            return;
+        }
+
+        RangeRow = row;
+        RangeFrom = editor.Date;
+        RangeTo = editor.Date.AddDays(6);
+        RangeState = PlacementExceptionStateOption.All[1];
+        RefreshRangeExceptions();
+    }
+
+    [RelayCommand]
+    private void CancelRange() => RangeRow = null;
+
+    [RelayCommand]
+    private async Task SaveRangeAsync()
+    {
+        if (RangeRow is not { } row || HasRangeError)
+        {
+            return;
+        }
+
+        var rules = _rules.WithException(new PlacementLocationException(_rules.NewExceptionId(), row.LocationId, RangeFrom, RangeTo, RangeState.State, _now()));
+        if (await UpdateRulesAsync(rules).ConfigureAwait(true))
+        {
+            var span = RangeFrom == RangeTo ? RangeFrom.ToString("MMM d", UnitedStates) : $"{RangeFrom.ToString("MMM d", UnitedStates)} – {RangeTo.ToString("MMM d, yyyy", UnitedStates)}";
+            RangeRow = null;
+            AfterStatusChange();
+            SetStatus($"{row.Location}: {RangeState.Label.ToLowerInvariant()} {span}.", isError: false);
+        }
+    }
+
+    [RelayCommand]
+    private async Task RemoveExceptionAsync(PlacementExceptionItemViewModel? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        if (await UpdateRulesAsync(_rules.WithoutException(item.Id)).ConfigureAwait(true))
+        {
+            RefreshRangeExceptions();
+            AfterStatusChange();
+        }
+    }
+
+    private void RefreshRangeExceptions()
+    {
+        RangeExceptions.Clear();
+        if (RangeRow is { } row)
+        {
+            foreach (var exception in _rules.Exceptions.Where(e => e.LocationId == row.LocationId).OrderByDescending(e => e.From))
+            {
+                RangeExceptions.Add(new PlacementExceptionItemViewModel(exception));
+            }
+        }
+
+        HasRangeExceptions = RangeExceptions.Count > 0;
+    }
+
+    private PlacementRowActions RowActions => field ??= new(OpenForDateCommand, CloseForDateCommand, FollowRuleForDateCommand, StartRangeCommand, ClearNamesCommand);
+
+    private PlacementDayEditor? EditorOf(PlacementRowViewModel row) => _editors.FirstOrDefault(e => e.Rows.Contains(row));
+
+    private static PlacementRuleSet WithoutDateExceptions(PlacementRuleSet rules, string locationId, DateOnly date)
+    {
+        var result = rules;
+        foreach (var exception in rules.Exceptions.Where(e => e.LocationId == locationId && e.IsSingleDate && e.From == date))
+        {
+            result = result.WithoutException(exception.Id);
+        }
+
+        return result;
+    }
+
+    /// <summary>Saves changed rules (exceptions). False, with the reason in the status line, when they can't be saved; nothing then changes.</summary>
+    private async Task<bool> UpdateRulesAsync(PlacementRuleSet updated)
+    {
+        if (ReferenceEquals(updated, _rules))
+        {
+            return true;
+        }
+
+        if (_rulesStore is not null)
+        {
+            if (!_rulesReadable)
+            {
+                SetStatus("The location rules file on this computer couldn't be read, so date and range choices can't be saved.", isError: true);
+                return false;
+            }
+
+            try
+            {
+                await _rulesStore.SaveAsync(updated).ConfigureAwait(true);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger?.LogError("Placement rules could not be saved ({ExceptionType}).", ex.GetType().Name);
+                SetStatus("Couldn't save that change on this computer. Nothing was changed.", isError: true);
+                return false;
+            }
+        }
+
+        _rules = updated;
+        foreach (var editor in _editors)
+        {
+            editor.ApplyRules(_rules);
+        }
+
+        return true;
+    }
+
+    private void AfterStatusChange()
+    {
+        ApplyFilter();
+        RefreshDaySummary();
+        RefreshDuplicateWarning();
+        if (Mode == PlacementViewMode.Week)
+        {
+            RefreshWeekSummary();
+        }
+        else
+        {
+            SchedulePreview(immediate: true);
+        }
+    }
+
+    // ----- Phase 40C: Edit hours in Passdown (D5) -----
+
+    /// <summary>Asks the shell to open Passdown on this date — the one Placement action that changes the Passdown date, because the user chose it.</summary>
+    public event EventHandler<DateOnly>? OpenPassdownRequested;
+
+    [RelayCommand]
+    private async Task EditHoursInPassdownAsync()
+    {
+        if (DayEditor is not { } editor || !await FlushAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
+        OpenPassdownRequested?.Invoke(this, editor.Date);
+    }
+
     // ----- Week view -----
 
     public ObservableCollection<PlacementDayEditor> WeekDays { get; } = [];
@@ -202,13 +582,45 @@ public sealed partial class PlacementViewModel : ObservableObject
 
     public ObservableCollection<PlacementWeekBreakerRowViewModel> WeekBreakerRows { get; } = [];
 
-    /// <summary>"6 spots still to fill this week" / "Every open day is filled" (Week view).</summary>
+    /// <summary>Phase 40C: "18 assigned · 6 closed" over the shown dates — factual counts only (Week view).</summary>
     [ObservableProperty]
     public partial string? WeekSummaryText { get; private set; }
 
-    // ----- Month view -----
+    /// <summary>Phase 40C (spec §24A.13): how many date columns Week view shows (closed dates may be hidden).</summary>
+    [ObservableProperty]
+    public partial int WeekColumnCount { get; private set; } = 7;
 
-    public ObservableCollection<PlacementMonthDayViewModel> MonthDays { get; } = [];
+    /// <summary>
+    /// Phase 40C: confirmed park-closed dates with nothing placed are hidden in Week view unless this is on. Buyout,
+    /// manual-hours and unknown-hours dates, and any date with names, are never hidden. Not remembered.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ClosedDaysToggleText))]
+    public partial bool ShowClosedDays { get; private set; }
+
+    public string ClosedDaysToggleText => ShowClosedDays ? "Hide closed days" : "Show closed days";
+
+    /// <summary>"Park closed Mon 12, Tue 13 — hidden" or "Park closed Mon 12" while shown; null when the week has none.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasClosedDays))]
+    public partial string? ClosedDaysText { get; private set; }
+
+    public bool HasClosedDays => ClosedDaysText is not null;
+
+    [RelayCommand]
+    private void ToggleClosedDays()
+    {
+        ShowClosedDays = !ShowClosedDays;
+        if (Mode == PlacementViewMode.Week)
+        {
+            LayOutWeek();
+        }
+    }
+
+    // ----- Overview (Phase 40C Milestone F; replaces Month) -----
+
+    /// <summary>Upcoming / History lists, search and the selected date's details (spec §24A.2).</summary>
+    public PlacementOverviewViewModel Overview { get; }
 
     // ----- Shared -----
 
@@ -230,7 +642,7 @@ public sealed partial class PlacementViewModel : ObservableObject
     // ----- Edit locations -----
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEditingPlacement), nameof(IsDayEditing), nameof(IsWeekEditing), nameof(IsMonthShown))]
+    [NotifyPropertyChangedFor(nameof(IsEditingPlacement), nameof(IsDayEditing), nameof(IsWeekEditing), nameof(IsOverviewShown), nameof(IsDayPreviewShown))]
     public partial bool IsEditingLocations { get; private set; }
 
     public bool IsEditingPlacement => !IsEditingLocations && !IsImporting;
@@ -240,7 +652,7 @@ public sealed partial class PlacementViewModel : ObservableObject
     // ----- Import -----
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEditingPlacement), nameof(IsDayEditing), nameof(IsWeekEditing), nameof(IsMonthShown))]
+    [NotifyPropertyChangedFor(nameof(IsEditingPlacement), nameof(IsDayEditing), nameof(IsWeekEditing), nameof(IsOverviewShown), nameof(IsDayPreviewShown))]
     public partial bool IsImporting { get; private set; }
 
     public bool CanImport => _workbookReader is not null && _workbookPicker is not null;
@@ -282,14 +694,79 @@ public sealed partial class PlacementViewModel : ObservableObject
         {
             _activated = true;
             Date = _today();
-            Mode = PlacementViewMode.Week;
+            Mode = PlacementViewMode.Day; // Phase 40C (spec §24A.13): Day is the default view.
+            await LoadDisplayPreferencesAsync().ConfigureAwait(true);
         }
 
         _hoursByMonth.Clear();
         _locations = await _store.LoadLocationsAsync().ConfigureAwait(true);
+        await LoadRulesAsync().ConfigureAwait(true);
         KnownNames = await _store.LoadKnownNamesAsync().ConfigureAwait(true);
         await LoadAsync().ConfigureAwait(true);
     }
+
+    /// <summary>Phase 40C: the location rules, colours and exceptions in effect (for the views and the picture).</summary>
+    internal PlacementRuleSet Rules => _rules;
+
+    /// <summary>Phase 40C: false when the rules file exists but could not be read; rules then show as manual and cannot be changed.</summary>
+    public bool CanEditRules => _rulesStore is not null && _rulesReadable;
+
+    /// <summary>
+    /// Phase 40C (spec §24A.12): reads the rules file. The first time, every location's current colour is written to it
+    /// once, so colours stop depending on list order. Never throws.
+    /// </summary>
+    private async Task LoadRulesAsync()
+    {
+        if (_rulesStore is null)
+        {
+            _rules = PlacementRuleSet.Defaults;
+            _rulesReadable = true;
+            return;
+        }
+
+        var loaded = await _rulesStore.LoadAsync().ConfigureAwait(true);
+        _rules = loaded.Rules;
+        _rulesReadable = loaded.IsReadable;
+        OnPropertyChanged(nameof(CanEditRules));
+        if (!_rulesReadable)
+        {
+            SetStatus("The location rules file on this computer couldn't be read, so every location shows as manual. Placements are not affected.", isError: true);
+            return;
+        }
+
+        var withColors = FreezeColors(_rules, _locations);
+        if (!ReferenceEquals(withColors, _rules))
+        {
+            try
+            {
+                await _rulesStore.SaveAsync(withColors).ConfigureAwait(true);
+                _rules = withColors;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Colours keep being computed as before; nothing is lost.
+                _logger?.LogWarning("Placement location colours could not be saved ({ExceptionType}).", ex.GetType().Name);
+            }
+        }
+    }
+
+    /// <summary>Stores the colour each location shows now, for every location that has none stored yet.</summary>
+    internal static PlacementRuleSet FreezeColors(PlacementRuleSet rules, IReadOnlyList<PlacementLocation> locations)
+    {
+        var colors = PlacementTableBuilder.ColorsFor(locations, rules);
+        var result = rules;
+        foreach (var location in locations)
+        {
+            if (result.For(location.Id)?.ColorHex is null)
+            {
+                result = result.WithColor(location.Id, colors[location.Id]);
+            }
+        }
+
+        return result;
+    }
+
+    private IReadOnlyDictionary<string, string> Colors() => PlacementTableBuilder.ColorsFor(_locations, _rules);
 
     /// <summary>The section was left: saves anything typed. False when the save failed (entries stay on screen).</summary>
     public Task<bool> DeactivateAsync() => FlushAsync();
@@ -301,7 +778,7 @@ public sealed partial class PlacementViewModel : ObservableObject
     private Task ShowWeekAsync() => SwitchAsync(PlacementViewMode.Week, Date);
 
     [RelayCommand]
-    private Task ShowMonthAsync() => SwitchAsync(PlacementViewMode.Month, Date);
+    private Task ShowOverviewAsync() => SwitchAsync(PlacementViewMode.Overview, Date);
 
     [RelayCommand]
     private Task PreviousAsync() => SwitchAsync(Mode, Step(-1));
@@ -316,14 +793,11 @@ public sealed partial class PlacementViewModel : ObservableObject
     [RelayCommand]
     private Task OpenDayAsync(PlacementDayEditor? day) => day is null ? Task.CompletedTask : SwitchAsync(PlacementViewMode.Day, day.Date);
 
-    /// <summary>Month view: a date opens its week in Week view.</summary>
-    [RelayCommand]
-    private Task OpenWeekAsync(PlacementMonthDayViewModel? day) => day is null ? Task.CompletedTask : SwitchAsync(PlacementViewMode.Week, day.Date);
 
     private DateOnly Step(int direction) => Mode switch
     {
         PlacementViewMode.Day => Date.AddDays(direction),
-        PlacementViewMode.Month => new DateOnly(Date.Year, Date.Month, 1).AddMonths(direction),
+        PlacementViewMode.Overview => new DateOnly(Date.Year, Date.Month, 1).AddMonths(direction),
         _ => Date.AddDays(7 * direction),
     };
 
@@ -364,10 +838,24 @@ public sealed partial class PlacementViewModel : ObservableObject
             return;
         }
 
-        editor.Load(ShownLocations([found.Day]), PlacementTableBuilder.ColorsFor(_locations), found.Day);
+        // Phase 40C (spec §24A.13, D7): the destination's park operation and location rules decide what is copied.
+        var plan = PlacementCopyPlanner.Plan(found.Day, editor.Date, editor.Hours, _rules);
+        if (plan.ParkClosed)
+        {
+            SetStatus("The park is closed on this date, so nothing was copied. Use Open for this date on a location to plan it anyway.", isError: false);
+            return;
+        }
+
+        editor.Load(ShownLocations([plan.Day]), Colors(), plan.Day, _rules);
         editor.IsDirty = true;
         OnEditorEdited(editor);
-        SetStatus($"Copied from {found.Date.ToString("dddd, MMMM d", UnitedStates)}. Change what's different.", isError: false);
+        ApplyFilter();
+        var from = found.Date.ToString("dddd, MMMM d", UnitedStates);
+        SetStatus(
+            plan.Skipped.Count == 0
+                ? $"Copied from {from}. Change what's different."
+                : $"Copied from {from}. Not copied: {string.Join("; ", plan.Skipped.Select(k => $"{LocationName(k.LocationId)} ({Lower(k.Reason)})"))}.",
+            isError: false);
     }
 
     /// <summary>Copies the shown Monday–Sunday week into the next week, only into dates with no placement (spec §24A.5).</summary>
@@ -387,16 +875,21 @@ public sealed partial class PlacementViewModel : ObservableObject
             return;
         }
 
+        // Phase 40C (spec §24A.13, D7): each destination date's park operation and location rules decide what is copied.
+        var plans = new List<PlacementCopyPlan>();
+        foreach (var (date, day) in week.OrderBy(p => p.Key))
+        {
+            var destination = date.AddDays(7);
+            plans.Add(PlacementCopyPlanner.Plan(day, destination, await HoursAsync(destination).ConfigureAwait(true), _rules));
+        }
+
         try
         {
-            var saved = await _store.SaveDaysIfEmptyAsync(week.ToDictionary(pair => pair.Key.AddDays(7), pair => pair.Value)).ConfigureAwait(true);
-            var skipped = week.Count - saved.Count;
-            var nextMonday = monday.AddDays(7).ToString("MMMM d", UnitedStates);
-            SetStatus(
-                skipped == 0
-                    ? $"Copied {Days(saved.Count)} into the week of {nextMonday}."
-                    : $"Copied {Days(saved.Count)} into the week of {nextMonday}. {Days(skipped)} already had a placement and {(skipped == 1 ? "was" : "were")} left as {(skipped == 1 ? "it was" : "they were")}.",
-                isError: false);
+            var writable = plans.Where(p => !p.IsEmpty).ToArray();
+            var saved = writable.Length == 0
+                ? (IReadOnlyCollection<DateOnly>)[]
+                : await _store.SaveDaysIfEmptyAsync(writable.ToDictionary(p => p.Date, p => p.Day)).ConfigureAwait(true);
+            SetStatus(CopyWeekResult(monday.AddDays(7), plans, saved), isError: false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -414,7 +907,7 @@ public sealed partial class PlacementViewModel : ObservableObject
             return;
         }
 
-        var table = editor.Table(_locations);
+        var table = editor.Table(_locations, _rules);
         if (table.IsEmpty)
         {
             SetStatus("Add a name first. There's nothing to copy for this date yet.", isError: false);
@@ -452,9 +945,11 @@ public sealed partial class PlacementViewModel : ObservableObject
         }
 
         LocationEditors.Clear();
+        RulesEffectiveFrom = _today();
+        var colors = Colors();
         foreach (var location in _locations)
         {
-            LocationEditors.Add(new PlacementLocationEditorViewModel(location.Id, location.Name, location.IsHidden));
+            LocationEditors.Add(new PlacementLocationEditorViewModel(location.Id, location.Name, location.IsHidden, _rules.RuleOn(location.Id, RulesEffectiveFrom), colors[location.Id]));
         }
 
         IsImporting = false;
@@ -469,6 +964,29 @@ public sealed partial class PlacementViewModel : ObservableObject
         LocationEditors.Add(new PlacementLocationEditorViewModel(id, "New location", isHidden: false));
     }
 
+    /// <summary>
+    /// Phase 40C (spec §24A.12): rule changes apply from this date on (today by default); earlier dates keep the status
+    /// they had.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RulesEffectiveFromForPicker))]
+    public partial DateOnly RulesEffectiveFrom { get; set; }
+
+    public DateTime? RulesEffectiveFromForPicker
+    {
+        get => RulesEffectiveFrom.ToDateTime(TimeOnly.MinValue);
+        set
+        {
+            if (value is { } picked)
+            {
+                RulesEffectiveFrom = DateOnly.FromDateTime(picked);
+            }
+        }
+    }
+
+    /// <summary>Today, for "Add date range" (the new range starts today when the location has none).</summary>
+    public DateOnly TodayDate => _today();
+
     [RelayCommand]
     private void MoveLocationUp(PlacementLocationEditorViewModel? editor) => MoveLocation(editor, -1);
 
@@ -478,6 +996,13 @@ public sealed partial class PlacementViewModel : ObservableObject
     [RelayCommand]
     private async Task SaveLocationsAsync()
     {
+        if (LocationEditors.FirstOrDefault(e => e.HasError) is { } invalid)
+        {
+            invalid.IsExpanded = true;
+            SetStatus(invalid.Error!, isError: true);
+            return;
+        }
+
         var locations = LocationEditors
             .Select(e => new PlacementLocation(e.Id, string.IsNullOrWhiteSpace(e.Name) ? e.OriginalName : e.Name.Trim(), e.IsHidden))
             .Where(l => !string.IsNullOrWhiteSpace(l.Name))
@@ -494,9 +1019,49 @@ public sealed partial class PlacementViewModel : ObservableObject
         }
 
         _locations = locations;
+        var rulesSaved = await SaveRulesAsync(locations).ConfigureAwait(true);
         IsEditingLocations = false;
         await LoadAsync().ConfigureAwait(true);
-        SetStatus("Locations saved.", isError: false);
+        SetStatus(
+            rulesSaved ? "Locations and operating rules saved." : "Locations saved, but the operating rules couldn't be saved on this computer. They are unchanged.",
+            isError: !rulesSaved);
+    }
+
+    /// <summary>Phase 40C: saves each edited rule from <see cref="RulesEffectiveFrom"/> and colours for new locations. False on failure.</summary>
+    private async Task<bool> SaveRulesAsync(IReadOnlyList<PlacementLocation> locations)
+    {
+        if (_rulesStore is null || !_rulesReadable)
+        {
+            return _rulesStore is null || LocationEditors.All(e => e.ToRule().SameAs(e.OriginalRule));
+        }
+
+        var updated = _rules;
+        foreach (var editor in LocationEditors)
+        {
+            var rule = editor.ToRule();
+            if (!rule.SameAs(updated.RuleOn(editor.Id, RulesEffectiveFrom)))
+            {
+                updated = updated.WithRule(editor.Id, rule, RulesEffectiveFrom);
+            }
+        }
+
+        updated = FreezeColors(updated, locations);
+        if (ReferenceEquals(updated, _rules))
+        {
+            return true;
+        }
+
+        try
+        {
+            await _rulesStore.SaveAsync(updated).ConfigureAwait(true);
+            _rules = updated;
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogError("Placement rules could not be saved ({ExceptionType}).", ex.GetType().Name);
+            return false;
+        }
     }
 
     [RelayCommand]
@@ -631,8 +1196,8 @@ public sealed partial class PlacementViewModel : ObservableObject
             case PlacementViewMode.Day:
                 await LoadDayAsync(generation).ConfigureAwait(true);
                 break;
-            case PlacementViewMode.Month:
-                await LoadMonthAsync(generation).ConfigureAwait(true);
+            case PlacementViewMode.Overview:
+                await LoadOverviewAsync(generation).ConfigureAwait(true);
                 break;
             default:
                 await LoadWeekAsync(generation).ConfigureAwait(true);
@@ -651,29 +1216,33 @@ public sealed partial class PlacementViewModel : ObservableObject
         }
 
         ClearViews();
-        var editor = new PlacementDayEditor(date, hours, _today(), OnEditorEdited);
-        editor.Load(ShownLocations([day]), PlacementTableBuilder.ColorsFor(_locations), day);
+        var editor = new PlacementDayEditor(date, hours, _today(), OnEditorEdited, RowActions);
+        editor.Load(ShownLocations([day]), Colors(), day, _rules);
         _editors.Add(editor);
         DayEditor = editor;
-        HoursText = hours switch
-        {
-            { IsClosed: true } => "Park closed",
-            { HoursText: { } text } => $"Park hours {text}",
-            _ => "Hours not checked yet",
-        };
-        GateText = string.Join(" · ", new[] { Gate("Avenue", hours.AvenueText), Gate("North Gate", hours.NorthGateText) }.Where(g => g is not null));
+        HoursText = DayHoursText(hours);
+        GateText = hours.GateText;
         IsParkClosed = hours.IsClosed;
+        ApplyFilter();
+        RefreshDaySummary();
         RefreshDuplicateWarning();
         SchedulePreview(immediate: true);
-
-        static string? Gate(string name, string? time) => string.IsNullOrWhiteSpace(time) ? null : $"{name} {time}";
     }
+
+    /// <summary>Phase 40C: the Day view's park line — hours (with Private buyout / Manual hours when one applies) or why they are not known.</summary>
+    internal static string DayHoursText(PlacementParkDay hours) => hours switch
+    {
+        { IsClosed: true } => "Park closed",
+        { IsOperating: true, HoursText: { } text } => hours.KindText is { } kind ? $"Park hours {text} · {kind}" : $"Park hours {text}",
+        { IsOperating: true } => hours.KindText ?? "Park open · hours not set",
+        _ => hours.ShortText,
+    };
 
     private async Task LoadWeekAsync(int generation)
     {
         var monday = WeekStart;
         var days = await _store.LoadRangeAsync(monday, monday.AddDays(6)).ConfigureAwait(true);
-        var hours = new PlacementHours[7];
+        var hours = new PlacementParkDay[7];
         for (var i = 0; i < 7; i++)
         {
             hours[i] = await HoursAsync(monday.AddDays(i)).ConfigureAwait(true);
@@ -686,77 +1255,74 @@ public sealed partial class PlacementViewModel : ObservableObject
 
         ClearViews();
         var shown = ShownLocations(days.Values);
-        var colors = PlacementTableBuilder.ColorsFor(_locations);
+        var colors = Colors();
         var today = _today();
         for (var i = 0; i < 7; i++)
         {
             var date = monday.AddDays(i);
-            var editor = new PlacementDayEditor(date, hours[i], today, OnEditorEdited);
-            editor.Load(shown, colors, days.GetValueOrDefault(date) ?? PlacementDay.Empty);
+            var editor = new PlacementDayEditor(date, hours[i], today, OnEditorEdited, RowActions);
+            editor.Load(shown, colors, days.GetValueOrDefault(date) ?? PlacementDay.Empty, _rules);
             _editors.Add(editor);
             WeekDays.Add(editor);
         }
 
-        for (var row = 0; row < shown.Count; row++)
+        _weekLocations = shown;
+        LayOutWeek();
+        RefreshDuplicateWarning();
+    }
+
+    private IReadOnlyList<PlacementLocation> _weekLocations = [];
+
+    /// <summary>
+    /// Phase 40C: builds Week view's columns from the loaded dates — every date, or every date except confirmed park-closed
+    /// dates with nothing placed. All seven dates stay loaded and saved either way.
+    /// </summary>
+    private void LayOutWeek()
+    {
+        var closed = _editors.Where(e => e.IsClosedAndEmpty).ToArray();
+        var shownDays = _editors.Where(e => ShowClosedDays || !e.IsClosedAndEmpty).ToArray();
+        if (shownDays.Length == 0)
         {
-            var cells = _editors.Select(e => e.Rows[row]).ToArray();
-            WeekRows.Add(new PlacementWeekRowViewModel(shown[row].Name, cells[0].ColorBrush, shown[row].IsHidden, cells));
+            shownDays = [.. _editors]; // a fully closed week still shows its dates
+        }
+
+        WeekDays.Clear();
+        WeekRows.Clear();
+        WeekBreakerRows.Clear();
+        foreach (var day in shownDays)
+        {
+            WeekDays.Add(day);
+        }
+
+        WeekColumnCount = shownDays.Length;
+        for (var row = 0; row < _weekLocations.Count; row++)
+        {
+            var cells = shownDays.Select(e => e.Rows[row]).ToArray();
+            WeekRows.Add(new PlacementWeekRowViewModel(_weekLocations[row].Name, cells[0].ColorBrush, _weekLocations[row].IsHidden, cells));
         }
 
         for (var slot = 0; slot < PlacementDay.BreakerSlotLabels.Count; slot++)
         {
-            WeekBreakerRows.Add(new PlacementWeekBreakerRowViewModel(PlacementDay.BreakerSlotLabels[slot], _editors.Select(e => e.Breakers[slot]).ToArray()));
+            WeekBreakerRows.Add(new PlacementWeekBreakerRowViewModel(PlacementDay.BreakerSlotLabels[slot], shownDays.Select(e => e.Breakers[slot]).ToArray()));
         }
 
-        RefreshDuplicateWarning();
+        var names = string.Join(", ", closed.Select(e => e.ShortDateText));
+        ClosedDaysText = closed.Length == 0
+            ? null
+            : ShowClosedDays || shownDays.Length == _editors.Count ? $"Park closed {names}" : $"Park closed {names} — hidden";
         RefreshWeekSummary();
     }
 
-    private async Task LoadMonthAsync(int generation)
+    private async Task LoadOverviewAsync(int generation)
     {
-        var first = new DateOnly(Date.Year, Date.Month, 1);
-        var gridStart = MondayOf(first);
-        var last = first.AddMonths(1).AddDays(-1);
-        var gridEnd = MondayOf(last).AddDays(6);
-        var days = await _store.LoadRangeAsync(gridStart, gridEnd).ConfigureAwait(true);
-        var hours = new Dictionary<DateOnly, PlacementHours>();
-        for (var date = gridStart; date <= gridEnd; date = date.AddDays(1))
-        {
-            hours[date] = await HoursAsync(date).ConfigureAwait(true);
-        }
-
+        var saved = await _store.LoadRangeAsync(DateOnly.MinValue, DateOnly.MaxValue).ConfigureAwait(true);
         if (generation != _loadGeneration)
         {
             return;
         }
 
         ClearViews();
-        var today = _today();
-        var visible = _locations.Where(l => !l.IsHidden).ToArray();
-        for (var date = gridStart; date <= gridEnd; date = date.AddDays(1))
-        {
-            var (status, text) = MonthStatus(hours[date], days.GetValueOrDefault(date), visible);
-            MonthDays.Add(new PlacementMonthDayViewModel(date, date.Month == first.Month, date == today, hours[date], text, status));
-        }
-    }
-
-    /// <summary>Spec §24A.2: complete, partly filled (how many spots are left) or not started; nothing on a park-closed date.</summary>
-    internal static (PlacementMonthStatus Status, string Text) MonthStatus(PlacementHours hours, PlacementDay? day, IReadOnlyList<PlacementLocation> visible)
-    {
-        if (day is null || day.IsEmpty)
-        {
-            return hours.IsClosed ? (PlacementMonthStatus.None, string.Empty) : (PlacementMonthStatus.NotStarted, "Not started");
-        }
-
-        if (hours.IsClosed)
-        {
-            return (PlacementMonthStatus.Complete, "Planned");
-        }
-
-        var left = visible.Count(location => day.For(location.Id) is not { } a || (!a.IsClosed && (a.Open.Trim().Length == 0 || a.Close.Trim().Length == 0)));
-        return left == 0
-            ? (PlacementMonthStatus.Complete, "All set")
-            : (PlacementMonthStatus.Partial, left == 1 ? "1 spot to fill" : $"{left} spots to fill");
+        await Overview.LoadAsync(Date, saved, _locations, _rules).ConfigureAwait(true);
     }
 
     private void ClearViews()
@@ -766,11 +1332,14 @@ public sealed partial class PlacementViewModel : ObservableObject
         WeekDays.Clear();
         WeekRows.Clear();
         WeekBreakerRows.Clear();
-        MonthDays.Clear();
+        Overview.Clear();
         PreviewPng = null;
         DuplicateWarning = null;
         WeekSummaryText = null;
+        ClosedDaysText = null;
         GateText = null;
+        DaySummaryText = null;
+        RangeRow = null;
     }
 
     /// <summary>Visible locations, plus any hidden location one of <paramref name="days"/> has names for (spec §24A.4).</summary>
@@ -780,7 +1349,7 @@ public sealed partial class PlacementViewModel : ObservableObject
         return _locations.Where(l => !l.IsHidden || list.Any(d => d.For(l.Id) is { IsEmpty: false })).ToArray();
     }
 
-    private async Task<PlacementHours> HoursAsync(DateOnly date)
+    private async Task<PlacementParkDay> HoursAsync(DateOnly date)
     {
         var month = new DateOnly(date.Year, date.Month, 1);
         if (!_hoursByMonth.TryGetValue(month, out var map))
@@ -792,13 +1361,13 @@ public sealed partial class PlacementViewModel : ObservableObject
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger?.LogWarning("Placement park hours could not be read ({ExceptionType}).", ex.GetType().Name);
-                map = new Dictionary<DateOnly, PlacementHours>();
+                map = new Dictionary<DateOnly, PlacementParkDay>();
             }
 
             _hoursByMonth[month] = map;
         }
 
-        return map.GetValueOrDefault(date) ?? PlacementHours.Unknown;
+        return map.GetValueOrDefault(date) ?? PlacementParkDay.NotChecked;
     }
 
     // ----- Editing and saving -----
@@ -812,6 +1381,7 @@ public sealed partial class PlacementViewModel : ObservableObject
         }
         else if (editor == DayEditor)
         {
+            RefreshDaySummary();
             SchedulePreview(immediate: false);
         }
 
@@ -832,15 +1402,15 @@ public sealed partial class PlacementViewModel : ObservableObject
         DuplicateWarning = lines.Length == 0 ? null : $"Placed in two locations on the same shift — {string.Join("; ", lines)}";
     }
 
+    /// <summary>Phase 40C: factual counts over the shown dates (no "spots to fill").</summary>
     private void RefreshWeekSummary()
     {
-        var left = _editors.Sum(e => e.UnfilledCount);
-        WeekSummaryText = left switch
-        {
-            0 => "Every open day is filled.",
-            1 => "1 spot still to fill this week.",
-            _ => $"{left} spots still to fill this week.",
-        };
+        var rows = WeekDays.SelectMany(e => e.Rows).ToArray();
+        var assigned = rows.Count(r => r.Category == PlacementDayFilter.Assigned);
+        var closed = rows.Count(r => r.Category == PlacementDayFilter.Closed);
+        WeekSummaryText = assigned == 0 && closed == 0
+            ? "Nothing placed this week yet"
+            : string.Join(" · ", new[] { assigned > 0 ? $"{assigned} assigned" : null, closed > 0 ? $"{closed} closed" : null }.Where(p => p is not null));
     }
 
     private void SchedulePreview(bool immediate)
@@ -866,12 +1436,13 @@ public sealed partial class PlacementViewModel : ObservableObject
             }
         }
 
-        if (DayEditor is not { } editor)
+        if (DayEditor is not { } editor || !IsPreviewVisible)
         {
+            PreviewPng = null;
             return;
         }
 
-        var table = editor.Table(_locations);
+        var table = editor.Table(_locations, _rules);
         if (table.IsEmpty)
         {
             PreviewPng = null;
@@ -991,4 +1562,37 @@ public sealed partial class PlacementViewModel : ObservableObject
     }
 
     private static string Days(int count) => count == 1 ? "1 date" : $"{count} dates";
+
+    private string LocationName(string id) => _locations.FirstOrDefault(l => l.Id == id)?.Name ?? id;
+
+    private static string Lower(string reason) => reason.Length == 0 ? reason : char.ToLowerInvariant(reason[0]) + reason[1..];
+
+    /// <summary>"Copied 3 dates into the week of December 14. 1 date already had a placement (kept). Skipped Mon 14 (park closed). Not copied: Waterpark Gate on 2 dates (…)."</summary>
+    internal string CopyWeekResult(DateOnly nextMonday, IReadOnlyList<PlacementCopyPlan> plans, IReadOnlyCollection<DateOnly> saved)
+    {
+        var copied = plans.Where(p => saved.Contains(p.Date)).ToArray();
+        var kept = plans.Count(p => !p.IsEmpty && !saved.Contains(p.Date));
+        var parkClosed = plans.Where(p => p.ParkClosed).Select(p => p.Date.ToString("ddd d", UnitedStates)).ToArray();
+        var parts = new List<string> { $"Copied {Days(copied.Length)} into the week of {nextMonday.ToString("MMMM d", UnitedStates)}." };
+        if (kept > 0)
+        {
+            parts.Add($"{Days(kept)} already had a placement (kept).");
+        }
+
+        if (parkClosed.Length > 0)
+        {
+            parts.Add($"Skipped {string.Join(", ", parkClosed)} (park closed).");
+        }
+
+        var skippedLocations = copied.SelectMany(p => p.Skipped)
+            .GroupBy(k => k.LocationId)
+            .Select(g => g.Count() == 1 ? $"{LocationName(g.Key)} ({Lower(g.First().Reason)})" : $"{LocationName(g.Key)} on {Days(g.Count())} (closed)")
+            .ToArray();
+        if (skippedLocations.Length > 0)
+        {
+            parts.Add($"Not copied: {string.Join("; ", skippedLocations)}.");
+        }
+
+        return string.Join(" ", parts);
+    }
 }

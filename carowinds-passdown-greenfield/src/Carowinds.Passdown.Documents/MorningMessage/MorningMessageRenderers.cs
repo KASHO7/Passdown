@@ -82,7 +82,7 @@ public static class MorningMessageHtmlRenderer
     public const string SectionGap = "<p>&nbsp;</p>";
 
     /// <summary>Display width of the placement picture (CSS pixels); the PNG has twice the pixels for crisp text.</summary>
-    public const int PlacementPictureWidth = 600;
+    public const int PlacementPictureWidth = 760; // Phase 40C (D8): the landscape board stays readable in Teams
 
     public static string? ColorOf(MorningMessageAccent accent) => accent switch
     {

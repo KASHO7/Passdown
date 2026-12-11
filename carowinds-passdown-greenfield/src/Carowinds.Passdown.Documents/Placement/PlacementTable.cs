@@ -1,44 +1,99 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Carowinds.Passdown.Application.Placement;
 
 namespace Carowinds.Passdown.Documents.Placement;
 
-/// <summary>Phase 40 (spec §24A.6): one location row of the copied placement table.</summary>
-public sealed record PlacementTableRow(string LocationId, string Location, string Open, string Close, string ColorHex, bool IsClosed = false)
+/// <summary>
+/// Phase 40C (spec §24A.6): one location panel of the placement picture — a location with at least one name. A location
+/// with names that its rule closes on this date stays a panel (owner decision D6: staff are never hidden), with
+/// <see cref="IsRuleConflict"/> set so the editor can point it out.
+/// </summary>
+public sealed record PlacementTableRow(
+    string LocationId,
+    string Location,
+    string Open,
+    string Close,
+    string ColorHex,
+    bool IsRuleConflict = false)
 {
-    public bool HasNames => !IsClosed && (Open.Length > 0 || Close.Length > 0);
+    /// <summary>The name without a trailing "(1220)" location number.</summary>
+    public string DisplayName => PlacementTableBuilder.SplitNumber(Location).Name;
+
+    /// <summary>The location number ("1220"), or null.</summary>
+    public string? Number => PlacementTableBuilder.SplitNumber(Location).Number;
+
+    public bool HasNames => Open.Length > 0 || Close.Length > 0;
+}
+
+/// <summary>Phase 40C (spec §24A.6): a location closed on the date — by the date's Closed choice, an exception or its rule.</summary>
+public sealed record PlacementTableClosedLocation(string LocationId, string Location, string ColorHex, bool IsAutomatic)
+{
+    public string DisplayName => PlacementTableBuilder.SplitNumber(Location).Name;
+
+    public string? Number => PlacementTableBuilder.SplitNumber(Location).Number;
 }
 
 /// <summary>Phase 40 (spec §24A.6): one Breaker / Float slot with a name.</summary>
 public sealed record PlacementTableBreaker(string Slot, string Name);
 
 /// <summary>
-/// Phase 40 (spec §24A.6, redesign 2026-12-10): the placement as it is copied — every location that is not hidden, in
-/// location order (closed ones marked, unfilled ones with empty names; a hidden location only when it has names), then the
-/// Breaker / Float slots with names. One model for the picture wherever it is copied.
+/// Phase 40C (spec §24A.6): the placement as it is pictured, wherever it is copied (Placement's Copy Image and preview,
+/// and the Morning Message). Panels for the locations with names, in location order; the closed locations (explicit or
+/// automatic) as a compact list; the Breaker / Float slots that have names. Empty locations that are not closed are left
+/// out — a missing name is never shown as Closed.
 /// </summary>
 public sealed record PlacementTable(
     DateOnly Date,
-    string? HoursText,
+    PlacementParkDay Park,
     IReadOnlyList<PlacementTableRow> Rows,
+    IReadOnlyList<PlacementTableClosedLocation> ClosedLocations,
     IReadOnlyList<PlacementTableBreaker> Breakers)
 {
     public const string Title = "Admissions Placement";
 
     /// <summary>True when no location and no Breaker / Float slot has a name: there is nothing to copy.</summary>
-    public bool IsEmpty => !Rows.Any(r => r.HasNames) && Breakers.Count == 0;
+    public bool IsEmpty => Rows.Count == 0 && Breakers.Count == 0;
 
     public string DateText => Date.ToString("dddd, MMMM d, yyyy", CultureInfo.GetCultureInfo("en-US"));
 
+    /// <summary>The effective hours ("12:00 PM – 8:00 PM"), or null when the park is closed or its hours are not known.</summary>
+    public string? HoursText => Park.IsOperating ? Park.HoursText : null;
+
+    /// <summary>The header's main hours line: the hours, "Park closed", or why the hours are not known.</summary>
+    public string HoursLine => Park.IsOperating && Park.HoursText is null && Park.KindText is not null ? "Hours not set" : Park.ShortText;
+
+    /// <summary>
+    /// The header's second line, only when something applies: Private buyout / Manual hours and changed Avenue / North
+    /// Gate openings. Null on an ordinary day.
+    /// </summary>
+    public string? DetailLine
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (Park.KindText is { } kind)
+            {
+                parts.Add(kind);
+            }
+
+            parts.AddRange(Park.GateOverrideNotes);
+            return parts.Count == 0 ? null : string.Join(" · ", parts);
+        }
+    }
+
     public string BreakersText => string.Join(" · ", Breakers.Select(b => $"{b.Slot} {b.Name}"));
+
+    /// <summary>How many columns of panels the picture uses: two, or three for a large placement.</summary>
+    public int ColumnCount => Rows.Count > 8 ? 3 : 2;
 }
 
-/// <summary>Phase 40 (spec §24A.6): builds the copied placement table. Pure; no I/O.</summary>
-public static class PlacementTableBuilder
+/// <summary>Phase 40 / 40C (spec §24A.6): builds the pictured placement. Pure; no I/O.</summary>
+public static partial class PlacementTableBuilder
 {
     /// <summary>
-    /// The workbook's own row colours for the default locations (the "ethos" of the Excel placement), used as each row's
-    /// stripe and a light tint. Locations added later take colours from <see cref="ExtraColors"/> in turn.
+    /// The workbook's own row colours for the default locations (the "ethos" of the Excel placement). Locations added later
+    /// take colours from <see cref="ExtraColors"/> in turn; since Phase 40C the colour each location gets is stored once.
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string> DefaultColors = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -59,24 +114,46 @@ public static class PlacementTableBuilder
 
     public const string BreakerColor = "#C6E0B4";
 
-    public static PlacementTable Build(DateOnly date, string? hoursText, IReadOnlyList<PlacementLocation> locations, PlacementDay day)
+    /// <summary>
+    /// The picture of <paramref name="day"/> on <paramref name="date"/>. Each location's status comes from
+    /// <see cref="PlacementLocationRuleEvaluator"/> with <paramref name="rules"/> and the date's effective park operation.
+    /// Hidden locations appear only when they have names (or the date's own Closed choice).
+    /// </summary>
+    public static PlacementTable Build(
+        DateOnly date,
+        PlacementParkDay park,
+        IReadOnlyList<PlacementLocation> locations,
+        PlacementDay day,
+        PlacementRuleSet? rules = null)
     {
+        ArgumentNullException.ThrowIfNull(park);
         ArgumentNullException.ThrowIfNull(locations);
         ArgumentNullException.ThrowIfNull(day);
+        rules ??= PlacementRuleSet.Empty;
 
-        var colors = ColorsFor(locations);
+        var colors = ColorsFor(locations, rules);
         var rows = new List<PlacementTableRow>();
+        var closed = new List<PlacementTableClosedLocation>();
         foreach (var location in locations)
         {
             var assignment = day.For(location.Id);
-            if (location.IsHidden && assignment is not { IsClosed: false, HasNames: true })
+            var open = assignment is { IsClosed: false } ? assignment.Open.Trim() : string.Empty;
+            var close = assignment is { IsClosed: false } ? assignment.Close.Trim() : string.Empty;
+            var hasNames = open.Length > 0 || close.Length > 0;
+            if (location.IsHidden && !hasNames && assignment is not { IsClosed: true })
             {
                 continue;
             }
 
-            rows.Add(assignment is { IsClosed: true }
-                ? new PlacementTableRow(location.Id, location.Name, string.Empty, string.Empty, colors[location.Id], IsClosed: true)
-                : new PlacementTableRow(location.Id, location.Name, assignment?.Open.Trim() ?? string.Empty, assignment?.Close.Trim() ?? string.Empty, colors[location.Id]));
+            var state = PlacementLocationRuleEvaluator.Evaluate(location.Id, date, park, rules, closedOnDate: assignment is { IsClosed: true });
+            if (hasNames)
+            {
+                rows.Add(new PlacementTableRow(location.Id, location.Name, open, close, colors[location.Id], IsRuleConflict: state.IsClosed));
+            }
+            else if (state.IsClosed && !location.IsHidden || assignment is { IsClosed: true })
+            {
+                closed.Add(new PlacementTableClosedLocation(location.Id, location.Name, colors[location.Id], state.IsAutomaticallyClosed));
+            }
         }
 
         var breakers = day.Breakers
@@ -84,7 +161,22 @@ public static class PlacementTableBuilder
             .Where(b => b.Name.Length > 0)
             .ToArray();
 
-        return new PlacementTable(date, string.IsNullOrWhiteSpace(hoursText) ? null : hoursText.Trim(), rows, breakers);
+        return new PlacementTable(date, park, rows, closed, breakers);
+    }
+
+    /// <summary>
+    /// Phase 40C: each location's stored colour (<see cref="PlacementRuleSet"/>), or — for a location with none stored yet —
+    /// the colour <see cref="ColorsFor(IReadOnlyList{PlacementLocation})"/> gives it.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> ColorsFor(IReadOnlyList<PlacementLocation> locations, PlacementRuleSet? rules)
+    {
+        var computed = ColorsFor(locations);
+        if (rules is null)
+        {
+            return computed;
+        }
+
+        return computed.ToDictionary(pair => pair.Key, pair => rules.For(pair.Key)?.ColorHex ?? pair.Value, StringComparer.Ordinal);
     }
 
     /// <summary>Each location's colour: the workbook's for the default locations, then the extra colours in turn.</summary>
@@ -100,4 +192,14 @@ public static class PlacementTableBuilder
 
         return result;
     }
+
+    /// <summary>"Access Control (1220)" → ("Access Control", "1220"); a name without a number is returned as it is.</summary>
+    public static (string Name, string? Number) SplitNumber(string location)
+    {
+        var match = NumberSuffix().Match(location ?? string.Empty);
+        return match.Success ? (match.Groups["name"].Value, match.Groups["number"].Value) : (location ?? string.Empty, null);
+    }
+
+    [GeneratedRegex(@"^(?<name>.*\S)\s*\((?<number>\d{3,5})\)\s*$")]
+    private static partial Regex NumberSuffix();
 }

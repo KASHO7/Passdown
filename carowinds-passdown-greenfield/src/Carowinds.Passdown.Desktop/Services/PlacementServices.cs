@@ -13,45 +13,42 @@ using Carowinds.Passdown.Desktop.Presentation;
 namespace Carowinds.Passdown.Desktop.Services;
 
 /// <summary>
-/// Phase 40 (spec §24A.2): one date's park hours for Placement, read from saved official data only. Avenue and North Gate
-/// opening times are shown in Day view when known.
-/// </summary>
-public sealed record PlacementHours(string? HoursText, bool IsClosed, bool IsKnown, string? AvenueText = null, string? NorthGateText = null)
-{
-    public static PlacementHours Unknown { get; } = new(null, IsClosed: false, IsKnown: false);
-
-    /// <summary>Short text for a Week or Month header: the hours, "Park closed" or "Hours not checked".</summary>
-    public string ShortText => IsClosed ? "Park closed" : HoursText ?? "Hours not checked";
-}
-
-/// <summary>
-/// Phase 40 redesign (spec §24A.2): a month of park hours for Placement from the Operations Calendar's local read model
-/// (saved official data and saved overrides; no HTTP is reachable from it), formatted like the Calendar. One read per
-/// month grid, which also covers the neighbouring days the grid shows.
+/// Phase 40 redesign / 40C (spec §24A.2): a month of effective park operation for Placement from the Operations
+/// Calendar's local read model (saved official data plus each date's saved manual-hours, private-buyout and Avenue /
+/// North Gate overrides; no HTTP is reachable from it). The Calendar's own operating-state classification is kept as it
+/// is and the text is formatted by <see cref="ParkHoursPresentation"/>, so Placement never interprets hours itself.
+/// One read per month grid, which also covers the neighbouring days the grid shows.
 /// </summary>
 public sealed class PlacementHoursSource(IOperationsCalendarService calendar)
 {
-    public async Task<IReadOnlyDictionary<DateOnly, PlacementHours>> LoadMonthAsync(DateOnly month)
+    public async Task<IReadOnlyDictionary<DateOnly, PlacementParkDay>> LoadMonthAsync(DateOnly month)
     {
         var first = new DateOnly(month.Year, month.Month, 1);
         var snapshot = await calendar.LoadAsync(first, first).ConfigureAwait(true);
-        var result = new Dictionary<DateOnly, PlacementHours>();
+        var result = new Dictionary<DateOnly, PlacementParkDay>();
         foreach (var day in snapshot.Days)
         {
-            result[day.Date] = From(day.ParkHours);
+            result[day.Date] = From(day.OperatingState, day.ParkHours);
         }
 
         return result;
     }
 
-    internal static PlacementHours From(AssociateParkHoursView view)
+    internal static PlacementParkDay From(OperationsCalendarOperatingState state, AssociateParkHoursView view)
     {
         var hours = ParkHoursPresentation.Build(view);
-        return hours.BadgeKind switch
+        return state switch
         {
-            ParkHoursBadgeKind.Closed => new PlacementHours(null, IsClosed: true, IsKnown: true),
-            ParkHoursBadgeKind.NotChecked => PlacementHours.Unknown,
-            _ => new PlacementHours(hours.HeadlineText, IsClosed: false, IsKnown: true, hours.AvenueText, hours.NorthGateText),
+            OperationsCalendarOperatingState.Open
+                or OperationsCalendarOperatingState.CustomHours
+                or OperationsCalendarOperatingState.PrivateBuyout => new PlacementParkDay(
+                    state,
+                    view.Effective.Opening is not null && view.Effective.Closing is not null ? hours.HeadlineText : null,
+                    hours.AvenueText,
+                    hours.NorthGateText,
+                    view.Effective.IsAvenueOverridden,
+                    view.Effective.IsNorthGateOverridden),
+            _ => new PlacementParkDay(state),
         };
     }
 }
