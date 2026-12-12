@@ -1,6 +1,7 @@
 using Carowinds.Passdown.Infrastructure.Storage;
 using Carowinds.Passdown.Infrastructure.Storage.Migrations;
 using Carowinds.Passdown.Infrastructure.Tests.PersonalSync;
+using Carowinds.Passdown.Infrastructure.Tests.TestSupport;
 using Carowinds.Passdown.Infrastructure.Updates.Installation;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -184,7 +185,7 @@ public sealed class Rc11MigrationSafetyTests : IDisposable
     [Fact]
     public void DesktopApp_RegistersExactlyTheRc11MigrationList()
     {
-        var app = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Carowinds.Passdown.Desktop", "App.axaml.cs"));
+        var app = RepositoryFiles.ReadText("src/Carowinds.Passdown.Desktop/App.axaml.cs");
         foreach (var migration in Rc11Migrations())
         {
             Assert.Contains($"new {migration.GetType().Name}()", app, StringComparison.Ordinal);
@@ -192,17 +193,6 @@ public sealed class Rc11MigrationSafetyTests : IDisposable
 
         Assert.Equal(18, Rc11Migrations().Max(migration => migration.Version));
         Assert.DoesNotContain("Migration0019", app, StringComparison.Ordinal);
-    }
-
-    private static string RepoRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "CLAUDE.md")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ?? throw new InvalidOperationException("Repository root not found.");
     }
 
     private sealed class FailingMigration18 : IMigration
