@@ -1,0 +1,8 @@
+{
+ "SERVICE": {
+  "status": "FAILED",
+  "request_type": "GetMerchantPackageList",
+  "error_code": "300",
+  "error_msg": "No Packages found for merchant[1]"
+ }
+}

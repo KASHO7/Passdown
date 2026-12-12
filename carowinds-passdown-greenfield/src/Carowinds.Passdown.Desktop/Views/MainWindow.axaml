@@ -78,6 +78,19 @@
                             </StackPanel>
                         </Grid>
                     </Button>
+                    <!-- Phase 40 (spec §24A.2): the Placement section, after Passdown (shown where a placement store is registered). -->
+                    <Button x:Name="PlacementNavigationItem" Classes="navItem" Classes.active="{Binding IsPlacementSectionSelected}"
+                            Command="{Binding ShowPlacementSectionCommand}" IsVisible="{Binding HasPlacement}"
+                            AutomationProperties.Name="Placement section"
+                            ToolTip.Tip="Placement" ToolTip.ServiceEnabled="{Binding IsNavigationShownCollapsed}">
+                        <Grid ColumnDefinitions="Auto,*">
+                            <Border Classes="navIndicator" />
+                            <StackPanel Grid.Column="1" Classes="navContent" Orientation="Horizontal" Spacing="12">
+                                <PathIcon Data="{StaticResource PassdownPlacementIconGeometry}" AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock Classes="navLabel" Text="Placement" />
+                            </StackPanel>
+                        </Grid>
+                    </Button>
                     <Button Classes="navItem" Classes.active="{Binding IsOperationalNotesSectionSelected}"
                             Command="{Binding ShowOperationalNotesSectionCommand}"
                             AutomationProperties.Name="Operational Notes section"
@@ -130,7 +143,7 @@
             </Grid>
         </Border>
 
-        <!-- All six sections are constructed once and stay alive for the app's lifetime (spec Part T): switching
+        <!-- All sections (six, plus Placement where available) are constructed once and stay alive for the app's lifetime (spec Part T): switching
              which one is visible — or collapsing the sidebar — never recreates the Associate screen's in-progress
              edits/autosave state and never touches AssociateViewModel.SelectedDate. IsVisible is bound on the
              wrapping Border (MainViewModel's DataContext), not on the element whose DataContext changes. -->
@@ -143,6 +156,9 @@
             </Border>
             <Border IsVisible="{Binding IsAssociateSectionSelected}">
                 <views:AssociateView DataContext="{Binding Associate}" />
+            </Border>
+            <Border IsVisible="{Binding IsPlacementSectionSelected}">
+                <views:PlacementView DataContext="{Binding Placement}" />
             </Border>
             <Border IsVisible="{Binding IsOperationalNotesSectionSelected}">
                 <views:OperationalNotesView DataContext="{Binding Notes}" />
@@ -167,6 +183,16 @@
     <!-- Phase 31C: View details for a product or official deal, opened from Associate → Products. -->
     <Border IsVisible="{Binding Associate.OfficialDetails.IsOpen}" Background="{DynamicResource PassdownOverlayScrimBrush}">
         <views:OfficialDetailsView DataContext="{Binding Associate.OfficialDetails}" />
+    </Border>
+
+    <!-- Phase 39: the Morning Message, opened from Associate → Actions. -->
+    <Border IsVisible="{Binding Associate.MorningMessage.IsOpen}" Background="{DynamicResource PassdownOverlayScrimBrush}">
+        <views:MorningMessageView DataContext="{Binding Associate.MorningMessage}" />
+    </Border>
+
+    <!-- Phase 41A: Print Shows, opened from Passdown → Shows. -->
+    <Border IsVisible="{Binding Associate.GuestShows.IsOpen}" Background="{DynamicResource PassdownOverlayScrimBrush}">
+        <views:GuestShowsPrintView DataContext="{Binding Associate.GuestShows}" />
     </Border>
 
     <!-- Phase 23D: What's New — opened once after a confirmed in-app update, or from Settings → About this build. -->

@@ -29,6 +29,7 @@ public sealed partial class Phase22BShellNavigationTests
         ("Dashboard", "ShowDashboardSectionCommand", "IsDashboardSectionSelected", "Dashboard section"),
         ("Calendar", "ShowOperationsCalendarSectionCommand", "IsOperationsCalendarSectionSelected", "Operations Calendar section"),
         ("Passdown", "ShowAssociateSectionCommand", "IsAssociateSectionSelected", "Associate Passdown section"),
+        ("Placement", "ShowPlacementSectionCommand", "IsPlacementSectionSelected", "Placement section"), // Phase 40 (spec §24A.2)
         ("Operational Notes", "ShowOperationalNotesSectionCommand", "IsOperationalNotesSectionSelected", "Operational Notes section"),
         ("History", "ShowHistorySectionCommand", "IsHistorySectionSelected", "History section"),
         ("Settings", "ShowSettingsSectionCommand", "IsSettingsSectionSelected", "Settings"),
@@ -93,7 +94,7 @@ public sealed partial class Phase22BShellNavigationTests
     [Fact]
     public void EveryItem_HasADecorativeIcon_AnIndicatorSlot_AndOneLabel()
     {
-        var geometries = new[] { "Dashboard", "Calendar", "Passdown", "Notes", "History", "Settings" };
+        var geometries = new[] { "Dashboard", "Calendar", "Passdown", "Placement", "Notes", "History", "Settings" };
         var elements = NavigationElements();
         for (var i = 0; i < elements.Count; i++)
         {
@@ -157,7 +158,7 @@ public sealed partial class Phase22BShellNavigationTests
         Assert.Contains("AutomationProperties.Name=\"Application sections\" AutomationProperties.LandmarkType=\"Navigation\"", MainWindowMarkup);
         var shell = MainWindowMarkup[..MainWindowMarkup.IndexOf("<views:", StringComparison.Ordinal)];
         Assert.DoesNotContain("ScrollViewer", shell);
-        Assert.Equal(Destinations.Length, Regex.Matches(shell, "<TextBlock ").Count); // the six labels — no heading, no role label
+        Assert.Equal(Destinations.Length, Regex.Matches(shell, "<TextBlock ").Count); // one label per destination — no heading, no role label
         foreach (var forbidden in new[] { "Admissions", "ADMISSIONS", "OPERATIONS", "Supervision" })
         {
             Assert.DoesNotContain(forbidden, shell);

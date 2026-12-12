@@ -49,44 +49,51 @@ public static class AssociateTeamsTextFormatter
     /// projected attendance, pre-solds, and Early Ride Time. A value that was never entered is
     /// omitted rather than printed as a placeholder; gate times only print on an open day.
     /// </summary>
-    public static string FormatOperationsSummary(AssociatePassdownDocumentModel model)
+    public static string FormatOperationsSummary(AssociatePassdownDocumentModel model) =>
+        string.Join(LineBreak, OperationsSummaryLines(model).Select(line => $"{line.Label}: {line.Value}"));
+
+    /// <summary>
+    /// The labelled lines behind <see cref="FormatOperationsSummary"/>, in order ("Park Hours" / "11:00 AM - 8:00 PM", …).
+    /// Phase 39: the Morning Message reuses them, so both copies always word the operations the same way.
+    /// </summary>
+    public static IReadOnlyList<(string Label, string Value)> OperationsSummaryLines(AssociatePassdownDocumentModel model)
     {
         ArgumentNullException.ThrowIfNull(model);
 
-        var lines = new List<string>();
+        var lines = new List<(string Label, string Value)>();
         var hours = model.ParkHours;
 
         switch (hours.Status)
         {
             case PdfParkHoursStatus.Open:
-                lines.Add($"Park Hours: {hours.HeadlineText}");
+                lines.Add(("Park Hours", hours.HeadlineText));
                 AddIfPresent(lines, "Avenue", hours.AvenueText);
                 AddIfPresent(lines, "North Gate", hours.NorthGateText);
                 break;
             case PdfParkHoursStatus.Closed:
-                lines.Add("Park Hours: Closed");
+                lines.Add(("Park Hours", "Closed"));
                 break;
             default:
-                lines.Add("Park Hours: Not checked yet");
+                lines.Add(("Park Hours", "Not checked yet"));
                 break;
         }
 
         if (model.Attendance.ProjectedAttendance is { } projected)
         {
-            lines.Add($"Projected Attendance: {FormatCount(projected)}");
+            lines.Add(("Projected Attendance", FormatCount(projected)));
         }
 
         if (model.Attendance.PreSolds is { } preSolds)
         {
-            lines.Add($"Pre-solds: {FormatCount(preSolds)}");
+            lines.Add(("Pre-solds", FormatCount(preSolds)));
         }
 
         if (ErtText(model.EarlyRideTime) is { } ert)
         {
-            lines.Add($"ERT: {ert}");
+            lines.Add(("ERT", ert));
         }
 
-        return string.Join(LineBreak, lines);
+        return lines;
     }
 
     /// <summary>
@@ -123,11 +130,11 @@ public static class AssociateTeamsTextFormatter
         return text.ToString();
     }
 
-    private static void AddIfPresent(List<string> lines, string label, string? value)
+    private static void AddIfPresent(List<(string Label, string Value)> lines, string label, string? value)
     {
         if (!string.IsNullOrWhiteSpace(value) && value != "-")
         {
-            lines.Add($"{label}: {value}");
+            lines.Add((label, value));
         }
     }
 

@@ -3,6 +3,7 @@ using Carowinds.Passdown.Application.Associate;
 using Carowinds.Passdown.Application.Preferences;
 using Carowinds.Passdown.Application.Retrieval;
 using Carowinds.Passdown.Application.Shows;
+using Carowinds.Passdown.Desktop.Presentation;
 using Carowinds.Passdown.Desktop.ViewModels;
 using Carowinds.Passdown.Ui.Tests.TestSupport;
 
@@ -175,8 +176,17 @@ public class Phase31DPassdownPreferencesTests
         viewModel.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
         viewModel.IncludeShows = true;
 
-        Assert.Equal(AssociateViewModel.ShowsIncludedText, viewModel.ShowsInclusionText);
+        // Phase 42A (UX-01): "on" no longer claims shows print — it says why nothing will (shows are listed but none is
+        // selected) and is a warning; turning it off again restores the original sentence. Counted from the PDF's own model.
+        Assert.NotEmpty(viewModel.ShowRows);
+        Assert.Equal(PassdownInclusionSummary.ShowsPageNoneSelectedText, viewModel.ShowsInclusionText);
+        Assert.True(viewModel.ShowsInclusionIsWarning);
+        Assert.Equal(0, viewModel.PassdownInclusion.PrintedShowCount);
         Assert.Contains(nameof(AssociateViewModel.ShowsInclusionText), raised);
+
+        viewModel.IncludeShows = false;
+        Assert.Equal(AssociateViewModel.ShowsNotIncludedText, viewModel.ShowsInclusionText);
+        Assert.True(viewModel.ShowsInclusionIsWarning);
     }
 
     // ---- Associate: changed defaults while a date is open -------------------------------------------

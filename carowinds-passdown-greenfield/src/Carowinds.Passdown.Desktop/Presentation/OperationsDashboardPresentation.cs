@@ -173,7 +173,7 @@ public sealed record OperationsDashboardPresentation(
         // "Not entered" matches AssociateView's own PlaceholderText for these same fields (Phase 10B Part F/G/I) — never a new empty-state vocabulary.
         var dailyFeatureText = string.IsNullOrWhiteSpace(snapshot.DailyFeatureText)
             ? "Not entered"
-            : Truncate(snapshot.DailyFeatureText, MaxDailyFeaturePreviewLength);
+            : TruncateDailyFeature(snapshot.DailyFeatureText, MaxDailyFeaturePreviewLength);
 
         var notesSummaryText = snapshot.Notes.HasNotes
             ? $"{snapshot.Notes.TotalLineCount} note line{(snapshot.Notes.TotalLineCount == 1 ? string.Empty : "s")} entered"
@@ -250,6 +250,39 @@ public sealed record OperationsDashboardPresentation(
     internal static string FormatTimestamp(DateTimeOffset value) => EasternTimestampFormat.DateAndTime(value);
 
     /// <summary>Bounds one display string to a maximum length with an ellipsis (Phase 10B Part K) — presentation-only; the underlying draft value is never modified.</summary>
+    /// <summary>
+    /// Phase 42A (UX-02): the summary length cut, moved back to just before a formula it would otherwise split, so a
+    /// shortened summary never turns a formula the Dashboard can format into a broken one (the rest is behind the
+    /// ellipsis, as before). Plain text is cut exactly as <see cref="Truncate"/> always has.
+    /// </summary>
+    internal static string TruncateDailyFeature(string value, int maxLength)
+    {
+        var trimmed = value.Trim();
+        if (trimmed.Length <= maxLength || !Application.DailyFeatureMath.DailyFeatureMathText.MayContainMath(trimmed))
+        {
+            return Truncate(value, maxLength);
+        }
+
+        var cut = maxLength;
+        try
+        {
+            foreach (var segment in Application.DailyFeatureMath.DailyFeatureMathText.Analyze(trimmed).Segments)
+            {
+                if (segment.IsMath && segment.Start < cut && segment.Start + segment.Length > cut)
+                {
+                    cut = segment.Start;
+                    break;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            cut = maxLength;
+        }
+
+        return cut <= 0 ? Truncate(value, maxLength) : string.Concat(trimmed.AsSpan(0, cut).TrimEnd(), "…");
+    }
+
     private static string Truncate(string value, int maxLength)
     {
         var trimmed = value.Trim();

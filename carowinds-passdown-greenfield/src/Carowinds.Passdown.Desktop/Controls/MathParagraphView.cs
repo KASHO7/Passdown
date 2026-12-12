@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -22,14 +23,34 @@ public sealed class MathParagraphView : Control
     public static readonly StyledProperty<IBrush?> ForegroundProperty =
         TextElement.ForegroundProperty.AddOwner<MathParagraphView>();
 
+    /// <summary>
+    /// Phase 42A (UX-02): the most lines drawn; 0 (the default, used by the Associate preview) draws every line. When the
+    /// layout has more lines than this, the rest are left out and an ellipsis follows the last line drawn — the
+    /// Dashboard's compact Daily Feature summary, which as plain text was already two lines with an ellipsis.
+    /// </summary>
+    public static readonly StyledProperty<int> MaxLinesProperty =
+        AvaloniaProperty.Register<MathParagraphView, int>(nameof(MaxLines));
+
+    private const string Ellipsis = "…";
+
     private MathRenderedParagraph? _paragraph;
+    private int _drawnLineLimit;
     private IReadOnlyList<(double Top, Geometry Fill, IReadOnlyList<Geometry> Strokes, MathRenderedLine Line)> _geometry = [];
 
     static MathParagraphView()
     {
-        AffectsMeasure<MathParagraphView>(TextProperty, FontSizeProperty);
+        AffectsMeasure<MathParagraphView>(TextProperty, FontSizeProperty, MaxLinesProperty);
         AffectsRender<MathParagraphView>(ForegroundProperty);
     }
+
+    public int MaxLines
+    {
+        get => GetValue(MaxLinesProperty);
+        set => SetValue(MaxLinesProperty, value);
+    }
+
+    /// <summary>True when <see cref="MaxLines"/> left lines out (an ellipsis is drawn).</summary>
+    public bool IsTrimmed { get; private set; }
 
     public string? Text
     {
@@ -63,21 +84,27 @@ public sealed class MathParagraphView : Control
             return default;
         }
 
-        var paragraph = renderer.Render(text, width, new MathParagraphStyle(FontSize, 1.35, ItalicProse: false));
-        if (!ReferenceEquals(paragraph, _paragraph))
+        // With a line limit the lines are laid out an ellipsis narrower, so one always fits after the last line drawn.
+        var maxLines = Math.Max(0, MaxLines);
+        var layoutWidth = maxLines > 0 ? Math.Max(20, width - EllipsisText(Brushes.Black).Width - 2) : width;
+        var paragraph = renderer.Render(text, layoutWidth, new MathParagraphStyle(FontSize, 1.35, ItalicProse: false));
+        if (!ReferenceEquals(paragraph, _paragraph) || maxLines != _drawnLineLimit)
         {
-            SetParagraph(paragraph);
+            SetParagraph(paragraph, maxLines);
         }
 
-        return paragraph is null ? default : new Size(width, paragraph.Height);
+        return paragraph is null ? default : new Size(width, _geometry.Sum(g => g.Line.Height));
     }
 
-    private void SetParagraph(MathRenderedParagraph? paragraph)
+    private void SetParagraph(MathRenderedParagraph? paragraph, int maxLines = 0)
     {
         _paragraph = paragraph;
+        _drawnLineLimit = maxLines;
+        var lines = paragraph?.Lines ?? [];
+        IsTrimmed = maxLines > 0 && lines.Count > maxLines;
         var geometry = new List<(double, Geometry, IReadOnlyList<Geometry>, MathRenderedLine)>();
         var top = 0.0;
-        foreach (var line in paragraph?.Lines ?? [])
+        foreach (var line in IsTrimmed ? lines.Take(maxLines) : lines)
         {
             geometry.Add((top, BuildFill(line.Fill), line.Strokes.Select(BuildStroke).ToList(), line));
             top += line.Height;
@@ -86,6 +113,9 @@ public sealed class MathParagraphView : Control
         _geometry = geometry;
         InvalidateVisual();
     }
+
+    private FormattedText EllipsisText(IBrush brush) =>
+        new(Ellipsis, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Typeface.Default, FontSize, brush);
 
     public override void Render(DrawingContext context)
     {
@@ -101,6 +131,15 @@ public sealed class MathParagraphView : Control
                     context.DrawGeometry(null, pen, strokes[i]);
                 }
             }
+        }
+
+        if (IsTrimmed && _geometry.Count > 0)
+        {
+            // After the last glyph drawn (the line's own width is the layout width, not its content).
+            var (top, fill, strokes, line) = _geometry[^1];
+            var right = strokes.Select(stroke => stroke.Bounds.Right).Append(fill.Bounds.Right).Max();
+            var ellipsis = EllipsisText(brush);
+            context.DrawText(ellipsis, new Point(Math.Max(0, right) + 1, top + line.Baseline - ellipsis.Baseline));
         }
     }
 

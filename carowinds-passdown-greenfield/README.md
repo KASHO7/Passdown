@@ -23,7 +23,7 @@ The Git root is the parent folder; this application directory holds everything b
 ## Authority
 
 1. [AGENT_BUILD_SPEC.md](AGENT_BUILD_SPEC.md) — product requirements and acceptance criteria.
-2. [CLAUDE.md](CLAUDE.md) and [.claude/rules/](.claude/rules/) — development instructions.
+2. Development contracts and rules — summarized in [docs/architecture.md](docs/architecture.md) and its subsystem guides (see "Claude Code" below).
 3. [docs/architecture.md](docs/architecture.md) — current implementation, verified against source.
 4. Phase and release records — historical evidence.
 
@@ -36,7 +36,7 @@ dotnet build CarowindsPassdown.slnx -c Release
 ```
 
 Deterministic test partitions (including the six real-window UI classes run alone) are listed in
-[.claude/skills/build-and-test/SKILL.md](.claude/skills/build-and-test/SKILL.md). Live-website tests
+[docs/architecture/testing-and-performance.md](docs/architecture/testing-and-performance.md#deterministic-test-commands). Live-website tests
 (`Category=LiveSmoke`) are opt-in only. Repository guards in
 `tests/Carowinds.Passdown.Infrastructure.Tests/RepositoryGuards` check the project dependency graph,
 documented schema versions, documentation links/paths, archived-document integrity and phase-record
@@ -45,9 +45,11 @@ maintenance statuses. Release packaging follows
 
 ## Claude Code
 
-Open Claude Code sessions in this directory so `CLAUDE.md`, `.claude/rules/` and the project skills
-load directly. Skills: `build-and-test`, `phase-review`, `retrieval-source`, `ui-polish`,
-`pdf-design` (all in `.claude/skills/`).
+Claude Code instruction files (`CLAUDE.md` files, the `.claude` folder's rules and skills) are local to
+the developer's machine and are not tracked in this repository (owner decision, 2026-12-11; they are
+ignored by `.gitignore`). Nothing in the build, tests, guards or release packaging needs them: a clean
+clone builds, tests and packages from the tracked files alone. Removing them from tracking does not
+erase them from earlier commits, tags or published source archives.
 
 ## Repository hygiene
 

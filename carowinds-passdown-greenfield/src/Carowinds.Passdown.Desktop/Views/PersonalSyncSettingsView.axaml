@@ -127,7 +127,62 @@
       <Setter Property="Padding" Value="0,4" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
+
+    <!-- Phase 40D: roster member rows — a quiet hover, no borders. -->
+    <Style Selector="Border.rosterRow">
+      <Setter Property="CornerRadius" Value="{DynamicResource PassdownRadiusControl}" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="TextBlock.rosterInactive">
+      <Setter Property="Opacity" Value="0.6" />
+    </Style>
+    <Style Selector="Border.rosterRow:pointerover">
+      <Setter Property="Background" Value="{DynamicResource PassdownSurfaceSecondaryBrush}" />
+    </Style>
   </UserControl.Styles>
+
+  <UserControl.Resources>
+    <!-- Phase 40D: one roster member row (Settings → Admissions Roster). Actions sit in a ⋯ menu so the two groups fit side by side. -->
+    <DataTemplate x:Key="RosterMemberTemplate" x:DataType="vm:AdmissionsRosterMemberViewModel">
+      <Border Classes="rosterRow" Padding="8,4" AutomationProperties.Name="{Binding AutomationName}">
+        <StackPanel>
+          <Grid ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding !IsEditing}">
+            <TextBlock Grid.Column="0" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       Classes.rosterInactive="{Binding IsInactive}" />
+            <Border Grid.Column="1" Classes="statusBadge" Margin="8,0" VerticalAlignment="Center" IsVisible="{Binding IsInactive}">
+              <TextBlock Text="Inactive" />
+            </Border>
+            <Button Grid.Column="2" Content="⋯" Classes="textAction" Padding="8,2"
+                    ToolTip.Tip="Rename, move or deactivate"
+                    AutomationProperties.Name="{Binding Name, StringFormat='Actions for {0}'}">
+              <Button.Flyout>
+                <MenuFlyout>
+                  <MenuItem Header="Rename…" Command="{Binding StartRenameCommand}" />
+                  <MenuItem Header="{Binding MoveText}" Command="{Binding MoveCommand}" />
+                  <MenuItem Header="{Binding ActiveText}" Command="{Binding ToggleActiveCommand}" />
+                </MenuFlyout>
+              </Button.Flyout>
+            </Button>
+          </Grid>
+          <StackPanel Spacing="4" IsVisible="{Binding IsEditing}">
+            <Grid ColumnDefinitions="*,Auto,Auto">
+              <TextBox Grid.Column="0" Text="{Binding EditName}" MaxLength="60"
+                       AutomationProperties.Name="{Binding Name, StringFormat='New name for {0}'}">
+                <TextBox.KeyBindings>
+                  <KeyBinding Gesture="Enter" Command="{Binding SaveRenameCommand}" />
+                  <KeyBinding Gesture="Escape" Command="{Binding CancelRenameCommand}" />
+                </TextBox.KeyBindings>
+              </TextBox>
+              <Button Grid.Column="1" Content="Save" Classes="secondaryAction" Margin="6,0,0,0" Command="{Binding SaveRenameCommand}" />
+              <Button Grid.Column="2" Content="Cancel" Classes="textAction" Margin="4,0,0,0" Command="{Binding CancelRenameCommand}" />
+            </Grid>
+            <TextBlock Classes="statusError" TextWrapping="Wrap" Text="{Binding EditError}" IsVisible="{Binding HasEditError}"
+                       AutomationProperties.LiveSetting="Polite" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
 
   <Grid x:Name="PersonalSyncRoot" RowDefinitions="Auto,*">
 
@@ -149,6 +204,8 @@
                   AutomationProperties.Name="Go to Appearance settings" />
           <Button Classes="settingsNavItem" Content="Passdown Defaults" Tag="PassdownPreferencesSection" Click="OnSectionNavClick"
                   AutomationProperties.Name="Go to Passdown Defaults settings" />
+          <Button Classes="settingsNavItem" Content="Admissions Roster" Tag="AdmissionsRosterSection" Click="OnSectionNavClick"
+                  AutomationProperties.Name="Go to Admissions Roster settings" />
           <Button Classes="settingsNavItem" Content="Calendar" Tag="CalendarDisplaySection" Click="OnSectionNavClick"
                   AutomationProperties.Name="Go to Calendar settings" />
           <Button Classes="settingsNavItem" Content="Data Refresh" Tag="DataRefreshSection" Click="OnSectionNavClick"
@@ -293,6 +350,125 @@
                            IsVisible="{Binding WeatherOutlook.SaveMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                            AutomationProperties.LiveSetting="Polite" />
               </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- Phase 40D (owner-approved 2026-12-11): the Admissions roster — who may be placed where. Saved on this computer
+               only (admissions-roster.json, never Personal Sync). Changing it never changes saved placements. -->
+          <Border x:Name="AdmissionsRosterSection" Classes="panel" AutomationProperties.Name="Admissions Roster">
+            <StackPanel>
+              <StackPanel Classes="groupHeader">
+                <TextBlock Text="Admissions Roster" Classes="sectionTitle" />
+                <TextBlock Classes="muted" TextWrapping="Wrap"
+                           Text="The people Placement suggests as you type. Supervisor &amp; Above can be placed anywhere, including Admissions One; Team Leads anywhere except Admissions One. Saved on this computer only; past placements never change." />
+              </StackPanel>
+              <Border Classes="divider" />
+
+              <!-- Add one person -->
+              <StackPanel x:Name="RosterAddRow" Margin="0,15,0,0" Spacing="6">
+                <TextBlock Text="Add a person" Classes="fieldLabel" />
+                <Grid ColumnDefinitions="*,Auto,Auto" IsEnabled="{Binding AdmissionsRoster.CanEdit}">
+                  <TextBox x:Name="RosterNewName" Grid.Column="0" Text="{Binding AdmissionsRoster.NewName}" MaxLength="60"
+                           PlaceholderText="Name as it should appear in Placement"
+                           AutomationProperties.Name="Name of the person to add">
+                    <TextBox.KeyBindings>
+                      <KeyBinding Gesture="Enter" Command="{Binding AdmissionsRoster.AddCommand}" />
+                    </TextBox.KeyBindings>
+                  </TextBox>
+                  <Button x:Name="RosterAddButton" Grid.Column="1" Content="Add" Classes="primaryAction" Margin="10,0,0,0"
+                          Command="{Binding AdmissionsRoster.AddCommand}" AutomationProperties.Name="Add to the roster" />
+                  <Button x:Name="RosterAddSeveral" Grid.Column="2" Content="Add several…" Classes="secondaryAction" Margin="8,0,0,0"
+                          Command="{Binding AdmissionsRoster.OpenBulkCommand}"
+                          AutomationProperties.Name="Add several people at once by pasting a list" />
+                </Grid>
+                <StackPanel Orientation="Horizontal" Spacing="14" IsEnabled="{Binding AdmissionsRoster.CanEdit}"
+                            AutomationProperties.Name="Group for the person to add">
+                  <TextBlock Text="Group:" Classes="muted" VerticalAlignment="Center" />
+                  <RadioButton GroupName="RosterNewGroup" Content="Supervisor &amp; Above"
+                               IsChecked="{Binding AdmissionsRoster.IsNewSupervisor}" />
+                  <RadioButton GroupName="RosterNewGroup" Content="Team Lead"
+                               IsChecked="{Binding AdmissionsRoster.IsNewTeamLead}" />
+                </StackPanel>
+                <TextBlock Classes="statusError" TextWrapping="Wrap" Text="{Binding AdmissionsRoster.AddError}"
+                           IsVisible="{Binding AdmissionsRoster.HasAddError}" AutomationProperties.LiveSetting="Polite" />
+              </StackPanel>
+
+              <!-- Add several: paste, preview, then add only the new names -->
+              <Border x:Name="RosterBulkPanel" Classes="inset" Margin="0,14,0,0" IsVisible="{Binding AdmissionsRoster.IsBulkOpen}">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Add several people" Classes="subsectionTitle" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap"
+                             Text="Paste one name per line. Nothing is added until you check the list and choose Add." />
+                  <StackPanel Orientation="Horizontal" Spacing="12" AutomationProperties.Name="Group for the pasted names">
+                    <TextBlock Text="Add to:" Classes="fieldLabel" VerticalAlignment="Center" />
+                    <RadioButton GroupName="RosterBulkGroup" Content="Supervisor &amp; Above"
+                                 IsChecked="{Binding AdmissionsRoster.IsBulkSupervisor}" />
+                    <RadioButton GroupName="RosterBulkGroup" Content="Team Leads"
+                                 IsChecked="{Binding AdmissionsRoster.IsBulkTeamLead}" />
+                  </StackPanel>
+                  <TextBox x:Name="RosterBulkText" Text="{Binding AdmissionsRoster.BulkText}" AcceptsReturn="True" TextWrapping="NoWrap"
+                           MinHeight="96" MaxHeight="200" AutomationProperties.Name="Names to add, one per line" />
+                  <Button Content="Check list" Classes="secondaryAction" HorizontalAlignment="Left"
+                          Command="{Binding AdmissionsRoster.PreviewBulkCommand}" AutomationProperties.Name="Check the pasted names" />
+                  <ItemsControl x:Name="RosterBulkPreview" ItemsSource="{Binding AdmissionsRoster.BulkLines}"
+                                AutomationProperties.Name="What will be added">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:AdmissionsRosterBulkLineViewModel">
+                        <Grid ColumnDefinitions="220,*" Margin="0,2" AutomationProperties.Name="{Binding AutomationName}">
+                          <TextBlock Grid.Column="0" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="1" Text="{Binding Note}" Classes="muted" Classes.fieldWarning="{Binding NeedsLook}" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding AdmissionsRoster.BulkSummary}"
+                             IsVisible="{Binding AdmissionsRoster.HasBulkSummary}" AutomationProperties.LiveSetting="Polite" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="{Binding AdmissionsRoster.SaveBulkText}" Classes="primaryAction"
+                            Command="{Binding AdmissionsRoster.SaveBulkCommand}" AutomationProperties.Name="{Binding AdmissionsRoster.SaveBulkText}" />
+                    <Button Content="Cancel" Classes="textAction" Command="{Binding AdmissionsRoster.CancelBulkCommand}"
+                            AutomationProperties.Name="Cancel adding several people" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <TextBlock x:Name="RosterMessage" Margin="0,10,0,0" TextWrapping="Wrap" Text="{Binding AdmissionsRoster.Message}"
+                         Classes="muted" Classes.statusError="{Binding AdmissionsRoster.MessageIsError}"
+                         IsVisible="{Binding AdmissionsRoster.HasMessage}" AutomationProperties.LiveSetting="Polite" />
+
+              <Border Classes="divider" Margin="0,14,0,0" />
+              <!-- Search and inactive -->
+              <Grid ColumnDefinitions="*,Auto" Margin="0,14,0,10">
+                <StackPanel Grid.Column="0" Spacing="2">
+                  <TextBlock Text="{Binding AdmissionsRoster.SummaryText}" Classes="fieldLabel" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14">
+                  <TextBox x:Name="RosterSearch" Width="200" Text="{Binding AdmissionsRoster.SearchText}" PlaceholderText="Search the roster"
+                           AutomationProperties.Name="Search the roster" />
+                  <CheckBox x:Name="RosterShowInactive" Content="Show inactive" IsChecked="{Binding AdmissionsRoster.ShowInactive}"
+                            AutomationProperties.Name="Show inactive roster members" />
+                </StackPanel>
+              </Grid>
+
+              <!-- The two groups side by side -->
+              <Grid x:Name="RosterGroups" ColumnDefinitions="*,20,*">
+                <StackPanel Grid.Column="0" Spacing="4" AutomationProperties.Name="Supervisor and Above">
+                  <TextBlock Text="{Binding AdmissionsRoster.SupervisorsHeader}" Classes="subsectionTitle" />
+                  <TextBlock Classes="muted" Text="Every location, including Admissions One" />
+                  <TextBlock Classes="muted" FontStyle="Italic" Margin="0,8,0,0" Text="No one here yet."
+                             IsVisible="{Binding AdmissionsRoster.HasNoSupervisorsShown}" />
+                  <ItemsControl x:Name="RosterSupervisors" ItemsSource="{Binding AdmissionsRoster.Supervisors}" Margin="0,6,0,0"
+                                ItemTemplate="{StaticResource RosterMemberTemplate}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="4" AutomationProperties.Name="Team Leads">
+                  <TextBlock Text="{Binding AdmissionsRoster.TeamLeadsHeader}" Classes="subsectionTitle" />
+                  <TextBlock Classes="muted" Text="Every location except Admissions One" />
+                  <TextBlock Classes="muted" FontStyle="Italic" Margin="0,8,0,0" Text="No one here yet."
+                             IsVisible="{Binding AdmissionsRoster.HasNoTeamLeadsShown}" />
+                  <ItemsControl x:Name="RosterTeamLeads" ItemsSource="{Binding AdmissionsRoster.TeamLeads}" Margin="0,6,0,0"
+                                ItemTemplate="{StaticResource RosterMemberTemplate}" />
+                </StackPanel>
+              </Grid>
             </StackPanel>
           </Border>
 

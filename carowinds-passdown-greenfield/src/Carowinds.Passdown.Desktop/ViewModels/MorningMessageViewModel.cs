@@ -1,0 +1,514 @@
+using System.Globalization;
+using Carowinds.Passdown.Application.MorningMessage;
+using Carowinds.Passdown.Desktop.Services;
+using Carowinds.Passdown.Documents.Associate;
+using Carowinds.Passdown.Documents.MorningMessage;
+using Carowinds.Passdown.Documents.Placement;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
+
+namespace Carowinds.Passdown.Desktop.ViewModels;
+
+/// <summary>
+/// Phase 39: what the Morning Message reads from Associate Passdown for the open date — the same document model the PDF
+/// and Copy for Teams use (unsaved edits included) and the cached NWS outlook for that date, or null when none.
+/// </summary>
+public sealed record MorningMessageSource(DateOnly OperatingDate, AssociatePassdownDocumentModel Model, PdfWeatherOutlook? Weather);
+
+/// <summary>
+/// Phase 39 (spec §24): the Morning Message overlay, opened from Associate Passdown → Actions. Passdown values are
+/// read-only here; the message-only fields are saved per date on this computer (debounced, flushed on copy and close)
+/// through <see cref="IMorningMessageStore"/>. Opening, editing and copying never retrieve online data, save the passdown
+/// draft, finalize or change the date. Message text is never logged.
+/// </summary>
+public sealed partial class MorningMessageViewModel : ObservableObject
+{
+    internal static readonly TimeSpan DefaultSaveDebounce = TimeSpan.FromMilliseconds(500);
+
+    private readonly IMorningMessageStore _store;
+    private readonly IClipboardService _clipboard;
+    private readonly IFormattedClipboardWriter? _formattedWriter;
+    private readonly Func<MorningMessageSource?> _captureSource;
+    private readonly ILogger? _logger;
+    private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+    private readonly Func<DateOnly, Task<PlacementTable?>>? _loadPlacement;
+    private readonly IPlacementImageCopier? _pictureCopier;
+    private readonly Func<PlacementTable, byte[]> _renderPng;
+
+    private MorningMessageSource? _source;
+    private MorningMessagePlacementPicture? _placement;
+    private bool _isLoading;
+    private bool _contentDirty;
+    private bool _preferencesDirty;
+    private CancellationTokenSource? _pendingSaveDelay;
+    private int _openGeneration;
+
+    public MorningMessageViewModel(
+        IMorningMessageStore store,
+        IClipboardService clipboard,
+        IFormattedClipboardWriter? formattedWriter,
+        Func<MorningMessageSource?> captureSource,
+        ILogger? logger = null,
+        Func<TimeSpan, CancellationToken, Task>? saveDelay = null,
+        Func<DateOnly, Task<PlacementTable?>>? loadPlacement = null,
+        IPlacementImageCopier? pictureCopier = null,
+        Func<PlacementTable, byte[]>? renderPng = null)
+    {
+        _store = store ?? throw new ArgumentNullException(nameof(store));
+        _clipboard = clipboard ?? throw new ArgumentNullException(nameof(clipboard));
+        _formattedWriter = formattedWriter;
+        _captureSource = captureSource ?? throw new ArgumentNullException(nameof(captureSource));
+        _logger = logger;
+        _delay = saveDelay ?? Task.Delay;
+        _loadPlacement = loadPlacement;
+        _pictureCopier = pictureCopier;
+        _renderPng = renderPng ?? PlacementImageRenderer.RenderPng;
+    }
+
+    [ObservableProperty]
+    public partial bool IsOpen { get; private set; }
+
+    [ObservableProperty]
+    public partial string OperatingDateText { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string Greeting { get; set; } = MorningMessagePreferences.DefaultGreeting;
+
+    [ObservableProperty]
+    public partial bool IncludeWeather { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool IncludeDapPlacementHeading { get; set; } = true;
+
+    /// <summary>Phase 40 (spec §24A.6): the date's Admissions placement picture under DAP/Placement in Copy Formatted (remembered).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowPlacementPicture))]
+    public partial bool IncludePlacement { get; set; } = true;
+
+    /// <summary>Phase 40 redesign: the open date's placement picture (null when the date has no placement).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowPlacementPicture))]
+    public partial byte[]? PlacementPicturePng { get; private set; }
+
+    /// <summary>The picture is shown beside the text preview while it will be copied.</summary>
+    public bool ShowPlacementPicture => IncludePlacement && PlacementPicturePng is not null;
+
+    /// <summary>Phase 40: shown only where Admissions Placement is available.</summary>
+    public bool CanIncludePlacement => _loadPlacement is not null;
+
+    [ObservableProperty]
+    public partial string DapNote { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string BreakPlan { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string Reminders { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string OdNotes { get; set; } = string.Empty;
+
+    /// <summary>The message exactly as Copy Plain Text will paste it.</summary>
+    [ObservableProperty]
+    public partial string PreviewText { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNotices))]
+    public partial IReadOnlyList<string> Notices { get; private set; } = [];
+
+    public bool HasNotices => Notices.Count > 0;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStatusMessage))]
+    public partial string? StatusMessage { get; private set; }
+
+    [ObservableProperty]
+    public partial bool StatusIsError { get; private set; }
+
+    public bool HasStatusMessage => !string.IsNullOrEmpty(StatusMessage);
+
+    /// <summary>The last copied or rendered HTML fragment (tests and diagnostics; never logged).</summary>
+    internal string? LastHtml { get; private set; }
+
+    /// <summary>Completes when the most recently scheduled save has finished (tests).</summary>
+    internal Task PendingSave { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Opens the overlay for the date currently open in Associate Passdown. Does nothing without one.</summary>
+    public async Task OpenAsync()
+    {
+        if (_captureSource() is not { } source)
+        {
+            return;
+        }
+
+        var generation = ++_openGeneration;
+        _isLoading = true;
+        try
+        {
+            var preferences = await _store.LoadPreferencesAsync().ConfigureAwait(true);
+            var content = await _store.LoadContentAsync(source.OperatingDate).ConfigureAwait(true);
+            var placement = await LoadPlacementAsync(source.OperatingDate).ConfigureAwait(true);
+            if (generation != _openGeneration)
+            {
+                return;
+            }
+
+            _source = source;
+            SetPlacement(placement);
+            OperatingDateText = source.OperatingDate.ToString("dddd, MMMM d, yyyy", CultureInfo.GetCultureInfo("en-US"));
+            Greeting = preferences.Greeting;
+            IncludeWeather = preferences.IncludeWeather;
+            IncludeDapPlacementHeading = preferences.IncludeDapPlacementHeading;
+            IncludePlacement = preferences.IncludePlacement;
+            DapNote = content.DapNote;
+            BreakPlan = content.BreakPlan;
+            Reminders = content.Reminders;
+            OdNotes = content.OdNotes;
+            _contentDirty = false;
+            _preferencesDirty = false;
+            StatusMessage = null;
+            StatusIsError = false;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+
+        RebuildPreview();
+        IsOpen = true;
+    }
+
+    /// <summary>Called by Associate Passdown when its date changes: this message belongs to the previous date.</summary>
+    public void NotifyDateChanged()
+    {
+        if (IsOpen)
+        {
+            _ = CloseAsync();
+        }
+    }
+
+    [RelayCommand]
+    private async Task CloseAsync()
+    {
+        IsOpen = false;
+        await FlushAsync().ConfigureAwait(true);
+        _source = null;
+    }
+
+    [RelayCommand]
+    private async Task CopyFormattedAsync()
+    {
+        await RefreshPlacementAsync().ConfigureAwait(true);
+        if (BuildForCopy() is not { } document)
+        {
+            return;
+        }
+
+        var plain = MorningMessagePlainTextRenderer.Render(document);
+        var html = MorningMessageHtmlRenderer.Render(document);
+        LastHtml = html;
+        await FlushAsync().ConfigureAwait(true);
+
+        if (_formattedWriter is { IsSupported: true } writer)
+        {
+            try
+            {
+                writer.Write(html, plain);
+                SetStatus("Morning Message copied. Paste it into Teams.", isError: false);
+                return;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger?.LogWarning("Formatted Morning Message copy failed ({ExceptionType}); copying plain text.", ex.GetType().Name);
+            }
+        }
+
+        await CopyPlainAsync(plain, "Morning Message copied as plain text (formatted copy wasn't available).").ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task CopyPlainTextAsync()
+    {
+        await RefreshPlacementAsync().ConfigureAwait(true);
+        if (BuildForCopy() is not { } document)
+        {
+            return;
+        }
+
+        await FlushAsync().ConfigureAwait(true);
+        await CopyPlainAsync(MorningMessagePlainTextRenderer.Render(document), "Morning Message copied as plain text.").ConfigureAwait(true);
+    }
+
+    /// <summary>Replaces this date's Reminders with the most recent earlier date's, only when pressed.</summary>
+    [RelayCommand]
+    private async Task ReusePreviousRemindersAsync()
+    {
+        if (_source is not { } source)
+        {
+            return;
+        }
+
+        var previous = await _store.LoadMostRecentBeforeAsync(source.OperatingDate).ConfigureAwait(true);
+        if (_source?.OperatingDate != source.OperatingDate)
+        {
+            return;
+        }
+
+        if (previous is not { } found || string.IsNullOrWhiteSpace(found.Content.Reminders))
+        {
+            SetStatus("No earlier reminders to reuse.", isError: false);
+            return;
+        }
+
+        Reminders = found.Content.Reminders;
+        SetStatus($"Reminders copied from {found.OperatingDate.ToString("MMMM d", CultureInfo.GetCultureInfo("en-US"))}.", isError: false);
+    }
+
+    private async Task CopyPlainAsync(string plain, string successMessage)
+    {
+        try
+        {
+            await _clipboard.SetTextAsync(plain).ConfigureAwait(true);
+            SetStatus(successMessage, isError: false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogError("Morning Message copy failed ({ExceptionType}).", ex.GetType().Name);
+            SetStatus("Couldn't copy to the clipboard. Try again.", isError: true);
+        }
+    }
+
+    /// <summary>Re-reads the passdown at copy time (latest edits), but never for a different date.</summary>
+    private MorningMessageDocument? BuildForCopy()
+    {
+        if (_source is not { } opened)
+        {
+            return null;
+        }
+
+        var latest = _captureSource();
+        if (latest is null || latest.OperatingDate != opened.OperatingDate)
+        {
+            SetStatus("The open date changed. Close and reopen the Morning Message.", isError: true);
+            return null;
+        }
+
+        _source = latest;
+        var document = Build(latest);
+        ApplyPreview(document);
+        return document;
+    }
+
+    private MorningMessageDocument Build(MorningMessageSource source) => MorningMessageBuilder.Build(
+        source.Model,
+        CurrentContent(),
+        CurrentPreferences(),
+        source.Weather,
+        _placement);
+
+    /// <summary>The latest saved placement for the open date (Placement may have been edited since opening).</summary>
+    private async Task RefreshPlacementAsync()
+    {
+        if (_source is { } source)
+        {
+            var placement = await LoadPlacementAsync(source.OperatingDate).ConfigureAwait(true);
+            if (_source?.OperatingDate == source.OperatingDate)
+            {
+                SetPlacement(placement);
+            }
+        }
+    }
+
+    private void SetPlacement(MorningMessagePlacementPicture? placement)
+    {
+        _placement = placement;
+        PlacementPicturePng = placement?.Png;
+    }
+
+    /// <summary>Copies the open date's placement picture alone (if Teams drops a picture pasted inside formatted text).</summary>
+    [RelayCommand]
+    private async Task CopyPictureAsync()
+    {
+        await RefreshPlacementAsync().ConfigureAwait(true);
+        if (_placement is not { } picture)
+        {
+            SetStatus("This date has no placement picture yet.", isError: false);
+            return;
+        }
+
+        if (_pictureCopier is not { IsSupported: true } copier)
+        {
+            SetStatus("Copying the placement picture works on Windows.", isError: true);
+            return;
+        }
+
+        try
+        {
+            await copier.CopyAsync(picture.Png).ConfigureAwait(true);
+            SetStatus("Placement picture copied. Paste it into Teams.", isError: false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogError("Placement picture copy failed ({ExceptionType}).", ex.GetType().Name);
+            SetStatus("Couldn't copy the picture to the clipboard. Try again.", isError: true);
+        }
+    }
+
+    /// <summary>The date's saved placement as its picture (rendered off the UI thread); null when there is none.</summary>
+    private async Task<MorningMessagePlacementPicture?> LoadPlacementAsync(DateOnly date)
+    {
+        if (_loadPlacement is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (await _loadPlacement(date).ConfigureAwait(true) is not { IsEmpty: false } table)
+            {
+                return null;
+            }
+
+            var png = await Task.Run(() => _renderPng(table)).ConfigureAwait(true);
+            return new MorningMessagePlacementPicture(date, png);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogWarning("Placement for the Morning Message could not be read ({ExceptionType}).", ex.GetType().Name);
+            return null;
+        }
+    }
+
+    private void RebuildPreview()
+    {
+        if (_source is { } source)
+        {
+            ApplyPreview(Build(source));
+        }
+    }
+
+    private void ApplyPreview(MorningMessageDocument document)
+    {
+        PreviewText = MorningMessagePlainTextRenderer.Render(document);
+        Notices = document.Notices;
+    }
+
+    private MorningMessageContent CurrentContent() => new(DapNote ?? string.Empty, BreakPlan ?? string.Empty, Reminders ?? string.Empty, OdNotes ?? string.Empty);
+
+    private MorningMessagePreferences CurrentPreferences() => new(Greeting ?? string.Empty, IncludeWeather, IncludeDapPlacementHeading, IncludePlacement);
+
+    private void SetStatus(string message, bool isError)
+    {
+        StatusMessage = message;
+        StatusIsError = isError;
+    }
+
+    partial void OnGreetingChanged(string value) => OnPreferenceEdited();
+
+    partial void OnIncludeWeatherChanged(bool value) => OnPreferenceEdited();
+
+    partial void OnIncludeDapPlacementHeadingChanged(bool value) => OnPreferenceEdited();
+
+    partial void OnIncludePlacementChanged(bool value) => OnPreferenceEdited();
+
+    partial void OnDapNoteChanged(string value) => OnContentEdited();
+
+    partial void OnBreakPlanChanged(string value) => OnContentEdited();
+
+    partial void OnRemindersChanged(string value) => OnContentEdited();
+
+    partial void OnOdNotesChanged(string value) => OnContentEdited();
+
+    private void OnPreferenceEdited()
+    {
+        if (_isLoading)
+        {
+            return;
+        }
+
+        _preferencesDirty = true;
+        RebuildPreview();
+        ScheduleSave();
+    }
+
+    private void OnContentEdited()
+    {
+        if (_isLoading)
+        {
+            return;
+        }
+
+        _contentDirty = true;
+        RebuildPreview();
+        ScheduleSave();
+    }
+
+    private void ScheduleSave()
+    {
+        _pendingSaveDelay?.Cancel();
+        var cts = new CancellationTokenSource();
+        _pendingSaveDelay = cts;
+        PendingSave = SaveAfterDelayAsync(cts.Token);
+    }
+
+    private async Task SaveAfterDelayAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _delay(DefaultSaveDebounce, cancellationToken).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (!cancellationToken.IsCancellationRequested)
+        {
+            await SaveNowAsync().ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>Cancels a pending debounce and saves whatever is unsaved now.</summary>
+    internal async Task FlushAsync()
+    {
+        _pendingSaveDelay?.Cancel();
+        _pendingSaveDelay = null;
+        await SaveNowAsync().ConfigureAwait(true);
+    }
+
+    private async Task SaveNowAsync()
+    {
+        if (_source is not { } source)
+        {
+            return;
+        }
+
+        var savingContent = _contentDirty;
+        var savingPreferences = _preferencesDirty;
+        _contentDirty = false;
+        _preferencesDirty = false;
+        try
+        {
+            if (savingContent)
+            {
+                await _store.SaveContentAsync(source.OperatingDate, CurrentContent()).ConfigureAwait(true);
+                savingContent = false;
+            }
+
+            if (savingPreferences)
+            {
+                await _store.SavePreferencesAsync(CurrentPreferences()).ConfigureAwait(true);
+                savingPreferences = false;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Still unsaved: the next edit, copy or close tries again.
+            _contentDirty |= savingContent;
+            _preferencesDirty |= savingPreferences;
+            _logger?.LogError("Morning Message could not be saved ({ExceptionType}).", ex.GetType().Name);
+            SetStatus("Couldn't save the Morning Message on this computer. Your text is still here.", isError: true);
+        }
+    }
+}

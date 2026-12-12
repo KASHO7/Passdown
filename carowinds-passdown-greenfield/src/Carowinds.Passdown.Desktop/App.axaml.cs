@@ -10,6 +10,10 @@ using Carowinds.Passdown.Application.Dashboard;
 using Carowinds.Passdown.Application.Diagnostics;
 using Carowinds.Passdown.Application.HistoricalBackfill;
 using Carowinds.Passdown.Application.Ert;
+using Carowinds.Passdown.Application.MorningMessage;
+using Carowinds.Passdown.Application.Placement;
+using Carowinds.Passdown.Infrastructure.Placement;
+using Carowinds.Passdown.Infrastructure.Clipboard;
 using Carowinds.Passdown.Application.Finalization;
 using Carowinds.Passdown.Application.Freshness;
 using Carowinds.Passdown.Application.History;
@@ -424,7 +428,7 @@ public partial class App : global::Avalonia.Application
 
         try
         {
-            var flush = mainViewModel.Associate.FlushPendingAutosaveAsync();
+            var flush = mainViewModel.FlushPendingEditsAsync();
             var completed = await Task.WhenAny(flush, Task.Delay(effectiveTimeout)).ConfigureAwait(true);
 
             if (completed != flush)
@@ -642,6 +646,50 @@ public partial class App : global::Avalonia.Application
 
         // Phase 18F: plain-text clipboard seam for the Associate screen's Teams "Copy" actions.
         services.AddSingleton<IClipboardService, AvaloniaClipboardService>();
+
+        // Phase 39 (spec §24): Morning Message — formatted clipboard copy (Windows; plain text elsewhere) and its local,
+        // never-synchronized store (a new file; the retired Builder's files are never touched).
+        services.AddSingleton<WindowsFormattedClipboardWriter>(_ => new WindowsFormattedClipboardWriter(MainWindowHandle));
+        services.AddSingleton<IFormattedClipboardWriter>(provider => provider.GetRequiredService<WindowsFormattedClipboardWriter>());
+
+        // Phase 40 (spec §24A): Admissions Placement — local file, workbook import, picture copy (PNG + CF_DIB on Windows).
+        services.AddSingleton<IImageClipboardWriter>(provider => provider.GetRequiredService<WindowsFormattedClipboardWriter>());
+        services.AddSingleton<IPlacementStore>(provider => new FilePlacementStore(
+            FilePlacementStore.DefaultPath, provider.GetRequiredService<ILogger<FilePlacementStore>>()));
+        // Phase 40C (spec §24A.12): location operating rules, colours and exceptions in their own file beside the placements.
+        services.AddSingleton<IPlacementRulesStore>(provider => new FilePlacementRulesStore(
+            FilePlacementRulesStore.DefaultPath, provider.GetRequiredService<ILogger<FilePlacementRulesStore>>()));
+        // Phase 40D (owner decision R1): the Admissions roster in its own local file, never synced; one shared in-memory copy
+        // for Settings → Admissions Roster and Placement.
+        services.AddSingleton<IAdmissionsRosterStore>(provider => new FileAdmissionsRosterStore(
+            FileAdmissionsRosterStore.DefaultPath, provider.GetRequiredService<ILogger<FileAdmissionsRosterStore>>()));
+        services.AddSingleton(provider => new AdmissionsRosterState(
+            provider.GetRequiredService<IAdmissionsRosterStore>(), provider.GetRequiredService<ILogger<AdmissionsRosterState>>()));
+        services.AddSingleton<AdmissionsRosterSettingsViewModel>();
+        services.AddSingleton<IPlacementDisplayPreferenceStore>(provider => new FilePlacementDisplayPreferenceStore(
+            FilePlacementDisplayPreferenceStore.DefaultPath, provider.GetRequiredService<ILogger<FilePlacementDisplayPreferenceStore>>()));
+        services.AddSingleton<IPlacementWorkbookReader>(provider => new XlsxPlacementWorkbookReader(
+            provider.GetRequiredService<ILogger<XlsxPlacementWorkbookReader>>()));
+        services.AddSingleton<IPlacementWorkbookPicker, AvaloniaPlacementWorkbookPicker>();
+        services.AddSingleton<PlacementHoursSource>();
+        services.AddSingleton(provider =>
+        {
+            var clock = provider.GetRequiredService<IClock>();
+            var writer = provider.GetRequiredService<IImageClipboardWriter>();
+            return new PlacementViewModel(
+                provider.GetRequiredService<IPlacementStore>(),
+                new AvaloniaPlacementImageCopier(writer),
+                provider.GetRequiredService<IPlacementWorkbookReader>(),
+                provider.GetRequiredService<IPlacementWorkbookPicker>(),
+                provider.GetRequiredService<PlacementHoursSource>().LoadMonthAsync,
+                () => DateOnly.FromDateTime(EasternTimeZone.ConvertFromUtc(clock.UtcNow).DateTime),
+                provider.GetRequiredService<ILogger<PlacementViewModel>>(),
+                rulesStore: provider.GetRequiredService<IPlacementRulesStore>(),
+                displayStore: provider.GetRequiredService<IPlacementDisplayPreferenceStore>(),
+                roster: provider.GetRequiredService<AdmissionsRosterState>());
+        });
+        services.AddSingleton<IMorningMessageStore>(provider => new FileMorningMessageStore(
+            FileMorningMessageStore.DefaultPath, provider.GetRequiredService<ILogger<FileMorningMessageStore>>()));
 
         // Phase 17C §15/§39: the local Associate Passdown template preference (Classic/Compact/
         // Modern) — one flat JSON file, mirroring the PersonalSync file-based stores below. Consumed

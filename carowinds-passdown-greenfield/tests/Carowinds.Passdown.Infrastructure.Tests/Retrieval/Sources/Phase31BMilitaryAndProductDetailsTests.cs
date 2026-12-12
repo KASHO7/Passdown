@@ -144,7 +144,7 @@ public class Phase31BMilitaryAndProductDetailsTests
     public async Task SeasonPassTierDetails_CarryTheBlackFridayBringAFriendPerk_WithSeparatePurchaseAndRedemptionDeadlines()
     {
         var source = new SeasonPassCatalogSource(
-            new FakeRetrievalHttpClient(Html(FixtureFile.ReadText("phase31b/memberships-and-season-passes.html"))), new FakeClock(SampleUtcNow));
+            new SeasonPassFakeHttpClient(Html(FixtureFile.ReadText("phase31b/memberships-and-season-passes.html"))), new FakeClock(SampleUtcNow));
 
         var result = await source.RetrieveAsync(new RetrievalRequest("season-passes.official", SourceCategory.SeasonPasses), CancellationToken.None);
 

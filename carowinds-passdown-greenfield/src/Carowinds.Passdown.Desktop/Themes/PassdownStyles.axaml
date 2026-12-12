@@ -125,6 +125,12 @@
   <Style Selector="TextBlock.statusError">
     <Setter Property="Foreground" Value="{DynamicResource PassdownErrorBrush}" />
   </Style>
+  <!-- Phase 42A (UX-03): copy/print/save failure lines (Passdown, Placement, Morning Message). Moved here from
+       AssociateView so every screen that uses the class shows its failures in the error colour; success lines use
+       "muted" instead and are unaffected. The message text itself always says what failed. -->
+  <Style Selector="TextBlock.copyError">
+    <Setter Property="Foreground" Value="{DynamicResource PassdownErrorBrush}" />
+  </Style>
   <Style Selector="TextBlock.statusInfo">
     <Setter Property="Foreground" Value="{DynamicResource PassdownInfoBrush}" />
   </Style>

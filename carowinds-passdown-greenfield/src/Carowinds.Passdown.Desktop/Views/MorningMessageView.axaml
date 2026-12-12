@@ -1,0 +1,139 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Carowinds.Passdown.Desktop.ViewModels"
+             xmlns:converters="using:Carowinds.Passdown.Desktop.Converters"
+             x:Class="Carowinds.Passdown.Desktop.Views.MorningMessageView"
+             x:DataType="vm:MorningMessageViewModel">
+
+  <!-- Escape closes only while focus is inside the dialog (not a window-wide hot key). -->
+  <UserControl.KeyBindings>
+    <KeyBinding Gesture="Escape" Command="{Binding CloseCommand}" />
+  </UserControl.KeyBindings>
+
+  <!-- Phase 39 (spec §24): the Morning Message, a centered surface over the shell's scrim (the same pattern as View
+       details). Left: the message-only fields for this date. Right: the message exactly as Copy Plain Text pastes it.
+       Passdown values are read-only here; nothing in this dialog retrieves, saves the draft or changes the date. -->
+  <Border x:Name="DialogSurface" MaxWidth="1040" MaxHeight="760" Margin="24" CornerRadius="8" BorderThickness="1"
+          BorderBrush="{DynamicResource PassdownDividerBrush}"
+          Background="{DynamicResource PassdownPopupSurfaceBrush}"
+          VerticalAlignment="Center"
+          KeyboardNavigation.TabNavigation="Cycle">
+    <Grid RowDefinitions="Auto,*,Auto">
+
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="20,16,20,10">
+        <StackPanel Grid.Column="0" Spacing="2">
+          <TextBlock Text="Morning Message" FontSize="18" FontWeight="SemiBold" AutomationProperties.HeadingLevel="1" />
+          <TextBlock Text="{Binding OperatingDateText}" Classes="muted" />
+          <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="12"
+                     Text="Hours, attendance, ERT and prices come from the Passdown. Edit them there." />
+        </StackPanel>
+        <Button Grid.Column="1" x:Name="CloseButton" Content="Close" Command="{Binding CloseCommand}"
+                Classes="secondaryAction" VerticalAlignment="Top"
+                AutomationProperties.Name="Close Morning Message" />
+      </Grid>
+
+      <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="20" Margin="20,0,20,0">
+        <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="10" Margin="0,0,8,12">
+            <StackPanel Spacing="3">
+              <TextBlock Text="Greeting" Classes="subsectionTitle" />
+              <TextBox x:Name="GreetingTextBox" Text="{Binding Greeting}" MaxLength="200"
+                       AutomationProperties.Name="Greeting"
+                       AutomationProperties.HelpText="Remembered on this computer for every date." />
+            </StackPanel>
+
+            <CheckBox Content="Include weather (NWS forecast for park hours)" IsChecked="{Binding IncludeWeather}"
+                      AutomationProperties.Name="Include weather" />
+
+            <StackPanel Spacing="3">
+              <CheckBox Content="Include DAP/Placement heading" IsChecked="{Binding IncludeDapPlacementHeading}"
+                        AutomationProperties.Name="Include DAP and Placement heading"
+                        AutomationProperties.HelpText="Attach the DAP and placement images in Teams under this heading." />
+              <CheckBox Content="Include placement picture" IsChecked="{Binding IncludePlacement}" IsVisible="{Binding CanIncludePlacement}"
+                        AutomationProperties.Name="Include placement picture"
+                        AutomationProperties.HelpText="Adds this date's Admissions Placement picture under DAP/Placement when copied formatted." />
+              <TextBox Text="{Binding DapNote}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44" MaxLength="2000"
+                       PlaceholderText="Optional DAP/Placement note"
+                       AutomationProperties.Name="DAP and Placement note" />
+            </StackPanel>
+
+            <StackPanel Spacing="3">
+              <TextBlock Text="Tentative Break Plan" Classes="subsectionTitle" />
+              <TextBox Text="{Binding BreakPlan}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="88" MaxLength="6000"
+                       PlaceholderText="Admission One: Name 3:15 covered by Name"
+                       AutomationProperties.Name="Tentative break plan"
+                       AutomationProperties.HelpText="One line per break. Text before the first colon is shown in bold." />
+            </StackPanel>
+
+            <StackPanel Spacing="3">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Reminders" Classes="subsectionTitle" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Content="Reuse previous reminders" Command="{Binding ReusePreviousRemindersCommand}"
+                        Classes="linkAction compactLink"
+                        AutomationProperties.Name="Reuse previous reminders"
+                        AutomationProperties.HelpText="Replaces these reminders with the most recent earlier date's." />
+              </Grid>
+              <TextBox Text="{Binding Reminders}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="88" MaxLength="6000"
+                       PlaceholderText="- Start a line with - for a bullet (indent for a sub-bullet)"
+                       AutomationProperties.Name="Reminders" />
+            </StackPanel>
+
+            <StackPanel Spacing="3">
+              <TextBlock Text="OD Notes" Classes="subsectionTitle" />
+              <TextBox Text="{Binding OdNotes}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="66" MaxLength="6000"
+                       PlaceholderText="- Start a line with - for a bullet"
+                       AutomationProperties.Name="OD Notes" />
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+
+        <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" Margin="0,0,0,12">
+          <TextBlock Grid.Row="0" Text="Preview" Classes="subsectionTitle" Margin="0,0,0,4" AutomationProperties.HeadingLevel="2" />
+          <Border Grid.Row="1" BorderThickness="1" CornerRadius="6" Padding="12,10"
+                  BorderBrush="{DynamicResource PassdownDividerBrush}">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Spacing="10">
+                <SelectableTextBlock x:Name="PreviewText" Text="{Binding PreviewText}" TextWrapping="Wrap"
+                                     AutomationProperties.Name="Morning Message preview" />
+                <!-- Phase 40: the placement picture Copy Formatted places under DAP/Placement. -->
+                <StackPanel Spacing="4" IsVisible="{Binding ShowPlacementPicture}">
+                  <TextBlock Text="Placement picture: Copy Formatted puts it under DAP/Placement" Classes="muted" FontSize="12" FontWeight="SemiBold" />
+                  <Image Source="{Binding PlacementPicturePng, Converter={x:Static converters:PngBytesToBitmapConverter.Instance}}"
+                         Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" MaxWidth="460"
+                         AutomationProperties.Name="Placement picture" />
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+          <ItemsControl Grid.Row="2" ItemsSource="{Binding Notices}" IsVisible="{Binding HasNotices}" Margin="0,8,0,0">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <TextBlock Text="{Binding}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Grid>
+      </Grid>
+
+      <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource PassdownDividerBrush}" Padding="20,10,20,14">
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+          <TextBlock Grid.Column="0" Text="{Binding StatusMessage}" IsVisible="{Binding HasStatusMessage}"
+                     Classes.muted="{Binding !StatusIsError}" Classes.copyError="{Binding StatusIsError}"
+                     TextWrapping="Wrap" VerticalAlignment="Center"
+                     AutomationProperties.LiveSetting="Polite"
+                     AutomationProperties.Name="{Binding StatusMessage}" />
+          <Button Grid.Column="1" Content="Copy Picture" Command="{Binding CopyPictureCommand}"
+                  Classes="secondaryAction" IsVisible="{Binding ShowPlacementPicture}"
+                  AutomationProperties.Name="Copy the placement picture alone"
+                  AutomationProperties.HelpText="Use this if Teams leaves the picture out of the formatted message." />
+          <Button Grid.Column="2" Content="Copy Plain Text" Command="{Binding CopyPlainTextCommand}"
+                  Classes="secondaryAction" AutomationProperties.Name="Copy Morning Message as plain text" />
+          <Button Grid.Column="3" x:Name="CopyFormattedButton" Content="Copy Formatted" Command="{Binding CopyFormattedCommand}"
+                  Classes="primaryAction"
+                  AutomationProperties.Name="Copy Morning Message formatted for Teams"
+                  AutomationProperties.HelpText="Copies bold labels, coloured headings and bullets, with plain text as a fallback." />
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</UserControl>

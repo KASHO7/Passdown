@@ -14,7 +14,11 @@ public sealed class AvaloniaPdfSaveFilePicker : IPdfSaveFilePicker
 {
     private static readonly FilePickerFileType PdfFileType = new("PDF Document") { Patterns = ["*.pdf"] };
 
-    public async Task<PdfSaveResult> SaveAsync(byte[] pdfBytes, string suggestedFileName, CancellationToken cancellationToken = default)
+    public Task<PdfSaveResult> SaveAsync(byte[] pdfBytes, string suggestedFileName, CancellationToken cancellationToken = default) =>
+        SaveAsync(pdfBytes, suggestedFileName, "Save Passdown PDF", cancellationToken);
+
+    /// <summary>Phase 41A: <paramref name="dialogTitle"/> names what is being saved (the Passdown keeps "Save Passdown PDF").</summary>
+    public async Task<PdfSaveResult> SaveAsync(byte[] pdfBytes, string suggestedFileName, string dialogTitle, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(pdfBytes);
         ArgumentException.ThrowIfNullOrWhiteSpace(suggestedFileName);
@@ -29,7 +33,7 @@ public sealed class AvaloniaPdfSaveFilePicker : IPdfSaveFilePicker
         {
             var file = await storageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "Save Passdown PDF",
+                Title = dialogTitle,
                 SuggestedFileName = suggestedFileName,
                 DefaultExtension = "pdf",
                 FileTypeChoices = [PdfFileType],

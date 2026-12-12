@@ -1,0 +1,112 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Carowinds.Passdown.Desktop.ViewModels"
+             x:Class="Carowinds.Passdown.Desktop.Views.GuestShowsPrintView"
+             x:DataType="vm:GuestShowsPrintViewModel">
+
+  <!-- Escape closes only while focus is inside the dialog (not a window-wide hot key). -->
+  <UserControl.KeyBindings>
+    <KeyBinding Gesture="Escape" Command="{Binding CloseCommand}" />
+  </UserControl.KeyBindings>
+
+  <!-- Local copies of the Passdown sheet's note and error styles (those live in AssociateView, not the shell). -->
+  <UserControl.Styles>
+    <Style Selector="Border.guestNotice">
+      <Setter Property="Background" Value="{DynamicResource PassdownSurfaceSecondaryBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PassdownDividerBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource PassdownRadiusControl}" />
+      <Setter Property="Padding" Value="12,10" />
+    </Style>
+    <Style Selector="TextBlock.statusError">
+      <Setter Property="Foreground" Value="{DynamicResource PassdownErrorBrush}" />
+    </Style>
+  </UserControl.Styles>
+
+  <!-- Phase 41A (docs/phase41a-guest-shows-printing.md): Print Shows, a centered surface over the shell's scrim (the
+       same pattern as the Morning Message). The preview is the generated PDF's own pages (PDFium), always on white
+       paper whatever the app theme; Print and Save PDF use exactly that document. Nothing here retrieves, saves the
+       Passdown draft or changes the date. -->
+  <Border x:Name="DialogSurface" MaxWidth="760" MaxHeight="860" Margin="24" CornerRadius="8" BorderThickness="1"
+          BorderBrush="{DynamicResource PassdownDividerBrush}"
+          Background="{DynamicResource PassdownPopupSurfaceBrush}"
+          VerticalAlignment="Center"
+          KeyboardNavigation.TabNavigation="Cycle">
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="20,16,20,10">
+        <StackPanel Grid.Column="0" Spacing="2">
+          <TextBlock Text="Print Shows" FontSize="18" FontWeight="SemiBold" AutomationProperties.HeadingLevel="1" />
+          <TextBlock x:Name="GuestShowsDateText" Text="{Binding DateText}" Classes="muted"
+                     AutomationProperties.Name="{Binding DateText}" />
+          <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="12"
+                     Text="A guest handout with only this date's official show schedule. Nothing else from the Passdown is included." />
+        </StackPanel>
+        <Button Grid.Column="1" x:Name="CloseButton" Content="Close" Command="{Binding CloseCommand}"
+                Classes="secondaryAction" VerticalAlignment="Top"
+                AutomationProperties.Name="Close Print Shows" />
+      </Grid>
+
+      <!-- In-app only, never printed: an older verified schedule kept after a failed check, or a past date. -->
+      <Border Grid.Row="1" Classes="guestNotice" Margin="20,0,20,10" IsVisible="{Binding HasCaution}">
+        <TextBlock x:Name="GuestShowsCaution" Text="{Binding Caution}" TextWrapping="Wrap" Classes="fieldWarning"
+                   AutomationProperties.Name="{Binding Caution}" AutomationProperties.LiveSetting="Polite" />
+      </Border>
+
+      <Grid Grid.Row="2" Margin="20,0,20,12">
+        <!-- Nothing verified to print: say why instead of producing an empty or misleading schedule. -->
+        <Border Classes="guestNotice" IsVisible="{Binding HasUnavailableMessage}" VerticalAlignment="Top">
+          <TextBlock x:Name="GuestShowsUnavailable" Text="{Binding UnavailableMessage}" TextWrapping="Wrap"
+                     AutomationProperties.Name="{Binding UnavailableMessage}" AutomationProperties.LiveSetting="Polite" />
+        </Border>
+
+        <TextBlock Text="{Binding PreviewPlaceholderText}" IsVisible="{Binding ShowsPreviewPlaceholder}" Classes="muted"
+                   TextWrapping="Wrap" VerticalAlignment="Top"
+                   AutomationProperties.Name="{Binding PreviewPlaceholderText}" AutomationProperties.LiveSetting="Polite" />
+
+        <ScrollViewer x:Name="GuestShowsPreviewScroll" HorizontalScrollBarVisibility="Auto"
+                      IsVisible="{Binding HasDocument}">
+          <Border Background="{DynamicResource PassdownDividerBrush}" CornerRadius="6" Padding="16">
+            <ItemsControl x:Name="GuestShowsPreviewPages" ItemsSource="{Binding PreviewPages}" HorizontalAlignment="Center">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Spacing="16" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:GuestShowsPreviewPage">
+                  <!-- Paper is white in every theme: this is the printed page, not app chrome. -->
+                  <Border Background="White" BorderBrush="#8A8A8A" BorderThickness="1">
+                    <Image Source="{Binding Image}" Width="{Binding DisplayWidth}" Height="{Binding DisplayHeight}" Stretch="Uniform"
+                           AutomationProperties.Name="{Binding AccessibleName}" />
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Border>
+        </ScrollViewer>
+      </Grid>
+
+      <Border Grid.Row="3" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource PassdownDividerBrush}" Padding="20,10,20,14">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+          <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+            <TextBlock Text="{Binding PageSummary}" IsVisible="{Binding HasDocument}" Classes="muted" FontSize="12" />
+            <TextBlock x:Name="GuestShowsStatus" Text="{Binding StatusMessage}" IsVisible="{Binding HasStatusMessage}"
+                       Classes.muted="{Binding !StatusIsError}" Classes.statusError="{Binding StatusIsError}"
+                       TextWrapping="Wrap"
+                       AutomationProperties.LiveSetting="Polite"
+                       AutomationProperties.Name="{Binding StatusMessage}" />
+          </StackPanel>
+          <Button Grid.Column="1" x:Name="GuestShowsSaveButton" Content="Save PDF…" Command="{Binding SavePdfCommand}"
+                  Classes="secondaryAction"
+                  AutomationProperties.Name="Save the show schedule as a PDF" />
+          <Button Grid.Column="2" x:Name="GuestShowsPrintButton" Content="Print…" Command="{Binding PrintCommand}"
+                  Classes="primaryAction" IsVisible="{Binding IsPrintSupported}"
+                  ToolTip.Tip="{Binding PrintHelpText}"
+                  AutomationProperties.Name="Print the show schedule"
+                  AutomationProperties.HelpText="{Binding PrintHelpText}" />
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</UserControl>

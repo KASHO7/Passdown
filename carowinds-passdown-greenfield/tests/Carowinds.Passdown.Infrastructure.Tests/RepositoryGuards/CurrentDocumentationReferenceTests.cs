@@ -5,17 +5,18 @@ namespace Carowinds.Passdown.Infrastructure.Tests.RepositoryGuards;
 
 /// <summary>
 /// Repository guard: relative Markdown links and back-ticked repository paths in the current
-/// documentation and Claude instructions resolve to files or directories that exist. Historical phase
+/// documentation resolve to files or directories that exist. The Claude Code instructions (<c>CLAUDE.md</c>,
+/// <c>.claude/rules</c>, <c>.claude/skills</c>) are local and untracked since 2026-12-11 (owner decision): they are
+/// checked the same way when present and are not required, so a clean clone passes. Historical phase
 /// and release records are deliberately excluded — they describe the repository as it was and may name
 /// files that have since been removed. A passing run proves only that references resolve, not that the
-/// prose is accurate (.claude/rules/documentation.md).
+/// prose is accurate.
 /// </summary>
 public partial class CurrentDocumentationReferenceTests
 {
     private static readonly string[] FixedDocuments =
     [
         "README.md",
-        "CLAUDE.md",
         "AGENT_BUILD_SPEC.md",
         "docs/README.md",
         "docs/architecture.md",
@@ -26,19 +27,41 @@ public partial class CurrentDocumentationReferenceTests
     {
         var documents = new List<string>(FixedDocuments);
         documents.AddRange(Files("docs/architecture", "*.md").Where(path => !path.EndsWith("/architecture-history.md", StringComparison.Ordinal)));
-        documents.AddRange(Files(".claude/rules", "*.md"));
-        documents.AddRange(Files(".claude/skills", "SKILL.md", SearchOption.AllDirectories));
+        documents.AddRange(LocalClaudeInstructions());
         return documents;
     }
 
+    /// <summary>Local, untracked Claude Code instructions, validated only when present on this machine.</summary>
+    private static IEnumerable<string> LocalClaudeInstructions()
+    {
+        if (File.Exists(RepositoryFiles.PathOf("CLAUDE.md")))
+        {
+            yield return "CLAUDE.md";
+        }
+
+        foreach (var (directory, pattern, option) in new[]
+        {
+            (".claude/rules", "*.md", SearchOption.TopDirectoryOnly),
+            (".claude/skills", "SKILL.md", SearchOption.AllDirectories),
+        })
+        {
+            if (Directory.Exists(RepositoryFiles.PathOf(directory)))
+            {
+                foreach (var path in Files(directory, pattern, option))
+                {
+                    yield return path;
+                }
+            }
+        }
+    }
+
     [Fact]
-    public void CurrentDocumentSet_IncludesEveryArchitectureGuideRuleAndSkill()
+    public void CurrentDocumentSet_IncludesEveryArchitectureGuide()
     {
         var documents = CurrentDocuments().ToArray();
 
         Assert.All(FixedDocuments, path => Assert.True(File.Exists(RepositoryFiles.PathOf(path)), $"Missing current document {path}"));
         Assert.True(documents.Count(path => path.StartsWith("docs/architecture/", StringComparison.Ordinal)) >= 9, "Expected the nine subsystem guides.");
-        Assert.True(documents.Count(path => path.StartsWith(".claude/skills/", StringComparison.Ordinal)) >= 5, "Expected the five project skills.");
     }
 
     [Fact]

@@ -524,3 +524,20 @@ valid page = `Verified` with zero products; parse/transport failure = `Error`). 
 Membership. `SeasonPassCatalogSource` reads the page's embedded `product_v2` / `paymentOptions` data
 instead of the shared card parser (which is unchanged for the other pages). See
 `docs/phase25-memberships-season-passes.md`.
+
+## Phase 41B addendum — named pass options (December 2026)
+
+The combined page now titles each tier card's one-time option with the tier's own pass name ("Silver Pass",
+"Gold Pass", "Prestige Pass") instead of "Season Pass", orders the cards Gold, Prestige, Silver, and runs a
+Silver Pass "FREE UPGRADE TO GOLD" promotion whose checkout keyword names a Gold Pass. `PassOfferInterpreter`
+reads "<Tier> Pass" on that tier's own card as its Season Pass, never reads a title naming another tier, records
+the promotion only as the Silver Pass at its own price, and keeps a tier's last verified pass/membership values
+when a card publishes an option it cannot classify. Identities are unchanged.
+
+Renewal prices (owner-approved 2026-12-11): the page no longer publishes a Gold renewal line, while the official
+checkout (`cf-ca.buy.sixflags.com/packageDetails/…/keyword/WinterGoldSP2027`) still sells "Regular - Renewal".
+`SeasonPassCheckoutRenewals` asks the checkout's API (`POST https://ecomm.api.cf.accessoticketing.com/api/request/getmerchantpackagelist`,
+one keyword per request, about 3.5 KB, no cart) for each verified pass's own keyword and reads the package's
+`CT[]` customer types (`renewal_flag` "1"/"0", `retail_amount`). The renewal is used only when exactly one Season
+Pass package of the same year lists the keyword and its "New" price matches the page. The Silver Pass (whose
+keyword names the Gold Pass) is never checked. See `docs/phase41b-season-pass-named-options.md`.

@@ -440,7 +440,7 @@ public class Phase35DShowsNotesPolishTests
         var headers = Regex.Matches(button, "<MenuItem[^>]*?Header=\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToList();
         Assert.Equal(
         [
-            "Print…", "Save PDF…", "Copy for Teams: Operations Summary", "Copy for Teams: Today's Pricing", "Copy for Teams: Operations + Pricing",
+            "Print…", "Save PDF…", "Copy for Teams: Operations Summary", "Copy for Teams: Today's Pricing", "Copy for Teams: Operations + Pricing", "Morning Message…",
             "{Binding Preview.TogglePreviewLabel}", "PDF Style: Classic", "PDF Style: Compact", "PDF Style: Modern",
             "Check Online (refresh official information)", "Season Price History…",
         ], headers);

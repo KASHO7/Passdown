@@ -5,7 +5,7 @@ Copy to docs/phaseNN<letter>-<short-name>.md. Keep each status line below exactl
 permitted value: PhaseRecordImpactReviewTests fails for any new docs/**/phase*.md that lacks, repeats
 or misstates either line. Only the phase records and checklists that predate the rule are exempt;
 put new Windows checklists in docs/releases/. The check is mechanical; the review itself is described
-in .claude/rules/documentation.md and the phase-review skill.
+in docs/architecture.md ("Maintenance").
 -->
 
 Status: implemented locally / awaiting Windows validation / owner-accepted / published (state each separately).
@@ -29,7 +29,7 @@ Status: implemented locally / awaiting Windows validation / owner-accepted / pub
 
 | Check | Result |
 |---|---|
-| Deterministic partitions (`build-and-test` skill) | |
+| Deterministic partitions ([testing guide](../architecture/testing-and-performance.md#deterministic-test-commands)) | |
 | Clean Release build | |
 | Windows validation | NOT EXECUTED unless the owner reports it |
 

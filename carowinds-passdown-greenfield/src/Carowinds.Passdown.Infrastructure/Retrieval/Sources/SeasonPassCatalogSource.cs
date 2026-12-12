@@ -18,6 +18,9 @@ namespace Carowinds.Passdown.Infrastructure.Retrieval.Sources;
 /// cards no longer carry the <c>productv2-card-price</c> element the Phase 3F1 card parser required,
 /// so every check failed with a parse error and the source showed as unavailable.
 ///
+/// Phase 41B adds one small official-checkout request per verified pass for its renewal price
+/// (<see cref="SeasonPassCheckoutRenewals"/>); a failure there never fails the source.
+///
 /// One plain HTTP GET (<see cref="RetrievalStrategy.Html"/>, no browser): the tier data is
 /// server-rendered as structured page data (<see cref="PassTierPageParser"/>) and interpreted into
 /// separate Season Pass, renewal, Membership and initiation-fee offers
@@ -106,6 +109,9 @@ public sealed class SeasonPassCatalogSource(IRetrievalHttpClient httpClient, ICl
                 "No Season Pass or Membership offer could be verified. " + string.Join(" ", interpretation.Warnings)));
         }
 
+        // Phase 41B: each verified pass's renewal price from the official checkout the page links it to.
+        interpretation = await SeasonPassCheckoutRenewals.ApplyAsync(interpretation, httpClient, cancellationToken).ConfigureAwait(false);
+
         var detail = Summarize(interpretation);
         var technicalDetail = interpretation.Warnings.Count == 0 ? null : string.Join(Environment.NewLine, interpretation.Warnings);
 
@@ -148,12 +154,18 @@ public sealed class SeasonPassCatalogSource(IRetrievalHttpClient httpClient, ICl
         }
 
         var unconfirmed = interpretation.UnconfirmedProductKeys
+            .Except(interpretation.UncheckedRenewalKeys)
             .Select(key => PassOffer.FromKey(key.ToString())?.DisplayName)
             .Where(name => name is not null)
             .ToList();
         var text = unconfirmed.Count == 0
             ? $"Verified {summary}."
             : $"Partially verified: {summary}. Could not verify {string.Join(", ", unconfirmed)} — showing the last verified price.";
+
+        if (interpretation.UncheckedRenewalKeys.Count > 0)
+        {
+            text += " Renewal prices could not be checked at the official checkout — showing the last verified renewal prices.";
+        }
 
         if (interpretation.FeesDisclosures.Count > 0)
         {

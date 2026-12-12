@@ -1,0 +1,32 @@
+{
+ "SERVICE": {
+  "status": "OK",
+  "request_type": "GetMerchantPackageList",
+  "PS": {
+   "P": {
+    "id": "10098145",
+    "name": "2027 Prestige Pass",
+    "keyword": "WinterPrestigeSP2027",
+    "package_class": "Season Pass - New",
+    "season_pass_flag": "1",
+    "season_pass_year": "2027",
+    "CT": [
+     {
+      "id": "103",
+      "name": "Regular - New",
+      "active": "1",
+      "renewal_flag": "0",
+      "retail_amount": "249.00"
+     },
+     {
+      "id": "102",
+      "name": "Regular - Renewal",
+      "active": "1",
+      "renewal_flag": "1",
+      "retail_amount": "239.00"
+     }
+    ]
+   }
+  }
+ }
+}

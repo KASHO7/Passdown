@@ -9,6 +9,7 @@ using Carowinds.Passdown.Application.Diagnostics;
 using Carowinds.Passdown.Application.OperationalNotes;
 using Carowinds.Passdown.Application.PdfOutput;
 using Carowinds.Passdown.Application.PersonalSync;
+using Carowinds.Passdown.Application.Placement;
 using Carowinds.Passdown.Application.Preferences;
 using Carowinds.Passdown.Desktop;
 using Carowinds.Passdown.Desktop.Services;
@@ -238,6 +239,92 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     ("P35D-Actions", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); OpenFlyout(f.Window, "Passdown actions"); }),
     // Phase 35D follow-up: the compact date selector on today (no Today button) and on another date (Today shown).
     ("P35D-Date-Today", () => new Fixture(), f => Go(f, AppSection.AssociatePassdown)),
+    // Phase 40: Admissions Placement (synthetic names, in-memory store), the Actions entry and the Morning Message table.
+    // Phase 40C: Day is the default view, so the Week scenarios switch to Week first.
+    ("P40-Week", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(20); f.Vm.Placement!.ShowWeekCommand.Execute(null); Thread.Sleep(600); Pump(20); }),
+    ("P40-Week-Empty", () => new Fixture(placement: Phase40Fixtures.Store(empty: true)), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(20); f.Vm.Placement!.ShowWeekCommand.Execute(null); Thread.Sleep(600); Pump(20); }),
+    ("P40-Week-Duplicate", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(20); f.Vm.Placement!.ShowWeekCommand.Execute(null); Thread.Sleep(600); Pump(20);
+        f.Vm.Placement!.WeekRows.First(r => r.Location.StartsWith("Toll", StringComparison.Ordinal)).Cells[2].Open = "Synthetic Rivera"; Pump(10); }),
+    ("P40-Day", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.ShowDayCommand.Execute(null); Thread.Sleep(2500); Pump(30); }),
+    // Phase 40C Milestone E: an empty week with its closed dates shown again.
+    ("P40C-WeekShowClosed", () => new Fixture(placement: Phase40Fixtures.Store(empty: true)), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.ShowWeekCommand.Execute(null); Thread.Sleep(600); Pump(10); f.Vm.Placement.ToggleClosedDaysCommand.Execute(null); Pump(20); }),
+    // Phase 40C Milestone D: the default Day view (preview hidden), with the preview shown, filtered to Closed, and the
+    // date-range panel for Waterpark Gate.
+    ("P40C-Day", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(20); }),
+    ("P40C-DayPreview", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.TogglePreviewCommand.Execute(null); Thread.Sleep(2500); Pump(30); }),
+    ("P40C-DayClosedFilter", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.SetFilterCommand.Execute(PlacementDayFilter.Closed); Pump(12); }),
+    ("P40C-DayRange", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.StartRangeCommand.Execute(f.Vm.Placement.DayEditor!.Rows.First(r => r.LocationId == "guest-services")); Pump(12); }),
+    // Phase 40D Milestone C: a Team Lead typed into Admissions One (field left: not saved, reason shown), an inactive member
+    // elsewhere (quiet note), an Admissions One entry saved before the roster said otherwise, and the suggestion list.
+    // Phase 40D Milestone E: the roster panel beside Day view (and over it when narrow), its filter, and an empty roster.
+    ("P40D-RosterPanel", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.ToggleRosterPanelCommand.Execute(null); Thread.Sleep(200); Pump(12); }),
+    ("P40D-RosterPanelUnassigned", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.ToggleRosterPanelCommand.Execute(null); Thread.Sleep(200); Pump(6);
+        f.Vm.Placement.RosterPanel.SetFilterCommand.Execute(PlacementRosterPanelFilter.Unassigned); Pump(12); }),
+    ("P40D-RosterPanelEmpty", () => new Fixture(placement: Phase40Fixtures.Store(), roster: Carowinds.Passdown.Application.Placement.AdmissionsRoster.Empty), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.ToggleRosterPanelCommand.Execute(null); Thread.Sleep(200); Pump(12); }),
+    ("P40D-RosterPanelEditRoster", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.ToggleRosterPanelCommand.Execute(null); Thread.Sleep(200); Pump(6);
+        f.Vm.Placement.RosterPanel.EditRosterCommand.Execute(null); Thread.Sleep(400); Pump(16); }),
+    ("P40D-DayNotAllowed", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        TypeAndLeave(f.Window, "admissions-one", "Open", "Synthetic Kim"); TypeAndLeave(f.Window, "guest-services", "Close", "Synthetic Dale"); Pump(10); }),
+    ("P40D-DayHeld", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        TypeAndLeave(f.Window, "admissions-one", "Close", "Synthetic Rivera/Synthetic Kim"); f.Vm.Placement!.NextCommand.Execute(null); Thread.Sleep(300); Pump(12); }),
+    ("P40D-DaySavedConflict", () => new Fixture(placement: Phase40Fixtures.Store(), roster: Phase40Fixtures.Roster(lopezIsTeamLead: true)),
+        f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(20); }),
+    ("P40D-DaySuggestions", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        TypeOnly(f.Window, "access-control", "Close", "Synthetic Nguyen/Syn"); Thread.Sleep(300); Pump(12); }),
+    ("P40D-DaySuggestionsA1", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        TypeOnly(f.Window, "admissions-one", "Open", "Syn"); Thread.Sleep(300); Pump(12); }),
+    ("P40D-WeekNotAllowed", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.ShowWeekCommand.Execute(null); Thread.Sleep(600); Pump(20); WeekTypeAndLeave(f.Window, "admissions-one", "Open", "Synthetic Kim"); Pump(10); }),
+    // Phase 40C Milestone F: Overview (replaces Month) — Upcoming, History, and a name search.
+    ("P40C-Overview", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.ShowOverviewCommand.Execute(null); Thread.Sleep(800); Pump(20); }),
+    ("P40C-OverviewHistory", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.ShowOverviewCommand.Execute(null); Thread.Sleep(800); Pump(10); f.Vm.Placement.Overview.ShowHistoryCommand.Execute(null); Thread.Sleep(400); Pump(20); }),
+    ("P40C-OverviewSearch", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.ShowOverviewCommand.Execute(null); Thread.Sleep(800); Pump(10); f.Vm.Placement.Overview.ShowHistoryCommand.Execute(null); Thread.Sleep(300); Pump(5);
+        f.Vm.Placement.Overview.SearchText = Phase40Fixtures.SearchName; Thread.Sleep(400); Pump(20); }),
+    ("P40-Locations", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.EditLocationsCommand.Execute(null); Pump(10); }),
+    // Phase 40C: Edit locations and operating rules with Waterpark Gate's seasonal ranges expanded.
+    ("P40C-LocationRules", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.EditLocationsCommand.Execute(null); Pump(10);
+        f.Vm.Placement.LocationEditors.First(e => e.Id == "waterpark-gate").IsExpanded = true;
+        f.Vm.Placement.LocationEditors.First(e => e.Id == "sales").SelectedRule = PlacementRuleOption.For(PlacementRuleKind.Weekdays); Pump(12); }),
+    ("P40-SidebarCollapsed", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Collapse(f); Thread.Sleep(800); Pump(20); }),
+    // Phase 41A: Passdown → Shows → Print Shows (the generated guest PDF rendered by PDFium in the overlay).
+    ("P41A-ShowsPage", () => new Fixture(), f => { ShowsTab(f); }),
+    ("P41A-PrintShows", () => new Fixture(), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(2500); Pump(30); }),
+    ("P41A-PrintShows-Busy", () => new Fixture(associateShows: Phase41AFixtures.Busy), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(3000); Pump(30); }),
+    ("P41A-PrintShows-Closed", () => new Fixture(associateShows: d => new(d, Carowinds.Passdown.Application.Shows.ShowScheduleState.ParkClosed, [], false, Fixtures.Now.AddHours(-2), Fixtures.Now.AddHours(-2))), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(800); Pump(20); }),
+    ("P41A-PrintShows-Stale", () => new Fixture(associateShows: d => Phase41AFixtures.Busy(d) with { LastCheckFailed = true }), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(3000); Pump(30); }),
+    ("P40-MorningMessage", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenMorningMessageCommand.Execute(null); Thread.Sleep(2500); Pump(30); }),
+    // Phase 42A (docs/phase42a-focused-ux-corrections.md): what Include in Passdown will print (both on, Shows on with
+    // nothing selected, Season Passes off), the Shows page with nothing selected, the Dashboard Daily Feature formula,
+    // failure lines on Placement and the Morning Message (Copy Picture's real "works on Windows" message off Windows),
+    // and a Week cell with names on a closed location.
+    ("P42A-Choices", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.IncludeSeasonPasses = true; f.Vm.Associate.IncludeShows = true;
+        f.Vm.Associate.ShowOverviewSectionCommand.Execute(null); Pump(8); ScrollToName(f.Window, "Include in Passdown"); }),
+    ("P42A-ChoicesNoShows", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.IncludeSeasonPasses = true; f.Vm.Associate.IncludeShows = true;
+        f.Vm.Associate.ClearShowsCommand.Execute(null); f.Vm.Associate.ShowOverviewSectionCommand.Execute(null); Pump(8); ScrollToName(f.Window, "Include in Passdown"); }),
+    ("P42A-ChoicesPassesOff", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.IncludeSeasonPasses = false; f.Vm.Associate.IncludeShows = true;
+        f.Vm.Associate.ShowOverviewSectionCommand.Execute(null); Pump(8); ScrollToName(f.Window, "Include in Passdown"); }),
+    ("P42A-ShowsPageNone", () => new Fixture(), f => { ShowsTab(f); f.Vm.Associate.IncludeShows = true; f.Vm.Associate.ClearShowsCommand.Execute(null); Pump(10); }),
+    ("P42A-ShowsPageSome", () => new Fixture(), f => { ShowsTab(f); f.Vm.Associate.IncludeShows = true; Pump(10); }),
+    ("P42A-DashboardMath", () => new Fixture(), f => { Go(f, AppSection.Dashboard); Thread.Sleep(1500); Pump(20); }),
+    ("P42A-PlacementError", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.CopyImageCommand.Execute(null); Thread.Sleep(600); Pump(20); }),
+    ("P42A-MorningMessageError", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenMorningMessageCommand.Execute(null); Thread.Sleep(2500); Pump(20);
+        f.Vm.Associate.MorningMessage.CopyPictureCommand.Execute(null); Thread.Sleep(600); Pump(20); }),
+    ("P42A-WeekConflict", () => new Fixture(placement: Phase40Fixtures.Store(conflict: true)), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(20); f.Vm.Placement!.ShowWeekCommand.Execute(null); Thread.Sleep(600); Pump(20); }),
     ("P35D-Date-OtherDay", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.PreviousDayCommand.Execute(null); Pump(12); }),
     ("P35D-Date-OtherDayCollapsed", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); Collapse(f); f.Vm.Associate.NextDayCommand.Execute(null); Pump(12); }),
     ("Associate-Notes", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.ShowNotesSectionCommand.Execute(null); Pump(8); }),
@@ -310,6 +397,17 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     ("P35F-History-SearchEmpty", () => new Fixture(), f => { Go(f, AppSection.History); f.Vm.History.SearchText = "no such date"; Pump(6); }),
     ("P35F-History-Empty", () => new Fixture(emptyHistory: true), f => Go(f, AppSection.History)),
     // Phase 35F: Settings section list — each entry scrolls the page to its group.
+    // Phase 40D: Settings → Admissions Roster (synthetic names).
+    ("P40D-Roster", () => new Fixture(sync: SyncFixture.UpToDate), f => { Go(f, AppSection.Settings); Pump(6); ClickNamed(f.Window, "Go to Admissions Roster settings"); }),
+    ("P40D-RosterEmpty", () => new Fixture(sync: SyncFixture.UpToDate, roster: Carowinds.Passdown.Application.Placement.AdmissionsRoster.Empty), f => { Go(f, AppSection.Settings); Pump(6); ClickNamed(f.Window, "Go to Admissions Roster settings"); }),
+    ("P40D-RosterInactive", () => new Fixture(sync: SyncFixture.UpToDate), f => { Go(f, AppSection.Settings); Pump(6);
+        f.Vm.Settings.AdmissionsRoster.ShowInactive = true; Pump(6); ClickNamed(f.Window, "Go to Admissions Roster settings"); }),
+    ("P40D-RosterBulk", () => new Fixture(sync: SyncFixture.UpToDate), f => { Go(f, AppSection.Settings); Pump(6);
+        var r = f.Vm.Settings.AdmissionsRoster; r.OpenBulkCommand.Execute(null);
+        r.BulkText = "Synthetic Morgan\nSynthetic Rivera\nSynthetic Ellis\nSynthetic Morgan\nSynthetic Kim.\nSynthetic A/Synthetic B\nSynthetic Quinn";
+        r.PreviewBulkCommand.Execute(null); Pump(6); ClickNamed(f.Window, "Go to Admissions Roster settings"); }),
+    ("P40D-RosterDuplicate", () => new Fixture(sync: SyncFixture.UpToDate), f => { Go(f, AppSection.Settings); Pump(6);
+        var r = f.Vm.Settings.AdmissionsRoster; r.NewName = "synthetic rivera"; r.AddCommand.Execute(null); Pump(6); ClickNamed(f.Window, "Go to Admissions Roster settings"); }),
     ("P35F-Settings", () => new Fixture(sync: SyncFixture.UpToDate), f => Go(f, AppSection.Settings)),
     ("P35F-Settings-Collapsed", () => new Fixture(sync: SyncFixture.UpToDate), f => { Go(f, AppSection.Settings); Collapse(f); }),
     ("P35F-Settings-Defaults", () => new Fixture(sync: SyncFixture.UpToDate), f => { Go(f, AppSection.Settings); ClickNamed(f.Window, "Go to Passdown Defaults settings"); }),
@@ -473,6 +571,51 @@ static void FocusNavigation(Window window, string automationName)
 {
     var item = window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b) == automationName);
     item?.Focus(Avalonia.Input.NavigationMethod.Tab);
+    Pump(8);
+}
+
+// Phase 40D: types into the first visible name field for a location (Tag Open/Close) through the real control, then
+// moves focus away — the commit boundary.
+static AutoCompleteBox? NameField(Window window, string locationId, string shift) =>
+    window.GetVisualDescendants().OfType<AutoCompleteBox>().FirstOrDefault(b => b.IsEffectivelyVisible && Equals(b.Tag, shift)
+        && b.DataContext is PlacementRowViewModel { LocationId: var id } && id == locationId);
+
+static void TypeOnly(Window window, string locationId, string shift, string text)
+{
+    var box = NameField(window, locationId, shift);
+    if (box is null)
+    {
+        return;
+    }
+
+    box.Focus(Avalonia.Input.NavigationMethod.Tab);
+    Pump(4);
+    (box.GetVisualDescendants().OfType<TextBox>().FirstOrDefault() as Control as TextBox ?? null)?.SetCurrentValue(TextBox.TextProperty, text);
+    Pump(8);
+}
+
+static void TypeAndLeave(Window window, string locationId, string shift, string text)
+{
+    TypeOnly(window, locationId, shift, text);
+    var other = window.GetVisualDescendants().OfType<AutoCompleteBox>().FirstOrDefault(b => b.IsEffectivelyVisible && b.DataContext is PlacementRowViewModel { LocationId: "training" });
+    (other as Control ?? window).Focus(Avalonia.Input.NavigationMethod.Tab);
+    Pump(8);
+}
+
+// Phase 40D: Week cells are text until focused — focus the first date's cell, type into its box, then Tab to another cell.
+static void WeekTypeAndLeave(Window window, string locationId, string shift, string text)
+{
+    var slot = window.GetVisualDescendants().OfType<Carowinds.Passdown.Desktop.Controls.PlacementNameSlot>()
+        .First(s => s.IsEffectivelyVisible && Equals(s.Tag, shift) && s.DataContext is PlacementRowViewModel row && row.LocationId == locationId);
+    slot.Focus(Avalonia.Input.NavigationMethod.Tab);
+    Pump(6);
+    slot.GetVisualDescendants().OfType<TextBox>().First().SetCurrentValue(TextBox.TextProperty, text);
+    Pump(6);
+    window.GetVisualDescendants().OfType<Carowinds.Passdown.Desktop.Controls.PlacementNameSlot>()
+        .First(s => s.IsEffectivelyVisible && s.DataContext is PlacementRowViewModel { LocationId: "south-gate" })
+        .Focus(Avalonia.Input.NavigationMethod.Tab);
+    Pump(6);
+    window.Focus();
     Pump(8);
 }
 
@@ -722,9 +865,13 @@ internal sealed class Fixture
 
     public Fixture(bool includedNote = false, bool emptyNotes = false, bool emptyHistory = false, SyncFixture sync = SyncFixture.Off, Carowinds.Passdown.Application.Shows.ShowScheduleView? dashboardShows = null, bool showPassPerks = true,
         PdfPreviewLayoutPreferences? preview = null, InterfaceMotionController? motion = null, DashboardVariant dashboardVariant = DashboardVariant.Typical,
-        string? weatherState = null, bool weatherExpanded = false, string? calendarWeatherState = null)
+        string? weatherState = null, bool weatherExpanded = false, string? calendarWeatherState = null,
+        Carowinds.Passdown.Application.Placement.IPlacementStore? placement = null,
+        Carowinds.Passdown.Application.Placement.AdmissionsRoster? roster = null,
+        Func<DateOnly, Carowinds.Passdown.Application.Shows.ShowScheduleView>? associateShows = null)
     {
         var clock = new FakeClock(Fixtures.Now);
+        var rosterState = new Carowinds.Passdown.Desktop.Services.AdmissionsRosterState(new Phase40Fixtures.MemoryRosterStore(roster ?? Phase40Fixtures.Roster()));
         var passPerks = Phase32Fixtures.Service();
         var calendarDisplay = new CalendarDisplaySettingsViewModel(new Phase32Fixtures.MemoryCalendarStore(showPassPerks));
         calendarDisplay.PendingLoad.Wait(2000);
@@ -733,6 +880,12 @@ internal sealed class Fixture
         if (dashboardShows is not null) Phase23BDashboardShowsFixtures.Apply(dashboard, dashboardShows);
         Phase35EDashboardFixtures.Apply(dashboard, dashboardVariant);
         BusyDayFixtures.ApplyBusyAssociate(AssociateService, partialFailure: true);
+        if (associateShows is not null)
+        {
+            // Phase 41A: replace the open date's official show schedule (synthetic) for Print Shows scenarios.
+            var busy = AssociateService.WorkspaceFactory!;
+            AssociateService.WorkspaceFactory = date => busy(date) with { ShowSchedule = associateShows(date) };
+        }
         Phase35DFixtures.SeedPersistentNotes(AssociateService);
         if (includedNote) Phase35DFixtures.IncludeFirstPersistentNote(AssociateService);
         Fixtures.ApplyCalendar(CalendarService);
@@ -794,12 +947,23 @@ internal sealed class Fixture
                 pdfPrintService: new FakePdfPrintService(),
                 pdfPreviewLayoutStore: new InMemoryPdfPreviewLayoutPreferenceStore(preview),
                 previewWorkScheduler: new InlinePreviewWorkScheduler(),
-                previewDelay: (_, _) => Task.CompletedTask),
+                previewDelay: (_, _) => Task.CompletedTask,
+                placementStore: placement,
+                calendarService: placement is null ? null : CalendarService),
             new OperationalNotesViewModel(notes, clock),
             new PassdownHistoryViewModel(history, new FakeFinalizedPassdownPdfRetrievalService()),
             new PersonalSyncSettingsViewModel(settingsService, new FakeSyncFolderPicker(), conflicts, coordinator, buildIdentity: build, diagnostics: diagnostics,
-                appearance: new AppearanceSettingsViewModel(Appearance, motion), calendarDisplay: calendarDisplay),
-            new PriceHistoryViewModel(priceHistory));
+                appearance: new AppearanceSettingsViewModel(Appearance, motion), calendarDisplay: calendarDisplay,
+                // Phase 40D: an in-memory synthetic roster (never the real profile's file).
+                admissionsRoster: new AdmissionsRosterSettingsViewModel(rosterState)),
+            new PriceHistoryViewModel(priceHistory),
+            whatsNew: null,
+            // Phase 40: the Placement section over an in-memory synthetic store (never the real profile's file).
+            placement: placement is null ? null : new PlacementViewModel(
+                placement, null, null, null, new PlacementHoursSource(CalendarService).LoadMonthAsync, () => Fixtures.Today,
+                rulesStore: Phase40Fixtures.Rules(),
+                // Phase 40D: the same in-memory synthetic roster as Settings, so suggestions and the Admissions One rule apply.
+                roster: rosterState));
         Window = new MainWindow { DataContext = Vm };
     }
 }

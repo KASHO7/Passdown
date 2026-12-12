@@ -1,10 +1,13 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using Carowinds.Passdown.Application.Associate;
+using Carowinds.Passdown.Application.Calendar;
 using Carowinds.Passdown.Application.Changes;
 using Carowinds.Passdown.Application.Ert;
+using Carowinds.Passdown.Application.MorningMessage;
 using Carowinds.Passdown.Application.OperationalNotes;
 using Carowinds.Passdown.Application.PersonalSync;
+using Carowinds.Passdown.Application.Placement;
 using Carowinds.Passdown.Application.Preferences;
 using Carowinds.Passdown.Application.Refresh;
 using Carowinds.Passdown.Application.ProductDetails;
@@ -17,6 +20,7 @@ using Carowinds.Passdown.Application.Weather;
 using Carowinds.Passdown.Desktop.Presentation;
 using Carowinds.Passdown.Desktop.Services;
 using Carowinds.Passdown.Documents.Associate;
+using Carowinds.Passdown.Documents.Shows;
 using Carowinds.Passdown.Domain;
 using Carowinds.Passdown.Domain.Ert;
 using Carowinds.Passdown.Domain.Hours;
@@ -198,6 +202,8 @@ public partial class AssociateViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(SaveStatusText))]
     [NotifyCanExecuteChangedFor(nameof(CreatePdfCommand))]
     [NotifyCanExecuteChangedFor(nameof(CopyForTeamsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenMorningMessageCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenGuestShowsCommand))]
     public partial AssociateWorkspace? Workspace { get; set; }
 
     /// <summary>
@@ -421,6 +427,8 @@ public partial class AssociateViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(CheckOnlineCommand))]
     [NotifyCanExecuteChangedFor(nameof(CreatePdfCommand))]
     [NotifyCanExecuteChangedFor(nameof(CopyForTeamsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenMorningMessageCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenGuestShowsCommand))]
     public partial bool IsLoadingDate { get; set; }
 
     [ObservableProperty]
@@ -428,6 +436,8 @@ public partial class AssociateViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(CheckOnlineCommand))]
     [NotifyCanExecuteChangedFor(nameof(CreatePdfCommand))]
     [NotifyCanExecuteChangedFor(nameof(CopyForTeamsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenMorningMessageCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenGuestShowsCommand))]
     public partial bool IsCheckingOnline { get; set; }
 
     /// <summary>
@@ -714,11 +724,52 @@ public partial class AssociateViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(ShowsInclusionText))]
     public partial bool IncludeShows { get; set; }
 
-    public const string ShowsIncludedText = "Selected shows print on the Passdown.";
     public const string ShowsNotIncludedText = "Shows is not included in the Passdown. Turn it on under Overview ▸ Include in Passdown.";
 
-    /// <summary>Phase 31D: on the Shows page (Phase 31E) — whether the section prints, kept apart from which shows are selected.</summary>
-    public string ShowsInclusionText => IncludeShows ? ShowsIncludedText : ShowsNotIncludedText;
+    /// <summary>
+    /// Phase 42A (UX-01): what the Shows and Season Passes switches will actually print, counted from the same document
+    /// model as the PDF (<see cref="PassdownInclusionSummary"/>). Refreshed with every editor change, workspace load,
+    /// refresh or restore, and date change; never saved.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsInclusionText))]
+    [NotifyPropertyChangedFor(nameof(ShowsInclusionIsWarning))]
+    [NotifyPropertyChangedFor(nameof(ShowsPrintSummaryText))]
+    [NotifyPropertyChangedFor(nameof(SeasonPassesPrintSummaryText))]
+    [NotifyPropertyChangedFor(nameof(HasPassdownInclusionSummary))]
+    public partial PassdownInclusionSummary PassdownInclusion { get; private set; } = PassdownInclusionSummary.Loading;
+
+    /// <summary>Phase 31D: on the Shows page (Phase 31E) — whether the section prints. Phase 42A: says how many selected shows will print, or why none will.</summary>
+    public string ShowsInclusionText => PassdownInclusion.IsLoading
+        ? (IncludeShows ? string.Empty : ShowsNotIncludedText)
+        : PassdownInclusion.ShowsPageText;
+
+    /// <summary>Phase 42A: the Shows page line is a warning whenever the Shows section won't print.</summary>
+    public bool ShowsInclusionIsWarning => !PassdownInclusion.IsLoading && !PassdownInclusion.ShowsWillPrint;
+
+    /// <summary>Phase 42A: the caption under Overview ▸ Include in Passdown ▸ Shows.</summary>
+    public string ShowsPrintSummaryText => PassdownInclusion.ShowsSummaryText;
+
+    /// <summary>Phase 42A: the caption under Overview ▸ Include in Passdown ▸ Season Passes.</summary>
+    public string SeasonPassesPrintSummaryText => PassdownInclusion.SeasonPassesSummaryText;
+
+    public bool HasPassdownInclusionSummary => !PassdownInclusion.IsLoading;
+
+    /// <summary>
+    /// Phase 42A (UX-01): recomputes <see cref="PassdownInclusion"/> from exactly what the next PDF would be built from (the
+    /// capture rule of <see cref="CapturePreviewRequest"/>). Pure formatting over the loaded workspace — no I/O, no save.
+    /// </summary>
+    private void RefreshPassdownInclusion()
+    {
+        if (Workspace is not { } workspace || workspace.OperatingDate != SelectedDate)
+        {
+            PassdownInclusion = PassdownInclusionSummary.Loading;
+            return;
+        }
+
+        var effective = _draftDateInEdit == workspace.OperatingDate ? WithDraftApplied(workspace, BuildDraft()) : workspace;
+        PassdownInclusion = PassdownInclusionSummary.Build(effective, _clock.UtcNow, ShowsNotIncludedText);
+    }
 
     /// <summary>Phase 21C: the selected date's official shows (plus any selected show no longer on the schedule, explained).</summary>
     [ObservableProperty]
@@ -868,7 +919,14 @@ public partial class AssociateViewModel : ViewModelBase
         Func<TimeSpan, CancellationToken, Task>? previewDelay = null,
         IWeatherMonitor? weatherMonitor = null,
         IPassdownWeatherOutlookPreferenceStore? weatherOutlookPreferenceStore = null,
-        PassdownWeatherOutlookSettingsViewModel? weatherOutlookPreference = null)
+        PassdownWeatherOutlookSettingsViewModel? weatherOutlookPreference = null,
+        IMorningMessageStore? morningMessageStore = null,
+        IFormattedClipboardWriter? formattedClipboardWriter = null,
+        IPlacementStore? placementStore = null,
+        IImageClipboardWriter? imageClipboardWriter = null,
+        IOperationsCalendarService? calendarService = null,
+        IPlacementRulesStore? placementRulesStore = null,
+        IGuestShowSchedulePdfGenerator? guestShowsPdfGenerator = null)
     {
         ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(clock);
@@ -902,6 +960,18 @@ public partial class AssociateViewModel : ViewModelBase
             previewDebounce,
             previewDelay,
             logger: logger);
+        // Phase 41A: Print Shows — the guest Shows printout for the open date, on the same PDFium preview and native
+        // print / save seams as the Passdown preview (its own document; the Passdown templates are untouched).
+        GuestShows = new GuestShowsPrintViewModel(
+            CaptureGuestShowSchedule,
+            () => _clock.UtcNow,
+            guestShowsPdfGenerator ?? new GuestShowSchedulePdfGenerator(),
+            pdfRasterizer,
+            pdfPageImageFactory,
+            pdfPrintService ?? new UnsupportedPlatformPdfPrintService(),
+            _pdfSavePicker,
+            previewWorkScheduler,
+            logger);
         _templatePreferenceStore = templatePreferenceStore ?? new FileAssociatePassdownTemplatePreferenceStore(FileAssociatePassdownTemplatePreferenceStore.DefaultPath);
         _clipboardService = clipboardService ?? new UnavailableClipboardService();
         _refreshCoordinator = refreshCoordinator;
@@ -911,6 +981,21 @@ public partial class AssociateViewModel : ViewModelBase
         _importantDetailsService = importantDetailsService;
         OfficialDataStatus = officialDataStatus;
         OfficialDetails = new OfficialDetailsDialogViewModel(externalLinkLauncher);
+
+        // Phase 40 (spec §24A.6): the Morning Message carries the open date's saved placement picture. Placement itself is
+        // its own navigation section (MainViewModel.Placement); without a store (tests, fixtures) there is no picture.
+        var placementHours = calendarService is null ? null : new PlacementHoursSource(calendarService);
+
+        // Phase 39 (spec §24): the Morning Message overlay. Without a store (tests, fixtures) it keeps its text in memory.
+        MorningMessage = new MorningMessageViewModel(
+            morningMessageStore ?? new InMemoryMorningMessageStore(),
+            _clipboardService,
+            formattedClipboardWriter,
+            CaptureMorningMessageSource,
+            logger,
+            _autosaveDelay,
+            placementStore is null ? null : date => LoadPlacementTableAsync(placementStore, placementRulesStore, placementHours, date),
+            imageClipboardWriter is null ? null : new AvaloniaPlacementImageCopier(imageClipboardWriter));
         PriceEditor = new PriceEditorViewModel(IsPriceEditTargetCurrent);
 
         // Phase 36C: created before the first SelectedDate assignment below, whose workspace load closes the panel.
@@ -1275,6 +1360,7 @@ public partial class AssociateViewModel : ViewModelBase
         }
 
         Preview.RefreshCommandStates();
+        RefreshPassdownInclusion(); // Phase 42A: a loaded, refreshed or restored workspace.
     }
 
     partial void OnIsLoadingDateChanged(bool value) => Preview.RefreshCommandStates();
@@ -1829,6 +1915,7 @@ public partial class AssociateViewModel : ViewModelBase
         // Phase 33: the page on screen belongs to the previous date — cleared at once, never shown as this one's.
         Preview.NotifySelectedDateChanged();
         Preview.ClearActionMessage();
+        RefreshPassdownInclusion(); // Phase 42A: never the previous date's counts.
 
         if (_isRestoringSelectedDate)
         {
@@ -1837,6 +1924,8 @@ public partial class AssociateViewModel : ViewModelBase
         }
 
         CopyMessage = null; // a "copied" confirmation belongs to the date it was copied from.
+        MorningMessage.NotifyDateChanged(); // Phase 39: an open Morning Message belongs to the previous date.
+        GuestShows.NotifyDateChanged(); // Phase 41A: an open Print Shows belongs to the previous date.
         CancelAutomaticDateCheck(); // Phase 19A: an automatic check of the previous date is superseded.
         _pendingLoad = SwitchDateAsync(value);
     }
@@ -2094,6 +2183,72 @@ public partial class AssociateViewModel : ViewModelBase
     }
 
     private bool CanCopyForTeams(AssociateTeamsCopyKind kind) => HasWorkspace && !IsBusy;
+
+    /// <summary>Phase 41A: the Print Shows overlay — the guest Shows schedule for the open date (print, save PDF, preview).</summary>
+    public GuestShowsPrintViewModel GuestShows { get; }
+
+    /// <summary>
+    /// Phase 41A: opens Print Shows for the open date. Reads the date's already-loaded official schedule only; never
+    /// retrieves, saves the draft, finalizes or changes the date.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanOpenGuestShows))]
+    private Task OpenGuestShowsAsync() => GuestShows.OpenAsync();
+
+    private bool CanOpenGuestShows() => HasWorkspace && !IsBusy;
+
+    /// <summary>Phase 41A: the open date's official show schedule — the one the Shows page lists — or null while no date is loaded.</summary>
+    private ShowScheduleView? CaptureGuestShowSchedule() =>
+        Workspace is { } workspace && workspace.OperatingDate == SelectedDate ? workspace.ShowSchedule : null;
+
+    /// <summary>Phase 39 (spec §24): the Morning Message overlay for the open date.</summary>
+    public MorningMessageViewModel MorningMessage { get; }
+
+    /// <summary>
+    /// Phase 39: opens the Morning Message for the open date. Reads the same in-memory model as Copy for Teams (unsaved
+    /// edits included); never retrieves, saves the draft, finalizes or changes the date.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanOpenMorningMessage))]
+    private Task OpenMorningMessageAsync() => MorningMessage.OpenAsync();
+
+    private bool CanOpenMorningMessage() => HasWorkspace && !IsBusy;
+
+    /// <summary>
+    /// Phase 40 / 40C: the date's saved placement as its picture table — the same builder Placement uses — with the date's
+    /// effective park operation from saved data and the location operating rules.
+    /// </summary>
+    private static async Task<Documents.Placement.PlacementTable?> LoadPlacementTableAsync(IPlacementStore store, IPlacementRulesStore? rulesStore, PlacementHoursSource? hoursSource, DateOnly date)
+    {
+        var locations = await store.LoadLocationsAsync().ConfigureAwait(true);
+        var day = await store.LoadDayAsync(date).ConfigureAwait(true);
+        if (day.IsEmpty)
+        {
+            return null;
+        }
+
+        var hours = hoursSource is null
+            ? PlacementParkDay.NotChecked
+            : (await hoursSource.LoadMonthAsync(date).ConfigureAwait(true)).GetValueOrDefault(date) ?? PlacementParkDay.NotChecked;
+        var rules = rulesStore is null ? PlacementRuleSet.Defaults : (await rulesStore.LoadAsync().ConfigureAwait(true)).Rules;
+        var table = Documents.Placement.PlacementTableBuilder.Build(date, hours, locations, day, rules);
+        return table.IsEmpty ? null : table;
+    }
+
+    /// <summary>
+    /// The open date's passdown as the PDF would print it now, plus its cached NWS outlook (independent of the PDF's
+    /// Include Weather Outlook choice; the Morning Message has its own). Pure read of in-memory state and cached weather.
+    /// </summary>
+    private MorningMessageSource? CaptureMorningMessageSource()
+    {
+        if (Workspace is not { } workspace)
+        {
+            return null;
+        }
+
+        var effective = _draftDateInEdit == workspace.OperatingDate ? WithDraftApplied(workspace, BuildDraft()) : workspace;
+        var model = AssociatePassdownDocumentModelBuilder.Build(effective, DateTimeOffset.Now);
+        var weather = PassdownWeatherOutlookSource.For(_weatherMonitor?.Current, effective, _clock.UtcNow);
+        return new MorningMessageSource(workspace.OperatingDate, model, weather);
+    }
 
     /// <summary>
     /// Phase 21B: "More → PDF Style". Sets the same <see cref="SelectedTemplateOption"/> the PDF Style
@@ -2721,6 +2876,7 @@ public partial class AssociateViewModel : ViewModelBase
         // Phase 33: every editor change funnels through here — the preview schedules its own refresh
         // (Phase 34B-1: leading edge + trailing quiet window). Autosave below never waits on the preview.
         Preview.NotifyContentChanged();
+        RefreshPassdownInclusion(); // Phase 42A: switches, show selection, product includes and prices.
 
         _isDirty = true;
         if (AutosaveState != AssociateAutosaveState.SaveFailed)

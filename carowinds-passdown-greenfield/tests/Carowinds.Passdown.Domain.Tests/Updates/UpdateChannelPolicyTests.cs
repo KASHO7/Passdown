@@ -13,6 +13,8 @@ public class UpdateChannelPolicyTests
     [InlineData(UpdateChannel.ReleaseCandidate, "0.1.0-rc.14", true)]
     [InlineData(UpdateChannel.ReleaseCandidate, "0.1.0-rc.15", true)]
     [InlineData(UpdateChannel.ReleaseCandidate, "0.1.0-rc.15-LOCALTEST.phase37e2", false)]
+    [InlineData(UpdateChannel.ReleaseCandidate, "0.1.0-rc.16", true)]
+    [InlineData(UpdateChannel.ReleaseCandidate, "0.1.0-rc.16-LOCALTEST.phase42a1", false)]
     [InlineData(UpdateChannel.ReleaseCandidate, "0.1.0", false)]
     [InlineData(UpdateChannel.ReleaseCandidate, "0.1.0-beta.1", false)]
     [InlineData(UpdateChannel.ReleaseCandidate, "0.1.0-rc", false)]
@@ -43,6 +45,11 @@ public class UpdateChannelPolicyTests
     [InlineData("0.1.0-rc.15", "0.1.0-rc.14", false)]
     [InlineData("0.1.0-rc.15", "0.1.0-rc.15", false)]
     [InlineData("0.1.0-rc.15-LOCALTEST.phase37e2", "0.1.0-rc.15", false)]
+    [InlineData("0.1.0-rc.15", "0.1.0-rc.16", true)]
+    [InlineData("0.1.0-rc.14", "0.1.0-rc.16", true)]
+    [InlineData("0.1.0-rc.16", "0.1.0-rc.15", false)]
+    [InlineData("0.1.0-rc.16", "0.1.0-rc.16", false)]
+    [InlineData("0.1.0-rc.16-LOCALTEST.phase42a1", "0.1.0-rc.16", false)]
     public void IsInstallable_NeverDowngradesOrReinstalls(string installed, string candidate, bool expected) =>
         Assert.Equal(expected, UpdateChannelPolicy.IsInstallable(UpdateChannel.ReleaseCandidate, V(installed), UpdateChannel.ReleaseCandidate, V(candidate)));
 

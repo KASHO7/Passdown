@@ -4,3 +4,17 @@
 ._*
 Thumbs.db
 desktop.ini
+
+# RC.16 close-out (owner decision 2026-12-11): Claude Code instruction and configuration files are kept
+# locally by the developer and are not tracked. Ignoring does not erase them from earlier commits or tags.
+# Unanchored on purpose so nested copies (carowinds-passdown-greenfield/CLAUDE.md, its .claude/ folder)
+# are covered too.
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+# Claude Code project MCP configuration: only where Claude Code reads it (the two project roots), so an
+# unrelated file of that name elsewhere is not hidden.
+/.mcp.json
+/carowinds-passdown-greenfield/.mcp.json
+# Archived Claude skill text (untracked 2026-12-11, owner decision; kept locally, still in earlier commits).
+/carowinds-passdown-greenfield/docs/archive/claude-skills/

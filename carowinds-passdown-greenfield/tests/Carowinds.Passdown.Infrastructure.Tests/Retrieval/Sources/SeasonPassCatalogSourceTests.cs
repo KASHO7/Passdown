@@ -27,17 +27,17 @@ public class SeasonPassCatalogSourceTests
     private static RetrievalHttpResponse HtmlResponse(string fixtureName, HttpStatusCode statusCode = HttpStatusCode.OK) =>
         new(statusCode, "text/html", FixtureFile.ReadText(Fixtures + fixtureName));
 
-    private static SeasonPassCatalogSource BuildSource(RetrievalHttpResponse response, out FakeRetrievalHttpClient httpClient)
+    private static SeasonPassCatalogSource BuildSource(RetrievalHttpResponse response, out SeasonPassFakeHttpClient httpClient)
     {
-        httpClient = new FakeRetrievalHttpClient(response);
+        httpClient = new SeasonPassFakeHttpClient(response);
         return new SeasonPassCatalogSource(httpClient, new FakeClock(SampleUtcNow));
     }
 
     private static RetrievalRequest Request() => new("season-passes.official", SourceCategory.SeasonPasses);
 
-    private static async Task<SourceResult<CatalogPayload>> RetrieveAsync(string fixtureName)
+    private static async Task<SourceResult<CatalogPayload>> RetrieveAsync(string fixtureName, Func<string, RetrievalHttpResponse>? checkout = null)
     {
-        var source = BuildSource(HtmlResponse(fixtureName), out _);
+        var source = new SeasonPassCatalogSource(new SeasonPassFakeHttpClient(HtmlResponse(fixtureName), checkout), new FakeClock(SampleUtcNow));
         return await source.RetrieveAsync(Request(), CancellationToken.None);
     }
 
@@ -68,8 +68,11 @@ public class SeasonPassCatalogSourceTests
 
         Assert.Equal(RetrievalStatus.Verified, result.Evidence.Status);
         Assert.Equal(RetrievalStrategy.Html, result.Evidence.Strategy);
-        Assert.Equal(new Uri("https://www.sixflags.com/carowinds/memberships-and-season-passes"), httpClient.LastRequestedUri);
-        Assert.Equal(httpClient.LastRequestedUri, result.Evidence.SourceUrl);
+        Assert.Equal(new Uri("https://www.sixflags.com/carowinds/memberships-and-season-passes"), httpClient.RequestedUris[0]);
+        Assert.Equal(httpClient.RequestedUris[0], result.Evidence.SourceUrl);
+        // Phase 41B: the only other requests are one official-checkout renewal check per verified pass keyword.
+        Assert.All(httpClient.RequestedUris.Skip(1), uri => Assert.Equal(new Uri("https://ecomm.api.cf.accessoticketing.com/api/request/getmerchantpackagelist"), uri));
+        Assert.Equal(["FallSilverSP2027", "FallGoldSP2027", "FallPrestigeSP2027"], httpClient.CheckoutKeywords);
         Assert.Equal("Carowinds Season Passes", result.Evidence.SourceName); // unchanged: keeps source state + absence scoping
         Assert.Equal(EasternTimeZone.ConvertFromUtc(SampleUtcNow), result.Evidence.TimeChecked);
     }
@@ -250,7 +253,10 @@ public class SeasonPassCatalogSourceTests
     [Fact]
     public async Task MissingRenewalAndReference_AreLeftUnknownRatherThanInvented()
     {
-        var result = await RetrieveAsync("no-renewal-no-reference-page.html");
+        // Neither the page nor (Phase 41B) the official checkout publishes a Prestige renewal.
+        var result = await RetrieveAsync("no-renewal-no-reference-page.html", keyword => keyword == "FallPrestigeSP2027"
+            ? SeasonPassFakeHttpClient.SyntheticCheckout(keyword, "2027 Prestige Pass", 249m, renewalAmount: null)
+            : SeasonPassFakeHttpClient.OfficialCheckout(keyword));
 
         Assert.Null(Product(result, PrestigePass).ComparisonPriceAmount);
         Assert.DoesNotContain(result.Payload!.Products, p => p.Key.ToString() == Key(PrestigeRenewal));

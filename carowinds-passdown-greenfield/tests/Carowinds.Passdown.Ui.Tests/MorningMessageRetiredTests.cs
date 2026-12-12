@@ -15,13 +15,23 @@ using Carowinds.Passdown.Ui.Tests.TestSupport;
 namespace Carowinds.Passdown.Ui.Tests;
 
 /// <summary>
-/// Morning Message rollback (docs/morning-message-rollback.md): the Phase 29–30 Morning Message Builder,
-/// its formatted copy and its sync are retired. Nothing of it may be reachable, and the three original Copy
-/// options keep their pre-Phase-29 plain-text output byte for byte.
+/// Morning Message rollback (docs/morning-message-rollback.md): the Phase 29–30 Morning Message Builder, its
+/// implementation and its sync are retired. Phase 39 (spec §24, approved 2026-12-10) adds a new Morning Message; these
+/// tests keep the retirement contract that still holds: none of the retired Builder's types return, Morning Message
+/// sync stays absent, the three original Copy options keep their pre-Phase-29 plain-text output byte for byte, and the
+/// new Morning Message is reachable only from its one Associate Actions entry.
 /// </summary>
 public class MorningMessageRetiredTests
 {
-    private static readonly string[] RetiredNames = ["MorningMessage", "TeamsClipboard", "CfHtml", "TeamsHtml", "WindowsNativeClipboard", "ImageFilePicker"];
+    /// <summary>Name fragments of the retired Builder's types (the files deleted by the rollback); none may return.</summary>
+    private static readonly string[] RetiredNameFragments =
+    [
+        "MorningMessageSync", "MorningMessageComposer", "MorningMessageFieldReconciliation", "MorningMessageLayout", "MorningMessageVersion",
+        "TeamsClipboard", "TeamsHtml", "TeamsPlainText", "TeamsPreview", "TeamsUserText", "WindowsNativeClipboard", "WindowsClipboardPayload", "ImageFilePicker",
+    ];
+
+    /// <summary>Exact simple names of retired types whose names a fragment check would over-match.</summary>
+    private static readonly string[] RetiredExactNames = ["CfHtml", "TeamsMessage", "AssociateTeamsMessageBuilder", "FileMorningMessageStores"];
 
     /// <summary>
     /// The RC.9 (pre-Phase-29) output for the fixture in <see cref="AssociateViewModelCopyForTeamsTests"/>:
@@ -59,7 +69,8 @@ public class MorningMessageRetiredTests
     public void NoAssembly_DefinesARetiredMorningMessageType(string assemblyName)
     {
         var offending = Assembly.Load(assemblyName).GetTypes()
-            .Where(type => RetiredNames.Any(name => type.FullName!.Contains(name, StringComparison.Ordinal)))
+            .Where(type => RetiredNameFragments.Any(name => type.FullName!.Contains(name, StringComparison.Ordinal))
+                || RetiredExactNames.Contains(type.Name, StringComparer.Ordinal))
             .Select(type => type.FullName)
             .ToArray();
 
@@ -74,34 +85,36 @@ public class MorningMessageRetiredTests
         Assert.DoesNotContain(typeof(PersonalSyncResult).GetProperties(), property => property.Name.Contains("Morning", StringComparison.Ordinal));
     }
 
+    /// <summary>Phase 39: exactly one Morning Message entry, in Associate → Actions, bound to the overlay's open command; no OD Notes copy action.</summary>
     [Fact]
-    public void AssociateView_ShowsNoMorningMessageControl()
+    public void AssociateView_HasOneMorningMessageEntry_AndNoSeparateOdNotesAction()
     {
         var viewModel = new AssociateViewModel(new FakeAssociatePassdownService(), new FakeClock(DateTimeOffset.UtcNow));
         var view = new AssociateView { DataContext = viewModel };
+        var markup = Regex.Replace(File.ReadAllText(FindRepoFile("src/Carowinds.Passdown.Desktop/Views/AssociateView.axaml")), "<!--.*?-->", string.Empty, RegexOptions.Singleline);
 
-        var texts = view.GetLogicalDescendants().SelectMany(node => node switch
-        {
-            TextBlock { Text: { } text } => [text],
-            Button { Content: string content } => [content],
-            MenuItem { Header: string header } => [header],
-            _ => Array.Empty<string>(),
-        }).ToArray();
-
-        Assert.DoesNotContain(texts, text => text.Contains("Morning", StringComparison.OrdinalIgnoreCase) || text.Contains("OD Notes", StringComparison.Ordinal));
+        Assert.Single(Regex.Matches(markup, "Header=\"Morning Message…\""));
+        Assert.Contains("Command=\"{Binding OpenMorningMessageCommand}\"", markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("OD Notes", markup, StringComparison.Ordinal);
+        Assert.NotNull(view);
     }
 
-    /// <summary>Every Desktop view's markup, comments stripped: no composer, no Sync Morning Messages toggle, no formatted-copy controls.</summary>
+    /// <summary>Phase 39: Morning Message markup lives only in its own view, its Associate menu entry and its shell host; no sync toggle anywhere.</summary>
     [Fact]
-    public void DesktopMarkup_HasNoMorningMessageUi()
+    public void DesktopMarkup_HasMorningMessageUiOnlyWhereApproved()
     {
         var views = Path.GetDirectoryName(FindRepoFile("src/Carowinds.Passdown.Desktop/Views/MainWindow.axaml"))!;
+        string[] allowed = ["MorningMessageView.axaml", "AssociateView.axaml", "MainWindow.axaml"];
         foreach (var file in Directory.GetFiles(views, "*.axaml"))
         {
             var markup = Regex.Replace(File.ReadAllText(file), "<!--.*?-->", string.Empty, RegexOptions.Singleline);
-            Assert.DoesNotContain("Morning", markup, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("Copy Formatted", markup, StringComparison.Ordinal);
-            Assert.DoesNotContain("OD Notes", markup, StringComparison.Ordinal);
+            Assert.DoesNotContain("Sync Morning", markup, StringComparison.OrdinalIgnoreCase);
+            if (!allowed.Contains(Path.GetFileName(file)))
+            {
+                Assert.DoesNotContain("Morning", markup, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("Copy Formatted", markup, StringComparison.Ordinal);
+                Assert.DoesNotContain("OD Notes", markup, StringComparison.Ordinal);
+            }
         }
     }
 

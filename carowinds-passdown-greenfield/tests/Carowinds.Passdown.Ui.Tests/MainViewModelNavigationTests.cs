@@ -287,7 +287,7 @@ public class MainViewModelNavigationTests
     {
         var values = Enum.GetNames<AppSection>();
 
-        Assert.Equal(["Dashboard", "OperationsCalendar", "AssociatePassdown", "OperationalNotes", "History", "Settings"], values);
+        Assert.Equal(["Dashboard", "OperationsCalendar", "AssociatePassdown", "OperationalNotes", "History", "Settings", "Placement"], values);
     }
 
     // Phase 11B Part AI #5: Dashboard remains the default startup section.

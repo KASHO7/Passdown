@@ -14,7 +14,7 @@ verification against source and tests.
 | Document | Scope |
 |---|---|
 | [../AGENT_BUILD_SPEC.md](../AGENT_BUILD_SPEC.md) | Authoritative product specification and acceptance criteria |
-| [../CLAUDE.md](../CLAUDE.md), [../.claude/rules/](../.claude/rules/) | Development instructions and engineering rules |
+| [../README.md](../README.md) | Build, test and repository overview; Claude Code instruction files are local and untracked (2026-12-11) |
 | [architecture.md](architecture.md) | Current architecture overview, review baseline, data contracts |
 | [architecture/application-lifecycle.md](architecture/application-lifecycle.md) | Composition, startup, shutdown |
 | [architecture/domain-and-application.md](architecture/domain-and-application.md) | Use cases, workspace state, rules |
@@ -37,6 +37,8 @@ verification against source and tests.
 | [release-manifest.md](release-manifest.md) | Per-build manifest and deterministic test partition history. Its title and opening table describe the historical Phase 15F `0.1.0-dev` build and are kept as evidence; current release identity is in the latest [release record](releases/rc14-release-readiness.md) |
 | [personal-sync-architecture.md](personal-sync-architecture.md) | Phase 16A design with later implementation sections appended; the current summary is [architecture/personal-sync.md](architecture/personal-sync.md) |
 | [releases/](releases/) | Release readiness, notes, installation guides and Windows checklists per RC; latest published: [rc15-release-preparation.md](releases/rc15-release-preparation.md) (RC.15, §21); previous: [rc14-release-readiness.md](releases/rc14-release-readiness.md) |
+| [releases/rc16-release-preparation.md](releases/rc16-release-preparation.md) | RC.16 release preparation (2026-12-11): version `0.1.0-rc.16`, unsigned staging ZIP, signing dry run, updater plan; not published. GitHub notes draft: [releases/rc16-release-notes.md](releases/rc16-release-notes.md) |
+| [rc16-development-closeout.md](rc16-development-closeout.md) | RC.16 development close-out (2026-12-11): feature inventory since RC.15, Windows acceptance summary, compatibility review, Claude Code files untracked; RC.16 not yet prepared |
 
 ## Source investigation records (historical evidence of official-source behavior)
 
@@ -119,4 +121,4 @@ and summarized as deferred in `AGENT_BUILD_SPEC.md` §23. Not authorized for imp
 |---|---|
 | [archive/original-greenfield-build-spec.md](archive/original-greenfield-build-spec.md) | Original build specification, superseded by `AGENT_BUILD_SPEC.md` (see [archive/README.md](archive/README.md)) |
 | [architecture/architecture-history.md](architecture/architecture-history.md) | Previous cumulative architecture document, preserved byte-for-byte |
-| [archive/claude-skills/](archive/claude-skills/) | Superseded Claude skill text |
+| `archive/claude-skills/` (local only) | Superseded Claude skill text; untracked since 2026-12-11 and kept only on the developer's machine and in earlier commits (see [archive/README.md](archive/README.md)) |

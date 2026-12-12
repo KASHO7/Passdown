@@ -1,0 +1,25 @@
+{
+ "SERVICE": {
+  "status": "OK",
+  "request_type": "GetMerchantPackageList",
+  "PS": {
+   "P": {
+    "id": "10098144",
+    "name": "2027 Gold Pass",
+    "keyword": "WinterGoldSP2027",
+    "package_class": "Season Pass - New",
+    "season_pass_flag": "1",
+    "season_pass_year": "2027",
+    "CT": [
+     {
+      "id": "103",
+      "name": "Regular - New",
+      "active": "1",
+      "renewal_flag": "0",
+      "retail_amount": "95.00"
+     }
+    ]
+   }
+  }
+ }
+}

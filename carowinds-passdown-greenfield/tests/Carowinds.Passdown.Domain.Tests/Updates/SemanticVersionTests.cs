@@ -41,6 +41,8 @@ public class SemanticVersionTests
     [InlineData("0.1.0-rc.14", "0.1.0-rc.14-LOCALTEST.phase35g")] // a local test identity sorts above its release, so it is never offered over
     [InlineData("0.1.0-rc.14", "0.1.0-rc.15")] // RC.15 release preparation: the published RC.14 sees RC.15 as newer
     [InlineData("0.1.0-rc.15", "0.1.0-rc.15-LOCALTEST.phase37e2")] // the accepted Phase 37E2 test identity sorts above RC.15, so the updater test must start from a real RC.14
+    [InlineData("0.1.0-rc.15", "0.1.0-rc.16")] // RC.16 release preparation: the published RC.15 sees RC.16 as newer
+    [InlineData("0.1.0-rc.16", "0.1.0-rc.16-LOCALTEST.phase42a1")] // the accepted Phase 42A1 test identity sorts above RC.16, so the updater test must start from a real RC.15
     [InlineData("0.1.0-rc.7", "0.1.0-rc.8")]
     [InlineData("0.1.0-rc.99", "0.1.0")]
     [InlineData("0.1.0", "0.1.1-rc.1")]
