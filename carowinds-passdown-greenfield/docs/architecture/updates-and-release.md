@@ -11,3 +11,4 @@ Separate Updater entry point delegates installation to Infrastructure; discovery
 - [release-manifest.md](../release-manifest.md)
 - [releases/rc14-release-readiness.md](../releases/rc14-release-readiness.md) (latest published release record at the review baseline)
 - [releases/rc15-release-preparation.md](../releases/rc15-release-preparation.md) (RC.15 published 2026-11-28 as a prerelease, §21; updater, signing tool, trusted key and manifest format unchanged since RC.14)
+- [releases/rc16-release-preparation.md](../releases/rc16-release-preparation.md) (RC.16 prepared 2026-12-11, unsigned and unpublished; updater, signing tool, trusted key and manifest format unchanged since RC.15)

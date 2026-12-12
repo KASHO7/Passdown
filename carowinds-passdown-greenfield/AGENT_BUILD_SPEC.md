@@ -136,11 +136,11 @@ Preserve compatibility safeguards required for existing installations and histor
 
 Weather information (§6.6) is approved by the product owner (2026-11-27, recorded in `docs/phase37a-weather-source-architecture-plan.md`). It is not active functionality until an implementation milestone delivers it and that milestone is validated and approved for release. Do not describe it as available before then. Status (2026-11-28): implemented, Windows-accepted as part of the integrated Phase 37E2 test build and released in RC.15 (`0.1.0-rc.15`, GitHub prerelease published 2026-11-28; `docs/releases/rc15-release-preparation.md` §21) (§6.6).
 
-The Morning Message (§24) is approved by the product owner (2026-12-10). It is not active functionality until its implementation is validated on Windows, accepted by the product owner and released. Do not describe it as available before then.
+The Morning Message (§24) is approved by the product owner (2026-12-10). It is not active functionality until its implementation is validated on Windows, accepted by the product owner and released. Do not describe it as available before then. Status (2026-12-11): implemented on `feature/admissions-placement`, owner-accepted on Windows overall in local test builds, and included in the prepared, unpublished RC.16 candidate (`docs/releases/rc16-release-preparation.md`); still not released.
 
-Admissions Placement (§24A) is approved by the product owner (2026-12-10). The same condition applies. The owner may still decide not to keep it; `checkpoint/pre-admissions-placement` marks the source state without it.
+Admissions Placement (§24A) is approved by the product owner (2026-12-10). The same condition applies. The owner may still decide not to keep it; `checkpoint/pre-admissions-placement` marks the source state without it. Status (2026-12-11): implemented on `feature/admissions-placement`, owner-accepted on Windows overall in local test builds, and included in the prepared, unpublished RC.16 candidate (`docs/releases/rc16-release-preparation.md`); still not released.
 
-Guest Shows printing (§12.1) is approved by the product owner (Phase 41A brief "Guest-Friendly Daily Shows Printing", 2026-12-11) as an RC.16 development feature. The same condition applies: it is not active functionality until it is validated on Windows, accepted by the product owner and released.
+Guest Shows printing (§12.1) is approved by the product owner (Phase 41A brief "Guest-Friendly Daily Shows Printing", 2026-12-11) as an RC.16 development feature. The same condition applies: it is not active functionality until it is validated on Windows, accepted by the product owner and released. Status (2026-12-11): implemented on `feature/admissions-placement`, owner-accepted on Windows overall in local test builds, and included in the prepared, unpublished RC.16 candidate (`docs/releases/rc16-release-preparation.md`); still not released.
 
 ---
 
@@ -1669,7 +1669,7 @@ Do not automatically restore the original Phase 5 implementation plan.
 
 Approved by the product owner on 2026-12-10 (`docs/phase39-morning-message.md`). Preconditions met before approval: a scripted HTML clipboard write was shown to paste with its formatting into Microsoft Teams (Mac host, 2026-12-10) and into a Chromium paste target on the Windows test machine (2026-12-10). Earlier "formatting lost" results came from copying in the Windows virtual machine and pasting on the Mac host, which carries plain text only.
 
-Status: approved, implementation in progress; not active until §4.4 is satisfied.
+Status: approved and implemented; owner-accepted on Windows overall; in the prepared, unpublished RC.16 candidate (2026-12-11); not active until released (§4.4).
 
 ### 24.2 Purpose and audience
 
@@ -1734,7 +1734,7 @@ Retirement is not an instruction to delete historical user information.
 
 ### 24A.1 Status and approval
 
-Approved by the product owner on 2026-12-10 (`docs/phase40-admissions-placement.md`), to replace preparing the daily Admissions placement in an Excel workbook. Status: approved, implementation in progress; not active until §4.4 is satisfied. The owner may decide not to keep it; the branch `checkpoint/pre-admissions-placement` marks the source without it. The Phase 40C refinement (§24A.10–13, approved 2026-12-11) is implemented locally and awaits Windows validation and owner acceptance; `checkpoint/pre-placement-refinement` marks the source before it.
+Approved by the product owner on 2026-12-10 (`docs/phase40-admissions-placement.md`), to replace preparing the daily Admissions placement in an Excel workbook. Status: approved and implemented; owner-accepted on Windows overall; in the prepared, unpublished RC.16 candidate (2026-12-11); not active until released (§4.4). The owner may decide not to keep it; the branch `checkpoint/pre-admissions-placement` marks the source without it. The Phase 40C refinement (§24A.10–13, approved 2026-12-11) is implemented locally and awaits Windows validation and owner acceptance; `checkpoint/pre-placement-refinement` marks the source before it.
 
 ### 24A.2 Access, views and dates
 

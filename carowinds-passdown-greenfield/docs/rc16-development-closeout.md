@@ -297,3 +297,8 @@ Final state: no Claude-only file is tracked. Local-only (ignored, on disk): both
 `docs/phase38a-github-repository-file-audit.md`. Still present in historical commits and tags (not erased):
 all of these Claude files, in every commit up to `5bf15ac`/`95f66a4`, `origin/main`, and `v0.1.0-rc.14`/`rc.15`.
 Nothing pushed, merged, tagged, signed or published; version `0.1.0-rc.15`; RC.14/RC.15 tags and assets unchanged.
+
+## 14. Later: RC.16 release preparation (2026-12-11)
+
+Started on owner request after this close-out: version `0.1.0-rc.16` (`c5fb188`), packaged guides (`50b908d`, release
+source), unsigned staging ZIP and signing dry run. See [releases/rc16-release-preparation.md](releases/rc16-release-preparation.md).
