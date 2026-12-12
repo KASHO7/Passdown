@@ -39,7 +39,7 @@ internal static class Phase40Fixtures
         }
     }
 
-    public static IPlacementStore Store(bool empty = false)
+    public static IPlacementStore Store(bool empty = false, bool conflict = false)
     {
         var store = new MemoryPlacementStore();
         if (!empty)
@@ -64,6 +64,15 @@ internal static class Phase40Fixtures
                         new PlacementAssignment("administration", "Synthetic Office", "Synthetic Office", false),
                     ],
                     [i % 2 == 0 ? "Synthetic Foster" : "", "", "Synthetic Hayes", ""]);
+            }
+
+            if (conflict)
+            {
+                // Phase 42A (UX-05): names kept on Waterpark Gate on Wednesday, after its season rule has closed it.
+                var day = store.Days[monday.AddDays(2)];
+                store.Days[monday.AddDays(2)] = new PlacementDay(
+                    [.. day.Assignments.Select(a => a.LocationId == "waterpark-gate" ? new PlacementAssignment("waterpark-gate", "Synthetic Morgan", "", false) : a)],
+                    day.Breakers);
             }
         }
 

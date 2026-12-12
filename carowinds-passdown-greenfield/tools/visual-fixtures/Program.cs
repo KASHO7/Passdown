@@ -307,6 +307,24 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     ("P41A-PrintShows-Closed", () => new Fixture(associateShows: d => new(d, Carowinds.Passdown.Application.Shows.ShowScheduleState.ParkClosed, [], false, Fixtures.Now.AddHours(-2), Fixtures.Now.AddHours(-2))), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(800); Pump(20); }),
     ("P41A-PrintShows-Stale", () => new Fixture(associateShows: d => Phase41AFixtures.Busy(d) with { LastCheckFailed = true }), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(3000); Pump(30); }),
     ("P40-MorningMessage", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenMorningMessageCommand.Execute(null); Thread.Sleep(2500); Pump(30); }),
+    // Phase 42A (docs/phase42a-focused-ux-corrections.md): what Include in Passdown will print (both on, Shows on with
+    // nothing selected, Season Passes off), the Shows page with nothing selected, the Dashboard Daily Feature formula,
+    // failure lines on Placement and the Morning Message (Copy Picture's real "works on Windows" message off Windows),
+    // and a Week cell with names on a closed location.
+    ("P42A-Choices", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.IncludeSeasonPasses = true; f.Vm.Associate.IncludeShows = true;
+        f.Vm.Associate.ShowOverviewSectionCommand.Execute(null); Pump(8); ScrollToName(f.Window, "Include in Passdown"); }),
+    ("P42A-ChoicesNoShows", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.IncludeSeasonPasses = true; f.Vm.Associate.IncludeShows = true;
+        f.Vm.Associate.ClearShowsCommand.Execute(null); f.Vm.Associate.ShowOverviewSectionCommand.Execute(null); Pump(8); ScrollToName(f.Window, "Include in Passdown"); }),
+    ("P42A-ChoicesPassesOff", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.IncludeSeasonPasses = false; f.Vm.Associate.IncludeShows = true;
+        f.Vm.Associate.ShowOverviewSectionCommand.Execute(null); Pump(8); ScrollToName(f.Window, "Include in Passdown"); }),
+    ("P42A-ShowsPageNone", () => new Fixture(), f => { ShowsTab(f); f.Vm.Associate.IncludeShows = true; f.Vm.Associate.ClearShowsCommand.Execute(null); Pump(10); }),
+    ("P42A-ShowsPageSome", () => new Fixture(), f => { ShowsTab(f); f.Vm.Associate.IncludeShows = true; Pump(10); }),
+    ("P42A-DashboardMath", () => new Fixture(), f => { Go(f, AppSection.Dashboard); Thread.Sleep(1500); Pump(20); }),
+    ("P42A-PlacementError", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.CopyImageCommand.Execute(null); Thread.Sleep(600); Pump(20); }),
+    ("P42A-MorningMessageError", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenMorningMessageCommand.Execute(null); Thread.Sleep(2500); Pump(20);
+        f.Vm.Associate.MorningMessage.CopyPictureCommand.Execute(null); Thread.Sleep(600); Pump(20); }),
+    ("P42A-WeekConflict", () => new Fixture(placement: Phase40Fixtures.Store(conflict: true)), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(20); f.Vm.Placement!.ShowWeekCommand.Execute(null); Thread.Sleep(600); Pump(20); }),
     ("P35D-Date-OtherDay", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.PreviousDayCommand.Execute(null); Pump(12); }),
     ("P35D-Date-OtherDayCollapsed", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); Collapse(f); f.Vm.Associate.NextDayCommand.Execute(null); Pump(12); }),
     ("Associate-Notes", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.ShowNotesSectionCommand.Execute(null); Pump(8); }),
