@@ -1,34 +1,42 @@
-Version: 0.1.0-rc.15
-Title: Weather and pricing accuracy
-Date: 2026-11-28
+Version: 0.1.0-rc.16
+Title: Admissions Placement, Morning Message and Print Shows
+Date: 2026-12-11
 ---
-## Weather Information
+## Admissions Placement
 
-- Weather comes from the U.S. National Weather Service for Carowinds' fixed location, covering both the North Carolina and South Carolina sides of the park. The app never uses your computer's location.
-- The Dashboard has a Weather card: nearby station conditions (named by station and time), today's forecast high and low, the rain chance during park hours, and any official NWS alerts in effect. Refresh Weather is in the expanded weather details.
-- The Calendar shows a compact forecast for the selected date, with an hourly breakdown you can expand. Weather is never added to the month grid.
-- Weather is checked only while the app is open, and selecting dates or moving around the app never goes online. The last weather received is shown when you are offline and is marked when it may be out of date.
-- Weather is for information only. It does not replace official warnings or park procedures.
+- Placement is a new section in the sidebar, after Passdown. Plan who opens and closes each Admissions location, and the Breaker / Float shifts, in a Day view, a Monday–Sunday Week grid, or a month Overview that shows which dates are started, saved or closed.
+- Park hours come from the app's saved official data. Moving between dates and views never goes online and never changes the Passdown date.
+- Each location can follow the park's operating days, selected weekdays or a season, or be set open or closed for one date or a date range. Names on a location that is closed for the day are flagged ("Closed · assigned"); nothing is filled in automatically.
+- Settings > Admissions Roster keeps a list of Supervisor & Above and Team Leads. Names are suggested from the roster as you type, and Admissions One accepts only active Supervisor & Above members. A roster panel in Day view shows where each person is placed.
+- Copy from previous and Copy week to next week help plan ahead, and Import reads placements from the Admissions workbook (.xlsx) without changing it; it fills only dates that have no placement yet.
+- Copy Picture puts a picture of the day's placement on the clipboard for pasting into Teams.
+- Placements and the roster are saved on this computer only. They are not shared through Personal Sync and are never printed on the Passdown.
 
-## Passdown and PDF
+## Morning Message
 
-- Passdown PDFs (Classic, Compact and Modern) can include a small Weather Outlook for the date's park hours. It is left out when no current forecast covers those hours, and it never shows alerts.
-- Choose it with "Weather Outlook" under Overview > Include in Passdown, or with "Include Weather Outlook by default" in Settings > Passdown Defaults. Both are the same setting, saved on this computer only.
-- Weather in printed Passdowns. Print, Save PDF and Create PDF always use the latest weather the app has. If new weather arrives while the preview is open, the printed or saved PDF can show newer weather than the preview did; the preview updates to match right after.
+- Associate Passdown > Actions > Morning Message… builds the daily team-lead message for the open date: operations times, a short NWS weather line, the placement picture, the Daily Admission and Fast Lane prices chosen for the PDF, a break plan, reminders and OD Notes.
+- Copy Formatted keeps bold labels, headings and bullets when pasted into Teams; Copy Plain Text copies the words only (without the picture). The app never posts to Teams.
+- The message-only text is saved on this computer for each date and is not shared through Personal Sync.
 
-## Pricing Accuracy
+## Shows
 
-- After the park closes, the official sales calendar stops listing that day. Daily Admission, Fast Lane and other dated ticket prices that were already verified for the day are now kept instead of disappearing, with their original verification time.
-- These prices are labelled as previously verified on Products & Pricing, the Dashboard and the PDF, and in the Calendar as "last verified" with the date. This is the last price Carowinds published for that day, not a sign that tickets are still on sale.
-- Display-price overrides keep working as before.
+- Print Shows, on the Passdown's Shows page, previews, prints or saves a guest-friendly show schedule for the open date: show names, venues and every start time. It uses the verified official schedule only and does not print the Passdown.
 
-## Reliability
+## Season Pass Pricing
 
-- Internal maintenance and testing improvements, including a simpler Early Ride Time editor behind the same screen.
+- Silver, Gold and Prestige Season Passes are read again from the official Memberships & Season Passes page, which renamed its pass options. Passes that had disappeared come back, with their price history, after the next check.
+- Gold and Prestige renewal prices are checked on the official Six Flags checkout. If that check fails, the last verified renewal price is kept and the app says so. Renewal prices are not printed on the Passdown.
+- Season Passes stay separate from monthly Memberships, and new-purchase prices stay separate from renewals.
+
+## Clearer Screens
+
+- Overview > Include in Passdown now says how many shows and Season Pass prices will print, or why none will.
+- The Dashboard shows the Daily Feature's math formatted, as in the PDF.
+- Copy and print problems in Placement and the Morning Message are shown in the same error colour as in Passdown.
 
 ## Compatibility
 
-- This version does not change the database: coming from rc.11, rc.12, rc.13 or rc.14, nothing is upgraded. The Personal Sync format is unchanged.
-- Weather and the Weather Outlook setting stay on this computer: they are not shared through Personal Sync and are not added to drafts or finalized History. History still opens the original stored PDF.
+- This version does not change the database: coming from rc.11 through rc.15, nothing is upgraded. The Personal Sync format is unchanged.
+- Placement, the roster and the Morning Message use new files on this computer. They are not added to drafts, finalized History or Personal Sync.
 
 Your drafts, notes, History PDFs, prices, display-price overrides, Personal Sync settings and appearance choice are kept.
