@@ -1,8 +1,9 @@
 # RC.16 release preparation — 0.1.0-rc.16
 
 Date: 2026-12-11 · Branch `feature/admissions-placement` · **Release source commit `50b908d`**
-(`50b908dff58813983ec709116c2f24ec64b2bdda`). Built locally on the macOS build host. **Published 2026-12-12T03:38:54Z as a GitHub prerelease** (§21); §1–§20
-record the preparation as it stood before publication.
+(`50b908dff58813983ec709116c2f24ec64b2bdda`). Built locally on the macOS build host. **Published 2026-12-12T03:38:54Z as a GitHub prerelease** (§21); genuine
+RC.15 → RC.16 Windows updater acceptance passed (owner-confirmed, §22); **release cycle complete — RC.16 is frozen**
+(§23). §1–§20 record the preparation as it stood before publication.
 
 Publication authorization: **NOT AUTHORIZED.** The owner asked to "Start RC.16 release preparation" (2026-12-11). As for
 RC.15, that covers versioning, What's New, packaged guides, release notes, the unsigned staging package, signing
@@ -329,4 +330,64 @@ through a pull request, tag `v0.1.0-rc.16` on `50b908d`, production signing and 
 Deviation from §19: the first draft body was empty because a text-extraction command failed; it was corrected on the
 draft before publishing, so no public state had empty notes. Published assets and the tag are now immutable: any change
 ships as `0.1.0-rc.17`.
+
+## 22. Later sign-off: RC.15 → RC.16 Windows in-app update (owner-confirmed, 2026-12-11)
+
+Added after publication as a separate sign-off; §1–§21 are unchanged except the status line at the top. Published
+assets and the tag were not touched.
+
+Evidence: the product owner ran the genuine published RC.15 → RC.16 Windows in-app update and reported "all the test
+pass", with all ten items of the owner-facing updater acceptance checklist marked complete (owner brief "RC.16 — Final
+Windows Acceptance and Release Closure", 2026-12-11). Claude did not run, observe or independently reproduce the
+update; the results below are the owner's.
+
+| # | Check (owner-facing checklist) | Result |
+|---|---|---|
+| 1 | Starting point was a genuine published RC.15 installation, not a LOCALTEST build | **OWNER-CONFIRMED ON WINDOWS** |
+| 2 | Existing drafts, History and settings verified before updating | **OWNER-CONFIRMED ON WINDOWS** |
+| 3 | RC.16 update discovered inside the application | **OWNER-CONFIRMED ON WINDOWS** |
+| 4 | Correct release notes displayed | **OWNER-CONFIRMED ON WINDOWS** |
+| 5 | Update downloaded and installed through the built-in updater | **OWNER-CONFIRMED ON WINDOWS** |
+| 6 | Application restarted successfully | **OWNER-CONFIRMED ON WINDOWS** |
+| 7 | About displayed `0.1.0-rc.16` | **OWNER-CONFIRMED ON WINDOWS** |
+| 8 | Existing data and preferences preserved | **OWNER-CONFIRMED ON WINDOWS** |
+| 9 | New RC.16 features accessible | **OWNER-CONFIRMED ON WINDOWS** |
+| 10 | A subsequent update check reported the application up to date | **OWNER-CONFIRMED ON WINDOWS** |
+
+Scope of this sign-off: the ten checks above, as the owner reported them. It does **not** separately verify, and no
+result is claimed for: Narrator or other screen-reader behaviour, display-scaling measurements, performance
+benchmarks, printing figures, the detailed §13 sub-steps beyond the ten checks (for example the backup folder name,
+PDF styles one by one, Sync Now against a test folder), the §13 Windows negative tests (tampered package, invalid
+signature, interrupted download, failed install, manual rollback), RC.14/RC.13/RC.12/RC.11 → RC.16 in-app updates, or
+the itemized historical phase checklists (Phases 39–42A), whose acceptance remains overall only (§3).
+
+## 23. Final release status and closure (2026-12-11)
+
+| Item | Status |
+|---|---|
+| Published | **YES** — GitHub prerelease "Carowinds Operations v0.1.0-rc.16", published 2026-12-12T03:38:54Z, not a draft, not marked latest |
+| Production signature verified | **YES** — manifest signed with `carowinds-release-1`; VERIFIED locally and after anonymous download against the RC.15 and RC.16 trusted keys (§21) |
+| Public release assets verified | **YES** — re-checked at closure: the three GitHub asset digests equal the local `artifacts/releases` SHA-256 values below |
+| Genuine Windows updater acceptance | **PASSED** — owner-confirmed RC.15 → RC.16 (§22) |
+| Release cycle | **COMPLETE** — RC.16 is frozen; all future application changes target `0.1.0-rc.17` or later |
+
+Release identity (verified at closure by `git rev-parse`, `git ls-remote` and `gh release view`, without switching
+branches):
+
+| | |
+|---|---|
+| Version | `0.1.0-rc.16` (FileVersion `0.1.0.16`) |
+| Release tag | `v0.1.0-rc.16` (annotated object `561079b`) → `50b908dff58813983ec709116c2f24ec64b2bdda`, locally and on `origin` |
+| Release source | `50b908d` |
+| Remote `main` (last fetched at closure) | `fb7a764` (merge of [PR #11](https://github.com/KASHO7/Passdown/pull/11), after [PR #10](https://github.com/KASHO7/Passdown/pull/10) → `d25d386`) |
+| Signing identity | `carowinds-release-1` |
+| ZIP | `Carowinds-Operations-0.1.0-rc.16-win-x64.zip`, 77,426,494 bytes, SHA-256 `e866bec8d4654e9e9a353eb9cbd45c7dc7d00263bdceccf62a3c55381b0020eb` |
+| Manifest | `…update.json`, 52,465 bytes, SHA-256 `07e102738ab414726689746b6925512f5f68a8ea45ab92b61f149c240f367adb` |
+| Signature | `…update.json.sig`, 201 bytes, SHA-256 `34c03af917687bfbd1d47717af590ee29f390cadc3af23f7344a536760503752` |
+
+Unchanged at closure: tags `v0.1.0-rc.14` → `3d603f0` and `v0.1.0-rc.15` → `19cbf8b`; the RC.15 release and its three
+assets (sizes and digests as published); the RC.16 assets and tag.
+
+Freeze: no further RC.16 package, manifest or signature will be built; release assets and the tag will not be replaced
+or moved. Remaining limitations are those of §14 and the unverified items listed in §22.
 
