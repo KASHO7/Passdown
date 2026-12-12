@@ -120,4 +120,4 @@ and summarized as deferred in `AGENT_BUILD_SPEC.md` §23. Not authorized for imp
 |---|---|
 | [archive/original-greenfield-build-spec.md](archive/original-greenfield-build-spec.md) | Original build specification, superseded by `AGENT_BUILD_SPEC.md` (see [archive/README.md](archive/README.md)) |
 | [architecture/architecture-history.md](architecture/architecture-history.md) | Previous cumulative architecture document, preserved byte-for-byte |
-| [archive/claude-skills/](archive/claude-skills/) | Superseded Claude skill text |
+| `archive/claude-skills/` (local only) | Superseded Claude skill text; untracked since 2026-12-11 and kept only on the developer's machine and in earlier commits (see [archive/README.md](archive/README.md)) |
