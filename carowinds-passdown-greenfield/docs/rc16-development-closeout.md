@@ -301,4 +301,5 @@ Nothing pushed, merged, tagged, signed or published; version `0.1.0-rc.15`; RC.1
 ## 14. Later: RC.16 release preparation (2026-12-11)
 
 Started on owner request after this close-out: version `0.1.0-rc.16` (`c5fb188`), packaged guides (`50b908d`, release
-source), unsigned staging ZIP and signing dry run. See [releases/rc16-release-preparation.md](releases/rc16-release-preparation.md).
+source), unsigned staging ZIP and signing dry run; RC.16 was then published (2026-12-12 UTC), accepted by the owner through the
+genuine RC.15 → RC.16 Windows update and closed. See [releases/rc16-release-preparation.md](releases/rc16-release-preparation.md) §21–§23.

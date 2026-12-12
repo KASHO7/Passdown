@@ -11,4 +11,4 @@ Separate Updater entry point delegates installation to Infrastructure; discovery
 - [release-manifest.md](../release-manifest.md)
 - [releases/rc14-release-readiness.md](../releases/rc14-release-readiness.md) (latest published release record at the review baseline)
 - [releases/rc15-release-preparation.md](../releases/rc15-release-preparation.md) (RC.15 published 2026-11-28 as a prerelease, §21; updater, signing tool, trusted key and manifest format unchanged since RC.14)
-- [releases/rc16-release-preparation.md](../releases/rc16-release-preparation.md) (RC.16 published 2026-12-12 UTC as a prerelease, §21; updater, signing tool, trusted key and manifest format unchanged since RC.15)
+- [releases/rc16-release-preparation.md](../releases/rc16-release-preparation.md) (RC.16 published 2026-12-12 UTC as a prerelease, §21; owner-confirmed RC.15 → RC.16 Windows in-app update, §22; release closed, §23; updater, signing tool, trusted key and manifest format unchanged since RC.15)
