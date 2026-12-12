@@ -167,6 +167,13 @@
     <Style Selector="Border.weekDateCell.conflict">
       <Setter Property="Background" Value="{DynamicResource PassdownWarningBackgroundBrush}" />
     </Style>
+    <Style Selector="TextBlock.weekConflict">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource PassdownWarningBrush}" />
+      <Setter Property="Margin" Value="6,0,4,1" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
     <Style Selector="Border.shiftDivider">
       <Setter Property="Width" Value="1" />
       <Setter Property="Margin" Value="0,7" />
@@ -547,6 +554,12 @@
                                             IsVisible="{Binding IsConflict}" />
                                 </MenuFlyout>
                               </Border.ContextFlyout>
+                              <!-- Phase 42A (UX-05): names on a location closed that date also say so in words under the names
+                                   ("Closed · assigned"); the amber background stays as a second cue. -->
+                              <DockPanel>
+                              <TextBlock DockPanel.Dock="Bottom" Classes="weekConflict" Text="{x:Static vm:PlacementRowViewModel.ConflictLabel}"
+                                         IsVisible="{Binding IsConflict}" ToolTip.Tip="{Binding StatusText}"
+                                         AutomationProperties.Name="{Binding ConflictAutomationName}" />
                               <Panel>
                                 <Grid ColumnDefinitions="*,1,*" IsVisible="{Binding ShowsNameFields}">
                                   <controls:PlacementNameSlot Grid.Column="0" Classes="weekSlot" Tag="Open"
@@ -580,6 +593,7 @@
                                   </Button.Flyout>
                                 </Button>
                               </Panel>
+                              </DockPanel>
                             </Border>
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>

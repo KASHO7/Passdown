@@ -42,6 +42,7 @@ public sealed partial class PlacementRowViewModel : ObservableObject
             OnPropertyChanged(nameof(OpenAutomationName));
             OnPropertyChanged(nameof(CloseAutomationName));
             OnPropertyChanged(nameof(ClosedAutomationName));
+            OnPropertyChanged(nameof(ConflictAutomationName));
         }
 
         AttachNames(names, flagsSavedEntries);
@@ -67,16 +68,24 @@ public sealed partial class PlacementRowViewModel : ObservableObject
 
     public string ClosedAutomationName => $"{Location} closed, {_dateText}";
 
+    /// <summary>Phase 42A (UX-05): the Week cell's visible conflict label (names on a location closed that date) — words, not only amber.</summary>
+    public const string ConflictLabel = "Closed · assigned";
+
+    /// <summary>Phase 42A (UX-05): what Narrator reads for the Week cell's conflict label: the location, date and the closing reason.</summary>
+    public string ConflictAutomationName => $"{Location}, {_dateText}: closed but has names assigned. {StatusText}";
+
     /// <summary>Spec §24A.2: the park is open (or not yet known), the location isn't closed, and a name is missing.</summary>
     [ObservableProperty]
     public partial bool IsUnfilled { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasNames), nameof(IsEditable), nameof(ShowsNameFields), nameof(IsConflict), nameof(StatusText), nameof(StatusAutomationName), nameof(Category))]
+    [NotifyPropertyChangedFor(nameof(HasNames), nameof(IsEditable), nameof(ShowsNameFields), nameof(IsConflict), nameof(StatusText), nameof(StatusAutomationName), nameof(Category),
+        nameof(ConflictAutomationName))]
     public partial string Open { get; set; } = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasNames), nameof(IsEditable), nameof(ShowsNameFields), nameof(IsConflict), nameof(StatusText), nameof(StatusAutomationName), nameof(Category))]
+    [NotifyPropertyChangedFor(nameof(HasNames), nameof(IsEditable), nameof(ShowsNameFields), nameof(IsConflict), nameof(StatusText), nameof(StatusAutomationName), nameof(Category),
+        nameof(ConflictAutomationName))]
     public partial string Close { get; set; } = string.Empty;
 
     /// <summary>The date's own Closed choice, saved with the placement (the long-standing per-date Closed tick).</summary>
@@ -104,7 +113,7 @@ public sealed partial class PlacementRowViewModel : ObservableObject
     /// <summary>Phase 40C: the location's status on this date (rule, exception or the date's Closed choice).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEditable), nameof(ShowsNameFields), nameof(IsConflict), nameof(StatusText), nameof(StatusAutomationName), nameof(Category),
-        nameof(IsStatusClosed), nameof(HasDateChoice), nameof(StatusReason))]
+        nameof(IsStatusClosed), nameof(HasDateChoice), nameof(StatusReason), nameof(ConflictAutomationName))]
     public partial PlacementLocationState State { get; set; } = Unset;
 
     private static readonly PlacementLocationState Unset = new(PlacementLocationStatus.Manual, PlacementStatusSource.Rule, string.Empty);
@@ -444,7 +453,8 @@ public sealed partial class PlacementWeekRowViewModel : ObservableObject
 
     public IReadOnlyList<PlacementRowViewModel> Cells { get; }
 
-    /// <summary>Phase 40D: grows with the most people in any one shift of this row.</summary>
+    /// <summary>Phase 40D: grows with the most people in any one shift of this row. Phase 42A (UX-05): one line more while a
+    /// cell in the row shows its "Closed · assigned" label, so the label never covers a name.</summary>
     [ObservableProperty]
     public partial double Height { get; private set; }
 
@@ -459,14 +469,16 @@ public sealed partial class PlacementWeekRowViewModel : ObservableObject
 
     private void OnCellChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(PlacementRowViewModel.Open) or nameof(PlacementRowViewModel.Close) or nameof(PlacementRowViewModel.IsClosed))
+        if (e.PropertyName is nameof(PlacementRowViewModel.Open) or nameof(PlacementRowViewModel.Close) or nameof(PlacementRowViewModel.IsClosed)
+            or nameof(PlacementRowViewModel.IsConflict))
         {
             Height = Measure();
         }
     }
 
     private double Measure() => PlacementWeekRowHeight.For(
-        Cells.Count == 0 ? 1 : Cells.Max(c => Math.Max(PlacementWeekRowHeight.Lines(c.Open), PlacementWeekRowHeight.Lines(c.Close))),
+        (Cells.Count == 0 ? 1 : Cells.Max(c => Math.Max(PlacementWeekRowHeight.Lines(c.Open), PlacementWeekRowHeight.Lines(c.Close))))
+            + (Cells.Any(c => c.IsConflict) ? 1 : 0),
         PlacementWeekRowHeight.Minimum);
 }
 
