@@ -1,5 +1,7 @@
 # Phase 42A — Focused UX clarity, rendering and accessibility corrections
 
+**Windows acceptance (added 2026-12-11, RC.16 close-out):** owner reported "everything works" on `RC16-Phase42A1-LOCALTEST` — see §21.
+
 Status: implemented locally and validated on Mac (automated tests and headless captures). **Windows acceptance:
 NOT EXECUTED** — awaiting the owner. Not pushed, merged, tagged, signed or published.
 
@@ -135,7 +137,7 @@ Docs: this record, `AGENT_BUILD_SPEC.md` (§8, §12, §24A.13 — Phase 42A hunk
 | Run-alone classes, each alone | OperationsCalendarView 35, Phase15ERealWindowLayout 171 (165 + 6), RealWindowStartupTiming 2, SpellCheckNavigationLifecycle 7, Phase21DMathEditorWindow 4, Phase33PreviewWindow 63 — all passed |
 | Repository guards | 31 passed, 0 failed |
 | Total | **7,015** deterministic tests (6,984 + 31 new), 0 failed |
-| Windows validation | NOT EXECUTED |
+| Windows validation | NOT EXECUTED when this record was written; owner acceptance recorded later (§21) |
 
 Notes: the first full run reported one guard failure (`RelativeMarkdownLinks_Resolve`) only because the architecture
 docs already linked this record before it was written; it passed once the record existed, and the Infrastructure
@@ -285,3 +287,10 @@ Phase 41B changes remain uncommitted in the working tree; the Phase 38A audit re
 while the Phase 42A commits were made and re-staged unchanged, blob `f15de379`); the Phase 42 audit document remains
 uncommitted (its two status lines were corrected, §2). Captures are under the ignored `artifacts/review/phase42a-ux/`.
 Awaiting owner Windows acceptance (§16) before any push, merge or RC.16 preparation.
+
+## 21. Owner Windows acceptance (added 2026-12-11, RC.16 close-out)
+
+Owner report for `RC16-Phase42A1-LOCALTEST` (SHA-256 `f5fe952f6e159ab44bb12397cb86ff8efbff22bb92385d44934b6431f84b0cb4`,
+re-verified on disk and equal to §15): "everything works". Recorded as **overall owner acceptance** of Phase 42A
+(UX-01, UX-02, UX-03, UX-05). The §16 checklist was not reported item by item. Not evidenced and not claimed: Windows
+Narrator / screen-reader checks, exact display-scaling measurements and printing benchmarks. Recorded in the RC.16 development close-out (`docs/rc16-development-closeout.md`).

@@ -1,5 +1,7 @@
 # Phase 40E — Admissions Placement adaptive picture redesign
 
+**Windows acceptance (added 2026-12-11, RC.16 close-out):** the owner confirmed that Admissions Placement works on Windows — overall acceptance; see §10.
+
 Status: implemented locally; owner approved the look from real renders (2026-12-11) with one change — the title is the
 date, not "Today's / Tomorrow's / weekday's Placement" (§3a); local test build prepared; awaiting Windows validation.
 Not committed, not released.
@@ -94,7 +96,7 @@ hours, buyout with early gates, park closed with a breaker only, no assignments 
 | Clean Release build | `--no-incremental`: 0 warnings, 0 errors; `tools/visual-fixtures` and `tools/perf-benchmarks` build |
 | Repository guards | 31 passed |
 | Local test package | `RC16-Phase40E1-LOCALTEST` (title follow-up) built the same way and checked the same way — release validation (308 files), `RealReleaseZip` + guards 32 / 32, releases and all earlier local-test ZIPs (40E included) byte-identical. Before it, `RC16-Phase40E-LOCALTEST` built; release validation passed (308 files); `RealReleaseZip` passed; 42 `artifacts/releases` files byte-identical before and after; earlier 40D / 40D1 ZIPs unchanged; no placement, roster, rules, preference, database or sync files in the ZIP |
-| Windows validation | NOT EXECUTED — owner checklist §7 |
+| Windows validation | NOT EXECUTED when this record was written; overall owner acceptance recorded later (§10) |
 
 ## 6. Documentation maintenance
 
@@ -154,3 +156,11 @@ Report each item as pass, or what you saw.
 - Not tested on Windows; headless renders on macOS are not Windows evidence (fonts are embedded, so layout should
   match, but Teams paste and display scaling need the VM).
 - The quiet-day picture is about 3:2, not 16:9 (see §3).
+
+## 10. Owner Windows acceptance (added 2026-12-11, RC.16 close-out)
+
+The owner confirmed that Admissions Placement works on Windows. This is recorded as **overall owner acceptance**, which
+covers the adaptive placement picture of this phase. The §7 checklist was not reported item by item, so no individual
+step (including Teams paste or display-scaling checks) is recorded as passed. The latest package for this phase is
+`RC16-Phase40E1-LOCALTEST` (SHA-256 `ce2b9859094c3765c6467873bb5b3dcd71c8613d8d1f9e114cc11d5d6ee22cb0`, re-verified on
+disk); every later LOCALTEST of this branch also contains it. Recorded in the RC.16 development close-out (`docs/rc16-development-closeout.md`).

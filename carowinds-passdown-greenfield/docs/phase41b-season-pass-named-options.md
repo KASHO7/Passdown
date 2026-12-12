@@ -1,13 +1,13 @@
 # Phase 41B — Season Pass retrieval for the renamed pass options
 
-Status: implemented locally (uncommitted working-tree changes; the coordinating session decides on the commit); Windows
-local-test package built; **awaiting owner Windows acceptance**. Not pushed, merged, tagged or released.
+Status: implemented and committed locally (`85e3cce`, RC.16 close-out); owner confirmed on Windows that the Season Pass
+and renewal pricing update works (`RC16-Phase41B2-LOCALTEST`, overall acceptance, §11). Not pushed, merged, tagged or released.
 
 | | |
 |---|---|
 | Branch | `feature/admissions-placement` |
 | Starting commit | `8a8ecc2` (Phase 41A follow-up record; the brief named `841f0de`, which Phase 41A's commits have since moved past) |
-| Ending commits | None yet — the changes are in the working tree, not committed |
+| Ending commits | `85e3cce` (committed in the RC.16 close-out, 2026-12-11; content as validated and packaged in `RC16-Phase41B2-LOCALTEST`) |
 | Reviewed source baseline | `8a8ecc2` + this phase's changes |
 | Dirty-tree caveats | `docs/phase38a-github-repository-file-audit.md` was already staged before this phase, is unrelated and was left untouched and uncommitted |
 | Authorization | Owner report (via the coordinating session, 2026-12-11): "On Windows, Prestige Pass no longer appears in the full Passdown preview" — repair Season Pass pricing retrieval for the combined official page. Follow-up (owner, in this session, 2026-12-11): read renewal prices from the official checkout, one small request per pass ("Yes, add it") — §10 |
@@ -125,7 +125,7 @@ the line reads "Verified 3 Season Passes, 2 renewal offers, 2 Memberships (1 not
 | Clean Release build | `dotnet build CarowindsPassdown.slnx -c Release --no-incremental`: 0 warnings, 0 errors |
 | Release-package test (`RealReleaseZip`) | 32 passed, 0 failed for each package (with the guards; §8) |
 | Live website tests | Not run (opt-in). The official page was fetched once, read-only, to build the fixtures. |
-| Windows validation | NOT EXECUTED — awaiting the owner (checklist §9) |
+| Windows validation | NOT EXECUTED when this record was written; overall owner acceptance recorded later (§11) |
 
 ## 7. Test results
 
@@ -246,4 +246,11 @@ UI architecture change.
   whose keyword has no year, it would be a new identity (as in Phase 25); this has not happened.
 - The Silver Pass promotion is kept as a technical note only; showing it to associates would be a separate
   product decision.
-- Headless PDF tests are not Windows evidence; Windows review is pending.
+- Headless PDF tests are not Windows evidence; Windows acceptance is overall only (§11).
+
+## 11. Owner Windows acceptance (added 2026-12-11, RC.16 close-out)
+
+The owner confirmed that the Season Pass and renewal pricing update works on Windows, using `RC16-Phase41B2-LOCALTEST`
+(SHA-256 `9e97506116893ea433e70f4abbcb0adaaf05d51b32183e7505e4209d69bd30fe`, re-verified on disk). Recorded as
+**overall owner acceptance**; the §9 checklist was not reported item by item, so no individual step is recorded as
+passed. The working-tree changes were committed unchanged as `85e3cce`. Recorded in the RC.16 development close-out (`docs/rc16-development-closeout.md`).

@@ -1,5 +1,7 @@
 # Phase 40D — Admissions Roster, side-by-side Week grid and Placement performance
 
+**Windows acceptance (added 2026-12-11, RC.16 close-out):** the owner confirmed that Admissions Placement works on Windows — overall acceptance; see §16.
+
 Status: **Owner approved R1–R10 as recommended on 2026-12-11 ("Approve all"). Milestones A–G implemented locally
 (2026-12-11); the owner accepted the B, C, D and E visual checkpoints and authorized F and G. Uncommitted on
 `feature/admissions-placement` (on `7f36f54`). LOCALTEST `RC16-Phase40D-LOCALTEST` built; Windows checklist (§13)
@@ -427,3 +429,12 @@ suggestions, the Admissions One rule, the Week grid, the roster panel and the pe
 `domain-and-application.md`, `desktop-ui.md` (roster file, model and port, shared state, Settings section, eligibility,
 name context, held saves, suggestion completion, Week name cells and row heights, roster panel and its preference field, refill-instead-of-rebuild); the opt-in
 benchmark is documented in `tools/perf-benchmarks/README.md`.
+
+## 16. Owner Windows acceptance (added 2026-12-11, RC.16 close-out)
+
+The owner confirmed that Admissions Placement works on Windows. This is recorded as **overall owner acceptance** of the
+Phase 40D work (Admissions Roster, side-by-side Week grid, Placement performance and the §15 polish). The owner did not
+report the §13 checklist item by item, so no individual checklist step is recorded as passed, and no Windows timing
+measurement of the performance work is recorded. The latest package for this phase is `RC16-Phase40D1-LOCALTEST`
+(SHA-256 `00aa3e1e55167f4d80306fdcee6cfabff4cf557279d702b555573fb5f0b08259`, re-verified on disk); every later
+LOCALTEST of this branch also contains this work. Recorded in the RC.16 development close-out (`docs/rc16-development-closeout.md`).

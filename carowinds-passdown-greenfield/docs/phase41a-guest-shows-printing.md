@@ -1,5 +1,7 @@
 # Phase 41A — Guest-friendly daily Shows printing
 
+**Windows status (added 2026-12-11, RC.16 close-out):** the owner used Print Shows on Windows during RC.16 development; no item-by-item checklist results were reported — see §13.
+
 Status: implemented locally and committed; Windows local-test package built; **awaiting owner Windows acceptance**.
 Not pushed, merged, tagged or released.
 
@@ -112,7 +114,7 @@ Generated from synthetic data only, kept in `artifacts/review/phase41a-guest-sho
 | Repository guards | 31 passed after this record gained its status lines (the first run failed only `PhaseRecordImpactReviewTests` because they were missing) |
 | `tools/visual-fixtures` | builds; five `P41A-*` scenarios render (§6) |
 | Existing Passdown PDFs | Unchanged code path: the only edit to `AssociatePassdownPdfGenerator` is an empty static method; all existing Documents tests (692) and the six run-alone classes pass unchanged |
-| Windows validation | **NOT EXECUTED** — owner checklist §10 |
+| Windows validation | **NOT EXECUTED** when this record was written — owner checklist §10; owner observation recorded later (§13) |
 
 New tests cover: exact selected date and full date text; names, venues and every time; multiple performances,
 duplicate times and duplicate shows; late-night ordering; long names wrapping inside the name column; empty, closed,
@@ -290,3 +292,12 @@ Windows re-check (owner):
 8. Close Print Shows. Expected: the live preview, both switches and the save status are unchanged.
 9. If a section is still missing after steps 3–4, send the date, template, which preview, and a screenshot of the
    Season Passes rows and the Shows list.
+
+## 13. Owner Windows observation (added 2026-12-11, RC.16 close-out)
+
+What was observed: the owner tested the Print Shows workflow on Windows during RC.16 development
+(`RC16-Phase41A-LOCALTEST`; the §12 preview report came from that testing) and later reported "everything works" for
+`RC16-Phase42A1-LOCALTEST` (Phase 42A §16), which contains Print Shows unchanged apart from Phase 42A's print summary
+wording. What was not reported: the §10 checklist and the §12 re-check steps were not reported item by item, so none of
+them is recorded as individually passed; printer-driver, paper-size and printing-benchmark results on Windows are not
+evidenced. Print Shows is treated as functionally observed on Windows, not as fully checklist-accepted. Recorded in the RC.16 development close-out (`docs/rc16-development-closeout.md`).
