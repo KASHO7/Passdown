@@ -11,8 +11,7 @@ The application is now an established Windows desktop product. Development must 
 ### Documentation hierarchy
 
 - `AGENT_BUILD_SPEC.md` — authoritative product requirements and acceptance criteria.
-- `CLAUDE.md` — mandatory development instructions.
-- `.claude/rules/` — specialized engineering and development requirements.
+- Development instructions — `docs/architecture.md`, its subsystem guides and the phase record template. Claude Code instruction files (`CLAUDE.md`, the `.claude` folder) are kept locally by the developer and are not tracked in the repository (owner decision, 2026-12-11, RC.16 close-out); no build, test, guard or release step depends on them.
 - `docs/architecture.md` — current implemented architecture.
 - `docs/architecture/` — detailed subsystem architecture.
 - Phase records — historical implementation decisions and validation evidence.
@@ -1879,7 +1878,7 @@ Identify the decision or approved phase record authorizing the change.
 
 Technical implementation details belong in the architecture documentation.
 
-Development instructions belong in `CLAUDE.md` and `.claude/rules/`.
+Development instructions belong in the tracked architecture documentation; local Claude Code instruction files (untracked since 2026-12-11, owner decision) may restate them but are not a repository requirement.
 
 Historical implementation evidence belongs in phase and release records.
 

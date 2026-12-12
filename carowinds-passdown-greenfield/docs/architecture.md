@@ -55,4 +55,4 @@ Verified in source at the review baseline: SQLite schema 18 (latest migration `M
 
 ## Maintenance
 
-Every task reviews architecture impact; meaningful changes update the affected current-state guide and overview in the same change set. Phase close records the actual reviewed baseline, test/build results, Windows status and unresolved issues. Follow `CLAUDE.md` and `.claude/rules/documentation.md`. Automated verification does not replace source review.
+Every task reviews architecture impact; meaningful changes update the affected current-state guide and overview in the same change set. Phase close records the actual reviewed baseline, test/build results, Windows status and unresolved issues. Phase records carry both maintenance status lines from the [phase record template](templates/phase-record-template.md). Claude Code instruction files are local and untracked since 2026-12-11 (owner decision); this guide, the subsystem guides and the product specification are the tracked statement of these rules. Automated verification does not replace source review.

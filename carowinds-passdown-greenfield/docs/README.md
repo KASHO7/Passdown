@@ -14,7 +14,7 @@ verification against source and tests.
 | Document | Scope |
 |---|---|
 | [../AGENT_BUILD_SPEC.md](../AGENT_BUILD_SPEC.md) | Authoritative product specification and acceptance criteria |
-| [../CLAUDE.md](../CLAUDE.md), [../.claude/rules/](../.claude/rules/) | Development instructions and engineering rules |
+| [../README.md](../README.md) | Build, test and repository overview; Claude Code instruction files are local and untracked (2026-12-11) |
 | [architecture.md](architecture.md) | Current architecture overview, review baseline, data contracts |
 | [architecture/application-lifecycle.md](architecture/application-lifecycle.md) | Composition, startup, shutdown |
 | [architecture/domain-and-application.md](architecture/domain-and-application.md) | Use cases, workspace state, rules |
