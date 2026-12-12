@@ -99,9 +99,8 @@
       <Setter Property="FontWeight" Value="Medium" />
     </Style>
 
-    <Style Selector="TextBlock.copyError">
-      <Setter Property="Foreground" Value="{DynamicResource PassdownErrorBrush}" />
-    </Style>
+    <!-- Phase 42A (UX-03): TextBlock.copyError now lives in Themes/PassdownStyles.axaml so Placement and the Morning
+         Message get the same error colour as Passdown. -->
 
     <!-- Phase 13D Part Z/AA/AT: a conspicuous, persistent warning shown near Create PDF whenever the
          most recently generated PDF exceeded one page — deliberately not the small "fieldWarning"
