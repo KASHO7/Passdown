@@ -141,6 +141,13 @@ older performs the rc.11 upgrade described above. Weather (new in rc.15) is kept
 in this computer's local data folder only: it is not synchronized and is not
 added to drafts or History.
 
+Version 0.1.0-rc.16 also uses the rc.11 database format: upgrading from rc.11,
+rc.12, rc.13, rc.14 or rc.15 changes nothing in the database. Upgrading from
+rc.10 or older performs the rc.11 upgrade described above. Admissions Placement,
+the Admissions Roster and the Morning Message (new in rc.16) save their own files
+in this computer's local data folder only: they are not synchronized and are not
+added to drafts, PDFs or History.
+
 Passdown History
 -----------------
 "History" in the navigation on the left opens Passdown History. Each
