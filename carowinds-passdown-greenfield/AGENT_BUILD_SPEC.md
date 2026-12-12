@@ -440,6 +440,8 @@ The Dashboard must use real application information rather than static demonstra
 
 Dashboard navigation must not trigger unintended online retrieval.
 
+The Dashboard's Daily Feature summary shows formulas formatted with the same renderer as the Passdown PDFs and the editor preview, keeping the surrounding words; text without a formula that can be laid out (including malformed math) is shown as typed. (Phase 42A UX-02; owner-approved 2026-12-11, implemented locally, not released.)
+
 ### Dashboard design status
 
 The current Dashboard follows the approved Admissions Overview visual reference, which the product owner supplied after the earlier reference gap and accepted on Windows with the final Phase 35 candidate (`docs/phase35e-dashboard-calendar-redesign.md`, `docs/phase35g-final-uiux-polish-readiness.md`).
@@ -799,6 +801,8 @@ Requirements:
 Do not fabricate show names, times, locations, or schedules.
 
 Only include approved and selected show information in the Associate Passdown.
+
+**Print summaries (Phase 42A UX-01; owner-approved 2026-12-11, implemented locally, not released).** Under Overview ▸ Include in Passdown, the Shows and Season Passes switches each show a short caption of what will actually print, and the Shows page states the same for Shows. The counts come from the same document model the PDF is built from (never a separate approximation): Shows count the distinct selected shows on this date's schedule that will print, and only while the Shows switch is on; Season Passes count the eligible new-purchase prices that will print (switch on, the product included, a new-purchase price) — renewal-only and membership offers never count. When nothing will print, the caption says why (switch off, no shows selected, no schedule for the date, selected shows not on the schedule, or no Season Pass price included). The captions update with the switches, show selection, Select all / Clear, product includes, date changes, loads, refreshes and restored drafts; they are text (not colour alone) and are read by Narrator. They change no default, selection, draft, eligibility rule or PDF content.
 
 ### 12.1 Guest Shows printing (Phase 41A; approved 2026-12-11, not yet released)
 
@@ -1816,7 +1820,7 @@ Approved on 2026-12-11. Day, Week and Overview are implemented (§24A.2); the Mo
 
 - Month is retired and replaced by **Overview** (§24A.2).
 - Day view, Week view, the Actions menu, date and range choices, the new-names block and rule-aware copies are implemented (§24A.2, §24A.3, §24A.5, §24A.11).
-- A location an automatic rule closes cannot receive new names until it is opened for the date; names already there are never removed silently and are shown as a conflict to resolve. (Implemented in Day and Week.)
+- A location an automatic rule closes cannot receive new names until it is opened for the date; names already there are never removed silently and are shown as a conflict to resolve. (Implemented in Day and Week.) Phase 42A (UX-05; owner-approved 2026-12-11, implemented locally, not released): in Week view such a cell also says "Closed · assigned" under the names (read by Narrator with the location, date and reason); amber remains a second cue, and a closed location without names shows no label.
 
 ### 24A.14 Admissions Roster (Phase 40D)
 
