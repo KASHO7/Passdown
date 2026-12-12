@@ -1,9 +1,9 @@
-# RC.16 GitHub release notes (draft)
+# RC.16 GitHub release notes
 
-Draft body of the GitHub prerelease **"Carowinds Operations v0.1.0-rc.16"** (tag `v0.1.0-rc.16`, prerelease, not
-latest). Same format as the published RC.15 body. **Not posted; publication is not authorized.** Prepared in the RC.16
-release preparation (`docs/releases/rc16-release-preparation.md`). Re-check the hash and test-count lines against the
-final release gates before posting. The body to post is everything below the line.
+Body of the GitHub prerelease **"Carowinds Operations v0.1.0-rc.16"** (tag `v0.1.0-rc.16`, prerelease, not latest).
+Same format as the published RC.15 body. Publication authorized by the product owner on 2026-12-11 ("Yes, publish
+RC.16"); posted 2026-12-12T03:38:54Z (`docs/releases/rc16-release-preparation.md` §21). The posted body is everything
+below the line.
 
 ---
 
