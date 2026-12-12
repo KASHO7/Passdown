@@ -724,11 +724,52 @@ public partial class AssociateViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(ShowsInclusionText))]
     public partial bool IncludeShows { get; set; }
 
-    public const string ShowsIncludedText = "Selected shows print on the Passdown.";
     public const string ShowsNotIncludedText = "Shows is not included in the Passdown. Turn it on under Overview ▸ Include in Passdown.";
 
-    /// <summary>Phase 31D: on the Shows page (Phase 31E) — whether the section prints, kept apart from which shows are selected.</summary>
-    public string ShowsInclusionText => IncludeShows ? ShowsIncludedText : ShowsNotIncludedText;
+    /// <summary>
+    /// Phase 42A (UX-01): what the Shows and Season Passes switches will actually print, counted from the same document
+    /// model as the PDF (<see cref="PassdownInclusionSummary"/>). Refreshed with every editor change, workspace load,
+    /// refresh or restore, and date change; never saved.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsInclusionText))]
+    [NotifyPropertyChangedFor(nameof(ShowsInclusionIsWarning))]
+    [NotifyPropertyChangedFor(nameof(ShowsPrintSummaryText))]
+    [NotifyPropertyChangedFor(nameof(SeasonPassesPrintSummaryText))]
+    [NotifyPropertyChangedFor(nameof(HasPassdownInclusionSummary))]
+    public partial PassdownInclusionSummary PassdownInclusion { get; private set; } = PassdownInclusionSummary.Loading;
+
+    /// <summary>Phase 31D: on the Shows page (Phase 31E) — whether the section prints. Phase 42A: says how many selected shows will print, or why none will.</summary>
+    public string ShowsInclusionText => PassdownInclusion.IsLoading
+        ? (IncludeShows ? string.Empty : ShowsNotIncludedText)
+        : PassdownInclusion.ShowsPageText;
+
+    /// <summary>Phase 42A: the Shows page line is a warning whenever the Shows section won't print.</summary>
+    public bool ShowsInclusionIsWarning => !PassdownInclusion.IsLoading && !PassdownInclusion.ShowsWillPrint;
+
+    /// <summary>Phase 42A: the caption under Overview ▸ Include in Passdown ▸ Shows.</summary>
+    public string ShowsPrintSummaryText => PassdownInclusion.ShowsSummaryText;
+
+    /// <summary>Phase 42A: the caption under Overview ▸ Include in Passdown ▸ Season Passes.</summary>
+    public string SeasonPassesPrintSummaryText => PassdownInclusion.SeasonPassesSummaryText;
+
+    public bool HasPassdownInclusionSummary => !PassdownInclusion.IsLoading;
+
+    /// <summary>
+    /// Phase 42A (UX-01): recomputes <see cref="PassdownInclusion"/> from exactly what the next PDF would be built from (the
+    /// capture rule of <see cref="CapturePreviewRequest"/>). Pure formatting over the loaded workspace — no I/O, no save.
+    /// </summary>
+    private void RefreshPassdownInclusion()
+    {
+        if (Workspace is not { } workspace || workspace.OperatingDate != SelectedDate)
+        {
+            PassdownInclusion = PassdownInclusionSummary.Loading;
+            return;
+        }
+
+        var effective = _draftDateInEdit == workspace.OperatingDate ? WithDraftApplied(workspace, BuildDraft()) : workspace;
+        PassdownInclusion = PassdownInclusionSummary.Build(effective, _clock.UtcNow, ShowsNotIncludedText);
+    }
 
     /// <summary>Phase 21C: the selected date's official shows (plus any selected show no longer on the schedule, explained).</summary>
     [ObservableProperty]
@@ -1319,6 +1360,7 @@ public partial class AssociateViewModel : ViewModelBase
         }
 
         Preview.RefreshCommandStates();
+        RefreshPassdownInclusion(); // Phase 42A: a loaded, refreshed or restored workspace.
     }
 
     partial void OnIsLoadingDateChanged(bool value) => Preview.RefreshCommandStates();
@@ -1873,6 +1915,7 @@ public partial class AssociateViewModel : ViewModelBase
         // Phase 33: the page on screen belongs to the previous date — cleared at once, never shown as this one's.
         Preview.NotifySelectedDateChanged();
         Preview.ClearActionMessage();
+        RefreshPassdownInclusion(); // Phase 42A: never the previous date's counts.
 
         if (_isRestoringSelectedDate)
         {
@@ -2833,6 +2876,7 @@ public partial class AssociateViewModel : ViewModelBase
         // Phase 33: every editor change funnels through here — the preview schedules its own refresh
         // (Phase 34B-1: leading edge + trailing quiet window). Autosave below never waits on the preview.
         Preview.NotifyContentChanged();
+        RefreshPassdownInclusion(); // Phase 42A: switches, show selection, product includes and prices.
 
         _isDirty = true;
         if (AutosaveState != AssociateAutosaveState.SaveFailed)

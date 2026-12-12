@@ -36,12 +36,17 @@ public partial class Phase33PreviewWindowTests
         Assert.Equal("Include Weather Outlook in the Passdown", AutomationProperties.GetName(weather));
         Assert.True(weather.Focusable && weather.IsTabStop && weather.IsEffectivelyEnabled);
 
-        // Same column, next row: directly below Shows.
+        // Same column, next row: directly below Shows. Phase 42A (UX-01): Shows now carries its "what will print" caption
+        // underneath, so "directly below" is measured from the Shows choice (checkbox and its caption) — nothing else
+        // sits between them.
         var weatherRect = AbsoluteBounds(weather, w.Window);
         var showsRect = AbsoluteBounds(shows, w.Window);
+        var showsChoice = w.Window.GetVisualDescendants().OfType<StackPanel>().Single(panel => panel.Name == "IncludeShowsChoice");
+        var showsChoiceRect = AbsoluteBounds(showsChoice, w.Window);
+        Assert.True(showsChoiceRect.Contains(showsRect.TopLeft) && showsRect.Bottom <= showsChoiceRect.Bottom + 0.5);
         Assert.Equal(showsRect.X, weatherRect.X, 0.5);
-        Assert.True(weatherRect.Y >= showsRect.Bottom - 0.5, $"Weather Outlook {weatherRect} is not below Shows {showsRect}");
-        Assert.True(weatherRect.Y - showsRect.Bottom <= 8, $"Weather Outlook {weatherRect} is not directly below Shows {showsRect}");
+        Assert.True(weatherRect.Y >= showsChoiceRect.Bottom - 0.5, $"Weather Outlook {weatherRect} is not below Shows {showsChoiceRect}");
+        Assert.True(weatherRect.Y - showsChoiceRect.Bottom <= 8, $"Weather Outlook {weatherRect} is not directly below Shows {showsChoiceRect}");
         Assert.True(weatherRect.Width > 0 && weatherRect.X >= 0 && weatherRect.Right <= w.Window.ClientSize.Width + 1, $"Weather Outlook {weatherRect} is outside the window");
         Assert.Equal(showsRect.Height, weatherRect.Height, 0.5);
 
@@ -85,9 +90,10 @@ public partial class Phase33PreviewWindowTests
         w.Window.UpdateLayout();
         showsRect = AbsoluteBounds(shows, w.Window);
         weatherRect = AbsoluteBounds(weather, w.Window);
+        showsChoiceRect = AbsoluteBounds(showsChoice, w.Window); // Phase 42A: Shows with its caption
         Assert.Equal(showsBefore, showsRect);
         Assert.Equal(showsRect.X, weatherRect.X, 0.5);
-        Assert.True(weatherRect.Y >= showsRect.Bottom - 0.5 && weatherRect.Y - showsRect.Bottom <= 8, $"off season, Weather Outlook {weatherRect} is not directly below Shows {showsRect}");
+        Assert.True(weatherRect.Y >= showsChoiceRect.Bottom - 0.5 && weatherRect.Y - showsChoiceRect.Bottom <= 8, $"off season, Weather Outlook {weatherRect} is not directly below Shows {showsChoiceRect}");
 
         // No duplicate in the Actions menu.
         var actions = (Button)Named(w.Window, "PassdownActionsButton");

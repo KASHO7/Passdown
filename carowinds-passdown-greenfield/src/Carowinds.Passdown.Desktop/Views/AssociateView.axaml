@@ -1540,8 +1540,18 @@
                             AutomationProperties.Name="Include Fast Lane in the Passdown" />
                   <CheckBox Content="Promotions" IsChecked="{Binding IncludePromotions}"
                             AutomationProperties.Name="Include Promotions in the Passdown" />
-                  <CheckBox Content="Season Passes" IsChecked="{Binding IncludeSeasonPasses}"
-                            AutomationProperties.Name="Include Season Passes in the Passdown" />
+                  <!-- Phase 42A (UX-01): each of these two switches says what it will actually print (counted from the PDF's own
+                       document model); the caption is text, never colour alone, and Narrator reads it as the help text. -->
+                  <StackPanel x:Name="IncludeSeasonPassesChoice">
+                    <CheckBox Content="Season Passes" IsChecked="{Binding IncludeSeasonPasses}"
+                              AutomationProperties.Name="Include Season Passes in the Passdown"
+                              AutomationProperties.HelpText="{Binding SeasonPassesPrintSummaryText}" />
+                    <TextBlock x:Name="SeasonPassesPrintSummary" Text="{Binding SeasonPassesPrintSummaryText}"
+                               IsVisible="{Binding HasPassdownInclusionSummary}"
+                               Classes="overviewCaption" TextWrapping="Wrap" Margin="28,-4,8,4"
+                               AutomationProperties.Name="{Binding SeasonPassesPrintSummaryText}"
+                               AutomationProperties.LiveSetting="Polite" />
+                  </StackPanel>
                   <CheckBox Content="Add-Ons" IsChecked="{Binding IncludeAddOns}"
                             AutomationProperties.Name="Include Add-Ons in the Passdown" />
                   <CheckBox Content="SCarowinds / Haunt" IsChecked="{Binding IncludeHauntedAttractions}"
@@ -1550,9 +1560,16 @@
                   <CheckBox Content="Operational Notes" IsChecked="{Binding IncludeOperationalNotes}"
                             AutomationProperties.Name="Include Operational Notes in the Passdown" />
                   <!-- Phase 31D: the Shows section switch. Which shows print is chosen on the Shows section. -->
-                  <CheckBox x:Name="IncludeShowsCheckBox" Content="Shows" IsChecked="{Binding IncludeShows}"
-                            AutomationProperties.Name="Include Shows in the Passdown"
-                            AutomationProperties.HelpText="Prints the shows selected in the Shows panel" />
+                  <StackPanel x:Name="IncludeShowsChoice">
+                    <CheckBox x:Name="IncludeShowsCheckBox" Content="Shows" IsChecked="{Binding IncludeShows}"
+                              AutomationProperties.Name="Include Shows in the Passdown"
+                              AutomationProperties.HelpText="{Binding ShowsPrintSummaryText}" />
+                    <TextBlock x:Name="ShowsPrintSummary" Text="{Binding ShowsPrintSummaryText}"
+                               IsVisible="{Binding HasPassdownInclusionSummary}"
+                               Classes="overviewCaption" TextWrapping="Wrap" Margin="28,-4,8,4"
+                               AutomationProperties.Name="{Binding ShowsPrintSummaryText}"
+                               AutomationProperties.LiveSetting="Polite" />
+                  </StackPanel>
                   <!-- Phase 37F: one empty, non-interactive cell so Weather Outlook always sits directly below Shows (the panel
                        fills two 240-px columns row by row, and Shows changes column with the seasonal SCarowinds option). -->
                   <Border x:Name="IncludeWeatherOutlookSpacer" Height="1" Focusable="False" IsHitTestVisible="False"
@@ -1977,9 +1994,10 @@
             </Grid>
 
             <!-- Phase 31D: whether Shows prints is chosen under Include in Passdown; this line keeps
-                 "is the section on the PDF" visibly separate from "which shows are selected". -->
+                 "is the section on the PDF" visibly separate from "which shows are selected". Phase 42A (UX-01): it says how
+                 many selected shows will print, or why none will (switch off, none selected, no schedule). -->
             <TextBlock x:Name="ShowsInclusionStatus" Text="{Binding ShowsInclusionText}" TextWrapping="Wrap"
-                       Classes="overviewCaption" Classes.fieldWarning="{Binding !IncludeShows}" Margin="0,0,0,14"
+                       Classes="overviewCaption" Classes.fieldWarning="{Binding ShowsInclusionIsWarning}" Margin="0,0,0,14"
                        AutomationProperties.Name="{Binding ShowsInclusionText}"
                        AutomationProperties.LiveSetting="Polite" />
 
