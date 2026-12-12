@@ -97,7 +97,7 @@ public sealed class Phase26LegacyPassIdentitySyncTests : IDisposable
     private static async Task CheckRedesignedPageAsync(Computer computer)
     {
         var source = new SeasonPassCatalogSource(
-            new FakeRetrievalHttpClient(new RetrievalHttpResponse(HttpStatusCode.OK, "text/html", FixtureFile.ReadText("memberships-and-season-passes/published-page.html"))),
+            SeasonPassFakeHttpClient.ForPage("published-page.html"),
             new FakeClock(RedesignCheck));
         var outcome = await new CatalogSourceRegistration(source, computer.Reconciliation()).ExecuteAsync(requestedDate: null, CancellationToken.None);
         Assert.Equal(SourceOperationOutcomeKind.Success, outcome.Outcome);

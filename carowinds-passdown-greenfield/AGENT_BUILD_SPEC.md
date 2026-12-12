@@ -192,6 +192,8 @@ Supported operational data may include:
 
 Do not use third-party ticket websites, search-engine snippets, unofficial estimates, or fabricated fallback values.
 
+Approved 2026-12-11 (owner decision, Phase 41B): a Season Pass renewal price may also be read from the official Six Flags checkout's public package information for the checkout keyword the official Memberships & Season Passes page links that pass to (one small anonymous request per pass; no cart, sign-in or purchase step). The official page remains the source of which passes exist and of their new-purchase prices; a checkout answer is used only when its new-purchase price matches the page, and a checkout that cannot be read keeps the last verified renewal price.
+
 Approved exception: weather information comes from the U.S. National Weather Service (§6.6). That exception covers weather only. It does not widen the Carowinds/Six Flags source requirement for ticket pricing, operating schedules, shows, promotions, Pass Perks, or any other park-specific official information.
 
 Official source URLs and structures may change. The application must tolerate individual source failures without losing unrelated operational functionality.

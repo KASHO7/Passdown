@@ -66,7 +66,7 @@ public class Phase25PassHistoryIntegrationTests : IDisposable
     private async Task<SourceOperationResult> CheckAsync(string fixture, DateTimeOffset at)
     {
         var source = new SeasonPassCatalogSource(
-            new FakeRetrievalHttpClient(new RetrievalHttpResponse(HttpStatusCode.OK, "text/html", FixtureFile.ReadText("memberships-and-season-passes/" + fixture))),
+            SeasonPassFakeHttpClient.ForPage(fixture),
             new FakeClock(at));
         return await new CatalogSourceRegistration(source, Reconciliation()).ExecuteAsync(requestedDate: null, CancellationToken.None);
     }

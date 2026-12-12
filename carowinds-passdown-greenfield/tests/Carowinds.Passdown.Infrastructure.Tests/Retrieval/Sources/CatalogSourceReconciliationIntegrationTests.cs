@@ -91,7 +91,7 @@ public class CatalogSourceReconciliationIntegrationTests : IDisposable
     {
         // Phase 25: the redesigned Memberships & Season Passes page.
         var source = new SeasonPassCatalogSource(
-            new FakeRetrievalHttpClient(HtmlResponse("memberships-and-season-passes/published-page.html")), new FakeClock(SampleUtcNow));
+            SeasonPassFakeHttpClient.ForPage("published-page.html"), new FakeClock(SampleUtcNow));
         var reconciliation = BuildReconciliationService();
 
         var retrieval = await source.RetrieveAsync(new RetrievalRequest(source.SourceId, source.Category), CancellationToken.None);
