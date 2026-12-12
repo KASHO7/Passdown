@@ -9,7 +9,7 @@ namespace Carowinds.Passdown.Infrastructure.Tests.RepositoryGuards;
 /// (<c>HeadlessTestSetup</c>), so a real window in the mixed partition breaks thread affinity — Phase 34A recorded
 /// 148 failures from one mis-partitioned run. New real-window tests join a run-alone class as a <c>partial</c>
 /// (for example <c>Phase35BWorkspaceWindowTests.cs</c> is part of <c>Phase33PreviewWindowTests</c>) or extend the
-/// list here, in the <c>build-and-test</c> skill and in the testing guide together.
+/// list here and in the testing guide's commands together (and in the local Claude Code <c>build-and-test</c> skill, when present).
 /// </summary>
 /// <remarks>
 /// Mechanical check only: it looks for <c>new Window</c>, <c>new MainWindow</c> and <c>.Show()</c>/<c>.ShowDialog()</c>
@@ -41,8 +41,8 @@ public partial class RealWindowPartitionGuardTests
         Assert.True(
             violations.Length == 0,
             "Real Window creation outside the six run-alone Ui.Tests classes (make the test a partial of one of " +
-            string.Join(", ", RunAloneClasses) + ", or extend the run-alone list in this guard, the build-and-test skill " +
-            "and docs/architecture/testing-and-performance.md together): " + string.Join(", ", violations));
+            string.Join(", ", RunAloneClasses) + ", or extend the run-alone list in this guard " +
+            "and the commands in docs/architecture/testing-and-performance.md together): " + string.Join(", ", violations));
     }
 
     [Fact]
@@ -53,21 +53,38 @@ public partial class RealWindowPartitionGuardTests
         Assert.All(RunAloneClasses, name => Assert.Contains(name, declared));
     }
 
+    /// <summary>
+    /// The tracked testing guide carries the deterministic commands, so it must exclude every run-alone class from the
+    /// mixed partition and run each alone. The Claude Code <c>build-and-test</c> skill is local and untracked (owner
+    /// decision 2026-12-11); when a developer has it, it must list the same classes too.
+    /// </summary>
     [Fact]
-    public void BuildAndTestSkillAndTestingGuide_ListTheSameRunAloneClasses()
+    public void TestingGuide_AndLocalBuildAndTestSkillWhenPresent_ListTheSameRunAloneClasses()
     {
-        var skill = RepositoryFiles.ReadText(".claude/skills/build-and-test/SKILL.md");
-        var guide = RepositoryFiles.ReadText("docs/architecture/testing-and-performance.md");
+        AssertListsRunAloneClasses(RepositoryFiles.ReadText("docs/architecture/testing-and-performance.md"), requireBacktickedNames: true);
 
+        if (File.Exists(RepositoryFiles.PathOf(LocalBuildAndTestSkill)))
+        {
+            AssertListsRunAloneClasses(RepositoryFiles.ReadText(LocalBuildAndTestSkill), requireBacktickedNames: false);
+        }
+    }
+
+    private const string LocalBuildAndTestSkill = ".claude/skills/build-and-test/SKILL.md";
+
+    private static void AssertListsRunAloneClasses(string text, bool requireBacktickedNames)
+    {
         Assert.All(RunAloneClasses, name =>
         {
-            // Excluded from the mixed partition, run alone in the loop, and named in the current testing guide.
-            Assert.Contains($"FullyQualifiedName!~.{name}.", skill, StringComparison.Ordinal);
-            Assert.Contains($" {name}", skill, StringComparison.Ordinal);
-            Assert.Contains($"`{name}`", guide, StringComparison.Ordinal);
+            // Excluded from the mixed partition and run alone in the loop (and, in the guide, named in prose).
+            Assert.Contains($"FullyQualifiedName!~.{name}.", text, StringComparison.Ordinal);
+            Assert.Contains($" {name}", text, StringComparison.Ordinal);
+            if (requireBacktickedNames)
+            {
+                Assert.Contains($"`{name}`", text, StringComparison.Ordinal);
+            }
         });
 
-        Assert.Equal(RunAloneClasses.Length, MixedPartitionExclusion().Matches(skill).Select(m => m.Groups[1].Value).Distinct().Count());
+        Assert.Equal(RunAloneClasses.Length, MixedPartitionExclusion().Matches(text).Select(m => m.Groups[1].Value).Distinct().Count());
     }
 
     [Theory]
