@@ -1,8 +1,8 @@
 # RC.16 release preparation — 0.1.0-rc.16
 
 Date: 2026-12-11 · Branch `feature/admissions-placement` · **Release source commit `50b908d`**
-(`50b908dff58813983ec709116c2f24ec64b2bdda`). Built locally on the macOS build host. Prepared unsigned; **not
-published**.
+(`50b908dff58813983ec709116c2f24ec64b2bdda`). Built locally on the macOS build host. **Published 2026-12-12T03:38:54Z as a GitHub prerelease** (§21); §1–§20
+record the preparation as it stood before publication.
 
 Publication authorization: **NOT AUTHORIZED.** The owner asked to "Start RC.16 release preparation" (2026-12-11). As for
 RC.15, that covers versioning, What's New, packaged guides, release notes, the unsigned staging package, signing
@@ -302,3 +302,31 @@ Published assets and the tag must never be replaced; any change after publicatio
   released" stays true until publication.
 - **Architecture documentation: updated (status only)** — `docs/architecture.md` release state and
   `docs/architecture/updates-and-release.md`; all other areas reviewed — no change required.
+
+## 21. Publication (2026-12-11 local / 2026-12-12 UTC)
+
+Authorization: the product owner replied "Yes, publish RC.16" (2026-12-11) to the question naming push, merge to `main`
+through a pull request, tag `v0.1.0-rc.16` on `50b908d`, production signing and the GitHub prerelease.
+
+| Step | Evidence | Result |
+|---|---|---|
+| Remote state before | `git fetch`: `origin/main` = `ab603e6` (unchanged since 2026-11-28); no `v0.1.0-rc.16` tag or release; RC.10–RC.15 tags unchanged; no open PR | PASS |
+| Pre-push check | no key, database, ZIP, signature or secrets file in `origin/main..92a8c6c`; simulated merge clean | PASS |
+| Branch | `feature/admissions-placement` pushed (new remote branch) at `92a8c6c` | PASS |
+| Merge | [PR #10](https://github.com/KASHO7/Passdown/pull/10) merged with a merge commit: `origin/main` = **`d25d386`** (parents `ab603e6`, `92a8c6c`); tree identical to `92a8c6c`; removes the 17 Claude files from `main` as planned. No CI workflows exist. Local `main` ref not moved and not checked out (checking out would delete local ignored Claude files) | PASS |
+| Freeze | staged ZIP re-hashed (`e866bec8…0020eb`), copied unchanged to `artifacts/releases/` | PASS |
+| Manifest | `create-manifest` (§11 command, §6 notes): format 1, `0.1.0-rc.16`, `release-candidate`, `win-x64`, title "Admissions Placement, Morning Message and Print Shows", `publishedAtUtc` 2026-12-12T03:37:13Z (signing time); 307 entries recomputed from the ZIP, 0 mismatches; package name, size and SHA-256 match | PASS |
+| Production signing | `sign --key-id carowinds-release-1 --private-key ~/.carowinds-signing/carowinds-release-1.pem` (key never printed or copied) | PASS |
+| Verify | VERIFIED against current and RC.15 `appsettings.json`; altered version → InvalidSignature | PASS |
+| Artifacts | read-only, earlier 13,805 files under `artifacts/` byte-identical before and after | PASS |
+| Tag | annotated `v0.1.0-rc.16` (object `561079b`) → **`50b908dff58813983ec709116c2f24ec64b2bdda`**, confirmed with `git ls-remote`; only this tag pushed | PASS |
+| Release | created as a draft with the three assets (GitHub digests = local SHA-256), body = `rc16-release-notes.md` below its header, then published: https://github.com/KASHO7/Passdown/releases/tag/v0.1.0-rc.16 — "Carowinds Operations v0.1.0-rc.16", **prerelease**, not latest (`/releases/latest` 404, as before), published 2026-12-12T03:38:54Z; page HTTP 200 anonymously | PASS |
+| Anonymous downloads | all three assets HTTP 200 and byte-identical to `artifacts/releases`; downloaded manifest VERIFIED with RC.15 trusted keys; `RealReleaseZip` on the downloaded ZIP PASS | PASS |
+| Live discovery (read-only scratch console with `GitHubReleaseSource`, `EcdsaUpdateManifestVerifier`, `UpdateDiscoveryService` and RC.15 `appsettings.json`) | installed `0.1.0-rc.15` → **UpdateAvailable `0.1.0-rc.16`**, title "Admissions Placement, Morning Message and Print Shows", package `e866bec8…0020eb`, 0 rejected; `0.1.0-rc.14` → same offer; `0.1.0-rc.16` → UpToDate; `0.1.0-rc.16-LOCALTEST.phase42a1` → UpToDate (as designed). Nothing installed | PASS |
+| RC.15 release | prerelease, published 2026-11-28T15:01:47Z, three assets with unchanged sizes and digests | PASS |
+| **RC.15 → RC.16 in-app update on Windows (§13)** | awaiting the owner's run from a genuine published RC.15 installation in a disposable account (never a LOCALTEST install) | **NOT EXECUTED** |
+
+Deviation from §19: the first draft body was empty because a text-extraction command failed; it was corrected on the
+draft before publishing, so no public state had empty notes. Published assets and the tag are now immutable: any change
+ships as `0.1.0-rc.17`.
+

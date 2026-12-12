@@ -136,11 +136,11 @@ Preserve compatibility safeguards required for existing installations and histor
 
 Weather information (§6.6) is approved by the product owner (2026-11-27, recorded in `docs/phase37a-weather-source-architecture-plan.md`). It is not active functionality until an implementation milestone delivers it and that milestone is validated and approved for release. Do not describe it as available before then. Status (2026-11-28): implemented, Windows-accepted as part of the integrated Phase 37E2 test build and released in RC.15 (`0.1.0-rc.15`, GitHub prerelease published 2026-11-28; `docs/releases/rc15-release-preparation.md` §21) (§6.6).
 
-The Morning Message (§24) is approved by the product owner (2026-12-10). It is not active functionality until its implementation is validated on Windows, accepted by the product owner and released. Do not describe it as available before then. Status (2026-12-11): implemented on `feature/admissions-placement`, owner-accepted on Windows overall in local test builds, and included in the prepared, unpublished RC.16 candidate (`docs/releases/rc16-release-preparation.md`); still not released.
+The Morning Message (§24) is approved by the product owner (2026-12-10). It is not active functionality until its implementation is validated on Windows, accepted by the product owner and released. Do not describe it as available before then. Status (2026-12-11): implemented on `feature/admissions-placement`, owner-accepted on Windows overall in local test builds, and released in RC.16 (`0.1.0-rc.16`, GitHub prerelease published 2026-12-12 UTC; `docs/releases/rc16-release-preparation.md` §21).
 
-Admissions Placement (§24A) is approved by the product owner (2026-12-10). The same condition applies. The owner may still decide not to keep it; `checkpoint/pre-admissions-placement` marks the source state without it. Status (2026-12-11): implemented on `feature/admissions-placement`, owner-accepted on Windows overall in local test builds, and included in the prepared, unpublished RC.16 candidate (`docs/releases/rc16-release-preparation.md`); still not released.
+Admissions Placement (§24A) is approved by the product owner (2026-12-10). The same condition applies. The owner may still decide not to keep it; `checkpoint/pre-admissions-placement` marks the source state without it. Status (2026-12-11): implemented on `feature/admissions-placement`, owner-accepted on Windows overall in local test builds, and released in RC.16 (`0.1.0-rc.16`, GitHub prerelease published 2026-12-12 UTC; `docs/releases/rc16-release-preparation.md` §21).
 
-Guest Shows printing (§12.1) is approved by the product owner (Phase 41A brief "Guest-Friendly Daily Shows Printing", 2026-12-11) as an RC.16 development feature. The same condition applies: it is not active functionality until it is validated on Windows, accepted by the product owner and released. Status (2026-12-11): implemented on `feature/admissions-placement`, owner-accepted on Windows overall in local test builds, and included in the prepared, unpublished RC.16 candidate (`docs/releases/rc16-release-preparation.md`); still not released.
+Guest Shows printing (§12.1) is approved by the product owner (Phase 41A brief "Guest-Friendly Daily Shows Printing", 2026-12-11) as an RC.16 development feature. The same condition applies: it is not active functionality until it is validated on Windows, accepted by the product owner and released. Status (2026-12-11): implemented on `feature/admissions-placement`, owner-accepted on Windows overall in local test builds, and released in RC.16 (`0.1.0-rc.16`, GitHub prerelease published 2026-12-12 UTC; `docs/releases/rc16-release-preparation.md` §21).
 
 ---
 
@@ -441,7 +441,7 @@ The Dashboard must use real application information rather than static demonstra
 
 Dashboard navigation must not trigger unintended online retrieval.
 
-The Dashboard's Daily Feature summary shows formulas formatted with the same renderer as the Passdown PDFs and the editor preview, keeping the surrounding words; text without a formula that can be laid out (including malformed math) is shown as typed. (Phase 42A UX-02; owner-approved 2026-12-11, implemented locally, not released.)
+The Dashboard's Daily Feature summary shows formulas formatted with the same renderer as the Passdown PDFs and the editor preview, keeping the surrounding words; text without a formula that can be laid out (including malformed math) is shown as typed. (Phase 42A UX-02; owner-approved 2026-12-11, implemented, released in RC.16.)
 
 ### Dashboard design status
 
@@ -803,9 +803,9 @@ Do not fabricate show names, times, locations, or schedules.
 
 Only include approved and selected show information in the Associate Passdown.
 
-**Print summaries (Phase 42A UX-01; owner-approved 2026-12-11, implemented locally, not released).** Under Overview ▸ Include in Passdown, the Shows and Season Passes switches each show a short caption of what will actually print, and the Shows page states the same for Shows. The counts come from the same document model the PDF is built from (never a separate approximation): Shows count the distinct selected shows on this date's schedule that will print, and only while the Shows switch is on; Season Passes count the eligible new-purchase prices that will print (switch on, the product included, a new-purchase price) — renewal-only and membership offers never count. When nothing will print, the caption says why (switch off, no shows selected, no schedule for the date, selected shows not on the schedule, or no Season Pass price included). The captions update with the switches, show selection, Select all / Clear, product includes, date changes, loads, refreshes and restored drafts; they are text (not colour alone) and are read by Narrator. They change no default, selection, draft, eligibility rule or PDF content.
+**Print summaries (Phase 42A UX-01; owner-approved 2026-12-11, implemented, released in RC.16).** Under Overview ▸ Include in Passdown, the Shows and Season Passes switches each show a short caption of what will actually print, and the Shows page states the same for Shows. The counts come from the same document model the PDF is built from (never a separate approximation): Shows count the distinct selected shows on this date's schedule that will print, and only while the Shows switch is on; Season Passes count the eligible new-purchase prices that will print (switch on, the product included, a new-purchase price) — renewal-only and membership offers never count. When nothing will print, the caption says why (switch off, no shows selected, no schedule for the date, selected shows not on the schedule, or no Season Pass price included). The captions update with the switches, show selection, Select all / Clear, product includes, date changes, loads, refreshes and restored drafts; they are text (not colour alone) and are read by Narrator. They change no default, selection, draft, eligibility rule or PDF content.
 
-### 12.1 Guest Shows printing (Phase 41A; approved 2026-12-11, not yet released)
+### 12.1 Guest Shows printing (Phase 41A; approved 2026-12-11; released in RC.16)
 
 Supervisors are asked about entertainment by guests. **Print Shows**, beside Select all and Clear in Passdown → Shows, prints or saves only a guest-facing show schedule for the Passdown's open date, without printing the Passdown (owner brief "Phase 41A — Guest-Friendly Daily Shows Printing", 2026-12-11; record `docs/phase41a-guest-shows-printing.md`).
 
@@ -1573,7 +1573,7 @@ These criteria apply once weather information (§6.6) is implemented:
 - No weather data appears in Personal Sync, Passdown drafts, or finalized History snapshots; PDF output carries only the compact Passdown Weather Outlook of §6.6, never an alert.
 - No weather information drives an operational decision automatically.
 
-### 22.14 Morning Message (approved 2026-12-10; not yet released)
+### 22.14 Morning Message (approved 2026-12-10; released in RC.16)
 
 These criteria apply once the Morning Message (§24) is implemented:
 
@@ -1584,7 +1584,7 @@ These criteria apply once the Morning Message (§24) is implemented:
 - The weather line shows temperature, condition and rain chance without source, time or parentheses, and is left out when no forecast exists.
 - Message-only text is kept per date on this computer, is never synchronized, and the retired Builder's files and sync folder are left untouched.
 
-### 22.15 Admissions Placement (approved 2026-12-10; not yet released)
+### 22.15 Admissions Placement (approved 2026-12-10; released in RC.16)
 
 These criteria apply once Admissions Placement (§24A) is implemented:
 
@@ -1603,7 +1603,7 @@ These criteria apply once Admissions Placement (§24A) is implemented:
 - With Include placement on, Copy Formatted carries the placement picture inside the Morning Message; Copy Picture copies the picture alone.
 - Import reads the workbook without changing it, previews what it found, and never overwrites a date that already has a placement.
 
-### 22.16 Guest Shows printing (approved 2026-12-11; not yet released)
+### 22.16 Guest Shows printing (approved 2026-12-11; released in RC.16)
 
 These criteria apply once Print Shows (§12.1) is implemented:
 
@@ -1669,7 +1669,7 @@ Do not automatically restore the original Phase 5 implementation plan.
 
 Approved by the product owner on 2026-12-10 (`docs/phase39-morning-message.md`). Preconditions met before approval: a scripted HTML clipboard write was shown to paste with its formatting into Microsoft Teams (Mac host, 2026-12-10) and into a Chromium paste target on the Windows test machine (2026-12-10). Earlier "formatting lost" results came from copying in the Windows virtual machine and pasting on the Mac host, which carries plain text only.
 
-Status: approved and implemented; owner-accepted on Windows overall; in the prepared, unpublished RC.16 candidate (2026-12-11); not active until released (§4.4).
+Status: approved, implemented, owner-accepted on Windows overall and released in RC.16 (published 2026-12-12 UTC; §4.4).
 
 ### 24.2 Purpose and audience
 
@@ -1734,7 +1734,7 @@ Retirement is not an instruction to delete historical user information.
 
 ### 24A.1 Status and approval
 
-Approved by the product owner on 2026-12-10 (`docs/phase40-admissions-placement.md`), to replace preparing the daily Admissions placement in an Excel workbook. Status: approved and implemented; owner-accepted on Windows overall; in the prepared, unpublished RC.16 candidate (2026-12-11); not active until released (§4.4). The owner may decide not to keep it; the branch `checkpoint/pre-admissions-placement` marks the source without it. The Phase 40C refinement (§24A.10–13, approved 2026-12-11) is implemented locally and awaits Windows validation and owner acceptance; `checkpoint/pre-placement-refinement` marks the source before it.
+Approved by the product owner on 2026-12-10 (`docs/phase40-admissions-placement.md`), to replace preparing the daily Admissions placement in an Excel workbook. Status: approved, implemented, owner-accepted on Windows overall and released in RC.16 (published 2026-12-12 UTC; §4.4). The owner may decide not to keep it; the branch `checkpoint/pre-admissions-placement` marks the source without it. The Phase 40C refinement (§24A.10–13, approved 2026-12-11) is implemented locally and awaits Windows validation and owner acceptance; `checkpoint/pre-placement-refinement` marks the source before it.
 
 ### 24A.2 Access, views and dates
 
@@ -1821,7 +1821,7 @@ Approved on 2026-12-11. Day, Week and Overview are implemented (§24A.2); the Mo
 
 - Month is retired and replaced by **Overview** (§24A.2).
 - Day view, Week view, the Actions menu, date and range choices, the new-names block and rule-aware copies are implemented (§24A.2, §24A.3, §24A.5, §24A.11).
-- A location an automatic rule closes cannot receive new names until it is opened for the date; names already there are never removed silently and are shown as a conflict to resolve. (Implemented in Day and Week.) Phase 42A (UX-05; owner-approved 2026-12-11, implemented locally, not released): in Week view such a cell also says "Closed · assigned" under the names (read by Narrator with the location, date and reason); amber remains a second cue, and a closed location without names shows no label.
+- A location an automatic rule closes cannot receive new names until it is opened for the date; names already there are never removed silently and are shown as a conflict to resolve. (Implemented in Day and Week.) Phase 42A (UX-05; owner-approved 2026-12-11, implemented, released in RC.16): in Week view such a cell also says "Closed · assigned" under the names (read by Narrator with the location, date and reason); amber remains a second cue, and a closed location without names shows no label.
 
 ### 24A.14 Admissions Roster (Phase 40D)
 
