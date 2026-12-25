@@ -2,8 +2,10 @@
 
 Date: 2026-12-25 · Local branch `release/0.1.0-rc.17` · **Release source commit `c9c3980`**
 (`c9c398074377b9b757b1aec5c0353a6e4465cce7`). Built locally on the macOS build host.
+**Published 2026-12-25T21:06:34Z as a GitHub prerelease** (§10); RC.16 → RC.17 update on Windows passed (owner, §11); **release
+cycle complete, RC.17 is frozen** (§12). §1–§9 record the preparation as it stood before publication.
 
-**Publication: NOT AUTHORIZED.** The owner approved the scope and number (2026-12-25), step A (version, What's New, packaged
+**Publication: NOT AUTHORIZED** (at that time; authorized later, §10). The owner approved the scope and number (2026-12-25), step A (version, What's New, packaged
 guides), the database library update with the two test changes, and step B (unsigned package, including the key scan). Nothing is pushed,
 signed, tagged or published.
 
@@ -113,3 +115,54 @@ Real OneDrive was not part of any check.
 
 No blocker found. Each needs its own approval: C accept ZIP and record · D push and pull request · E merge · F freeze and sign · G tag · H draft
 on GitHub · I publish · J closure with the owner's RC.16 → RC.17 update result.
+
+## 10. Publication (2026-12-25)
+
+The owner approved each step separately, with its exact values: C to I.
+
+| Step | Evidence | Result |
+|---|---|---|
+| D push and pull request | `release/0.1.0-rc.17` at `98a9a75`; [PR #24](https://github.com/KASHO7/Passdown/pull/24). Before it: `main` at `df8bd71`, no RC.17 tag or release | PASS |
+| E merge | merge commit `89c3708`; content identical to `98a9a75` | PASS |
+| F freeze and sign | ZIP copied unchanged and read-only; signed with `carowinds-release-1`; VERIFIED with the trust lists of RC.17 and RC.16; altered version and altered hash → InvalidSignature; 307 entries recomputed, 0 mismatches | PASS |
+| G tag | annotated `v0.1.0-rc.17` (object `8b43967`) → `c9c3980`; only this tag pushed | PASS |
+| H draft | three files, downloaded again and identical; text equal to `rc17-release-notes.md` below its header | PASS |
+| I publish | [Carowinds Operations v0.1.0-rc.17](https://github.com/KASHO7/Passdown/releases/tag/v0.1.0-rc.17), prerelease, not latest | PASS |
+| Public files | all three downloaded without signing in: identical; signature VERIFIED with RC.16's trusted key; real-ZIP test | PASS |
+| Update discovery (the app's own code, nothing installed) | RC.16 and RC.15 are offered RC.17; RC.17, `0.1.0-rc.16-LOCALTEST.pr22` and an RC.17 LOCALTEST version are up to date | PASS |
+| Earlier releases and artifacts | RC.16 files on GitHub and all earlier local files unchanged | PASS |
+
+| File | Bytes | SHA-256 |
+|---|---|---|
+| `Carowinds-Operations-0.1.0-rc.17-win-x64.zip` | 77,436,848 | `f4e8a4dd6282080e4ec1469ae7408356dbcb1c199359efb1ba7f4e15725807ad` |
+| `….update.json` | 53,072 | `f1b2331a3a0c3bc98b4b49cef11f3204813cdde085660c0db44425b2d9e6d449` |
+| `….update.json.sig` | 206 | `3e1f36a35e04d4a8a5b8ff90f1dbb3904538db37f2ef0869ac6339eff7c46b92` |
+
+## 11. Later sign-off: RC.16 → RC.17 update on Windows (owner, 2026-12-25)
+
+The owner reported "All 10 passed" for the ten-step checklist, which starts from the published RC.16. Claude did not run or observe the update.
+
+| # | Check | Result |
+|---|---|---|
+| 1 | RC.16 finds `0.1.0-rc.17`, "Reliability Update", without a signature warning | OWNER, passed |
+| 2 | Notes show the fixes, interrupted update, known issue and compatibility | OWNER, passed |
+| 3 | Install Update, Restart and Install; the app opens again | OWNER, passed |
+| 4 | What's New shows RC.17; About shows `0.1.0-rc.17 (c9c3980)` | OWNER, passed |
+| 5 | Passdown, History, appearance and sync settings kept; no database message | OWNER, passed |
+| 6 | A `pre-update-0.1.0-rc.16-to-0.1.0-rc.17` backup exists | OWNER, passed |
+| 7 | A change is still there after a restart | OWNER, passed |
+| 8 | Check Online and Create PDF work | OWNER, passed |
+| 9 | Sync Now with an empty test folder; no Placement or Morning Message file in it | OWNER, passed |
+| 10 | Checking again reports up to date | OWNER, passed |
+
+Not reported: the Windows version and the kind of test computer. Not tested: updates from RC.15 or older inside the app, refused or interrupted downloads of this release,
+going back to RC.16, real OneDrive, a real power loss, Narrator, display scaling and printing.
+
+## 12. Closure
+
+RC.17 is **complete and frozen**: no file is rebuilt, signed again or replaced, and the tag is not moved. Corrections ship as `0.1.0-rc.18` or later.
+
+Open, each with its own approval: the operational-note text loss (high priority, §8); bringing the text-loss corrections and
+Microsoft.Data.Sqlite 10.0.13 into the Placement work before RC.18.
+
+Product specification: Reviewed — no changes required. Architecture documentation: Updated (release state only).

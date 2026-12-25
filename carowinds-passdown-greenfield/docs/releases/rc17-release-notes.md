@@ -1,7 +1,7 @@
 # RC.17 GitHub release notes
 
 Body of the GitHub prerelease **"Carowinds Operations v0.1.0-rc.17"** (tag `v0.1.0-rc.17`, prerelease, not latest).
-**Not posted; publication is not authorized.** The body is everything below the line.
+Posted 2026-12-25T21:06:34Z with the owner's approval ([record](rc17-release-preparation.md) §10). The body is everything below the line.
 
 ---
 
