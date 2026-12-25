@@ -148,6 +148,23 @@ the Admissions Roster and the Morning Message (new in rc.16) save their own file
 in this computer's local data folder only: they are not synchronized and are not
 added to drafts, PDFs or History.
 
+Version 0.1.0-rc.17 also uses the rc.11 database format: upgrading from rc.11
+through rc.16 changes nothing in the database. Upgrading from rc.10 or older
+performs the rc.11 upgrade described above. Update every computer that uses
+Personal Sync: a computer that still runs an older version keeps the problems
+corrected in rc.17.
+
+If an update is interrupted
+----------------------------
+If an update was interrupted and the app no longer starts, download the complete
+ZIP of the version you were installing, or a newer one, from the official release
+page and extract it into a new folder. Do not start the app from the old folder
+again. Open the app from the new folder and check that your records and settings
+are there. If you used automatic refresh, double-click "Enable Automatic
+Refresh.cmd" in the new folder. Do not delete the data folder named above. If
+records are missing or the app still does not start, ask whoever supports this app
+before you continue.
+
 Passdown History
 -----------------
 "History" in the navigation on the left opens Passdown History. Each
