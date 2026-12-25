@@ -413,6 +413,7 @@ class Backup(Base):
         write(self.app + "/src/signing2.pem", "SECRET-CONTENT")
         self.git("stash", "-q", "-u", "--", self.app + "/src/signing2.pem")
         self.refused("looks like a key", self.make, drive)
+        self.refused("signing2.pem (commit or stash " + self.git("rev-parse", "--short", "stash"), self.make, drive)
         self.git("stash", "drop", "-q")
         for content in ("x\n" + KEY + "QUJDREVG\n", ("x\n" + KEY + "QUJDREVG\n").encode("utf-16")):
             write(self.app + "/src/innocent.txt", content)
@@ -420,6 +421,43 @@ class Backup(Base):
             self.refused("private key text", self.make, drive)
             self.git("stash", "drop", "-q")
         self.assertEqual([], [n for n in os.listdir(drive.path) if not n.startswith(".")])
+
+    def test_key_name_with_the_content_of_another_file(self):
+        write(self.app + "/src/b.txt", "same"), write(self.app + "/src/z.p12", "same")
+        self.git("stash", "-q", "-u", "--", self.app + "/src/b.txt", self.app + "/src/z.p12")
+        self.refused("z.p12", self.make, Drive(self))
+
+    def test_failing_cleanup_does_not_spoil_a_finished_backup(self):
+        before = backup.signal.getsignal(backup.signal.SIGINT)
+        real = shutil.rmtree
+
+        def fail(path, ignore_errors=False, **k):
+            real(path, ignore_errors=True)
+            if not ignore_errors:
+                raise OSError(1, "cleanup failed")
+        write(self.notes + "/obj/kept.md", "note")
+        with mock.patch.object(backup.shutil, "rmtree", side_effect=fail):
+            made = self.make(Drive(self), "small")
+        self.assertEqual(["started", "verified"], self.results())
+        self.assertIn("project-notes/obj/kept.md", self.names(made))
+        self.assertEqual(before, backup.signal.getsignal(backup.signal.SIGINT))
+
+    def test_test_restore_reads_from_the_drive(self):
+        dropped, real = [], backup.forget_cached
+        real_git = backup.git
+
+        def watch(folder, *a, **k):
+            if a[0] == "clone":
+                self.assertEqual("history.bundle", dropped[-1])
+                dropped.append("clone")
+            return real_git(folder, *a, **k)
+        with mock.patch.object(backup, "forget_cached", side_effect=lambda p: dropped.append(os.path.basename(p)) or real(p)), \
+                mock.patch.object(backup, "git", side_effect=watch):
+            work = os.path.join(self.work, "w")
+            os.mkdir(work)
+            self.git("bundle", "create", "-q", self.work + "/history.bundle", "--all")
+            backup.restore_history(self.work + "/history.bundle", {}, work)
+        self.assertEqual(["history.bundle", "clone"], dropped)
 
     def test_backup_of_a_restored_project(self):
         self.git("update-ref", "refs/backup/stash-0", "HEAD")
@@ -477,6 +515,10 @@ class Backup(Base):
             self.assertFalse(backup.verify(made))
         os.remove(made + "/RESULT.txt")
         self.refused("RESULT.txt is missing", backup.verify, made)
+        write(made + "/SHA256SUMS.txt", "".join(x for x in lines if "worktrees.txt" not in x))
+        os.remove(made + "/refs.txt"), os.remove(made + "/worktrees.txt")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertFalse(backup.verify(made))
 
     def test_interrupt_at_the_last_moment(self):
         drive, real = Drive(self), os.rename

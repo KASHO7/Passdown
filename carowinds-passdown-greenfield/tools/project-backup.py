@@ -190,7 +190,7 @@ def consider(plan, source, target, relative, kind, ignored, cache, application="
                 return plan.leave(target, "program package (in the full backup)", size)
         elif zips and any((name, size, checksum(source)) in zip_contents(z, cache) for z in zips):
             return plan.leave(target, "unpacked copy; the same content is in its ZIP, which is copied", size)
-    elif ignored and {"bin", "obj"} & set(relative.split(os.sep)[:-1]):
+    elif ignored and not target.startswith("project-notes/") and {"bin", "obj"} & set(relative.split(os.sep)[:-1]):
         return plan.leave(target, "build output, can be built again", size)
     plan.add(source, target, size)
 
@@ -220,7 +220,7 @@ def make_plan(top, trees, kind, notes):
     registered = {os.path.realpath(t[0]) for t in trees}
     for path, name, commit, _, gone in trees:
         if gone and os.path.isdir(path):
-            plan.warnings.append(f"Git has lost its connection to the folder of worktree {name}; the files in it are NOT backed up: {path}")
+            plan.warnings.append(f"Git has lost its connection to the folder of worktree {name}; its files are NOT backed up, unless it lies inside another worktree: {path}")
             plan.leave(f"files/{name}/", "worktree without its connection to Git")
             continue
         if not os.path.isdir(path):
@@ -299,15 +299,25 @@ def check_history(top, refs, plan):
     remote = [v for n, v in refs.items() if n.startswith("refs/remotes/")]
     wanted = [v for n, v in refs.items() if not n.startswith("refs/remotes/")]
     data = "\n".join(wanted + (["--not"] + remote if remote else [])) + "\n"
+    advice = ("It would be copied with the history, so nothing was written. Ask Claude to look at it; do not delete the commit or stash yourself, "
+              "it may hold other work")
+
+    def where(name):
+        """The newest unpublished commit or stash that has the file."""
+        found = git(top, "log", "-1", "-m", "--format=%h", "--stdin", data=(data + "--\n:(top,literal)" + name + "\n").encode(errors="surrogateescape")).split()
+        return f"{name} (commit or stash {found[0]})" if found else name
+
     names = {}
     for line in git(top, "rev-list", "--objects", "--stdin", data=data.encode()).splitlines():
         value, _, name = line.partition(" ")
         if name:
             names[value] = name
-    for name in sorted(set(names.values())):
+    # The object list gives equal content only one name; the log gives every name.
+    logged = git(top, "log", "-m", "--root", "--no-renames", "--diff-filter=d", "--name-only", "--format=", "-z", "--stdin", data=data.encode()).split("\0")
+    for name in sorted(set(names.values()) | {n.strip("\n") for n in logged if n.strip("\n")}):
         base = os.path.basename(name)
         if matches(base, KEY_FILES):
-            raise Failure(f"unpublished Git history (a commit or stash) holds a file that looks like a key: {name}. It would be copied with the history; nothing was written")
+            raise Failure(f"unpublished Git history (a commit or stash) holds a file that looks like a key: {where(name)}. {advice}")
         if matches(base, SECRET + OPERATIONAL):
             plan.warnings.append(f"the Git history holds, and the backup will hold, an unpublished file with this name: {name}")
     kinds = git(top, "cat-file", "--batch-check=%(objecttype) %(objectname) %(objectsize)", data="".join(n + "\n" for n in names).encode())
@@ -320,7 +330,7 @@ def check_history(top, refs, plan):
             if has_key(git(top, "cat-file", "--batch", data="".join(v + "\n" for v in group).encode(), binary=True)):
                 found = next((names[v] for v in group if has_key(git(top, "cat-file", "blob", v, binary=True))), None)
                 if found:
-                    raise Failure(f"unpublished Git history (a commit or stash) holds private key text: {found}. It would be copied with the history; nothing was written")
+                    raise Failure(f"unpublished Git history (a commit or stash) holds private key text: {where(found)}. {advice}")
             group, amount = [], 0
 
 
@@ -523,11 +533,14 @@ def seal(folder):
 
 
 def check_seal(folder):
+    old_format = not os.path.lexists(os.path.join(folder, "refs.txt")) and not os.path.lexists(os.path.join(folder, "worktrees.txt"))
     try:
         with open(os.path.join(folder, "RESULT.txt"), encoding="utf-8", errors="replace") as stream:
             text = stream.read()
     except OSError:
-        raise Failure("RESULT.txt is missing; this backup is not complete")
+        if not old_format:
+            raise Failure("RESULT.txt is missing; this backup is not complete")
+        text = ""       # made before this program; it can only be checked in part
     expected = [line for line in text.splitlines() if line.startswith("list SHA-256 ")]
     known = [i.get("list") for i in read_record() if i.get("result") == "verified" and i.get("folder") == folder and i.get("list")]
     if not os.path.isfile(os.path.join(folder, "SHA256SUMS.txt")):
@@ -624,84 +637,85 @@ def back_up(kind, drive, start, facts_of=disk_facts, notes=None, now=None, ask=N
         print(line, flush=True)
         text.append(line)
 
+    held_signals = {}
+    work = tempfile.mkdtemp(prefix="passdown-backup-")
     try:
-        with tempfile.TemporaryDirectory(prefix="passdown-backup-") as work:
-            os.mkdir(folder)
-            sums, made, copied, held = {}, {folder}, 0, []
+        os.mkdir(folder)
+        sums, made, copied, held = {}, {folder}, 0, []
 
-            def write(name, content):
-                data = content.encode("utf-8", "surrogateescape")
-                with open(os.path.join(folder, name), "xb") as stream:
-                    uncached(stream)
-                    stream.write(data)
-                    onto_drive(stream)
-                sums[name] = hashlib.sha256(data).hexdigest()
+        def write(name, content):
+            data = content.encode("utf-8", "surrogateescape")
+            with open(os.path.join(folder, name), "xb") as stream:
+                uncached(stream)
+                stream.write(data)
+                onto_drive(stream)
+            sums[name] = hashlib.sha256(data).hexdigest()
 
-            print("Copying ...", flush=True)
-            for number, (source, target, _) in enumerate(plan.files, 1):
-                if os.stat(drive).st_dev != device:
-                    raise Failure("the drive was disconnected")
-                path = os.path.join(folder, target)
-                if os.path.dirname(path) not in made:
-                    os.makedirs(os.path.dirname(path), exist_ok=True)
-                    made.add(os.path.dirname(path))
-                value = copy_file(source, path)
-                if value is None:
-                    held.append(("contains private key text", target, 0))
-                else:
-                    sums[target], copied = value, copied + 1
-                if number % 500 == 0:
-                    print(f"  copied {number} of {len(plan.files)}", flush=True)
-            for path, name, _, _, gone in trees:
-                if not gone and os.path.isdir(path):
-                    patch = staged_patch(path)
-                    if patch and has_key(patch.replace(b"\n+", b"\n")):
-                        held.append(("contains private key text", f"staged-{name}.patch", 0))
-                    elif patch:
-                        write(f"staged-{name}.patch", patch.decode("utf-8", "surrogateescape"))
-            print("Saving the Git history ...", flush=True)
-            write_bundle(top, refs, os.path.join(folder, "history.bundle"), work)
-            with open(os.path.join(folder, "history.bundle"), "rb") as stream:
-                onto_drive(stream)
-            sums["history.bundle"] = read_hash(os.path.join(folder, "history.bundle"))
-            write("refs.txt", "".join(f"{v} {n}\n" for n, v in sorted(refs.items())))
-            write("worktrees.txt", "".join(f"{name}\t{commit}\t{branch or 'no branch'}\t{path}\n" for path, name, commit, branch, _ in trees))
-            flat = lambda text: text.replace("\n", "\\n")
-            if plan.deleted:
-                write("deleted.txt", "".join(flat(x) + "\n" for x in sorted(plan.deleted)))
-            write("left-out.txt", "".join(f"{why}\t{size}\t{flat(target)}\n" for why, target, size in sorted(plan.left_out + held)))
-            write("README.txt", README)
-            with open(os.path.join(folder, "SHA256SUMS.txt"), "x", encoding="utf-8", errors="surrogateescape", newline="\n") as stream:
-                stream.writelines(list_line(v, n) for n, v in sorted(sums.items()))
-                onto_drive(stream)
-            os.sync()
-            print("Reading everything back from the drive ...", flush=True)
-            listed = check_files(folder, say)
-            if listed != sums:
-                raise Failure("the list on the drive is not the one that was written")
-            commits = restore_history(os.path.join(folder, "history.bundle"), refs, work)
-            for _, name, commit, _, _ in trees:
-                if f"staged-{name}.patch" in listed:
-                    check_patch(os.path.join(folder, f"staged-{name}.patch"), commit, work)
-            if references(top) != original or worktrees(start) != trees or wanted_refs(top, trees) != refs:
-                raise Failure("a branch, stash or worktree changed while the backup ran; start again when nothing else works on the project")
-            say(f"{kind} backup of {now:%Y-%m-%d %H:%M}: {copied} project files; {len(listed)} files read back and equal; Git history restored from the drive: {len(refs)} refs, {commits} commits")
-            for why, target, _ in held:
-                say(f"left out, {why}: {target}")
-            for warning in plan.warnings:
-                say("WARNING: " + warning)
-            with open(os.path.join(folder, "RESULT.txt"), "x", encoding="utf-8") as stream:
-                sealed = seal(folder)
-                stream.write("\n".join(text) + f"\n{sealed}\nRESULT: VERIFIED\n")
-                onto_drive(stream)
-            if os.path.lexists(final):
-                raise Failure("a backup with the final name appeared meanwhile")
-            for name in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-                signal.signal(name, signal.SIG_IGN)     # the last moment: finished, so it must also be recorded as finished
-            os.rename(folder, final)
-            os.sync()
-            if not os.path.isfile(os.path.join(final, "RESULT.txt")):
-                raise Failure("the finished backup cannot be found under its final name")
+        print("Copying ...", flush=True)
+        for number, (source, target, _) in enumerate(plan.files, 1):
+            if os.stat(drive).st_dev != device:
+                raise Failure("the drive was disconnected")
+            path = os.path.join(folder, target)
+            if os.path.dirname(path) not in made:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                made.add(os.path.dirname(path))
+            value = copy_file(source, path)
+            if value is None:
+                held.append(("contains private key text", target, 0))
+            else:
+                sums[target], copied = value, copied + 1
+            if number % 500 == 0:
+                print(f"  copied {number} of {len(plan.files)}", flush=True)
+        for path, name, _, _, gone in trees:
+            if not gone and os.path.isdir(path):
+                patch = staged_patch(path)
+                if patch and has_key(patch.replace(b"\n+", b"\n")):
+                    held.append(("contains private key text", f"staged-{name}.patch", 0))
+                elif patch:
+                    write(f"staged-{name}.patch", patch.decode("utf-8", "surrogateescape"))
+        print("Saving the Git history ...", flush=True)
+        write_bundle(top, refs, os.path.join(folder, "history.bundle"), work)
+        with open(os.path.join(folder, "history.bundle"), "rb") as stream:
+            onto_drive(stream)
+        sums["history.bundle"] = read_hash(os.path.join(folder, "history.bundle"))
+        write("refs.txt", "".join(f"{v} {n}\n" for n, v in sorted(refs.items())))
+        write("worktrees.txt", "".join(f"{name}\t{commit}\t{branch or 'no branch'}\t{path}\n" for path, name, commit, branch, _ in trees))
+        flat = lambda text: text.replace("\n", "\\n")
+        if plan.deleted:
+            write("deleted.txt", "".join(flat(x) + "\n" for x in sorted(plan.deleted)))
+        write("left-out.txt", "".join(f"{why}\t{size}\t{flat(target)}\n" for why, target, size in sorted(plan.left_out + held)))
+        write("README.txt", README)
+        with open(os.path.join(folder, "SHA256SUMS.txt"), "x", encoding="utf-8", errors="surrogateescape", newline="\n") as stream:
+            stream.writelines(list_line(v, n) for n, v in sorted(sums.items()))
+            onto_drive(stream)
+        os.sync()
+        print("Reading everything back from the drive ...", flush=True)
+        listed = check_files(folder, say)
+        if listed != sums:
+            raise Failure("the list on the drive is not the one that was written")
+        commits = restore_history(os.path.join(folder, "history.bundle"), refs, work)
+        for _, name, commit, _, _ in trees:
+            if f"staged-{name}.patch" in listed:
+                check_patch(os.path.join(folder, f"staged-{name}.patch"), commit, work)
+        if references(top) != original or worktrees(start) != trees or wanted_refs(top, trees) != refs:
+            raise Failure("a branch, stash or worktree changed while the backup ran; start again when nothing else works on the project")
+        say(f"{kind} backup of {now:%Y-%m-%d %H:%M}: {copied} project files; {len(listed)} files read back and equal; Git history restored from the drive: {len(refs)} refs, {commits} commits")
+        for why, target, _ in held:
+            say(f"left out, {why}: {target}")
+        for warning in plan.warnings:
+            say("WARNING: " + warning)
+        with open(os.path.join(folder, "RESULT.txt"), "x", encoding="utf-8") as stream:
+            sealed = seal(folder)
+            stream.write("\n".join(text) + f"\n{sealed}\nRESULT: VERIFIED\n")
+            onto_drive(stream)
+        if os.path.lexists(final):
+            raise Failure("a backup with the final name appeared meanwhile")
+        for name in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            held_signals[name] = signal.signal(name, signal.SIG_IGN)     # the last moment: finished, so it must also be recorded as finished
+        os.rename(folder, final)
+        os.sync()
+        if not os.path.isfile(os.path.join(final, "RESULT.txt")):
+            raise Failure("the finished backup cannot be found under its final name")
         outcome = "verified"
         record(**base, result=outcome, files=len(listed), commits=commits, list=sealed, refs=original, warnings=len(plan.warnings))
         return final
@@ -714,8 +728,11 @@ def back_up(kind, drive, start, facts_of=disk_facts, notes=None, now=None, ask=N
         reason = "the drive is full" if error.errno == errno.ENOSPC else f"{error.strerror} ({error.filename or drive})"
         raise Failure(f"{reason}. {LEFTOVER}")
     finally:
+        shutil.rmtree(work, ignore_errors=True)     # this run's own folder on this Mac; a failure here says nothing about the backup
         if outcome != "verified":
             record(**base, result=outcome)
+        for name, action in held_signals.items():
+            signal.signal(name, action)
 
 
 LEFTOVER = "This backup is NOT usable. What was copied stays in a folder ending in .INCOMPLETE, which you may delete yourself. Earlier backups were not touched"

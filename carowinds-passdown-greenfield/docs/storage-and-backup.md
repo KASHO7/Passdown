@@ -58,7 +58,8 @@ would copy.
 
 **Left out of both**, and listed in `left-out.txt`: build output (`bin`, `obj`, ignored by Git); unpacked packages when the same content is in the ZIP beside them; links (their target is noted); Finder
 information; other Git repositories and submodules inside the project (with a warning). By name, without being opened: possible keys and credentials, databases and memory dumps. By content: files with
-private key text. The Git history is one piece, so nothing can be left out of it: a commit or stash that is not on GitHub and holds a key file or key text stops the backup; other sensitive names give a
+private key text. The Git history is one piece, so nothing can be left out of it: a commit or stash that is not on GitHub and holds a key file or key text stops the backup (ask Claude then; do not
+delete the commit or stash yourself); other sensitive names give a
 warning. **Not included and not listed:** Git settings and hooks, commits that no branch, tag, stash or worktree holds, executable marks of files, application data, packages of other tools, and anything
 outside the project. A name cannot show whether a screenshot or text contains work records: keep the backup private.
 
