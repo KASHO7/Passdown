@@ -4,6 +4,7 @@
 #   tools/run-tests.sh all [--clean]        every partition; phase close uses --clean (complete rebuild)
 #   tools/run-tests.sh changed [<commit>]   only what edits since <commit> (default HEAD) can affect; development only
 #   tools/run-tests.sh <partition>...       guards domain application infrastructure documents ui
+#   tools/run-tests.sh only <Class[.Method]>...  while working: builds that test project, runs just these tests
 #   tools/run-tests.sh locked <build|test|render|package|other> -- <command>...   any other heavy command
 #   tools/run-tests.sh status               does a complete passing run exist for the current source? recent records
 #   tools/run-tests.sh --dry-run ...        print the selection and stop
@@ -150,7 +151,7 @@ run_step() { # <step> <quiet|show> <command>...: sets $status and $result
   if [ "$output" = quiet ]; then
     if grep -q 'inactivity time of .* has elapsed' "$log"; then result=timeout; [ $status -ne 0 ] || status=1; fi
     # A filter that matches nothing also exits with 0.
-    if [ $status -eq 0 ] && [ "$step" != build ] && ! grep -qE 'Passed! .*Passed: +[1-9]' "$log"; then result=failed; status=1; echo "run-tests: $step ran no tests"; fi
+    if [ $status -eq 0 ] && [ "${step%build}" = "$step" ] && ! grep -qE 'Passed! .*Passed: +[1-9]' "$log"; then result=failed; status=1; echo "run-tests: $step ran no tests"; fi
   fi
   if [ -f "$usage" ]; then
     peak="$(awk '/maximum resident set size/ { printf "%d", $1 / 1048576 } /Maximum resident set size/ { printf "%d", $NF / 1024 }' "$usage")"
@@ -158,7 +159,7 @@ run_step() { # <step> <quiet|show> <command>...: sets $status and $result
   record "$step" "$result" $((SECONDS - step_start)) "${peak:--}" $repeated
   [ $repeated = yes ] && repeats="$repeats $step"
   if [ "$output" = quiet ]; then
-    echo "$result $step: $((SECONDS - step_start))s, peak ${peak:--} MB$(grep -E '(Passed|Failed)! ' "$log" | sed -E 's/.*(Failed: +[0-9]+), Passed: +([0-9]+), Skipped: +([0-9]+).*/, \1, passed \2, skipped \3/')$([ "$step" = build ] && grep -E '^ +[0-9]+ Warning' "$log" | sed 's/^ */, /')"
+    echo "$result $step: $((SECONDS - step_start))s, peak ${peak:--} MB$(grep -E '(Passed|Failed)! ' "$log" | sed -E 's/.*(Failed: +[0-9]+), Passed: +([0-9]+), Skipped: +([0-9]+).*/, \1, passed \2, skipped \3/')$([ "${step%build}" != "$step" ] && grep -E '^ +[0-9]+ Warning' "$log" | sed 's/^ */, /')"
     if [ $status -ne 0 ]; then
       grep -nE '^ +Failed |Error Message|error |inactivity time|running when the crash|^Carowinds.*Tests\.' "$log" | cut -c1-300 | head -40
       cp "$log" "$state/logs/last-failure-$step.log"
@@ -171,6 +172,41 @@ test_step() { # <step> <project> <filter>
   run_step "$1" quiet dotnet test "tests/Carowinds.Passdown.$2.Tests/Carowinds.Passdown.$2.Tests.csproj" -c Release --no-build \
     --filter "$3" --blame-hang-timeout 60s --blame-hang-dump-type none
   [ $status -eq 0 ] || failed="$failed $1"
+}
+
+# The test project that declares each class, as "<project> <class[.method]>" lines. A class name can exist in two projects.
+find_tests() {
+  local name found
+  for name in "$@"; do
+    [[ "$name" =~ ^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$ ]] || { echo "run-tests: '$name' is not a class or Class.Method" >&2; return 1; }
+    found="$(grep -rlE --include='*.cs' --exclude-dir=bin --exclude-dir=obj "class ${name%%.*}([^A-Za-z0-9_]|\$)" tests |
+      sed -nE 's|^tests/Carowinds\.Passdown\.([A-Za-z]+)\.Tests/.*|\1|p' | sort -u)"
+    [ -n "$found" ] || { echo "run-tests: no test project declares class '${name%%.*}'" >&2; return 1; }
+    sed "s/\$/ $name/" <<< "$found"
+  done
+}
+
+run_only() { # one process per class, because the real-window classes may not share one; no source record, so never a repeat
+  local tests project name built=""
+  tests="$(find_tests "$@" | sort -u; exit "${PIPESTATUS[0]}")" || exit 2
+  echo "run-tests: $(echo "$tests" | tr '\n' ';') (PARTIAL: these tests only)"
+  [ $dry_run = yes ] && exit 0
+  acquire_lock; begin_run
+  local started=$SECONDS
+  while read -r project name <&3; do
+    if [ "$project" != "$built" ]; then
+      run_step only-build quiet dotnet build "tests/Carowinds.Passdown.$project.Tests/Carowinds.Passdown.$project.Tests.csproj" -c Release
+      [ $status -eq 0 ] || { failed="$failed $project-build"; break; }
+      built="$project"
+    fi
+    case "$name" in *.*) ;; *) name="$name." ;; esac
+    test_step only "$project" "Category!=LiveSmoke&FullyQualifiedName~.$name"
+  done 3<<< "$tests"
+  step=run; result=passed; [ -z "$failed" ] || result=failed
+  record run $result $((SECONDS - started)) - -
+  end_run
+  [ -z "$failed" ] || { echo "run-tests: FAILED:$failed"; exit 1; }
+  echo "run-tests: passed (PARTIAL: only the named tests, $((SECONDS - started))s)"
 }
 
 show_status() {
@@ -196,7 +232,7 @@ main() {
 
   local dry_run=no wanted selected="" p c files f
   if [ "${1:-}" = --dry-run ]; then dry_run=yes; shift; fi
-  [ $# -gt 0 ] || { sed -n '2,12p' tools/run-tests.sh; exit 2; }
+  [ $# -gt 0 ] || { sed -n '2,13p' tools/run-tests.sh; exit 2; }
 
   local build="dotnet build CarowindsPassdown.slnx -c Release"
   case "$1" in
@@ -207,6 +243,9 @@ main() {
       local label="$2"; shift 3
       [ $dry_run = yes ] && { echo "run-tests: would run under the lock: $label"; exit 0; }
       kind=locked; acquire_lock; begin_run; run_step "$label" show "$@"; end_run; exit $status ;;
+    only)
+      [ $# -gt 1 ] || die "usage: only <Class[.Method]>..."
+      shift; run_only "$@"; exit 0 ;;
     all)
       [ $# -eq 1 ] || { [ $# -eq 2 ] && [ "$2" = --clean ]; } || die "usage: all [--clean]"
       [ $# -eq 2 ] && build="$build --no-incremental"

@@ -16,6 +16,7 @@ Windows verification harnesses outside the solution: `tools/updater-offline-stag
 |---|---|
 | `tools/run-tests.sh all --clean` | Every partition after a complete rebuild. Required at phase close and before release preparation. |
 | `tools/run-tests.sh changed [<commit>]` | During development only: what edits since `<commit>` (default `HEAD`, uncommitted work) can affect. |
+| `tools/run-tests.sh only <Class[.Method]>...` | While working on one test or class: finds and builds its test project, runs each class in its own process and ends a test without progress after 60 seconds. Proves nothing about other tests. |
 | `tools/run-tests.sh guards` | Repository and instruction guards and the private-key scan, after every documentation or instruction edit. |
 | `tools/run-tests.sh locked <build\|test\|render\|package\|other> -- <command>` | Any other heavy command: tools outside the solution, `tools/visual-fixtures`, `tools/perf-benchmarks`, packaging. |
 | `tools/run-tests.sh status` | Whether a complete passing run is on record for the current source, and recent records. |
@@ -39,7 +40,7 @@ After editing the runner, run `tools/run-tests.selftest.sh` (about 15 seconds, n
 
 ## Deterministic test commands
 
-Run from the application directory (the folder containing `CarowindsPassdown.slnx`). This is what the shared runner executes. Use the commands directly only on Windows or for a single class; they need no Claude Code configuration.
+Run from the application directory (the folder containing `CarowindsPassdown.slnx`). This is what the shared runner executes. Use the commands directly only on Windows; for a single class use `only`. They need no Claude Code configuration.
 
 Build once, first. The test commands use `--no-build`, so they test whatever was last built: run them only after this build succeeded, and build again after any edit.
 

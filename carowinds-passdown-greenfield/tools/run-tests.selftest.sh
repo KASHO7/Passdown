@@ -45,6 +45,14 @@ STUB_TEST=none $runner domain > /dev/null; check "no tests found is a failure" "
 STUB_TEST=hang $runner domain > /dev/null; check "hang fails" "$?" 1
 check "hang is recorded" "$(tail -n 2 "$work/state/compute.tsv" | head -n 1 | cut -f 5)" timeout
 STUB_BUILD_EXIT=1 $runner domain > "$work/o"; check "failed build" "$? $(grep -c 'domain:' "$work/o")" "1 0"
+$runner only TestRunnerSelectionTests > "$work/o"; check "only runs a class" "$? $(grep -c '^passed only: ' "$work/o")" "0 1"
+check "only is a targeted run without source" "$(last 3) $(last 4) $(last 8)" "targeted run -"
+check "only finds the project of a method" "$($runner --dry-run only TestRunnerSelectionTests.UnknownPaths | grep -c 'Infrastructure TestRunnerSelectionTests.UnknownPaths;')" 1
+$runner only NoSuchClassAnywhere > /dev/null 2>&1; check "only refuses an unknown class" "$?" 2
+$runner only 'A|B' > /dev/null 2>&1; check "only refuses a filter expression" "$?" 2
+STUB_TEST=fail $runner only TestRunnerSelectionTests > /dev/null; check "only reports a failing test" "$?" 1
+STUB_TEST=none $runner only TestRunnerSelectionTests > /dev/null; check "only with no tests found is a failure" "$?" 1
+STUB_BUILD_EXIT=1 $runner only TestRunnerSelectionTests > "$work/o"; check "only stops when the build fails" "$? $(grep -c ' only: ' "$work/o")" "1 0"
 $runner locked other -- bash -c 'exit 7'; check "locked keeps the exit code" "$?" 7
 $runner locked other -- $runner domain > /dev/null; check "nested run does not deadlock" "$?" 0
 
