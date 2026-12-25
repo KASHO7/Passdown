@@ -4,6 +4,16 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
+  <!--
+    Memory limit for the UI test host only (no shipped project). Under the headless test font a blank line in a
+    realized, wrapping TextBox, or a LineBreak inline, loops and allocates without bound: 82 GB and 63 GB on a 16 GB Mac
+    (docs/phase35d-shows-notes-shared-polish.md, docs/phase35f-operational-notes-history-settings.md). With this limit
+    the run ends with an out-of-memory failure instead of exhausting the computer. Normal peak: about 0.65 GB.
+  -->
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.HeapHardLimit" Value="2147483648" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Avalonia.Headless" Version="12.1.1" />
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
