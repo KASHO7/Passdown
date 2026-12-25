@@ -1,7 +1,7 @@
 # Passdown text loss and wrong-date correction
 
-Authorized by the product owner on 2026-12-25 as a limited exception to the SLOP AUDIT investigation. Prepared locally;
-not pushed, merged, versioned or released. Reviewed source baseline: `4e35c84` (`main`). Not validated on Windows.
+Authorized by the product owner on 2026-12-25 for these defects only. Not merged, versioned or released.
+Reviewed source baseline: `4e35c84` (`main`). Not validated on Windows.
 
 ## Defects
 
@@ -11,8 +11,7 @@ not pushed, merged, versioned or released. Reviewed source baseline: `4e35c84` (
 | 2 | Typed while Check Online ran | The text disappeared when the check finished, unless autosave had just stored it. |
 | 3 | Saved or removed Early Ride Time within 0.8 s of typing, or after "Save failed" | The unsaved text disappeared. |
 
-All three are in the published RC.16 (`50b908d`), `main`, and both Placement branches: the file is identical in RC.16 and
-`main`, and the Placement branches differ from it by a few unrelated lines.
+All three are in the published RC.16 (`50b908d`): the file is identical there and in `main` at the baseline.
 
 ## Cause
 
@@ -36,18 +35,31 @@ Behaviour an associate can notice:
 - An unfinished number or time stays in its field with its message when the same date reloads.
 
 Not changed: the price pop-up still closes without saving when the product list reloads (approved Phase 35C behaviour).
-Adding, removing or replacing an operational note saves first and checks the date, but text typed during that very short
-local save is not separately protected.
+
+
+## Known limits, found in review and not changed
+
+They existed before and are outside the authorized defects:
+
+- Text typed during the very short local save of an added, removed or replaced operational note is not separately protected, and
+  a note added while the next date is still loading goes to that next date.
+- A date change in the moment between an Early Ride Time save and its refresh can reopen the panel on the new date with the
+  previous date's text in it. It is stored there only if Save is pressed again.
+- Text typed after a date failed to load belongs to no date and is not saved; the error message is on screen then.
 
 ## Tests
 
-`PassdownTextLossTests` (23 cases, controlled gates, no real waiting) and `PassdownTextLossPersistenceTests` (3 cases, real
-service and SQLite file, read back by a second "start" of the editor). On the unmodified source 23 or 24 of the 26 fail: the
-date change overtaken by a newer one depends there on which of the two finishes last. `TextTypedWhileADateFailsToLoad…`
-fails only because the text was stored 0.8 s later instead of at once. The other two already passed and guard existing
-behaviour (a check that throws, a date change during an Early Ride Time save). All 26 pass with the correction, together
-and each one alone; they run through `UiThreadPump`, because a test that waits for a gate can otherwise hang when it is the
-first in its process.
+`PassdownTextLossTests` (26 cases, controlled gates, no real waiting) and `PassdownTextLossPersistenceTests` (3 cases, real
+service and SQLite file, read back by a second "start" of the editor). On the unmodified source 25 or 26 of the 29 fail; all
+29 pass with the correction, together and each one alone.
+
+- `ADateChangeOvertakenByANewerOne…` depends there on the order in which two waiting continuations run, so it fails usually, not
+  always. `ADateChangeOvertakenJustBeforeItsLoad…` forces the one order that showed the older date, and always fails there. The
+  first stays, because its other orders save one date's fields to another date.
+- `TextTypedWhileADateFailsToLoad…` fails there only because the text was stored 0.8 s later instead of at once.
+- Three cases pass there and guard existing behaviour: a check that throws, a date change during an Early Ride Time save, and
+  official data that waited for unsaved Early Ride Time text (an earlier version of this correction broke it; review found it).
+- They run through `UiThreadPump`: a test that waits for a gate can otherwise hang when it is the first in its process.
 
 Product specification: reviewed, no change required (§22 already requires that autosave preserves manual information and that
 stale results do not replace the current date). Architecture documentation: updated.

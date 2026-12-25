@@ -2508,15 +2508,27 @@ public partial class AssociateViewModel : ViewModelBase
     /// <summary>
     /// Shows the effective Early Ride Time of <paramref name="date"/> after an ERT save/remove (spec Part 4/16). Early Ride
     /// Time is not part of the draft (Phase 17B), so only that value of the workspace is replaced: the editable fields,
-    /// unsaved edits, their pending autosave and a save failure stay exactly as they are.
+    /// unsaved edits, their pending autosave and a save failure stay exactly as they are. Newer official data that waited
+    /// only for the panel's unsaved text is shown with it; if the draft has edits too, it follows their next save.
     /// </summary>
     private async Task RefreshWorkspaceAsync(DateOnly date)
     {
+        var version = _editorVersion;
         var workspace = await _service.LoadAssociateDateAsync(date).ConfigureAwait(true);
-        if (date == SelectedDate && Workspace is { } current && current.OperatingDate == date)
+        if (date != SelectedDate || Workspace is not { } current || current.OperatingDate != date)
         {
-            Workspace = current with { EarlyRideTime = workspace.EarlyRideTime };
+            return;
         }
+
+        if (_officialDataReloadDeferred && version == _editorVersion && !_isDirty && !_saveInFlight && !IsCheckingOnline)
+        {
+            _officialDataReloadDeferred = false;
+            ApplyWorkspaceToFields(workspace);
+            return;
+        }
+
+        Workspace = current with { EarlyRideTime = workspace.EarlyRideTime };
+        _editorVersion++; // a check that read the previous Early Ride Time must not put it back.
     }
 
     partial void OnManualHoursOverrideEnabledChanged(bool value)

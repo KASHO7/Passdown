@@ -1,3 +1,4 @@
+using Carowinds.Passdown.Application.Changes;
 using Carowinds.Passdown.Application.Associate;
 using Carowinds.Passdown.Application.Ert;
 using Carowinds.Passdown.Application.Refresh;
@@ -446,6 +447,40 @@ public class PassdownTextLossTests
         Assert.Equal("2,222", lab.ViewModel.ProjectedAttendanceText);
     });
 
+    [Fact]
+    public Task NewerOfficialData_ThatWaitedForTheEarlyRideTimeText_IsShownOnceThatIsSaved() => UiThreadPump.RunAsync(async () =>
+    {
+        var lab = await Lab.OpenAsync();
+        await lab.ViewModel.EarlyRideTimeEditor.OpenErtEditorCommand.ExecuteAsync(null);
+        lab.ViewModel.EarlyRideTimeEditor.MonthlyErtRidesText = "Synthetic Ride";
+        lab.Service.WorkspaceFactory = date => FakeAssociatePassdownService.DefaultWorkspace(date) with { ParkHours = CheckedHours(new TimeOnly(22, 0)) };
+        await lab.ViewModel.HandleOfficialDataChangedAsync(new DataChange(DataChangeKind.OfficialData, Day1));
+        Assert.NotEqual(new TimeOnly(22, 0), lab.ViewModel.Workspace!.ParkHours.OfficialClosing); // waits for the unsaved text
+
+        await lab.ViewModel.EarlyRideTimeEditor.SaveMonthlyErtCommand.ExecuteAsync(null);
+
+        Assert.Equal(new TimeOnly(22, 0), lab.ViewModel.Workspace!.ParkHours.OfficialClosing);
+        Assert.True(lab.ViewModel.EarlyRideTimeEditor.IsErtEditorOpen);
+        Assert.Equal("Synthetic Ride", lab.ViewModel.EarlyRideTimeEditor.MonthlyErtRidesText);
+        Assert.Empty(lab.Service.SaveCalls);
+    });
+
+    [Fact]
+    public Task ACheckResultReadBeforeAnEarlyRideTimeSave_NeverPutsTheOldValueBack() => UiThreadPump.RunAsync(async () =>
+    {
+        var lab = await Lab.OpenAsync();
+        AssociateWorkspace Now(DateOnly date) => FakeAssociatePassdownService.DefaultWorkspace(date) with { EarlyRideTime = lab.Ert.Resolve(date) };
+        lab.Service.WorkspaceFactory = Now;
+        var readBeforeTheSave = Now(Day1);
+        lab.Service.CheckOnlineResultFactory = date => new AssociateOnlineCheckResult(readBeforeTheSave, FakeAssociatePassdownService.SuccessSummary(date));
+        var check = lab.StartCheck();
+        await RunErtActionAsync(lab, "override");
+
+        await lab.FinishCheckAsync(check);
+
+        Assert.Equal(["Synthetic Wheel"], lab.ViewModel.Workspace!.EarlyRideTime.Rides);
+    });
+
     private static async Task RunErtActionAsync(Lab lab, string action)
     {
         var editor = lab.ViewModel.EarlyRideTimeEditor;
@@ -497,6 +532,39 @@ public class PassdownTextLossTests
         await second;
         await lab.ViewModel.PendingLoad;
 
+        lab.AssertShowing(Day3);
+        Assert.Equal("3,333", lab.ViewModel.ProjectedAttendanceText);
+        Assert.Equal(77, lab.Service.StoredDraft(Day1)!.PreSolds);
+        Assert.All(lab.Service.SaveCalls, call => Assert.Equal(Day1, call.OperatingDate));
+    });
+
+    /// <summary>
+    /// The same in one exact order, the one that showed the older date under the newer one: the newer date is chosen after
+    /// Day 1 is saved and before the waiting change to Day 2 goes on.
+    /// </summary>
+    [Fact]
+    public Task ADateChangeOvertakenJustBeforeItsLoad_NeverLoadsOverTheNewerOne() => UiThreadPump.RunAsync(async () =>
+    {
+        var lab = await Lab.OpenAsync(l => l.Service.SimulateSyncImport(Day3, Draft(attendance: 3333)));
+        lab.ViewModel.PreSoldsText = "77";
+        var save = new TaskCompletionSource<bool>();
+        lab.Service.SaveGates.Enqueue(save);
+        lab.ViewModel.SelectedDate = Day2;
+        var second = lab.ViewModel.PendingLoad;
+        var overtaken = false;
+        lab.ViewModel.PropertyChanged += (_, e) =>
+        {
+            if (!overtaken && e.PropertyName == nameof(AssociateViewModel.AutosaveState) && lab.ViewModel.AutosaveState == AssociateAutosaveState.Saved)
+            {
+                overtaken = true;
+                lab.ViewModel.SelectedDate = Day3;
+            }
+        };
+        save.SetResult(true);
+        await second;
+        await lab.ViewModel.PendingLoad;
+
+        Assert.True(overtaken);
         lab.AssertShowing(Day3);
         Assert.Equal("3,333", lab.ViewModel.ProjectedAttendanceText);
         Assert.Equal(77, lab.Service.StoredDraft(Day1)!.PreSolds);
