@@ -117,10 +117,10 @@ public class PrintLayoutMathTests
             10, 11, 12, 255, 13, 14, 15, 255, 16, 17, 18, 255,
         ];
 
-        var bgr = PrintLayoutMath.ToBgr24(bgra, 3, 2, 12, out var stride);
+        var length = PrintLayoutMath.ToBgr24InPlace(bgra, 3, 2);
 
-        Assert.Equal(12, stride); // 9 bytes rounded up to 12
-        Assert.Equal(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 0, 0, 10, 11, 12, 13, 14, 15, 16, 17, 18, 0, 0, 0 }, bgr);
+        Assert.Equal(24, length); // rows of 9 bytes rounded up to 12
+        Assert.Equal(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 0, 0, 10, 11, 12, 13, 14, 15, 16, 17, 18, 0, 0, 0 }, bgra);
     }
 }
 
