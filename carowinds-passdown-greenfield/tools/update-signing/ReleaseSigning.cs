@@ -191,27 +191,68 @@ public static class ReleaseSigning
             .ToList();
     }
 
-    /// <summary>Checks the file's own folders and, where the file or one of these folders is a link, the folders it points to.</summary>
+    /// <summary>Checks every folder above the file, for the path as given and for the place it really leads to.</summary>
     private static void RefuseInsideGitWorkingTree(string path)
     {
-        RefuseLinkIntoGitWorkingTree(new FileInfo(path));
-        for (var directory = new DirectoryInfo(Path.GetDirectoryName(path)!); directory is not null; directory = directory.Parent)
+        foreach (var location in new[] { path, ResolveLinks(path) })
         {
-            var git = Path.Combine(directory.FullName, ".git");
-            if (Directory.Exists(git) || File.Exists(git))
+            for (var directory = Path.GetDirectoryName(location); directory is not null; directory = Path.GetDirectoryName(directory))
             {
-                throw new ReleaseSigningException("Refusing a signing key inside a Git working tree. Keep it in a folder outside every repository (and outside any cloud-synced folder).");
+                var git = Path.Combine(directory, ".git");
+                if (Directory.Exists(git) || File.Exists(git))
+                {
+                    throw new ReleaseSigningException("Refusing a signing key inside a Git working tree. Keep it in a folder outside every repository (and outside any cloud-synced folder).");
+                }
             }
-
-            RefuseLinkIntoGitWorkingTree(directory);
         }
     }
 
-    private static void RefuseLinkIntoGitWorkingTree(FileSystemInfo entry)
+    /// <summary>
+    /// Follows every link in a full path from the root down, as the operating system does. ResolveLinkTarget is not enough:
+    /// it counts a relative link from the path as typed, which is wrong below a linked folder. Missing parts stay as they are.
+    /// </summary>
+    private static string ResolveLinks(string fullPath)
     {
-        if (entry.LinkTarget is not null && entry.ResolveLinkTarget(returnFinalTarget: true) is { } target)
+        const int MaximumLinks = 64;
+        char[] separators = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];
+        var resolved = Path.GetPathRoot(fullPath)!;
+        var remaining = new Stack<string>();
+        Add(fullPath[resolved.Length..]);
+        var links = 0;
+        while (remaining.TryPop(out var part))
         {
-            RefuseInsideGitWorkingTree(target.FullName);
+            if (part is "." or "..")
+            {
+                resolved = part == "." ? resolved : Path.GetDirectoryName(resolved) ?? resolved;
+                continue;
+            }
+
+            var next = Path.Combine(resolved, part);
+            var target = Directory.Exists(next) ? new DirectoryInfo(next).LinkTarget : new FileInfo(next).LinkTarget;
+            if (target is null)
+            {
+                resolved = next;
+                continue;
+            }
+
+            if (++links > MaximumLinks)
+            {
+                throw new ReleaseSigningException("The signing key path contains links that lead in a circle.");
+            }
+
+            var root = Path.GetPathRoot(target) ?? string.Empty;
+            resolved = root.Length == 0 ? resolved : Path.GetFullPath(root, resolved);
+            Add(target[root.Length..]);
+        }
+
+        return resolved;
+
+        void Add(string relativePath)
+        {
+            foreach (var part in relativePath.Split(separators, StringSplitOptions.RemoveEmptyEntries).Reverse())
+            {
+                remaining.Push(part);
+            }
         }
     }
 

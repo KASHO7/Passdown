@@ -114,6 +114,66 @@ public sealed class ReleaseSigningAndLocalStateTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(target, "new")));
     }
 
+    /// <summary>A relative link counts from the folder it really lies in, not from the path that was typed.</summary>
+    [Theory]
+    [InlineData("relative file link in a linked folder")]
+    [InlineData("relative folder link in a linked folder")]
+    [InlineData("step up from a linked folder")]
+    public void Sign_AndKeyGeneration_FollowRelativeLinksFromTheirRealFolder(string kind)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return; // Creating links needs a special right there.
+        }
+
+        var keys = Path.GetDirectoryName(MoveNewKeyTo(Path.Combine(GitFolder(), "keys", "signing.pem")))!;
+        var deep = Directory.CreateDirectory(Path.Combine(_kit.Root, "safe", "a", "b")).FullName;
+        var link = Path.Combine(_kit.Root, "link");
+        string folder;
+        switch (kind)
+        {
+            case "relative file link in a linked folder":
+                Directory.CreateSymbolicLink(link, deep);
+                File.CreateSymbolicLink(Path.Combine(deep, "signing.pem"), "../../../repo/keys/signing.pem");
+                folder = link;
+                break;
+            case "relative folder link in a linked folder":
+                Directory.CreateSymbolicLink(link, deep);
+                Directory.CreateSymbolicLink(Path.Combine(deep, "up"), "../../../repo/keys");
+                folder = Path.Combine(link, "up");
+                break;
+            default:
+                Directory.CreateDirectory(Path.Combine(keys, "below"));
+                Directory.CreateSymbolicLink(link, Path.Combine(keys, "below"));
+                folder = Path.Combine(_kit.Root, "safe", "up");
+                Directory.CreateSymbolicLink(folder, "../link/..");
+                break;
+        }
+
+        AssertRefusedForItsLocation(Path.Combine(folder, "signing.pem"));
+        if (kind != "relative file link in a linked folder")
+        {
+            Assert.Contains("Git working tree", Assert.Throws<ReleaseSigningException>(() => ReleaseSigning.GenerateKey(Path.Combine(folder, "new.pem"))).Message);
+            Assert.False(File.Exists(Path.Combine(keys, "new.pem")));
+        }
+    }
+
+    [Fact]
+    public void KeyGeneration_StopsAtLinksThatLeadInACircle_WithoutShowingThePath()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return; // Creating links needs a special right there.
+        }
+
+        Directory.CreateSymbolicLink(Path.Combine(_kit.Root, "self"), "self");
+        Directory.CreateSymbolicLink(Path.Combine(_kit.Root, "one"), "two/z");
+        Directory.CreateSymbolicLink(Path.Combine(_kit.Root, "two"), "one/z");
+
+        Assert.All(["self", "one"], name => Assert.DoesNotContain(
+            _kit.Root, Assert.Throws<ReleaseSigningException>(() => ReleaseSigning.GenerateKey(Path.Combine(_kit.Root, name, "signing.pem"))).Message));
+    }
+
     [Fact]
     public void Sign_AcceptsAKeyBesideAGitWorkingTree_AlsoThroughALink()
     {
