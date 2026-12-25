@@ -13,7 +13,7 @@ public sealed class ReleaseSigningException(string message) : Exception(message)
 /// <summary>
 /// Phase 23D: the release signing operations. The private key is only ever read from a PEM file the caller names
 /// (or <see cref="KeyFileEnvironmentVariable"/>); it is never printed, never written into the manifest or signature,
-/// and a key file inside a Git working tree is refused.
+/// and a key file inside a Git working tree is refused, both when it is created and each time it is used.
 /// </summary>
 public static class ReleaseSigning
 {
@@ -127,6 +127,8 @@ public static class ReleaseSigning
             throw new ReleaseSigningException("The signing key file was not found.");
         }
 
+        RefuseInsideGitWorkingTree(Path.GetFullPath(privateKeyPath));
+
         if (!EcdsaUpdateManifestVerifier.IsValidKeyId(keyId))
         {
             throw new ReleaseSigningException("The key id may contain only letters, digits, '-', '_' and '.' (1–64 characters).");
@@ -189,17 +191,27 @@ public static class ReleaseSigning
             .ToList();
     }
 
+    /// <summary>Checks the file's own folders and, where the file or one of these folders is a link, the folders it points to.</summary>
     private static void RefuseInsideGitWorkingTree(string path)
     {
-        var directory = new DirectoryInfo(Path.GetDirectoryName(path)!);
-        while (directory is not null)
+        RefuseLinkIntoGitWorkingTree(new FileInfo(path));
+        for (var directory = new DirectoryInfo(Path.GetDirectoryName(path)!); directory is not null; directory = directory.Parent)
         {
-            if (Directory.Exists(Path.Combine(directory.FullName, ".git")) || File.Exists(Path.Combine(directory.FullName, ".git")))
+            var git = Path.Combine(directory.FullName, ".git");
+            if (Directory.Exists(git) || File.Exists(git))
             {
-                throw new ReleaseSigningException("Refusing to create a signing key inside a Git working tree. Choose a folder outside the repository (and outside any cloud-synced folder).");
+                throw new ReleaseSigningException("Refusing a signing key inside a Git working tree. Keep it in a folder outside every repository (and outside any cloud-synced folder).");
             }
 
-            directory = directory.Parent;
+            RefuseLinkIntoGitWorkingTree(directory);
+        }
+    }
+
+    private static void RefuseLinkIntoGitWorkingTree(FileSystemInfo entry)
+    {
+        if (entry.LinkTarget is not null && entry.ResolveLinkTarget(returnFinalTarget: true) is { } target)
+        {
+            RefuseInsideGitWorkingTree(target.FullName);
         }
     }
 

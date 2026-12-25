@@ -1,7 +1,7 @@
 # Passdown text loss and wrong-date correction
 
-Authorized by the product owner on 2026-12-25: defects 1 to 3 first, then 4 to 7 and 8, which the independent reviews found. Not merged, versioned or released.
-Reviewed source baseline: `4e35c84` (`main`). Not validated on Windows.
+Authorized by the product owner on 2026-12-25: defects 1 to 3 first, then 4 to 7 and 8, which the independent reviews found. Merged into `main` on 2026-12-25 (PR #22, `107d9f0`). Not versioned or released.
+Reviewed source baseline: `4e35c84` (`main`). Checked on Windows by the owner on 2026-12-25, overall result only (see the last section).
 
 ## Defects
 
@@ -114,7 +114,11 @@ panel opened for a refused date, a check result that could not be shown, newer d
 Product specification: reviewed, no change required (§22 already requires that autosave preserves manual information and that
 stale results do not replace the current date). Architecture documentation: updated.
 
-## Windows check still owed
+## Windows check
+
+The owner tested an unsigned local package built from `a4e24b5` on Windows and reported on 2026-12-25: "all is fine". This is an overall
+result without notes per check. Real OneDrive was not part of it, and moments that need special timing rest on the automated Mac tests.
+The checklist covered, among others:
 
 1. Check Online, press Next Day at once, wait: the fields belong to the new date. Type a number, restart: it is on the new date only.
 2. Check Online and type in Pre-solds and a time field while it runs: both stay, and are there after a restart.
