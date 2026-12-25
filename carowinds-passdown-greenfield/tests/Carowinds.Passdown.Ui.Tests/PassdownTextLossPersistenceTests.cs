@@ -1,3 +1,6 @@
+using System.Text.Json;
+using Carowinds.Passdown.Application.Associate;
+using Carowinds.Passdown.Application.Changes;
 using Carowinds.Passdown.Ui.Tests.TestSupport;
 using static Carowinds.Passdown.Ui.Tests.TestSupport.PassdownDatabaseLab;
 
@@ -97,5 +100,45 @@ public sealed class PassdownTextLossPersistenceTests : IDisposable
         Assert.Equal(["Synthetic Ride"], restarted.ViewModel.Workspace!.EarlyRideTime.Rides);
         Assert.Equal("77", restarted.ViewModel.PreSoldsText);
         Assert.Empty(await restarted.Conflicts.ListAsync());
+    });
+
+    /// <summary>
+    /// Another computer's version lands in the database while the date is open (a direct write; the whole Personal Sync pass is in
+    /// <see cref="OpenEditorSyncProtectionTests"/>). It may be shown or become a conflict, but never disappear.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task AnImportedVersion_IsNeverOverwrittenWithoutAConflict(bool officialReloadBeforeTheEdit) => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await StartAsync();
+        await TypeAndSaveAsync(app, Day1, "1111", "Synthetic Day One");
+        var stored = (await app.Drafts.GetAsync(Day1))!;
+        var imported = AssociateDraftPayloadSerializer.Deserialize(stored.PayloadJson) with { PreSolds = 99, ProjectedAttendance = 4444 };
+        await app.Drafts.SaveAsync(stored with { PayloadJson = JsonSerializer.Serialize(imported) });
+
+        if (officialReloadBeforeTheEdit)
+        {
+            await app.ViewModel.HandleOfficialDataChangedAsync(new DataChange(DataChangeKind.OfficialData, Day1));
+            Assert.Equal(("99", "4,444"), (app.ViewModel.PreSoldsText, app.ViewModel.ProjectedAttendanceText));
+        }
+
+        app.ViewModel.OperationalNotesText = "Synthetic edit";
+        Assert.True(await app.ViewModel.FlushPendingAutosaveAsync());
+
+        var restarted = await StartAsync();
+        var after = (await StoredAsync(restarted, Day1))!;
+        Assert.Contains("Synthetic edit", JsonSerializer.Serialize(after));
+        var conflicts = await restarted.Conflicts.ListAsync();
+        if (officialReloadBeforeTheEdit)
+        {
+            Assert.Equal((99, 4444), (after.PreSolds, after.ProjectedAttendance));
+            Assert.Empty(conflicts);
+        }
+        else
+        {
+            var kept = AssociateDraftPayloadSerializer.Deserialize(Assert.Single(conflicts).RemotePayloadJson!);
+            Assert.Equal((99, 4444), (kept.PreSolds, kept.ProjectedAttendance));
+        }
     });
 }

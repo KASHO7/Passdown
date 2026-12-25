@@ -1222,12 +1222,13 @@ public partial class AssociateViewModel : ViewModelBase
             return;
         }
 
-        if (Workspace is { } current && current.OperatingDate == date && HasSameEditableOfficialContent(current, workspace))
+        if (Workspace is { } current && current.OperatingDate == date
+            && _draftBaseHash == workspace.DraftContentHash // else Personal Sync imported another version, which the fields do not show yet.
+            && HasSameEditableOfficialContent(current, workspace))
         {
             // Nothing an associate edits changed (only verification timestamps): swap the workspace in
             // without rebuilding the product rows, so focus and scroll position are left alone.
             Workspace = workspace;
-            _draftBaseHash = workspace.DraftContentHash;
             return;
         }
 
