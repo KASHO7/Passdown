@@ -54,23 +54,26 @@ would copy.
 | Edited, staged, new and ignored files of every worktree | yes | yes |
 | Project notes of Claude Code for this project | yes | yes |
 | Evidence, screenshots, logs, checklists in `artifacts/` | yes | yes |
-| Releases, test packages and other programs | no | yes |
+| ZIPs and programs in the release and test package folders | no | yes |
 
-**Left out of both**, and listed in `left-out.txt`: build output (`bin`, `obj`, ignored by Git); unpacked packages when the same content is in the ZIP beside them; links; other Git repositories inside
-the project (with a warning). By name, without being opened: possible keys and credentials, databases and memory dumps. By content: files with private key text. Not included at all: Git settings and
-hooks, commits that no branch, tag, stash or worktree holds, application data, packages of other tools, and anything outside the project. A name cannot show whether a screenshot or text contains
-work records: keep the backup private.
+**Left out of both**, and listed in `left-out.txt`: build output (`bin`, `obj`, ignored by Git); unpacked packages when the same content is in the ZIP beside them; links (their target is noted); Finder
+information; other Git repositories and submodules inside the project (with a warning). By name, without being opened: possible keys and credentials, databases and memory dumps. By content: files with
+private key text. The Git history is one piece, so nothing can be left out of it: a commit or stash that is not on GitHub and holds a key file or key text stops the backup; other sensitive names give a
+warning. **Not included and not listed:** Git settings and hooks, commits that no branch, tag, stash or worktree holds, executable marks of files, application data, packages of other tools, and anything
+outside the project. A name cannot show whether a screenshot or text contains work records: keep the backup private.
 
 **Safety.** The drive must be chosen and is refused when it is internal, a disk image, read-only, a plain folder, or too small. Each run makes one new folder, called `….INCOMPLETE` until every file
-was read back from the drive and compared, and the Git history was restored from it into a temporary folder. A failed or interrupted run leaves that folder and all earlier backups as they are. The
+was read back from the drive (not from memory) and compared, and the Git history was restored from it into a temporary folder. A failed or interrupted run leaves that folder and all earlier backups as they are. The
 program never lists other content of the drive and never deletes a backup; removing old ones is the owner's step (suggestion: keep the last three and one per release).
 
-**Check an old backup:** choose *Check the last finished backup again*, or `tools/project-backup.py verify "<backup folder>"`. **Restore:** the `README.txt` in the backup says how.
+**Check an old backup:** choose *Check the last finished backup again*, or `tools/project-backup.py verify "<backup folder>"`. For the first backup, made before this program, the result is
+*partly checked*: its files are compared, but it cannot prove that its list is complete. **Restore:** the `README.txt` in the backup says how.
 
 **Encryption.** The program says whether the drive is encrypted and never changes it. ExFAT drives are not. Recommended: a separate drive, or a separate encrypted APFS volume or partition, set up by the
 owner in Disk Utility, its password kept in a password manager and not on the drive. Never reformat a drive that holds something else. A second copy in another place protects against losing both.
 
-Each attempt is recorded on this computer (`backups.jsonl` beside the test records in `~/.cache/carowinds-passdown`); the storage report uses it to say whether the last verified backup is stale.
+Each attempt is recorded on this computer (`backups.jsonl` beside the test records in `~/.cache/carowinds-passdown`); the storage report uses it to say whether the last verified backups are
+stale. It compares branches, tags, stashes and dates in `artifacts/`, not edited files or notes.
 
 ## After changing the tools
 
@@ -78,4 +81,4 @@ Each attempt is recorded on this computer (`backups.jsonl` beside the test recor
 tools/storage-tools.selftest.py
 ```
 
-About 15 seconds, macOS only, with made-up repositories and virtual drives.
+About 20 seconds, macOS only, with made-up repositories and virtual drives.

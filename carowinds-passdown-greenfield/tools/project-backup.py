@@ -13,7 +13,7 @@ Each run makes ONE new folder on the drive, named ....INCOMPLETE until every fil
 from it. It never lists, opens, changes or deletes anything else there, never deletes an older backup, and changes nothing in the
 project. Files that look like keys, credentials or databases are left out without being opened. See docs/storage-and-backup.md.
 """
-import datetime, errno, fcntl, fnmatch, hashlib, json, os, plistlib, re, shutil, signal, subprocess, sys, tempfile, zipfile, zlib
+import ctypes, datetime, errno, fcntl, fnmatch, hashlib, json, os, plistlib, re, shutil, signal, subprocess, sys, tempfile, zipfile, zlib
 
 CHUNK = 1 << 22
 SPARE = 256 << 20                # kept free beside the calculated need
@@ -22,8 +22,14 @@ SECRET = ("*.pem", "*.key", "*.pfx", "*.p12", "*.p8", "*.snk", "*.jks", "*.keyst
           "id_ed25519*", ".env", ".env.*", "*.env", ".netrc", ".npmrc", ".git-credentials", "credentials*", "secrets*", ".mcp.json", "settings.local.json",
           "nuget.config")
 OPERATIONAL = ("*.db", "*.db-*", "*.sqlite", "*.sqlite-*", "*.sqlite3", "*.sqlite3-*", "*-wal", "*-shm", "*.dmp")
+KEY_FILES = ("*.pem", "*.key", "*.pfx", "*.p12", "*.p8", "*.snk", "*.jks", "*.keystore", "*.keychain*", "*.kdbx", "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*")
+PACKAGE_FOLDERS = ("releases", "release-candidates", "release-staging", "local-test", "updater-test", "updater-test-offline", "placement-sync-check",
+                   "placement-sync-preview")
 PROGRAMS = ("*.zip", "*.exe", "*.dll", "*.pdb", "*.so", "*.dylib", "*.nupkg", "*.pkg", "*.dmg")
 KEY_TEXT = re.compile(rb"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----(?:\\[nr]|\s)+[A-Za-z0-9+/=]{4}")
+
+
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 
 class Failure(Exception):
@@ -34,12 +40,23 @@ def matches(name, patterns):
     return any(fnmatch.fnmatchcase(name.lower(), p) for p in patterns)
 
 
-def git(folder, *arguments, data=None, binary=False):
+def has_key(block):
+    """Private key text, also as Windows writes it with two bytes per letter."""
+    return bool(KEY_TEXT.search(block) or (b"P\0R\0I\0V\0A\0T\0E" in block and KEY_TEXT.search(block.replace(b"\0", b""))))
+
+
+def git(folder, *arguments, data=None, binary=False, strict=False, index=None):
+    """strict: Git reports folders it cannot read only as a remark and still succeeds; here that ends the run."""
     environment = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     environment.update(GIT_OPTIONAL_LOCKS="0", LC_ALL="C")
+    if index:
+        environment["GIT_INDEX_FILE"] = index
     done = subprocess.run(["git", "-C", folder, *arguments], input=data, capture_output=True, env=environment)
     if done.returncode:
         raise Failure(f"git {arguments[0]}: {done.stderr.decode(errors='replace').strip()[-300:] or 'failed'}")
+    remarks = [x for x in done.stderr.decode(errors="replace").splitlines() if x.strip() and "in the working copy of" not in x]
+    if strict and remarks:
+        raise Failure("part of the project cannot be read: " + "; ".join(remarks[:3]))
     return done.stdout if binary else done.stdout.decode(errors="surrogateescape")
 
 
@@ -101,7 +118,7 @@ def encrypted(facts):
 
 class Plan:
     def __init__(self):
-        self.files, self.left_out, self.warnings, self.taken = [], [], [], set()
+        self.files, self.left_out, self.warnings, self.taken, self.deleted = [], [], [], set(), []
 
     def add(self, source, target, size):
         key = target.lower()     # most external drives do not tell upper and lower case apart
@@ -148,10 +165,10 @@ def consider(plan, source, target, relative, kind, ignored, cache, application="
     """Decides about one file. Anything not named here is copied."""
     name = os.path.basename(source)
     if name == ".DS_Store" or name.startswith("._"):
-        return
+        return plan.leave(target, "Finder information")
     try:
         if os.path.islink(source):
-            return plan.leave(target, "link, not followed")
+            return plan.leave(f"{target} -> {os.readlink(source)}", "link, not followed")
         if not os.path.isfile(source):
             return plan.leave(target, "not a normal file, or gone")
         size = os.path.getsize(source)
@@ -169,14 +186,12 @@ def consider(plan, source, target, relative, kind, ignored, cache, application="
         root = source[:len(source) - len(relative) + len(prefix) - 1]
         zips = unpacked_from(root, parts)
         if kind == "small":
-            if zips is not None or matches(name, PROGRAMS) or parts[0] in ("placement-sync-check", "placement-sync-preview"):
+            if zips is not None or (parts[0] in PACKAGE_FOLDERS and matches(name, PROGRAMS)):
                 return plan.leave(target, "program package (in the full backup)", size)
         elif zips and any((name, size, checksum(source)) in zip_contents(z, cache) for z in zips):
             return plan.leave(target, "unpacked copy; the same content is in its ZIP, which is copied", size)
     elif ignored and {"bin", "obj"} & set(relative.split(os.sep)[:-1]):
         return plan.leave(target, "build output, can be built again", size)
-    elif ignored and kind == "small" and matches(name, PROGRAMS):
-        return plan.leave(target, "program package (in the full backup)", size)
     plan.add(source, target, size)
 
 
@@ -203,16 +218,34 @@ def worktrees(start):
 def make_plan(top, trees, kind, notes):
     plan, cache = Plan(), {}
     registered = {os.path.realpath(t[0]) for t in trees}
-    for path, name, _, _, gone in trees:
-        if gone or not os.path.isdir(path):
+    for path, name, commit, _, gone in trees:
+        if gone and os.path.isdir(path):
+            plan.warnings.append(f"Git has lost its connection to the folder of worktree {name}; the files in it are NOT backed up: {path}")
+            plan.leave(f"files/{name}/", "worktree without its connection to Git")
+            continue
+        if not os.path.isdir(path):
             plan.warnings.append(f"worktree {name} is registered but its folder is missing; its branch is in the Git history")
             continue
         application = "carowinds-passdown-greenfield" if os.path.isdir(os.path.join(path, "carowinds-passdown-greenfield")) else ""
-        listed = lambda *a: [x for x in git(path, *a).split("\0") if x]
+        listed = lambda *a: [x for x in git(path, *a, strict=True).split("\0") if x]
         ignored = set(listed("ls-files", "-z", "-o", "-i", "--exclude-standard"))
-        changed = listed("diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", "HEAD")
+        changed = listed("diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", commit if commit and set(commit) != {"0"} else EMPTY_TREE)
+        # Git does not look for changes in files with these marks (skip-worktree, assume-unchanged), so they are always copied.
+        marked = [x[2:] for x in listed("ls-files", "-v", "-z") if x[0] == "S" or x[0].islower()]
+        marked = [x for x in marked if os.path.lexists(os.path.join(path, x))]
+        plan.deleted += [f"{name}\t{x}" for x in listed("ls-files", "-d", "-z")]
+        for entry in listed("ls-files", "-s", "-z"):
+            if entry.startswith("160000 "):
+                inner = entry.split("\t", 1)[1]
+                plan.warnings.append(f"another Git repository inside {name} (submodule) is NOT backed up: {inner}")
+                plan.leave(f"files/{name}/{inner}", "another Git repository")
+                changed = [x for x in changed if x != inner]
+        for staged in listed("diff", "--cached", "--name-only", "-z", "--no-renames", "--diff-filter=d"):
+            if matches(os.path.basename(staged), SECRET + OPERATIONAL):
+                plan.warnings.append(f"staged version not saved because of its name: files/{name}/{staged}")
+                plan.leave(f"files/{name}/{staged} (staged)", "may be a key, credentials or data (not opened)")
         # A file staged but then removed or edited exists only in the index; the staged patch keeps that version.
-        for relative in dict.fromkeys(changed + listed("ls-files", "-z", "-o")):
+        for relative in dict.fromkeys(changed + marked + listed("ls-files", "-z", "-o")):
             source = os.path.join(path, relative)
             if relative.endswith("/"):
                 if os.path.realpath(source) not in registered:
@@ -226,7 +259,9 @@ def make_plan(top, trees, kind, notes):
             for f in sorted(files):
                 source = os.path.join(folder, f)
                 relative = os.path.relpath(source, notes)
-                consider(plan, source, f"project-notes/{relative}", relative, kind, False, cache)
+                consider(plan, source, f"project-notes/{relative}", relative, kind, True, cache)
+    else:
+        plan.warnings.append("the project notes of Claude Code were not found and are NOT in this backup")
     return plan
 
 
@@ -241,8 +276,56 @@ def references(repository):
     return {parts[1]: parts[0] for parts in (line.split(" ") for line in lines) if len(parts) < 3 or not parts[2]}
 
 
-def write_bundle(top, trees, target, work):
-    """Bundles all refs, and also every stash entry and every commit a worktree stands on without a branch. The project is only read."""
+def wanted_refs(top, trees):
+    """All refs, every stash entry, and every commit a worktree stands on without a branch."""
+    refs = references(top)
+    refs.pop("refs/stash", None)
+    prefix, number = "refs/backup/", 1
+    while any(n.startswith(prefix) for n in refs):
+        number += 1
+        prefix = f"refs/backup-{number}/"
+    for number, commit in enumerate(git(top, "stash", "list", "--format=%H").split()):
+        refs[f"{prefix}stash-{number}"] = commit
+    for _, name, commit, branch, _ in trees:
+        if commit and not branch and set(commit) != {"0"}:
+            refs[f"{prefix}worktree-{name}"] = commit
+    if not refs:
+        raise Failure("the repository has no commits")
+    return refs
+
+
+def check_history(top, refs, plan):
+    """Everything in the history that is not known to be on GitHub: stops for keys, warns about other sensitive names."""
+    remote = [v for n, v in refs.items() if n.startswith("refs/remotes/")]
+    wanted = [v for n, v in refs.items() if not n.startswith("refs/remotes/")]
+    data = "\n".join(wanted + (["--not"] + remote if remote else [])) + "\n"
+    names = {}
+    for line in git(top, "rev-list", "--objects", "--stdin", data=data.encode()).splitlines():
+        value, _, name = line.partition(" ")
+        if name:
+            names[value] = name
+    for name in sorted(set(names.values())):
+        base = os.path.basename(name)
+        if matches(base, KEY_FILES):
+            raise Failure(f"unpublished Git history (a commit or stash) holds a file that looks like a key: {name}. It would be copied with the history; nothing was written")
+        if matches(base, SECRET + OPERATIONAL):
+            plan.warnings.append(f"the Git history holds, and the backup will hold, an unpublished file with this name: {name}")
+    kinds = git(top, "cat-file", "--batch-check=%(objecttype) %(objectname) %(objectsize)", data="".join(n + "\n" for n in names).encode())
+    blobs = [(k[1], int(k[2])) for k in (line.split() for line in kinds.splitlines()) if k[0] == "blob"]
+    group, amount = [], 0
+    for number, (value, size) in enumerate(blobs, 1):
+        group.append(value)
+        amount += size
+        if amount > 64 << 20 or number == len(blobs):
+            if has_key(git(top, "cat-file", "--batch", data="".join(v + "\n" for v in group).encode(), binary=True)):
+                found = next((names[v] for v in group if has_key(git(top, "cat-file", "blob", v, binary=True))), None)
+                if found:
+                    raise Failure(f"unpublished Git history (a commit or stash) holds private key text: {found}. It would be copied with the history; nothing was written")
+            group, amount = [], 0
+
+
+def write_bundle(top, refs, target, work):
+    """The project is only read: a helper repository in the temporary folder borrows its objects."""
     common = os.path.realpath(os.path.join(top, git(top, "rev-parse", "--git-common-dir").strip()))
     if os.path.exists(os.path.join(common, "shallow")):
         raise Failure("this repository holds only part of its history (shallow clone)")
@@ -250,23 +333,14 @@ def write_bundle(top, trees, target, work):
     git(work, "init", "-q", "--bare", helper)
     with open(os.path.join(helper, "objects", "info", "alternates"), "w") as stream:
         stream.write(os.path.join(common, "objects") + "\n")
-    refs = references(top)
-    refs.pop("refs/stash", None)
-    for number, commit in enumerate(git(top, "stash", "list", "--format=%H").split()):
-        refs[f"refs/backup/stash-{number}"] = commit
-    for _, name, commit, branch, _ in trees:
-        if commit and not branch and set(commit) != {"0"}:
-            refs[f"refs/backup/worktree-{name}"] = commit
-    if not refs:
-        raise Failure("the repository has no commits")
     git(helper, "update-ref", "--stdin", data="".join(f"create {n} {v}\n" for n, v in refs.items()).encode(errors="surrogateescape"))
     git(helper, "bundle", "create", "-q", target, "--all")
-    return refs
 
 
 def restore_history(bundle, refs, work):
     """Clones from the bundle on the drive into a temporary folder and compares. Returns the number of commits."""
     clone = os.path.join(work, "restored.git")
+    forget_cached(bundle)
     git(work, "clone", "-q", "--mirror", bundle, clone)
     git(clone, "fsck", "--full", "--no-dangling")
     restored = references(clone)
@@ -276,7 +350,57 @@ def restore_history(bundle, refs, work):
     return int(git(clone, "rev-list", "--all", "--count"))
 
 
+def staged_patch(path):
+    """Changes that were staged, independent of personal Git settings."""
+    return git(path, "diff", "--cached", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/",
+               "--", ".", *(f":(exclude,icase,glob)**/{p}" for p in SECRET + OPERATIONAL), binary=True)
+
+
+def check_patch(patch, commit, work):
+    """The patch on the drive must fit the commit in the restored history."""
+    clone, index = os.path.join(work, "restored.git"), os.path.join(work, "check.index")
+    git(clone, "read-tree", commit if commit and set(commit) != {"0"} else EMPTY_TREE, index=index)
+    git(clone, "apply", "--cached", "--check", patch, index=index)
+
+
 # ---- copying and proving ---------------------------------------------------------------------------------------------------
+
+def onto_drive(stream):
+    """Hands everything written so far to the drive itself (F_FULLFSYNC), as far as the drive supports it."""
+    stream.flush()
+    os.fsync(stream.fileno())
+    if sys.platform == "darwin":
+        try:
+            fcntl.fcntl(stream.fileno(), 51)
+        except OSError as error:
+            if error.errno not in (errno.ENOTSUP, errno.EINVAL, errno.ENOTTY):
+                raise
+
+
+def uncached(stream):
+    if sys.platform == "darwin":
+        fcntl.fcntl(stream.fileno(), 48, 1)     # F_NOCACHE
+
+
+def forget_cached(path):
+    """Makes macOS drop its copy of the file in memory, so that the next reading comes from the drive."""
+    size = os.path.getsize(path)
+    if not size or sys.platform != "darwin":
+        return
+    library = ctypes.CDLL(None, use_errno=True)
+    library.mmap.restype = ctypes.c_void_p
+    library.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int64]
+    library.msync.argtypes, library.munmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int], [ctypes.c_void_p, ctypes.c_size_t]
+    with open(path, "rb") as stream:
+        place = library.mmap(None, size, 1, 1, stream.fileno(), 0)      # PROT_READ, MAP_SHARED
+        if place in (None, ctypes.c_void_p(-1).value):
+            raise Failure(f"cannot check {path} on the drive: {os.strerror(ctypes.get_errno())}")
+        try:
+            if library.msync(place, size, 2):                           # MS_INVALIDATE
+                raise Failure(f"cannot check {path} on the drive: {os.strerror(ctypes.get_errno())}")
+        finally:
+            library.munmap(place, size)
+
 
 def copy_file(source, target):
     """Copies one file and returns its hash; None when it holds private key text, in which case nothing is written."""
@@ -285,39 +409,45 @@ def copy_file(source, target):
         with open(source, "rb") as reading:
             before, tail = os.fstat(reading.fileno()), b""
             block = reading.read(CHUNK)
-            if KEY_TEXT.search(block):
+            if has_key(block):
                 return None
             with open(target, "xb" if attempt == 0 else "wb") as writing:
+                uncached(writing)
                 while block:
                     value.update(block)
                     writing.write(block)
-                    tail, block = block[-200:], reading.read(CHUNK)
-                    if KEY_TEXT.search(tail + block[:CHUNK]):
+                    tail, block = block[-400:], reading.read(CHUNK)
+                    if has_key(tail + block):
                         writing.truncate(0)
                         break
                 else:
                     tail = None
-                writing.flush()
-                os.fsync(writing.fileno())
+                onto_drive(writing)
             if tail is not None and block:
                 os.remove(target)   # the file this very run has just begun
                 return None
             after = os.stat(source)
         if (before.st_size, before.st_mtime_ns, before.st_ino) == (after.st_size, after.st_mtime_ns, after.st_ino):
+            os.utime(target, ns=(before.st_atime_ns, before.st_mtime_ns))
             return value.hexdigest()
     raise Failure(f"{source} keeps changing while it is copied; close what is writing to it and start again")
 
 
 def read_hash(path):
+    forget_cached(path)
     value = hashlib.sha256()
     with open(path, "rb") as stream:
-        if hasattr(fcntl, "F_NOCACHE"):
-            fcntl.fcntl(stream.fileno(), fcntl.F_NOCACHE, 1)
-        elif sys.platform == "darwin":
-            fcntl.fcntl(stream.fileno(), 48, 1)  # read from the drive, not from memory
+        uncached(stream)
         while block := stream.read(CHUNK):
             value.update(block)
     return value.hexdigest()
+
+
+def list_line(value, name):
+    """One line as `shasum -c` reads it; a line break in a name is written as \\n behind a leading backslash."""
+    if "\n" in name:
+        return "\\" + value + "  " + name.replace("\\", "\\\\").replace("\n", "\\n") + "\n"
+    return f"{value}  {name}\n"
 
 
 def check_files(folder, say):
@@ -325,8 +455,13 @@ def check_files(folder, say):
     listed = {}
     try:
         with open(os.path.join(folder, "SHA256SUMS.txt"), encoding="utf-8", errors="surrogateescape", newline="\n") as stream:
-            for line in stream.read().split("\n")[:-1]:
-                value, separator, name = line.partition("  ")
+            lines = stream.read().split("\n")
+            if lines.pop():
+                raise Failure("the list SHA256SUMS.txt is damaged: its end is missing")
+            for line in lines:
+                value, separator, name = line.lstrip("\\").partition("  ")
+                if line.startswith("\\"):
+                    name = re.sub(r"\\(.)", lambda m: "\n" if m[1] == "n" else m[1], name)
                 if not re.fullmatch("[0-9a-f]{64}", value) or not separator or name.startswith("/") or ".." in name.split("/"):
                     raise Failure("the list SHA256SUMS.txt is damaged")
                 listed[name] = value
@@ -351,12 +486,13 @@ def check_files(folder, say):
 
 
 def verify(folder, say=print):
-    """Checks an existing backup. Reads only."""
+    """Checks an existing backup. Reads only. Returns True, or False when an older backup could be checked only in part."""
     folder = os.path.abspath(folder)
     if not os.path.isdir(folder):
         raise Failure(f"no backup folder at {folder}; is the drive connected?")
     if folder.endswith(".INCOMPLETE"):
         raise Failure("this backup was never finished")
+    sealed = check_seal(folder)
     listed = check_files(folder, say)
     bundles = [n for n in listed if "/" not in n and n.endswith(".bundle")]
     if len(bundles) != 1:
@@ -366,11 +502,55 @@ def verify(folder, say=print):
         with open(os.path.join(folder, "refs.txt"), encoding="utf-8", errors="surrogateescape") as stream:
             refs = dict(reversed(line.split(" ", 1)) for line in stream.read().splitlines())
     else:
+        sealed = False
         say("  this older backup has no list of branches; the history is checked without comparing it")
     with tempfile.TemporaryDirectory(prefix="passdown-restore-") as work:
         commits = restore_history(os.path.join(folder, bundles[0]), refs, work)
+        if "worktrees.txt" in listed:
+            with open(os.path.join(folder, "worktrees.txt"), encoding="utf-8", errors="surrogateescape") as stream:
+                for name, commit in (line.split("\t")[:2] for line in stream.read().splitlines()):
+                    if f"staged-{name}.patch" in listed:
+                        check_patch(os.path.join(folder, f"staged-{name}.patch"), commit, work)
+    if not sealed:
+        say("  this older backup does not say how many files it should have, so a shortened list would not be noticed")
     say(f"read back and equal: {len(listed)} files; Git history restored: {commits} commits")
-    return len(listed), commits
+    return sealed
+
+
+def seal(folder):
+    """Hash of the list; written into RESULT.txt and the record of this computer, so that a changed or shortened list shows."""
+    return "list SHA-256 " + read_hash(os.path.join(folder, "SHA256SUMS.txt"))
+
+
+def check_seal(folder):
+    try:
+        with open(os.path.join(folder, "RESULT.txt"), encoding="utf-8", errors="replace") as stream:
+            text = stream.read()
+    except OSError:
+        raise Failure("RESULT.txt is missing; this backup is not complete")
+    expected = [line for line in text.splitlines() if line.startswith("list SHA-256 ")]
+    known = [i.get("list") for i in read_record() if i.get("result") == "verified" and i.get("folder") == folder and i.get("list")]
+    if not os.path.isfile(os.path.join(folder, "SHA256SUMS.txt")):
+        raise Failure("the list SHA256SUMS.txt cannot be read: it is missing")
+    if (expected or known) and set(expected[-1:] + known[-1:]) != {seal(folder)}:
+        raise Failure("the list SHA256SUMS.txt is damaged: it is not the one that was written")
+    return bool(expected)
+
+
+def read_record():
+    found = []
+    try:
+        with open(os.path.join(state_folder(), "backups.jsonl"), encoding="utf-8", errors="replace") as stream:
+            for line in stream:
+                try:
+                    item = json.loads(line)
+                    item["folder"], item["result"]
+                    found.append(item)
+                except (ValueError, KeyError, TypeError):
+                    pass    # one damaged line must not hide the others
+    except OSError:
+        pass
+    return found
 
 
 def state_folder():
@@ -412,6 +592,8 @@ def back_up(kind, drive, start, facts_of=disk_facts, notes=None, now=None, ask=N
         notes = os.path.expanduser("~/.claude/projects/" + re.sub(r"[^A-Za-z0-9]", "-", top) + "/memory")
     print("Looking at the project ...", flush=True)
     plan = make_plan(top, trees, kind, notes)
+    original, refs = references(top), wanted_refs(top, trees)
+    check_history(top, refs, plan)
     summarize(plan, kind)
     if not encrypted(facts):
         print("  NOTE: this drive is not encrypted. Anyone who has it can read the backup.")
@@ -422,6 +604,8 @@ def back_up(kind, drive, start, facts_of=disk_facts, notes=None, now=None, ask=N
     print(f"  needs at most about {need / (1 << 30):.1f} GB; free on the drive: {free / (1 << 30):.1f} GB")
     if need > free:
         raise Failure("not enough space on the drive; nothing was written. Older backups are never deleted by this program")
+    if shutil.disk_usage(tempfile.gettempdir()).free < 3 * history + SPARE:
+        raise Failure("not enough space on this Mac for the test restore of the Git history; nothing was written")
     if plan_only:
         return None
     if ask and not ask():
@@ -448,9 +632,9 @@ def back_up(kind, drive, start, facts_of=disk_facts, notes=None, now=None, ask=N
             def write(name, content):
                 data = content.encode("utf-8", "surrogateescape")
                 with open(os.path.join(folder, name), "xb") as stream:
+                    uncached(stream)
                     stream.write(data)
-                    stream.flush()
-                    os.fsync(stream.fileno())
+                    onto_drive(stream)
                 sums[name] = hashlib.sha256(data).hexdigest()
 
             print("Copying ...", flush=True)
@@ -470,48 +654,56 @@ def back_up(kind, drive, start, facts_of=disk_facts, notes=None, now=None, ask=N
                     print(f"  copied {number} of {len(plan.files)}", flush=True)
             for path, name, _, _, gone in trees:
                 if not gone and os.path.isdir(path):
-                    patch = git(path, "diff", "--cached", "--binary", "--no-ext-diff", "--", ".",
-                                *(f":(exclude,icase,glob)**/{p}" for p in SECRET + OPERATIONAL), binary=True)
-                    if patch and KEY_TEXT.search(patch.replace(b"\n+", b"\n")):
+                    patch = staged_patch(path)
+                    if patch and has_key(patch.replace(b"\n+", b"\n")):
                         held.append(("contains private key text", f"staged-{name}.patch", 0))
                     elif patch:
                         write(f"staged-{name}.patch", patch.decode("utf-8", "surrogateescape"))
             print("Saving the Git history ...", flush=True)
-            refs = write_bundle(top, trees, os.path.join(folder, "history.bundle"), work)
+            write_bundle(top, refs, os.path.join(folder, "history.bundle"), work)
+            with open(os.path.join(folder, "history.bundle"), "rb") as stream:
+                onto_drive(stream)
             sums["history.bundle"] = read_hash(os.path.join(folder, "history.bundle"))
             write("refs.txt", "".join(f"{v} {n}\n" for n, v in sorted(refs.items())))
             write("worktrees.txt", "".join(f"{name}\t{commit}\t{branch or 'no branch'}\t{path}\n" for path, name, commit, branch, _ in trees))
-            write("left-out.txt", "".join(f"{why}\t{size}\t{target}\n" for why, target, size in sorted(plan.left_out + held)))
+            flat = lambda text: text.replace("\n", "\\n")
+            if plan.deleted:
+                write("deleted.txt", "".join(flat(x) + "\n" for x in sorted(plan.deleted)))
+            write("left-out.txt", "".join(f"{why}\t{size}\t{flat(target)}\n" for why, target, size in sorted(plan.left_out + held)))
             write("README.txt", README)
             with open(os.path.join(folder, "SHA256SUMS.txt"), "x", encoding="utf-8", errors="surrogateescape", newline="\n") as stream:
-                stream.writelines(f"{v}  {n}\n" for n, v in sorted(sums.items()))
-                stream.flush()
-                os.fsync(stream.fileno())
+                stream.writelines(list_line(v, n) for n, v in sorted(sums.items()))
+                onto_drive(stream)
             os.sync()
             print("Reading everything back from the drive ...", flush=True)
             listed = check_files(folder, say)
             if listed != sums:
                 raise Failure("the list on the drive is not the one that was written")
             commits = restore_history(os.path.join(folder, "history.bundle"), refs, work)
-            if references(top) != {n: v for n, v in refs.items() if not n.startswith("refs/backup/")} | ({"refs/stash": refs["refs/backup/stash-0"]} if "refs/backup/stash-0" in refs else {}):
-                raise Failure("a branch changed while the backup ran; start again when nothing else works on the project")
+            for _, name, commit, _, _ in trees:
+                if f"staged-{name}.patch" in listed:
+                    check_patch(os.path.join(folder, f"staged-{name}.patch"), commit, work)
+            if references(top) != original or worktrees(start) != trees or wanted_refs(top, trees) != refs:
+                raise Failure("a branch, stash or worktree changed while the backup ran; start again when nothing else works on the project")
             say(f"{kind} backup of {now:%Y-%m-%d %H:%M}: {copied} project files; {len(listed)} files read back and equal; Git history restored from the drive: {len(refs)} refs, {commits} commits")
             for why, target, _ in held:
                 say(f"left out, {why}: {target}")
             for warning in plan.warnings:
                 say("WARNING: " + warning)
             with open(os.path.join(folder, "RESULT.txt"), "x", encoding="utf-8") as stream:
-                stream.write("\n".join(text) + "\nRESULT: VERIFIED\n")
-                stream.flush()
-                os.fsync(stream.fileno())
+                sealed = seal(folder)
+                stream.write("\n".join(text) + f"\n{sealed}\nRESULT: VERIFIED\n")
+                onto_drive(stream)
             if os.path.lexists(final):
                 raise Failure("a backup with the final name appeared meanwhile")
+            for name in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+                signal.signal(name, signal.SIG_IGN)     # the last moment: finished, so it must also be recorded as finished
             os.rename(folder, final)
             os.sync()
             if not os.path.isfile(os.path.join(final, "RESULT.txt")):
                 raise Failure("the finished backup cannot be found under its final name")
         outcome = "verified"
-        record(**base, result=outcome, files=len(listed), commits=commits, refs={n: v for n, v in refs.items() if not n.startswith("refs/backup/")}, warnings=len(plan.warnings))
+        record(**base, result=outcome, files=len(listed), commits=commits, list=sealed, refs=original, warnings=len(plan.warnings))
         return final
     except KeyboardInterrupt:
         outcome = "interrupted"
@@ -531,14 +723,15 @@ LEFTOVER = "This backup is NOT usable. What was copied stays in a folder ending 
 README = """Backup of the Passdown project, made by tools/project-backup.py.
 
 history.bundle   the complete Git history:    git clone --mirror history.bundle passdown.git
-                 refs/backup/... hold stashes and worktree commits without a branch
+                 refs/backup/... hold stashes and worktree commits without a branch (refs/backup-2/... if that name was in use)
 files/           files Git does not hold, and edited files, one folder per worktree
 staged-*.patch   changes that were staged:    git apply --index <file>
 project-notes/   working notes
+deleted.txt      files that were deleted without a commit (only when there were any)
 worktrees.txt    which worktree stood on which commit;   left-out.txt   what is not here, and why
 
 Check every file:   shasum -a 256 -c SHA256SUMS.txt
-Only a folder with RESULT.txt and without .INCOMPLETE in its name is complete.
+Executable marks of files are not kept. Only a folder with RESULT.txt and without .INCOMPLETE in its name is complete.
 The backup may contain work records: keep it private.
 """
 
@@ -560,21 +753,18 @@ def interactive(start):
     what = choose("What do you want to do?", ["Small backup: history, unpublished work, notes, evidence (before a merge or cleanup)",
                                               "Full backup: the same and all packages (after a release)", "Check the last finished backup again"])
     if what == 2:
-        try:
-            with open(os.path.join(state_folder(), "backups.jsonl"), encoding="utf-8") as stream:
-                folders = [i["folder"] for i in map(json.loads, stream) if i["result"] == "verified"]
-        except (OSError, ValueError, KeyError):
-            folders = []
+        folders = [i["folder"] for i in read_record() if i["result"] == "verified"]
         if not folders:
             raise Failure("no finished backup is on record on this computer")
         print(f"Checking {folders[-1]} ...", flush=True)
-        verify(folders[-1])
-        return
+        return verify(folders[-1])
     drives = external_drives()
     if not drives:
         raise Failure("no external drive is connected; nothing was written")
     chosen = choose("Which drive?", [f"{os.path.basename(m)}: {f.get('FilesystemName') or f.get('FilesystemType')}, {'encrypted' if encrypted(f) else 'NOT encrypted'}" for m, f in drives])
-    print("\nBackup folder: " + str(back_up(("small", "full")[what], drives[chosen][0], start, ask=lambda: input("\nType yes to start: ").strip().lower() == "yes")))
+    made = back_up(("small", "full")[what], drives[chosen][0], start, ask=lambda: input("\nType yes to start: ").strip().lower() == "yes")
+    print("\nBackup folder: " + str(made))
+    return True
 
 
 def main(arguments):
@@ -585,21 +775,25 @@ def main(arguments):
     start = os.path.dirname(os.path.abspath(__file__))
     try:
         if not arguments:
-            interactive(start)
+            complete = interactive(start)
         elif arguments[0] == "verify" and len(arguments) == 2:
-            verify(arguments[1])
+            complete = verify(arguments[1])
         elif arguments[0] in ("small", "full") and arguments[1:2] == ["--to"] and len(arguments) in (3, 4) and arguments[3:] in ([], ["--plan"]):
             made = back_up(arguments[0], arguments[2], start, plan_only=arguments[3:] == ["--plan"])
             if made is None:
                 print("\nPlan only: nothing was written.")
                 return 0
             print("\nBackup folder: " + made)
+            complete = True
         else:
             print(__doc__)
             return 2
     except (Failure, OSError, KeyboardInterrupt, EOFError) as problem:
         print(f"\nRESULT: FAILED - {problem if str(problem) else 'interrupted; nothing was finished'}")
         return 1
+    if not complete:
+        print("RESULT: PARTLY CHECKED - everything on its list is there and equal, but this older backup cannot prove that the list is complete")
+        return 0
     print("RESULT: OK - complete and verified")
     return 0
 

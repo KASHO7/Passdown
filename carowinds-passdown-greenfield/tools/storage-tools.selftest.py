@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks tools/storage-report.py and tools/project-backup.py with made-up files, repositories and a small virtual drive.
 
-  tools/storage-tools.selftest.py      macOS, about 15 seconds; never touches a real external drive or the real project files
+  tools/storage-tools.selftest.py      macOS, about 20 seconds; never touches a real external drive or the real project files
 """
 import concurrent.futures, contextlib, datetime, hashlib, importlib.util, io, json, os, plistlib, shutil, subprocess, sys, tempfile, unittest, zipfile
 from unittest import mock
@@ -60,7 +60,7 @@ class Base(unittest.TestCase):
         self.addCleanup(holder.cleanup)
         self.work = holder.name
         self.state = os.path.join(self.work, "state")
-        patch = mock.patch.dict(os.environ, CAROWINDS_STATE_DIR=self.state, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
+        patch = mock.patch.dict(os.environ, CAROWINDS_STATE_DIR=self.state, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null", HOME=self.work)
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -206,7 +206,7 @@ class Report(Base):
         copy = os.path.join(self.work, "copy")
         write(copy + "/f", b"z" * MB)
         write(self.app + "/artifacts/maintenance/temporary-copies.tsv", "# date\ttask\tpath\tkind\n"
-              f"2026-01-01\ttest\t{copy}\tcopy\n2026-01-01\tgone\t{self.work}/gone\tcopy\n2026-01-01\thome\t{os.path.expanduser('~')}/Documents\tcopy\nnonsense\n")
+              f"2026-01-01\ttest\t{copy}\tcopy\n2026-01-01\tgone\t{self.work}/gone\tcopy\n2026-01-01\thome\t/Users/Shared/Documents\tcopy\nnonsense\n")
         real, walked = report.walk, []
         with mock.patch.object(report, "walk", side_effect=lambda f, *a, **k: walked.append(f) or real(f, *a, **k)):
             shown = self.output()
@@ -214,6 +214,14 @@ class Report(Base):
         self.assertIn("test: " + copy, shown)
         self.assertIn("line 4 is outside", shown)
         self.assertIn("line 5 is not understood", shown)
+
+    def test_single_dump_file_in_the_inventory(self):
+        self.project()
+        dump = write(self.work + "/hang.dmp", os.urandom(80 * MB))
+        write(self.app + "/artifacts/maintenance/temporary-copies.tsv", f"2026-01-01\ttest\t{dump}\tdump\tnote\n")
+        shown = self.output()
+        self.assertRegex(shown, r"dump +0\.1 allocated, +0\.1 recoverable")
+        self.assertRegex(shown, r"0\.1  " + dump)
 
     def test_unreadable_folder_is_named(self):
         self.project()
@@ -226,17 +234,20 @@ class Report(Base):
         now = datetime.datetime(2026, 6, 1, 12)
         refs = {"refs/heads/main": "1"}
         good = dict(time="2026-05-30T12:00:00", kind="full", folder="/Volumes/gone/b", result="verified", refs=refs)
-        say = lambda last, ok, r=refs: " | ".join(report.describe_backup(last, ok, r, [], now))
+        say = lambda last, ok, r=refs: " | ".join(report.describe_backup(last, {"full": ok} if ok else {}, r, [], now))
         self.assertIn("UNAVAILABLE", say(None, None))
-        self.assertIn("current", say(good, good))
-        self.assertIn("1 branches or tags", say(good, good, {**refs, "refs/heads/new": "2"}))
+        self.assertIn("unchanged since", say(good, good))
+        both = " | ".join(report.describe_backup(good, {"full": {**good, "time": "2026-03-31T12:00:00"}, "small": {**good, "kind": "small"}}, refs, [], now))
+        self.assertIn("full, 2026-03-31 12:00, b: STALE", both)
+        self.assertIn("small, 2026-05-30 12:00, b: branches", both)
+        self.assertIn("1 branches, tags or stashes", say(good, good, {**refs, "refs/heads/new": "2"}))
         self.assertIn("62 days old", say(good, {**good, "time": "2026-03-31T12:00:00"}))
         for result in ("failed", "interrupted", "started"):
             self.assertIn(result.upper() + ", not a usable", say({**good, "result": result}, good))
         path, problems = write(self.work + "/r.jsonl", json.dumps(good) + "\nbroken\n[]\n"), []
-        self.assertEqual((good, good), report.read_backups(path, problems))
+        self.assertEqual((good, {"full": good}), report.read_backups(path, problems))
         self.assertEqual(2, len(problems))
-        self.assertEqual((None, None), report.read_backups(self.work + "/none", []))
+        self.assertEqual((None, {}), report.read_backups(self.work + "/none", []))
 
 
 # ---- backup ----------------------------------------------------------------------------------------------------------------
@@ -336,6 +347,147 @@ class Backup(Base):
         self.assertFalse(any(b"SECRET-CONTENT" in read(os.path.join(made, f)) for f in self.files(made)))
         self.assertIn("staged-main-folder.patch", text(made + "/left-out.txt"))
 
+    def names(self, made):
+        return text(made + "/SHA256SUMS.txt")
+
+    def test_unreadable_folder_stops_the_run(self):
+        write(self.app + "/artifacts/locked/unique.txt", "unique")
+        os.chmod(self.app + "/artifacts/locked", 0)
+        self.addCleanup(os.chmod, self.app + "/artifacts/locked", 0o700)
+        self.refused("cannot be read", self.make, Drive(self))
+
+    def test_marked_deleted_and_odd_files(self):
+        for name in ("m1.cs", "m2.cs", "gone.cs"):
+            write(f"{self.app}/src/{name}", "one")
+        self.git("add", self.app + "/src/m1.cs", self.app + "/src/m2.cs", self.app + "/src/gone.cs")
+        self.git("commit", "-qm", "more", "--", self.app + "/src/m1.cs", self.app + "/src/m2.cs", self.app + "/src/gone.cs")
+        self.git("update-index", "--skip-worktree", self.app + "/src/m1.cs")
+        self.git("update-index", "--assume-unchanged", self.app + "/src/m2.cs")
+        write(self.app + "/src/m1.cs", "edited"), write(self.app + "/src/m2.cs", "edited")
+        os.remove(self.app + "/src/gone.cs")
+        write(self.app + "/src/line\nbreak.txt", "odd")
+        write(self.app + "/src/credentials-x.cs", "staged only")
+        self.git("add", self.app + "/src/credentials-x.cs")
+        os.remove(self.app + "/src/credentials-x.cs")
+        made = self.make(Drive(self), "small")
+        self.assertIn("src/m1.cs", self.names(made)), self.assertIn("src/m2.cs", self.names(made))
+        self.assertIn("line\\nbreak.txt", self.names(made))
+        self.assertIn("src/gone.cs", text(made + "/deleted.txt"))
+        self.assertIn("credentials-x.cs", text(made + "/RESULT.txt"))
+        self.assertNotIn(b"staged only", read(made + "/staged-main-folder.patch"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(backup.verify(made))
+        run("shasum", "-a", "256", "-c", "SHA256SUMS.txt", cwd=made)
+
+    def test_worktree_without_commits(self):
+        self.git("worktree", "add", "-q", "--orphan", "-b", "empty", self.app + "/.claude/worktrees/empty")
+        write(self.app + "/.claude/worktrees/empty/first.txt", "first")
+        self.assertIn("files/empty/first.txt", self.names(self.make(Drive(self), "small")))
+
+    def test_what_is_not_saved_is_said(self):
+        other = self.app + "/.claude/worktrees/other"
+        self.git("worktree", "add", "-q", "-b", "other", other)
+        self.git("worktree", "add", "-q", "-b", "third", self.app + "/.claude/worktrees/third")
+        write(other + "/unique.txt", "unique")
+        os.remove(other + "/.git")
+        shutil.rmtree(self.app + "/.claude/worktrees/third")
+        run("git", "init", "-q", self.work + "/sub")
+        self.git("commit", "-q", "--allow-empty", "-m", "sub", at=self.work + "/sub")
+        self.git("-c", "protocol.file.allow=always", "submodule", "add", "-q", self.work + "/sub", "module")
+        self.notes += "-missing"
+        result = text(self.make(Drive(self), "small") + "/RESULT.txt")
+        for words in ("lost its connection", "folder is missing", "(submodule) is NOT", "notes of Claude Code were not found"):
+            self.assertIn(words, result)
+
+    def test_personal_git_settings_do_not_spoil_the_patch(self):
+        for name, value in (("diff.noprefix", "true"), ("color.ui", "always"), ("diff.up.textconv", "tr a-z A-Z <")):
+            self.git("config", name, value)
+        write(self.top + "/.git/info/attributes", "*.cs diff=up\n")
+        made = self.make(Drive(self), "small")
+        self.assertIn("staged version", text(made + "/staged-main-folder.patch"))
+        with mock.patch.object(backup, "staged_patch", return_value=b"diff --git a/x b/x\nnot a patch\n"):
+            self.refused("git apply", self.make, Drive(self, 61))
+
+    def test_keys_in_unpublished_history_stop_the_run(self):
+        drive = Drive(self)
+        write(self.app + "/src/signing2.pem", "SECRET-CONTENT")
+        self.git("stash", "-q", "-u", "--", self.app + "/src/signing2.pem")
+        self.refused("looks like a key", self.make, drive)
+        self.git("stash", "drop", "-q")
+        for content in ("x\n" + KEY + "QUJDREVG\n", ("x\n" + KEY + "QUJDREVG\n").encode("utf-16")):
+            write(self.app + "/src/innocent.txt", content)
+            self.git("stash", "-q", "-u", "--", self.app + "/src/innocent.txt")
+            self.refused("private key text", self.make, drive)
+            self.git("stash", "drop", "-q")
+        self.assertEqual([], [n for n in os.listdir(drive.path) if not n.startswith(".")])
+
+    def test_backup_of_a_restored_project(self):
+        self.git("update-ref", "refs/backup/stash-0", "HEAD")
+        refs = text(self.make(Drive(self), "small") + "/refs.txt")
+        self.assertIn("refs/backup/stash-0", refs)
+        self.assertIn("refs/backup-2/stash-1", refs)
+
+    def test_changed_file_beside_its_zip_is_copied(self):
+        changed = self.app + "/artifacts/local-test/WITH-ZIP/publish/app.exe"
+        write(changed, b"PROGRAM" * 1000)       # same name and size as in the ZIP
+        self.assertIn("WITH-ZIP/publish/app.exe", self.names(self.make(Drive(self))))
+
+    def test_reading_back_comes_from_the_drive(self):
+        drive = Drive(self)
+        for number, action in enumerate((backup.copy_file, shutil.copyfile)):       # as the program writes, and as Git writes
+            data = os.urandom(MB)
+            source, target = write(f"{self.work}/data{number}", data), f"{drive.path}/data{number}"
+            action(source, target)
+            os.sync()
+            self.assertEqual(hashlib.sha256(data).hexdigest(), backup.read_hash(target))
+            self.assertEqual(data, read(target))            # now surely in memory
+            place = read(drive.image).find(data[:4096])
+            self.assertGreater(place, 0)
+            with open(drive.image, "r+b") as stream:
+                stream.seek(place)
+                stream.write(b"damaged!")
+            self.assertNotEqual(hashlib.sha256(data).hexdigest(), backup.read_hash(target))
+
+    def test_every_proof_is_needed(self):
+        drive, real_check, real_stat, real_git, calls = Drive(self), backup.check_files, os.stat, backup.git, []
+        with mock.patch.object(backup, "check_files", side_effect=lambda f, s: dict(list(real_check(f, s).items())[1:])):
+            self.refused("not the one that was written", self.make, drive)
+
+        def other_drive(path, *a, **k):
+            info = real_stat(path, *a, **k)
+            calls.append(path)
+            return mock.Mock(st_dev=-1) if path == drive.path and calls.count(path) > 6 else info
+        with mock.patch.object(backup.os, "stat", side_effect=other_drive):
+            self.refused("disconnected", self.make, drive)
+
+        def broken(folder, *a, **k):
+            if a[0] == "fsck":
+                raise backup.Failure("git fsck: broken")
+            return real_git(folder, *a, **k)
+        with mock.patch.object(backup, "git", side_effect=broken):
+            self.refused("git fsck", self.make, drive)
+
+    def test_older_backup_is_only_partly_checked(self):
+        made = self.make(Drive(self), "small")
+        os.remove(self.state + "/backups.jsonl")
+        lines = [x for x in text(made + "/SHA256SUMS.txt").splitlines(True) if "refs.txt" not in x]
+        write(made + "/SHA256SUMS.txt", "".join(lines))
+        write(made + "/RESULT.txt", "RESULT: OK\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertFalse(backup.verify(made))
+        os.remove(made + "/RESULT.txt")
+        self.refused("RESULT.txt is missing", backup.verify, made)
+
+    def test_interrupt_at_the_last_moment(self):
+        drive, real = Drive(self), os.rename
+
+        def rename(a, b):
+            real(a, b)
+            os.kill(os.getpid(), backup.signal.SIGINT)
+        with mock.patch.object(backup.os, "rename", side_effect=rename):
+            self.assertTrue(os.path.isdir(self.make(drive, "small")))
+        self.assertEqual(["started", "verified"], self.results())
+
     def test_key_text_far_inside_a_file(self):
         for place in (0, backup.CHUNK - 10, backup.CHUNK + 5):
             source, target = write(self.work + "/big.txt", b"." * place + KEY.encode() + b"QUJDREVG"), self.work + "/target.txt"
@@ -410,19 +562,17 @@ class Backup(Base):
                 self.failing(drive, words, first)
         real_bundle = backup.write_bundle
 
-        def forget(top, trees, target, work):
-            return {**real_bundle(top, trees, target, work), "refs/heads/lost": "0" * 40}
+        def forget(top, refs, target, work):
+            real_bundle(top, {n: v for n, v in refs.items() if n != "refs/heads/side"}, target, work)
 
-        def cut(top, trees, target, work):
-            refs = real_bundle(top, trees, target, work)
+        def cut(top, refs, target, work):
+            real_bundle(top, refs, target, work)
             os.truncate(target, os.path.getsize(target) - 30)
-            return refs
 
-        def commit(top, trees, target, work):
-            refs = real_bundle(top, trees, target, work)
+        def commit(top, refs, target, work):
+            real_bundle(top, refs, target, work)
             self.git("branch", "while-running")
-            return refs
-        for words, action in (("not complete", forget), ("git clone", cut), ("a branch changed", commit)):
+        for words, action in (("not complete", forget), ("git clone", cut), ("changed while the backup ran", commit)):
             with mock.patch.object(backup, "write_bundle", side_effect=action):
                 self.failing(drive, words, first)
         self.assertEqual(["started", "verified"] + ["started", "failed"] + ["started", "interrupted"] + ["started", "failed"] * 4, self.results())
@@ -462,6 +612,10 @@ class Backup(Base):
         write(shot, data)
         with contextlib.redirect_stdout(io.StringIO()):
             backup.verify(made)
+        whole = text(made + "/SHA256SUMS.txt")
+        for shorter in (whole[:-20], "".join(whole.splitlines(True)[:-1])):
+            write(made + "/SHA256SUMS.txt", shorter)
+            self.refused("damaged", backup.verify, made)
         write(made + "/SHA256SUMS.txt", "nonsense\n")
         self.refused("damaged", backup.verify, made)
         os.remove(made + "/SHA256SUMS.txt")

@@ -23,7 +23,7 @@ LARGE = GB                       # a single file worth naming
 WARN_FREE, WARN_PROJECT, WARN_COPIES, WARN_DAYS = 40 * GB, 20 * GB, 2, 30
 TEMPORARY = ("copy", "dump", "build", "unpacked")
 LABELS = {
-    "copy": "Temporary test copies (inventory)", "dump": "Memory dumps", "build": "Build output (bin, obj)",
+    "copy": "Temporary items in the inventory", "dump": "Memory dumps", "build": "Build output (bin, obj)",
     "unpacked": "Unpacked packages that also have a ZIP", "packages": "Release and test packages", "evidence": "Evidence and other artifacts",
     "worktrees": "Source of the extra worktrees", "git": "Git history", "source": "Source and documents of the main folder"}
 
@@ -59,6 +59,15 @@ class Entry:
     __slots__ = ("path", "group", "apparent", "allocated", "private", "family", "members", "links", "changed")
 
 
+def measure(path, group, info):
+    entry, facts = Entry(), clone_facts(path)
+    entry.path, entry.group, entry.changed = path, group, info.st_mtime
+    entry.apparent, entry.allocated = info.st_size, info.st_blocks * 512
+    entry.links = (info.st_dev, info.st_ino, info.st_nlink)
+    entry.private, entry.family, entry.members = facts or (None, None, None)
+    return entry
+
+
 def walk(folder, group_of, entries, problems, skip=()):
     """Collects every file below folder. Links are not followed and other disks are not entered."""
     try:
@@ -84,12 +93,7 @@ def walk(folder, group_of, entries, problems, skip=()):
                 if child.path not in skip and info.st_dev == device:
                     stack.append(child.path)
             elif stat.S_ISREG(info.st_mode):
-                entry, facts = Entry(), clone_facts(child.path)
-                entry.path, entry.group, entry.changed = child.path, group_of(child.path), info.st_mtime
-                entry.apparent, entry.allocated = info.st_size, info.st_blocks * 512
-                entry.links = (info.st_dev, info.st_ino, info.st_nlink)
-                entry.private, entry.family, entry.members = facts or (None, None, None)
-                entries.append(entry)
+                entries.append(measure(child.path, group_of(child.path), info))
 
 
 Total = collections.namedtuple("Total", "files apparent allocated once recoverable unknown")
@@ -204,8 +208,8 @@ def read_inventory(path, top, problems):
 
 
 def read_backups(path, problems):
-    """Newest attempt and newest verified backup, from the record the backup program writes."""
-    last = verified = None
+    """Newest attempt, and the newest verified backup of each kind, from the record the backup program writes."""
+    last, verified = None, {}
     try:
         with open(path, encoding="utf-8") as stream:
             for line in stream:
@@ -218,7 +222,7 @@ def read_backups(path, problems):
                     continue
                 last = item
                 if item["result"] == "verified":
-                    verified = item
+                    verified[item["kind"]] = item
     except FileNotFoundError:
         pass
     except (OSError, UnicodeDecodeError) as error:
@@ -227,26 +231,28 @@ def read_backups(path, problems):
 
 
 def describe_backup(last, verified, refs, entries, now):
-    if verified is None:
-        lines = ["UNAVAILABLE: no verified backup is on record on this computer"]
-    else:
-        made = datetime.datetime.fromisoformat(verified["time"])
+    """Compares only what is cheap and certain: branches, tags, newest stash, and the dates of files in artifacts."""
+    lines = [] if verified else ["UNAVAILABLE: no verified backup is on record on this computer"]
+    for kind in sorted(verified):
+        item = verified[kind]
+        made = datetime.datetime.fromisoformat(item["time"])
         days = (now - made).days
         reasons = [f"{days} days old"] if days > WARN_DAYS else []
-        saved = verified.get("refs")
+        saved = item.get("refs")
         if not isinstance(saved, dict):
             reasons.append("branches of that backup unknown")
         else:
-            differing = [name for name, value in refs.items() if saved.get(name) != value]
+            differing = {n for n in set(refs) | set(saved) if n.startswith(("refs/heads/", "refs/tags/", "refs/stash")) and saved.get(n) != refs.get(n)}
             if differing:
-                reasons.append(f"{len(differing)} branches or tags are new or changed since")
+                reasons.append(f"{len(differing)} branches, tags or stashes changed since")
         newer = sum(e.group in ("evidence", "packages") and e.changed > made.timestamp() for e in entries)
         if newer:
             reasons.append(f"{newer} files in artifacts are newer")
-        lines = [f"{verified['kind']}, {made:%Y-%m-%d %H:%M}, {os.path.basename(verified['folder'])}",
-                 "STALE: " + "; ".join(reasons) if reasons else "current: branches and artifacts unchanged since"]
-        lines.append("the drive itself was not looked at")
-    if last is not None and last is not verified and last["result"] != "verified":
+        lines.append(f"{kind}, {made:%Y-%m-%d %H:%M}, {os.path.basename(item['folder'])}: " + ("STALE: " + "; ".join(reasons) if reasons else
+                     "branches, stashes and artifacts unchanged since"))
+    if verified:
+        lines.append("not compared: edited files, project notes and the drive itself")
+    if last is not None and last["result"] != "verified":
         lines.append(f"newest attempt, {last['time'][:16].replace('T', ' ')}: {last['result'].upper()}, not a usable backup")
     return lines
 
@@ -288,8 +294,11 @@ def report(start, now=None):
         if path.startswith(os.path.realpath(top) + os.sep):
             continue  # already in the project
         before = len(entries)
+        group = lambda p: "dump" if p.endswith(".dmp") or kind == "dump" else "copy"
         if os.path.isdir(path):
-            walk(path, lambda p: "dump" if p.endswith(".dmp") else "copy", entries, problems)
+            walk(path, group, entries, problems)
+        elif os.path.isfile(path):
+            entries.append(measure(path, group(path), os.lstat(path)))
         copies.append((date, task, path, kind, total(entries[before:])))
 
     disk = os.statvfs(top)
@@ -313,7 +322,7 @@ def report(start, now=None):
     gain = total(removable)
     print(f"\nRecoverable from temporary copies, dumps, build output and unpacked packages together: about {size(gain.recoverable)}")
     print("(an estimate, not a permission: every deletion needs the owner's approval)")
-    print("\nTemporary test copies in the inventory")
+    print("\nTemporary items in the inventory")
     for date, task, path, kind, t in copies:
         print(f"  {date}  {kind:<5} {size(t.allocated):>5} allocated, {size(t.recoverable):>4} recoverable  {task}: {path}")
     if not copies:
@@ -324,10 +333,10 @@ def report(start, now=None):
         print(f"  {size(e.allocated)}  {e.path}")
     if not large:
         print("  none")
-    refs = dict(reversed(line.split(" ", 1)) for line in git(top, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/tags").splitlines())
+    refs = dict(reversed(line.split(" ", 1)) for line in git(top, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/tags", "refs/stash").splitlines())
     last, verified = read_backups(os.path.join(state_folder(), "backups.jsonl"), problems)
     status = describe_backup(last, verified, refs, entries, now)
-    print("\nLast verified backup")
+    print("\nLast verified backups")
     for line in status:
         print("  " + line)
 
@@ -339,7 +348,7 @@ def report(start, now=None):
         warnings.append("memory dumps or files above 1 GB exist")
     if sum(kind == "copy" for _, _, _, kind, _ in copies) > WARN_COPIES:
         warnings.append("more than two temporary test copies exist")
-    if any(line.startswith(("STALE", "UNAVAILABLE")) for line in status):
+    if any("STALE:" in line or "UNAVAILABLE" in line for line in status):
         warnings.append("the backup is stale or not on record")
     print("\nWarnings: " + ("; ".join(warnings) if warnings else "none"))
     print("\nLimits of this report")
