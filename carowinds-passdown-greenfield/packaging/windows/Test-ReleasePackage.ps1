@@ -91,14 +91,16 @@ else {
 }
 
 function Read-Bytes($source) {
+    # The leading commas matter: without them PowerShell sends the array through the pipeline one byte at a time
+    # (164 MB of boxed bytes per package), which took most of the validation time.
     if ($source -is [IO.FileInfo]) {
-        return [IO.File]::ReadAllBytes($source.FullName)
+        return , [IO.File]::ReadAllBytes($source.FullName)
     }
     $stream = $source.Open()
     try {
         $memory = New-Object IO.MemoryStream
         $stream.CopyTo($memory)
-        return $memory.ToArray()
+        return , $memory.ToArray()
     }
     finally {
         $stream.Dispose()

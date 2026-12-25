@@ -45,6 +45,16 @@ public class ReleasePackageValidationTests
     }
 
     [Fact]
+    public void WindowsPackagingScript_ReturnsFileBytesAsOneArray()
+    {
+        // Without the comma PowerShell unrolls the array byte by byte: validation takes over ten times longer and an empty file crashes it.
+        var script = File.ReadAllText(Path.Combine(ReleasePackageValidator.RepositoryRoot, "packaging", "windows", "Test-ReleasePackage.ps1"));
+
+        Assert.Contains("return , [IO.File]::ReadAllBytes(", script);
+        Assert.Contains("return , $memory.ToArray()", script);
+    }
+
+    [Fact]
     public void CleanRelease_HasNoViolations()
     {
         Assert.Empty(ReleasePackageValidator.Load().Validate(CleanRelease()));
