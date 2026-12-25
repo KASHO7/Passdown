@@ -33,8 +33,13 @@ dotnet run -c Release --project tools/visual-fixtures -- <outDir> [label] [scena
 **Memory (Phase 35G).** Every scenario creates a full app window. A single process that renders many scenarios keeps
 growing: the first full four-size run reached about 18 GB. A fresh appearance controller per scenario removed the
 largest cause (closed windows held by a shared controller), but one process still reached about 5.8 GB after 223
-captures. For large runs start **one process per scenario** (the scenario filter is a substring) and watch memory, for
-example:
+captures, because all controllers subscribed to one shared simulated appearance source. Each capture now has its own
+source too, and memory stays level: 32 captures peak at 358 MB instead of 1,153 MB, with byte-identical images.
+
+One filter that matches several scenarios can therefore share a process, within the limits below, and saves the repeated
+startup (16 captures: 12.9 s together, 21.6 s in seven processes). The first capture of a process can differ in some
+pixels from the same scenario rendered later in a process, so compare before/after images only when both runs used the
+same filter and sizes. Larger reviews still need one process per scenario or group, for example:
 
 ```bash
 for name in Dashboard35E-Typical P35F-Settings; do dotnet run -c Release --no-build --project tools/visual-fixtures -- /tmp/vf "$name" "$name" shell; done

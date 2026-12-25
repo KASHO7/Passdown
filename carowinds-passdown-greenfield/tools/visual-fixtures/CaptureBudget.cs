@@ -2,8 +2,9 @@ using System.Globalization;
 
 /// <summary>
 /// Phase 36B (audit finding TD-03): keeps one harness process bounded. Every capture realizes a full app window and the
-/// process retains roughly 20–25 MB per capture (Phase 35G: ≈5.8 GB after 223 captures; Phase 36A: 324 MB for 4
-/// captures, 594 MB for 16). A run therefore refuses to start when it would take more captures than
+/// process used to retain 20–25 MB per capture (Phase 35G: ≈5.8 GB after 223 captures) because a shared simulated
+/// appearance source kept closed windows alive; with one source per capture it stays level (32 captures: 1,153 MB
+/// before, 358 MB after). The limits stay as a guard against a new leak. A run therefore refuses to start when it would take more captures than
 /// <see cref="MaxCaptures"/>, and stops — writing the geometry report gathered so far — if the process working set
 /// passes <see cref="MaxWorkingSetMegabytes"/> (the 3 GB test-process ceiling used by the build-and-test skill).
 /// Large reviews run one process per scenario (README.md). Both limits can be changed for one run with environment
@@ -39,7 +40,7 @@ internal sealed record CaptureBudget(int MaxCaptures, int MaxWorkingSetMegabytes
 
     public string TooManyCapturesMessage(int planned) =>
         $"visual-fixtures: this run would take {planned} captures in one process; the limit is {MaxCaptures} " +
-        $"(each capture keeps about 20–25 MB until the process exits). Narrow the scenario filter or sizes, or run one " +
+        $"(the limit guards against closed windows staying in memory). Narrow the scenario filter or sizes, or run one " +
         $"process per scenario (README.md \"Memory\"). To accept the memory cost for one run, set {MaxCapturesVariable}.";
 
     public string WorkingSetExceededMessage(long workingSetMegabytes, int completed, int planned) =>

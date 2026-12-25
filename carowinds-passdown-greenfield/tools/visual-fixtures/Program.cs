@@ -516,6 +516,8 @@ foreach (var (w, h) in sizes)
 
             // Reset before every scenario: LiveSwitch-* scenarios change the appearance mid-arrange.
             appearanceStore.SaveException = null;
+            // A new source per capture: each controller subscribes to it, so a shared one keeps every closed window alive.
+            simulatedOs = new FakeSystemAppearanceSource();
             simulatedOs.Switch(os);
             // Phase 35G: a fresh controller per scenario. Each Settings view model subscribes to the controller for
             // the app's lifetime (one window in the real app), so one shared controller kept every closed scenario
