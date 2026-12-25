@@ -142,14 +142,16 @@ text first would remove the note again and report a sync conflict that is none.
 
 **Correction** (`AssociateViewModel.cs` only). The three note actions share one path: it belongs to the date whose Passdown is on screen, autosave waits until
 the note is stored, and then only the notes are replaced on screen. Text typed meanwhile is saved afterwards, together with the notes. If Personal Sync had
-imported another version meanwhile, it is shown, or becomes an ordinary conflict when there is unsaved text. After a failed note change the stored Passdown is read, and what it holds is shown. No change to storage, sync formats, PDF content or
+imported another version meanwhile, it is shown. When there is unsaved text it becomes an ordinary conflict instead, and only the changed note is taken over, so each side of the conflict keeps its own
+notes. After a failed note change the stored Passdown is read and treated the same way. No change to storage, sync formats, PDF content or
 finalized records.
 
-**Tests.** `OperationalNoteTextLossTests`: 22 cases over the real services and a SQLite file; the note change is held by a gate, nothing waits on a clock. 16 fail without the
+**Tests.** `OperationalNoteTextLossTests`: 24 cases over the real services and a SQLite file; the note change is held by a gate, nothing waits on a clock. 18 fail without the
 correction; the others guard behaviour that must not change. Their test data is text, not an enum of the test project: listing such an enum loads the project on the wrong
 thread, and every real-window class fails (seen in the first full run).
 
-**Known limits,** found in the independent review and not changed: a note change that fails shows no message, as before; changing the Passdown defaults for a date that was never
+**Known limits,** found in the independent review and not changed: a note change that fails shows no message, as before; if the note is stored, a later step fails and the Passdown cannot be read
+afterwards either, the next edit still undoes the note and records a conflict, as before; changing the Passdown defaults for a date that was never
 saved, with unsaved Early Ride Time text, and then typing during its first note can record a conflict that is none (nothing is lost); closing the app does not wait for a note
 change when nothing else is unsaved, as before; after a refused date change an added note can still be offered once more, which is harmless.
 

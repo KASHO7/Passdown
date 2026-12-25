@@ -2461,7 +2461,7 @@ public partial class AssociateViewModel : ViewModelBase
                 stored = await _service.LoadAssociateDateAsync(date).ConfigureAwait(true);
             }
 
-            ShowChangedOperationalNotes(stored);
+            ShowChangedOperationalNotes(operationalNoteId, stored);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -2482,10 +2482,11 @@ public partial class AssociateViewModel : ViewModelBase
     /// <summary>
     /// Puts a stored note change on screen. Only the notes are replaced: every field, unsaved text, its pending autosave and an open
     /// Early Ride Time panel stay as they are. When the stored Passdown differs in more than the notes (normally: Personal Sync imported another
-    /// version), the fields do not show that version yet: an editor without unsaved edits shows it in full, and one with unsaved edits
-    /// keeps the version it came from, so that its next save records a conflict instead of overwriting the import.
+    /// version), the fields do not show that version yet: an editor without unsaved edits shows it in full. One with unsaved edits
+    /// takes over only the changed note and keeps the version it came from, so that its next save records a conflict instead of
+    /// overwriting the import, and each side of that conflict keeps its own notes.
     /// </summary>
-    private void ShowChangedOperationalNotes(AssociateWorkspace stored)
+    private void ShowChangedOperationalNotes(Guid changedNoteId, AssociateWorkspace stored)
     {
         _editorVersion++; // a check, load or reload that read this Passdown before the change must read it again.
         if (_draftDateInEdit != stored.OperatingDate || Workspace is not { } current || current.OperatingDate != stored.OperatingDate)
@@ -2493,29 +2494,65 @@ public partial class AssociateViewModel : ViewModelBase
             return; // another date is on screen; the change is stored where it belongs.
         }
 
+        if (_draftBaseHash is null && stored.DraftContentHash is null)
+        {
+            return; // nothing was stored for this date, before or now: a failed change of a Passdown that was never saved.
+        }
+
         var draft = current.Draft with { SelectedOperationalNotes = stored.Draft.SelectedOperationalNotes };
-        var onlyNotesChanged = SyncContentHash.ComputeDraftHash(draft) == stored.DraftContentHash;
-        if (!onlyNotesChanged && !_isDirty)
+        var sourceStates = stored.SelectedOperationalNoteSourceStates;
+        if (SyncContentHash.ComputeDraftHash(draft) == stored.DraftContentHash)
+        {
+            _draftBaseHash = stored.DraftContentHash;
+        }
+        else if (!_isDirty)
         {
             var ertPanelWasOpen = EarlyRideTimeEditor.IsErtEditorOpen;
             ApplyWorkspaceToFields(stored);
             EarlyRideTimeEditor.IsErtEditorOpen = ertPanelWasOpen;
             return;
         }
-
-        SelectedOperationalNotes = BuildSelectedOperationalNoteRows(stored);
-        if (onlyNotesChanged)
+        else
         {
-            _draftBaseHash = stored.DraftContentHash;
+            draft = current.Draft with { SelectedOperationalNotes = WithNoteFrom(stored.Draft.SelectedOperationalNotes, current.Draft.SelectedOperationalNotes, changedNoteId) };
+            var states = new Dictionary<Guid, OperationalNoteSourceComparisonState>(current.SelectedOperationalNoteSourceStates ?? EmptySourceStates);
+            if (sourceStates is not null && sourceStates.TryGetValue(changedNoteId, out var state))
+            {
+                states[changedNoteId] = state;
+            }
+
+            sourceStates = states;
         }
 
-        Workspace = current with
+        var shown = current with
         {
             Draft = draft,
-            SelectedOperationalNoteSourceStates = stored.SelectedOperationalNoteSourceStates,
+            SelectedOperationalNoteSourceStates = sourceStates,
             SaveStatus = stored.SaveStatus,
             DraftContentHash = _draftBaseHash,
         };
+        SelectedOperationalNotes = BuildSelectedOperationalNoteRows(shown);
+        Workspace = shown;
+    }
+
+    /// <summary><paramref name="shown"/> with the one note <paramref name="noteId"/> as it is in <paramref name="stored"/>: replaced in place, added at the end, or removed.</summary>
+    private static List<AssociateOperationalNoteSelection> WithNoteFrom(
+        IReadOnlyList<AssociateOperationalNoteSelection> stored, IReadOnlyList<AssociateOperationalNoteSelection> shown, Guid noteId)
+    {
+        var notes = shown.ToList();
+        var index = notes.FindIndex(note => note.SourceOperationalNoteId == noteId);
+        var changed = stored.FirstOrDefault(note => note.SourceOperationalNoteId == noteId);
+        if (index >= 0)
+        {
+            notes.RemoveAt(index);
+        }
+
+        if (changed is not null)
+        {
+            notes.Insert(index >= 0 ? index : notes.Count, changed);
+        }
+
+        return notes;
     }
 
     private List<AssociateSelectedOperationalNoteRowViewModel> BuildSelectedOperationalNoteRows(AssociateWorkspace workspace)

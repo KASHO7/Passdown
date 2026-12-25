@@ -273,6 +273,45 @@ public sealed class OperationalNoteTextLossTests : IDisposable
         }
     });
 
+    /// <summary>The imported version lacks a note this Passdown includes. With unsaved text the import becomes a conflict, so this side must keep that note.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task AnImportWithoutAnIncludedNote_DoesNotTakeItFromTheUnsavedPassdown(bool changeFailsAfterStoring) => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await StartAsync(Remove); // "Synthetic note" is included.
+        await app.Notes.CreateAsync(new OperationalNoteDraft("Synthetic second note", null, default, default, Day1, Day2));
+        await SelectAsync(app, Day2);
+        await SelectAsync(app, Day1);
+        var record = (await app.Drafts.GetAsync(Day1))!;
+        var imported = AssociateDraftPayloadSerializer.Deserialize(record.PayloadJson) with { ProjectedAttendance = 4444, SelectedOperationalNotes = [] };
+        await app.Drafts.SaveAsync(record with { PayloadJson = JsonSerializer.Serialize(imported) });
+
+        var release = app.Gate.AfterNoteChange = new();
+        var reached = app.Gate.NoteChangeReached = new();
+        var pressed = app.ViewModel.AvailableOperationalNoteSuggestions.Single(row => row.Title == "Synthetic second note").AddCommand.ExecuteAsync(null);
+        await reached.Task;
+        app.ViewModel.PreSoldsText = "77";
+        if (changeFailsAfterStoring)
+        {
+            release.SetException(new IOException("Synthetic disk problem"));
+        }
+        else
+        {
+            release.SetResult();
+        }
+
+        await pressed;
+        Assert.Equal(["Synthetic note", "Synthetic second note"], app.ViewModel.SelectedOperationalNotes.Select(row => row.Title));
+        Assert.True(await app.ViewModel.FlushPendingAutosaveAsync());
+
+        var stored = (await StoredAsync(app, Day1))!;
+        Assert.Equal((1111, 77), (stored.ProjectedAttendance, stored.PreSolds));
+        Assert.Equal(["Synthetic note", "Synthetic second note"], Titles(stored));
+        var kept = AssociateDraftPayloadSerializer.Deserialize(Assert.Single(await app.Conflicts.ListAsync()).RemotePayloadJson!);
+        Assert.Equal(4444, kept.ProjectedAttendance);
+    });
+
     [Fact]
     public Task ANoteChange_LeavesAnOpenEarlyRideTimePanelAndItsText() => UiThreadPump.RunAsync(async () =>
     {
