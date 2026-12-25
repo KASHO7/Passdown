@@ -38,6 +38,13 @@ public static partial class AtomicFileWriter
     /// <summary>UTF-8 without a BOM — byte-identical to the <see cref="File.WriteAllTextAsync(string, string?, CancellationToken)"/> output this type produced before 18B.</summary>
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
+    /// <summary>
+    /// Always true in the application. Only this project's tests turn it off: they write thousands of small temporary
+    /// files and never test a power loss, and the forced flush can take half of a write-heavy test run on a Mac.
+    /// <c>AtomicFileWriterDurabilityTests</c> checks that no application code sets it.
+    /// </summary>
+    internal static bool FlushToDisk { get; set; } = true;
+
     public static Task WriteTextAsync(string path, string content, CancellationToken cancellationToken = default) =>
         WriteAsync(path, Utf8NoBom.GetBytes(content), faults: null, cancellationToken);
 
@@ -91,7 +98,10 @@ public static partial class AtomicFileWriter
                 await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
 
                 // The durability point: data + size on stable storage before the rename can exist.
-                stream.Flush(flushToDisk: true);
+                if (FlushToDisk)
+                {
+                    stream.Flush(flushToDisk: true);
+                }
             }
 
             faults?.At(AtomicWriteStage.BeforeReplace, tempPath);

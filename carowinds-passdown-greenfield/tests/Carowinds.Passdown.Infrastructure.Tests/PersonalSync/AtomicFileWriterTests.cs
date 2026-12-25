@@ -1,14 +1,17 @@
 using Carowinds.Passdown.Infrastructure.PersonalSync;
+using Carowinds.Passdown.Infrastructure.Tests.TestSupport;
 
 namespace Carowinds.Passdown.Infrastructure.Tests.PersonalSync;
 
 /// <summary>Phase 16B §10: write-temp-then-rename — a reader must never observe a partial write, and no orphan temp file may survive a successful or failed write.</summary>
 public class AtomicFileWriterTests : IDisposable
 {
+    private readonly TestDiskFlush _realFlush = TestDiskFlush.Real();
     private readonly string _directory = Path.Combine(Path.GetTempPath(), $"carowinds-passdown-atomic-writer-tests-{Guid.NewGuid():N}");
 
     public void Dispose()
     {
+        _realFlush.Dispose();
         if (Directory.Exists(_directory))
         {
             Directory.Delete(_directory, recursive: true);
