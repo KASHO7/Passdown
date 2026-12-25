@@ -1,5 +1,11 @@
 # Updates and release
 
+## Proving that artifacts did not change
+
+`tools/file-fingerprint.py save <list> [folder]` before work that must leave `artifacts/` alone and `check <list> [folder]` after it read every byte of every file again and name each changed, missing and added file. Nothing is cached or assumed from sizes or dates. It replaces hashing the folder with `shasum` one file at a time (21 GB: about 8 seconds instead of 82 on the development Mac) and writes the same hashes. It is a development aid; the update manifest, its signature and the package checks are unchanged. After editing it, run `tools/file-fingerprint.py selftest`.
+
+## Overview
+
 Current-state guide — see [review baseline](../architecture.md).
 
 Separate Updater entry point delegates installation to Infrastructure; discovery and coordination are in Application. Signed manifests, package and file hashes, safe extraction, installation recovery and rollback protect updates. Portable Windows x64 packaging and existing local-test labels distinguish development artifacts from published releases. Never modify published artifacts, include user data or expose signing keys. Consult latest release records rather than historical version references.
