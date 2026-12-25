@@ -395,6 +395,50 @@ public sealed class OperationalNoteFailurePathTests : IDisposable
         await AssertStoredAsync(app, Day1, 1111, null, []);
     });
 
+    /// <summary>Away and back, both loads ending during one read back: the notes are right, and the failure is still said.</summary>
+    [Fact]
+    public Task AwayAndBackDuringTheReadBack_StillSaysThatTheChangeFailed() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await StartAsync(Add);
+        _lab.Sql(RefuseDrafts);
+        var hold = app.Gate.BeforeStoredRead = new();
+        var reached = app.Gate.StoredReadReached = new();
+        var pressed = Press(app, Add);
+        await reached.Task;
+        _lab.Sql(AcceptDrafts);
+        await SelectAsync(app, Day2);
+        await SelectAsync(app, Day1);
+
+        hold.SetResult();
+        await pressed;
+
+        Assert.Equal(AssociateViewModel.NoteChangeFailedMessage, app.ViewModel.NoteChangeMessage);
+        AssertScreenNotes(app, []);
+        await AssertStoredAsync(app, Day1, 1111, null, []);
+    });
+
+    /// <summary>The successful retry is made while the next date is still loading: that date must not say that it may have failed.</summary>
+    [Fact]
+    public Task ARetryThatSucceedsWhileTheNextDateLoads_LeavesNoMessage() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await StartAsync(Add);
+        _lab.Sql(RefuseDrafts);
+        app.Gate.FailStoredReads = true;
+        await Press(app, Add);
+        _lab.Sql(AcceptDrafts);
+        app.Gate.FailStoredReads = false;
+        var load = app.Gate.BeforeRead = new();
+        app.ViewModel.SelectedDate = Day2;
+
+        await Press(app, Add);
+        load.SetResult();
+        await app.ViewModel.PendingLoad;
+
+        Assert.Equal(Day2, app.ViewModel.Workspace!.OperatingDate);
+        Assert.Null(app.ViewModel.NoteChangeMessage);
+        await AssertStoredAsync(app, Day1, 1111, null, ["Wording one"]);
+    });
+
     /// <summary>The source note was changed once more before the editor could learn that its Update had been stored.</summary>
     [Fact]
     public Task AnUpdateStoredEarlier_IsRecognizedAfterItsSourceChangedAgain() => UiThreadPump.RunAsync(async () =>

@@ -189,7 +189,7 @@ Approved by the product owner on 2026-12-25 (corrections A, B and C of the asses
 
 No change to the database schema, storage or sync formats, conflict rules, PDF content or finalized records.
 
-**Tests.** `OperationalNoteFailurePathTests`: 60 cases with real faults of a SQLite file; stored Passdowns and conflicts are read from the file, also after a restart. With the message
+**Tests.** `OperationalNoteFailurePathTests`: 62 cases with real faults of a SQLite file; stored Passdowns and conflicts are read from the file, also after a restart. With the message
 checks taken out, 39 of the first 55 fail on `main` and 38 on `2ccef5c`; C fails only there. Four window cases check the message at 1536 × 960 and at the minimum size of 960 × 640, in Light and Dark, with the preview shown and hidden.
 The 17 probe cases of the assessment give the right result in every case.
 

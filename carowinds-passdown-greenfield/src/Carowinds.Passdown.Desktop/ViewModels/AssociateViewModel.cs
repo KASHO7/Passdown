@@ -2498,10 +2498,13 @@ public partial class AssociateViewModel : ViewModelBase
             else
             {
                 ShowChangedOperationalNotes(operationalNoteId, kind == NoteChangeKind.Remove, stored);
-                if (NoteChangeMessage == NoteChangeFailedMessage)
+                if (NoteChangeMessage is not null && _noteChangeMessageNoteId == operationalNoteId)
                 {
-                    // An earlier change, settled just now, was not stored: this one has made up for it, or it was another note.
-                    NoteChangeMessage = _noteChangeMessageNoteId == operationalNoteId ? null : EarlierNoteChangeFailedMessage;
+                    NoteChangeMessage = null; // an earlier change, settled just now, was not stored; this one has made up for it.
+                }
+                else if (NoteChangeMessage == NoteChangeFailedMessage)
+                {
+                    NoteChangeMessage = EarlierNoteChangeFailedMessage; // that one was another note.
                 }
             }
         }
@@ -2612,17 +2615,22 @@ public partial class AssociateViewModel : ViewModelBase
 
         if (!ReferenceEquals(_unsettledNoteChange, change))
         {
-            if (!isStored && _draftDateInEdit != change.Date)
+            // A complete workspace was put on screen meanwhile: the notes shown are the stored ones, only the failure is still to be said.
+            if (!isStored)
             {
-                NoteChangeMessage = NoteChangeOnOtherDateMessage(change.Date); // another date was put on screen meanwhile.
+                ShowNoteChangeFailure(change);
             }
 
-            return; // otherwise this date's complete workspace was, and has settled it.
+            return;
         }
 
         _unsettledNoteChange = null;
-        _noteChangeMessageNoteId = change.NoteId;
-        NoteChangeMessage = isStored ? null : change.Date == SelectedDate ? NoteChangeFailedMessage : NoteChangeOnOtherDateMessage(change.Date);
+        NoteChangeMessage = null;
+        if (!isStored)
+        {
+            ShowNoteChangeFailure(change);
+        }
+
         if (!isStored || _draftDateInEdit != change.Date || Workspace is not { } current)
         {
             return;
@@ -2637,6 +2645,12 @@ public partial class AssociateViewModel : ViewModelBase
         var sourceStates = new Dictionary<Guid, OperationalNoteSourceComparisonState>(current.SelectedOperationalNoteSourceStates ?? EmptySourceStates);
         sourceStates.Remove(change.NoteId); // just copied from its source, or no longer included.
         ShowOperationalNotes(current, draft, sourceStates, new AssociateSaveStatus(AssociateSaveState.Saved, stored.SavedAt));
+    }
+
+    private void ShowNoteChangeFailure(UnsettledNoteChange change)
+    {
+        _noteChangeMessageNoteId = change.NoteId;
+        NoteChangeMessage = change.Date == SelectedDate ? NoteChangeFailedMessage : NoteChangeOnOtherDateMessage(change.Date);
     }
 
     private static AssociateDraftPayload WithNoteChange(UnsettledNoteChange change, bool isStored, AssociateStoredDraft stored, AssociateDraftPayload shown) => !isStored
