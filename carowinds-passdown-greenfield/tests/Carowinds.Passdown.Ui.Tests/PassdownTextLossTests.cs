@@ -12,7 +12,7 @@ namespace Carowinds.Passdown.Ui.Tests;
 /// <summary>
 /// An operation that finishes late (Check Online, an Early Ride Time save, a date load) never replaces text typed
 /// meanwhile, and never puts one date's Passdown under another date (docs/passdown-text-loss-fix.md). Everything is held
-/// and released through gates; nothing waits on a clock. <see cref="PassdownTextLossPersistenceTests"/> repeats the
+/// and released through gates; nothing waits on a clock. <see cref="UiThreadPump"/> lets each test also run alone. <see cref="PassdownTextLossPersistenceTests"/> repeats the
 /// reported defects on the real service and a real database.
 /// </summary>
 public class PassdownTextLossTests
@@ -99,7 +99,7 @@ public class PassdownTextLossTests
     // ---------------------------------------------------------------- Check Online, then another date
 
     [Fact]
-    public async Task CheckOnlineFinishingAfterADateChange_LeavesTheNewDateOnScreen_AndSavesToTheNewDate()
+    public Task CheckOnlineFinishingAfterADateChange_LeavesTheNewDateOnScreen_AndSavesToTheNewDate() => UiThreadPump.RunAsync(async () =>
     {
         var lab = await Lab.OpenAsync(l =>
         {
@@ -118,10 +118,10 @@ public class PassdownTextLossTests
         Assert.Equal(Day2, Assert.Single(lab.Service.SaveCalls).OperatingDate);
         Assert.Equal((2222, 77), (lab.Service.StoredDraft(Day2)!.ProjectedAttendance, lab.Service.StoredDraft(Day2)!.PreSolds));
         Assert.Equal((1111, null), (lab.Service.StoredDraft(Day1)!.ProjectedAttendance, lab.Service.StoredDraft(Day1)!.PreSolds));
-    }
+    });
 
     [Fact]
-    public async Task CheckOnlineFinishingAfterADateChange_WithAFreshEditOnTheNewDate_NeverSavesTheOldDatesContentThere()
+    public Task CheckOnlineFinishingAfterADateChange_WithAFreshEditOnTheNewDate_NeverSavesTheOldDatesContentThere() => UiThreadPump.RunAsync(async () =>
     {
         var lab = await Lab.OpenAsync(l =>
         {
@@ -138,10 +138,10 @@ public class PassdownTextLossTests
         var stored = lab.Service.StoredDraft(Day2)!;
         Assert.Equal((2222, 77, "Synthetic day two"), (stored.ProjectedAttendance, stored.PreSolds, stored.DailyFeatureText));
         Assert.DoesNotContain(lab.Service.SaveCalls, call => call.OperatingDate == Day1);
-    }
+    });
 
     [Fact]
-    public async Task RapidDateChangesDuringCheckOnline_EndOnTheLastDate()
+    public Task RapidDateChangesDuringCheckOnline_EndOnTheLastDate() => UiThreadPump.RunAsync(async () =>
     {
         var lab = await Lab.OpenAsync(l =>
         {
@@ -161,10 +161,10 @@ public class PassdownTextLossTests
         lab.AssertShowing(Day3);
         Assert.Equal("3,333", lab.ViewModel.ProjectedAttendanceText);
         Assert.Empty(lab.Service.SaveCalls);
-    }
+    });
 
     [Fact]
-    public async Task LeavingAndReturningDuringCheckOnline_KeepsWhatWasTypedAndSavedMeanwhile()
+    public Task LeavingAndReturningDuringCheckOnline_KeepsWhatWasTypedAndSavedMeanwhile() => UiThreadPump.RunAsync(async () =>
     {
         var composedBeforeTheEdit = FakeAssociatePassdownService.DefaultWorkspace(Day1) with { Draft = Draft(attendance: 1111) };
         var lab = await Lab.OpenAsync(l => l.Service.SimulateSyncImport(Day1, Draft(attendance: 1111)));
@@ -180,10 +180,10 @@ public class PassdownTextLossTests
         lab.AssertShowing(Day1);
         Assert.Equal("77", lab.ViewModel.PreSoldsText);
         Assert.Equal(77, lab.Service.StoredDraft(Day1)!.PreSolds);
-    }
+    });
 
     [Fact]
-    public async Task ASupersededCheck_ThenAnotherCheckOnTheNewDate_EachStaysWithItsOwnDate()
+    public Task ASupersededCheck_ThenAnotherCheckOnTheNewDate_EachStaysWithItsOwnDate() => UiThreadPump.RunAsync(async () =>
     {
         var lab = await Lab.OpenAsync(l => l.Service.SimulateSyncImport(Day2, Draft(attendance: 2222)));
         var first = lab.StartCheck();
@@ -201,10 +201,10 @@ public class PassdownTextLossTests
         Assert.Equal(new TimeOnly(22, 0), lab.ViewModel.Workspace!.ParkHours.OfficialClosing);
         Assert.Equal("2,222", lab.ViewModel.ProjectedAttendanceText);
         Assert.NotNull(lab.ViewModel.RefreshResultMessage);
-    }
+    });
 
     [Fact]
-    public async Task PdfAndCopy_AfterADateChangeDuringCheckOnline_UseTheNewDateAndItsContent()
+    public Task PdfAndCopy_AfterADateChangeDuringCheckOnline_UseTheNewDateAndItsContent() => UiThreadPump.RunAsync(async () =>
     {
         var lab = await Lab.OpenAsync(l =>
         {
@@ -226,10 +226,10 @@ public class PassdownTextLossTests
         var pdf = lab.Export.Calls[^1].Workspace;
         Assert.Equal((Day2, 2222, 77), (pdf.OperatingDate, pdf.Draft.ProjectedAttendance, pdf.Draft.PreSolds));
         Assert.Equal("Carowinds-Operations-2026-08-22.pdf", Assert.Single(lab.Picker.Calls).SuggestedFileName);
-    }
+    });
 
     [Fact]
-    public async Task PdfAndCopy_WhileTheNewDateIsStillLoading_NeverUseThePreviousDate()
+    public Task PdfAndCopy_WhileTheNewDateIsStillLoading_NeverUseThePreviousDate() => UiThreadPump.RunAsync(async () =>
     {
         var lab = await Lab.OpenAsync(l => l.Service.SimulateSyncImport(Day1, Draft(attendance: 1111)));
         lab.ViewModel.PreSoldsText = "5";
@@ -247,12 +247,12 @@ public class PassdownTextLossTests
         Assert.DoesNotContain(lab.Picker.Calls, call => call.SuggestedFileName.Contains("2026-08-21", StringComparison.Ordinal));
         lab.AssertShowing(Day2);
         Assert.Equal(5, lab.Service.StoredDraft(Day1)!.PreSolds);
-    }
+    });
 
     // ---------------------------------------------------------------- typing during Check Online
 
     [Fact]
-    public async Task TypingDuringCheckOnline_KeepsAndSavesTheText_AndStillShowsTheNewOfficialData()
+    public Task TypingDuringCheckOnline_KeepsAndSavesTheText_AndStillShowsTheNewOfficialData() => UiThreadPump.RunAsync(async () =>
     {
         var lab = await Lab.OpenAsync(l => l.Service.SimulateSyncImport(Day1, Draft(attendance: 1111)));
         var check = lab.StartCheck();
@@ -269,10 +269,10 @@ public class PassdownTextLossTests
         Assert.Equal(["Synthetic note"], stored.OperationalNotes);
         Assert.Empty(lab.Service.EditorConflicts);
         Assert.Equal(AssociateAutosaveState.Saved, lab.ViewModel.AutosaveState);
-    }
+    });
 
     [Fact]
-    public async Task TypingWhileTheTypedTextIsBeingReloaded_IsKeptToo()
+    public Task TypingWhileTheTypedTextIsBeingReloaded_IsKeptToo() => UiThreadPump.RunAsync(async () =>
     {
         var lab = await Lab.OpenAsync();
         var check = lab.StartCheck();
@@ -286,10 +286,10 @@ public class PassdownTextLossTests
 
         Assert.Equal(("77", "Synthetic feature"), (lab.ViewModel.PreSoldsText, lab.ViewModel.DailyFeatureText));
         Assert.Equal((77, "Synthetic feature"), (lab.Service.StoredDraft(Day1)!.PreSolds, lab.Service.StoredDraft(Day1)!.DailyFeatureText));
-    }
+    });
 
     [Fact]
-    public async Task AnUnfinishedNumberOrTime_TypedDuringCheckOnline_StaysWithItsMessage()
+    public Task AnUnfinishedNumberOrTime_TypedDuringCheckOnline_StaysWithItsMessage() => UiThreadPump.RunAsync(async () =>
     {
         var lab = await Lab.OpenAsync(l => l.Service.SimulateSyncImport(Day1, Draft(attendance: 1111)));
         var check = lab.StartCheck();
@@ -306,10 +306,10 @@ public class PassdownTextLossTests
         Assert.Null(lab.ViewModel.ProjectedAttendanceError);
         Assert.Null(lab.ViewModel.NorthGateOverrideError);
         Assert.Equal(1111, lab.Service.StoredDraft(Day1)!.ProjectedAttendance);
-    }
+    });
 
     [Fact]
-    public async Task EarlyRideTimeText_TypedDuringCheckOnline_StaysInItsOpenPanel()
+    public Task EarlyRideTimeText_TypedDuringCheckOnline_StaysInItsOpenPanel() => UiThreadPump.RunAsync(async () =>
     {
         var lab = await Lab.OpenAsync();
         var editor = lab.ViewModel.EarlyRideTimeEditor;
@@ -322,12 +322,12 @@ public class PassdownTextLossTests
         Assert.True(editor.IsErtEditorOpen);
         Assert.True(editor.IsDirty);
         Assert.Equal("Synthetic Ride", editor.MonthlyErtRidesText);
-    }
+    });
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task AFailedOrCancelledCheck_KeepsTypedText(bool cancelled)
+    public Task AFailedOrCancelledCheck_KeepsTypedText(bool cancelled) => UiThreadPump.RunAsync(async () =>
     {
         var lab = await Lab.OpenAsync();
         lab.Service.CheckOnlineResultFactory = date => cancelled
@@ -343,10 +343,10 @@ public class PassdownTextLossTests
         Assert.True(lab.ViewModel.RefreshHadFailures);
         Assert.Equal("77", lab.ViewModel.PreSoldsText);
         Assert.Equal(77, lab.Service.StoredDraft(Day1)!.PreSolds);
-    }
+    });
 
     [Fact]
-    public async Task WhenTypedTextCannotBeSaved_TheFinishedCheckLeavesItOnScreen_AndRetrySaveKeepsBoth()
+    public Task WhenTypedTextCannotBeSaved_TheFinishedCheckLeavesItOnScreen_AndRetrySaveKeepsBoth() => UiThreadPump.RunAsync(async () =>
     {
         var lab = await Lab.OpenAsync();
         var check = lab.StartCheck();
@@ -366,7 +366,7 @@ public class PassdownTextLossTests
         Assert.Equal(77, lab.Service.StoredDraft(Day1)!.PreSolds);
         Assert.Equal("77", lab.ViewModel.PreSoldsText);
         Assert.Equal(new TimeOnly(22, 0), lab.ViewModel.Workspace!.ParkHours.OfficialClosing); // the checked data followed the save
-    }
+    });
 
     // ---------------------------------------------------------------- Early Ride Time
 
@@ -374,7 +374,7 @@ public class PassdownTextLossTests
     [InlineData("monthly")]
     [InlineData("override")]
     [InlineData("remove")]
-    public async Task SavingEarlyRideTime_KeepsAJustTypedEdit_AndItsAutosaveStoresIt(string action)
+    public Task SavingEarlyRideTime_KeepsAJustTypedEdit_AndItsAutosaveStoresIt(string action) => UiThreadPump.RunAsync(async () =>
     {
         var lab = await Lab.OpenAsync(l => l.Ert.SeedOverride(new ErtDateOverride(Day1, ErtConfigurationState.Configured, null, ["Synthetic Coaster"], null, FixedNow)));
         lab.Service.WorkspaceFactory = date => FakeAssociatePassdownService.DefaultWorkspace(date) with
@@ -393,10 +393,10 @@ public class PassdownTextLossTests
         await lab.AutosaveAsync();
         Assert.Equal((Day1, 77), (Assert.Single(lab.Service.SaveCalls).OperatingDate, lab.Service.StoredDraft(Day1)!.PreSolds));
         Assert.Equal(expectedRides, lab.ViewModel.Workspace!.EarlyRideTime.Rides); // the autosave does not undo it
-    }
+    });
 
     [Fact]
-    public async Task SavingEarlyRideTime_AfterAFailedAutosave_KeepsEveryUnsavedEditAndTheWarning()
+    public Task SavingEarlyRideTime_AfterAFailedAutosave_KeepsEveryUnsavedEditAndTheWarning() => UiThreadPump.RunAsync(async () =>
     {
         var lab = await Lab.OpenAsync();
         lab.Service.SaveException = new IOException("Synthetic disk problem");
@@ -411,10 +411,10 @@ public class PassdownTextLossTests
         lab.Service.SaveException = null;
         await lab.ViewModel.RetrySaveCommand.ExecuteAsync(null);
         Assert.Equal(77, lab.Service.StoredDraft(Day1)!.PreSolds);
-    }
+    });
 
     [Fact]
-    public async Task TypingWhileAnEarlyRideTimeSaveIsFinishing_IsKept()
+    public Task TypingWhileAnEarlyRideTimeSaveIsFinishing_IsKept() => UiThreadPump.RunAsync(async () =>
     {
         var lab = await Lab.OpenAsync();
         await lab.ViewModel.EarlyRideTimeEditor.OpenErtEditorCommand.ExecuteAsync(null);
@@ -428,10 +428,10 @@ public class PassdownTextLossTests
 
         Assert.Equal("77", lab.ViewModel.PreSoldsText);
         Assert.Equal(77, lab.Service.StoredDraft(Day1)!.PreSolds);
-    }
+    });
 
     [Fact]
-    public async Task ADateChangeWhileAnEarlyRideTimeSaveIsFinishing_KeepsTheNewDate()
+    public Task ADateChangeWhileAnEarlyRideTimeSaveIsFinishing_KeepsTheNewDate() => UiThreadPump.RunAsync(async () =>
     {
         var lab = await Lab.OpenAsync(l => l.Service.SimulateSyncImport(Day2, Draft(attendance: 2222)));
         await lab.ViewModel.EarlyRideTimeEditor.OpenErtEditorCommand.ExecuteAsync(null);
@@ -444,7 +444,7 @@ public class PassdownTextLossTests
 
         lab.AssertShowing(Day2);
         Assert.Equal("2,222", lab.ViewModel.ProjectedAttendanceText);
-    }
+    });
 
     private static async Task RunErtActionAsync(Lab lab, string action)
     {
@@ -464,7 +464,7 @@ public class PassdownTextLossTests
     // ---------------------------------------------------------------- typing and rapid changes while a date loads
 
     [Fact]
-    public async Task TextTypedWhileTheNextDateIsLoading_IsSavedToTheDateItsFieldsBelongTo()
+    public Task TextTypedWhileTheNextDateIsLoading_IsSavedToTheDateItsFieldsBelongTo() => UiThreadPump.RunAsync(async () =>
     {
         var lab = await Lab.OpenAsync(l =>
         {
@@ -481,10 +481,10 @@ public class PassdownTextLossTests
         lab.AssertShowing(Day2);
         Assert.Equal((1111, 77), (lab.Service.StoredDraft(Day1)!.ProjectedAttendance, lab.Service.StoredDraft(Day1)!.PreSolds));
         Assert.Equal((2222, null), (lab.Service.StoredDraft(Day2)!.ProjectedAttendance, lab.Service.StoredDraft(Day2)!.PreSolds));
-    }
+    });
 
     [Fact]
-    public async Task ADateChangeOvertakenByANewerOne_NeverLoadsOverIt()
+    public Task ADateChangeOvertakenByANewerOne_NeverLoadsOverIt() => UiThreadPump.RunAsync(async () =>
     {
         var lab = await Lab.OpenAsync(l => l.Service.SimulateSyncImport(Day3, Draft(attendance: 3333)));
         lab.ViewModel.PreSoldsText = "77";
@@ -501,10 +501,10 @@ public class PassdownTextLossTests
         Assert.Equal("3,333", lab.ViewModel.ProjectedAttendanceText);
         Assert.Equal(77, lab.Service.StoredDraft(Day1)!.PreSolds);
         Assert.All(lab.Service.SaveCalls, call => Assert.Equal(Day1, call.OperatingDate));
-    }
+    });
 
     [Fact]
-    public async Task TextTypedWhileADateFailsToLoad_IsStillSavedToItsOwnDate()
+    public Task TextTypedWhileADateFailsToLoad_IsStillSavedToItsOwnDate() => UiThreadPump.RunAsync(async () =>
     {
         var lab = await Lab.OpenAsync();
         var load = lab.Service.LoadGate = new TaskCompletionSource<bool>();
@@ -517,5 +517,5 @@ public class PassdownTextLossTests
         Assert.Null(lab.ViewModel.Workspace);
         Assert.Equal(77, lab.Service.StoredDraft(Day1)!.PreSolds);
         Assert.Null(lab.Service.StoredDraft(Day2));
-    }
+    });
 }

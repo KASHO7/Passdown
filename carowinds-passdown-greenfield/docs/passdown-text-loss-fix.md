@@ -42,10 +42,12 @@ local save is not separately protected.
 ## Tests
 
 `PassdownTextLossTests` (23 cases, controlled gates, no real waiting) and `PassdownTextLossPersistenceTests` (3 cases, real
-service and SQLite file, read back by a second "start" of the editor). On the baseline 23 of the 26 fail (one of them,
-`TextTypedWhileADateFailsToLoad…`, only because the text was stored 0.8 s later instead of at once); the other three
-already passed and guard existing behaviour (a check that throws, a date change during an Early Ride Time save, a date change
-overtaken by a newer one). All 26 pass with the correction.
+service and SQLite file, read back by a second "start" of the editor). On the unmodified source 23 or 24 of the 26 fail: the
+date change overtaken by a newer one depends there on which of the two finishes last. `TextTypedWhileADateFailsToLoad…`
+fails only because the text was stored 0.8 s later instead of at once. The other two already passed and guard existing
+behaviour (a check that throws, a date change during an Early Ride Time save). All 26 pass with the correction, together
+and each one alone; they run through `UiThreadPump`, because a test that waits for a gate can otherwise hang when it is the
+first in its process.
 
 Product specification: reviewed, no change required (§22 already requires that autosave preserves manual information and that
 stale results do not replace the current date). Architecture documentation: updated.
