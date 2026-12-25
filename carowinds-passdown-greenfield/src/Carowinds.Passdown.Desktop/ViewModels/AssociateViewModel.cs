@@ -154,6 +154,9 @@ public partial class AssociateViewModel : ViewModelBase
     internal const string NoteChangeFailedMessage =
         "The note change was not saved on this computer. Please try it again.";
 
+    internal const string EarlierNoteChangeFailedMessage =
+        "An earlier note change was not saved on this computer. Please check the notes and try it again.";
+
     internal const string NoteChangeUnconfirmedMessage =
         "It is not certain that the note change was saved. Check the notes after your next successful save, or try the change again.";
 
@@ -172,6 +175,9 @@ public partial class AssociateViewModel : ViewModelBase
     private string? _draftBaseHash;
     // A failed note change whose result could not be read yet. The editor must not save this date before it is settled.
     private UnsettledNoteChange? _unsettledNoteChange;
+
+    // The note NoteChangeMessage is about: only a successful change of that note withdraws a message found while making it.
+    private Guid? _noteChangeMessageNoteId;
     // Phase 36C: the Early Ride Time editor's own hashes and baseline live in EarlyRideTimeEditorViewModel.
 
     internal const string DraftSyncConflictMessage =
@@ -2492,6 +2498,11 @@ public partial class AssociateViewModel : ViewModelBase
             else
             {
                 ShowChangedOperationalNotes(operationalNoteId, kind == NoteChangeKind.Remove, stored);
+                if (NoteChangeMessage == NoteChangeFailedMessage)
+                {
+                    // An earlier change, settled just now, was not stored: this one has made up for it, or it was another note.
+                    NoteChangeMessage = _noteChangeMessageNoteId == operationalNoteId ? null : EarlierNoteChangeFailedMessage;
+                }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -2601,10 +2612,16 @@ public partial class AssociateViewModel : ViewModelBase
 
         if (!ReferenceEquals(_unsettledNoteChange, change))
         {
-            return; // a complete workspace was put on screen meanwhile and has settled it.
+            if (!isStored && _draftDateInEdit != change.Date)
+            {
+                NoteChangeMessage = NoteChangeOnOtherDateMessage(change.Date); // another date was put on screen meanwhile.
+            }
+
+            return; // otherwise this date's complete workspace was, and has settled it.
         }
 
         _unsettledNoteChange = null;
+        _noteChangeMessageNoteId = change.NoteId;
         NoteChangeMessage = isStored ? null : change.Date == SelectedDate ? NoteChangeFailedMessage : NoteChangeOnOtherDateMessage(change.Date);
         if (!isStored || _draftDateInEdit != change.Date || Workspace is not { } current)
         {
@@ -3078,6 +3095,7 @@ public partial class AssociateViewModel : ViewModelBase
             _draftBaseHash = workspace.DraftContentHash;
             if (_unsettledNoteChange is { } noteChange && noteChange.Date == workspace.OperatingDate)
             {
+                _noteChangeMessageNoteId = noteChange.NoteId;
                 NoteChangeMessage = noteChange.IsIn(draft.SelectedOperationalNotes) ? null : NoteChangeFailedMessage;
             }
 

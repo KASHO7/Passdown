@@ -179,6 +179,7 @@ Approved by the product owner on 2026-12-25 (corrections A, B and C of the asses
 **Correction.**
 
 - **A.** A note change that was not stored is said in its own red line of the message area. A successful save of something else does not clear it; the next note change or another date does.
+  A later success of the same note withdraws it; after a success of another note it says that an earlier change failed.
   If the result cannot be read, the line says that it is not certain. If the failure arrives when another date is open, it names its date.
 - **B.** After a failure only the stored Passdown is read, without prices or hours (`ReadStoredDraftAsync`). A stored change is taken over, so the next save neither undoes it nor
   records a conflict, and a waiting conflict stays as it is. While even that cannot be read, nothing is written for that date: the save fails visibly, the text stays, and every later
@@ -188,8 +189,8 @@ Approved by the product owner on 2026-12-25 (corrections A, B and C of the asses
 
 No change to the database schema, storage or sync formats, conflict rules, PDF content or finalized records.
 
-**Tests.** `OperationalNoteFailurePathTests`: 55 cases with real faults of a SQLite file; stored Passdowns and conflicts are read from the file, also after a restart. With the message
-checks taken out, 39 fail on `main` and 38 on `2ccef5c`; C fails only there. Four window cases check the message at 1536 × 960 and at the minimum size of 960 × 640, in Light and Dark, with the preview shown and hidden.
+**Tests.** `OperationalNoteFailurePathTests`: 60 cases with real faults of a SQLite file; stored Passdowns and conflicts are read from the file, also after a restart. With the message
+checks taken out, 39 of the first 55 fail on `main` and 38 on `2ccef5c`; C fails only there. Four window cases check the message at 1536 × 960 and at the minimum size of 960 × 640, in Light and Dark, with the preview shown and hidden.
 The 17 probe cases of the assessment give the right result in every case.
 
 **Known limits.** An Update is judged by this computer's clock: if the clock is set back during the failing change, a stored Update can be taken for one that was not stored. After an

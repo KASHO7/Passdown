@@ -116,7 +116,7 @@ public partial class Phase33PreviewWindowTests
                 var message = (TextBlock)Named(w.Window, "NoteChangeMessageText");
                 Assert.False(message.IsEffectivelyVisible);
 
-                foreach (var text in new[] { AssociateViewModel.NoteChangeFailedMessage, AssociateViewModel.NoteChangeUnconfirmedMessage, AssociateViewModel.NoteChangeOnOtherDateMessage(new DateOnly(2026, 9, 30)) })
+                foreach (var text in new[] { AssociateViewModel.NoteChangeFailedMessage, AssociateViewModel.EarlierNoteChangeFailedMessage, AssociateViewModel.NoteChangeUnconfirmedMessage, AssociateViewModel.NoteChangeOnOtherDateMessage(new DateOnly(2026, 9, 30)) })
                 {
                     w.ViewModel.NoteChangeMessage = text;
                     w.ViewModel.SaveBlockedMessage = AssociateViewModel.NoteChangeBlockedMessage; // both at once: the tallest header.

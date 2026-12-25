@@ -129,6 +129,9 @@ internal sealed class PassdownDatabaseLab(DateTimeOffset now) : IDisposable
         public bool FailSaves { get; set; }
         /// <summary>The stored Passdown cannot be read back after a failed note change, although saving would work.</summary>
         public bool FailStoredReads { get; set; }
+        /// <summary>Holds that read back; <see cref="StoredReadReached"/> says that it has begun.</summary>
+        public TaskCompletionSource? BeforeStoredRead { get; set; }
+        public TaskCompletionSource? StoredReadReached { get; set; }
         /// <summary>How often the editor tried to write its Passdown.</summary>
         public int SaveAttempts { get; set; }
     }
@@ -152,10 +155,18 @@ internal sealed class PassdownDatabaseLab(DateTimeOffset now) : IDisposable
             nameof(IAssociatePassdownService.LoadAssociateDateAsync) => LoadAsync((DateOnly)args![0]!),
             nameof(IAssociatePassdownService.SaveEditorDraftAsync) => Save(() => method.Invoke(_inner, args)),
             nameof(IAssociatePassdownService.ReadStoredDraftAsync) when _gate.FailStoredReads => throw new IOException("Synthetic read failure"),
+            nameof(IAssociatePassdownService.ReadStoredDraftAsync) when _gate.BeforeStoredRead is { } hold => ReadStoredAsync((DateOnly)args![0]!, hold),
             nameof(IAssociatePassdownService.SelectOperationalNoteAsync) or nameof(IAssociatePassdownService.DeselectOperationalNoteAsync)
                 or nameof(IAssociatePassdownService.ReplaceOperationalNoteWithCurrentAsync) => ChangeNoteAsync(() => (Task<AssociateWorkspace>)method.Invoke(_inner, args)!),
             _ => method.Invoke(_inner, args),
         };
+
+        private async Task<AssociateStoredDraft?> ReadStoredAsync(DateOnly date, TaskCompletionSource hold)
+        {
+            _gate.StoredReadReached?.TrySetResult();
+            await hold.Task;
+            return await _inner.ReadStoredDraftAsync(date);
+        }
 
         private object? Save(Func<object?> save)
         {

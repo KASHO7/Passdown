@@ -335,6 +335,66 @@ public sealed class OperationalNoteFailurePathTests : IDisposable
         Assert.Empty(await app.Conflicts.ListAsync());
     });
 
+    /// <summary>
+    /// The first change was not stored and could not be checked. When the same note succeeds later, nothing says that it failed; when
+    /// another note succeeds, the failure is still said, but not as if it were about that one.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public Task ASuccessAfterAnUnconfirmedChange_SaysOnlyWhatStillFailed(bool typed, bool otherNote) => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await StartAsync(Add);
+        await app.Notes.CreateAsync(new OperationalNoteDraft("Second note", null, default, default, Day1, Day2));
+        await SelectAsync(app, Day2);
+        await SelectAsync(app, Day1);
+        _lab.Sql(RefuseDrafts);
+        app.Gate.FailStoredReads = true;
+        await PressAddAsync("Wording one");
+        Assert.Equal(AssociateViewModel.NoteChangeUnconfirmedMessage, app.ViewModel.NoteChangeMessage);
+        _lab.Sql(AcceptDrafts);
+        app.Gate.FailStoredReads = false;
+        if (typed)
+        {
+            app.ViewModel.PreSoldsText = "77";
+        }
+
+        var second = otherNote ? "Second note" : "Wording one";
+        await PressAddAsync(second);
+
+        Assert.Equal(otherNote ? AssociateViewModel.EarlierNoteChangeFailedMessage : null, app.ViewModel.NoteChangeMessage);
+        AssertScreenNotes(app, [second]);
+        await AssertStoredAsync(app, Day1, 1111, typed ? 77 : null, [second]);
+
+        Task PressAddAsync(string title) => app.ViewModel.AvailableOperationalNoteSuggestions.Single(row => row.Title == title).AddCommand.ExecuteAsync(null);
+    });
+
+    [Fact]
+    public Task AnotherDateShownDuringTheReadBack_StillSaysThatTheChangeFailed() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await StartAsync(Add);
+        _lab.Sql(RefuseDrafts);
+        var hold = app.Gate.BeforeStoredRead = new();
+        var reached = app.Gate.StoredReadReached = new();
+        var pressed = Press(app, Add);
+        await reached.Task;
+        _lab.Sql(AcceptDrafts);
+        await SelectAsync(app, Day2);
+        Assert.Null(app.ViewModel.NoteChangeMessage);
+
+        hold.SetResult();
+        await pressed;
+
+        Assert.Equal(AssociateViewModel.NoteChangeOnOtherDateMessage(Day1), app.ViewModel.NoteChangeMessage);
+        app.ViewModel.ProjectedAttendanceText = "2222";
+        app.Gate.BeforeStoredRead = null;
+        Assert.True(await app.ViewModel.FlushPendingAutosaveAsync());
+        await AssertStoredAsync(app, Day2, 2222, null, []);
+        await AssertStoredAsync(app, Day1, 1111, null, []);
+    });
+
     /// <summary>The source note was changed once more before the editor could learn that its Update had been stored.</summary>
     [Fact]
     public Task AnUpdateStoredEarlier_IsRecognizedAfterItsSourceChangedAgain() => UiThreadPump.RunAsync(async () =>
