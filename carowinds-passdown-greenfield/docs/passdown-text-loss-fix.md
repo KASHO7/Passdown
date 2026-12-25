@@ -146,7 +146,7 @@ imported another version meanwhile, it is shown. When there is unsaved text it b
 note change is made on screen, so each side of the conflict keeps its own notes. After a failed note change the stored Passdown is read and treated the same way. No change to storage, sync formats, PDF content or
 finalized records.
 
-**Tests.** `OperationalNoteTextLossTests`: 29 cases over the real services and a SQLite file; the note change is held by a gate, nothing waits on a clock. 1
+**Tests.** `OperationalNoteTextLossTests`: 29 cases over the real services and a SQLite file; the note change is held by a gate, nothing waits on a clock. 22 fail without the
 correction; the others guard behaviour that must not change. Their test data is text, not an enum of the test project: listing such an enum loads the project on the wrong
 thread, and every real-window class fails (seen in the first full run).
 
