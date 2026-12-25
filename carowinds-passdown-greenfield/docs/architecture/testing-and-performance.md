@@ -8,6 +8,17 @@ Repository guards (`tests/Carowinds.Passdown.Infrastructure.Tests/RepositoryGuar
 
 Windows verification harnesses outside the solution: `tools/updater-offline-stager` (Phase 27) and, pre-RC.15, `tools/pricing-retention-harness` — a disposable console tool for the `CarowindsTest`/`CarowindsTestB` test accounts (exact-name allowlist `TestAccountPolicy`, linked into Infrastructure.Tests and tested there) that drives the production dated-pricing sources, registration and SQLite repository with embedded synthetic fixtures and its own clock (no network, no system-clock change) for one past date; packaged separately by its `build-harness.sh`, never with the app. See [the fix record §11](../pre-rc15-post-closing-pricing-retention.md).
 
+## Shared test runner
+
+`tools/run-tests.sh` (macOS and Linux) runs the deterministic partitions of the commands below, one at a time. It builds once with `-nodeReuse:false`, so build processes do not stay in memory; tests with `--no-build`; ends a test that hangs for 60 seconds; and holds one lock for all checkouts and worktrees on the computer, because overlapping runs compete for memory and for the real Personal Sync lock.
+
+- `tools/run-tests.sh all`: every partition. Required at phase close and before a release.
+- `tools/run-tests.sh changed [<commit>]`: during development only, the partitions that edits since `<commit>` (default `HEAD`: uncommitted work) can affect. An unknown path selects everything, and `TestRunnerSelectionTests` checks the selection against the project references. It never replaces `all`.
+- `tools/run-tests.sh guards`: repository guards and the private-key scan, for documentation-only work.
+- `--dry-run` as the first argument prints the selection only.
+
+It does not build the tools outside the solution; build those when they or the test support files they link change.
+
 ## Deterministic test commands
 
 Run from the application directory (the folder containing `CarowindsPassdown.slnx`). These commands are the tracked source of truth; they need no Claude Code configuration.
