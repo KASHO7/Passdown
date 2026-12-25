@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Carowinds.Passdown.Application.Associate;
+using Carowinds.Passdown.Application.Changes;
 using Carowinds.Passdown.Application.Ert;
 using Carowinds.Passdown.Application.OperationalNotes;
 using Carowinds.Passdown.Application.Persistence;
@@ -60,6 +61,7 @@ public sealed class OpenEditorSyncProtectionTests : IDisposable
         public required PersonalSyncService Sync { get; init; }
         public required PersonalSyncConflictResolutionService Resolution { get; init; }
         public required List<SyncEntityKey> Published { get; init; }
+        public required LastPassStep LastStep { get; init; }
     }
 
     private Device CreateDevice(string name, Guid deviceId)
@@ -98,15 +100,16 @@ public sealed class OpenEditorSyncProtectionTests : IDisposable
         var deviceIds = new FixedDeviceId(deviceId);
         var config = new InMemorySyncConfiguration(new SyncConfiguration(true, SharedFolder));
         var settings = new PersonalSyncSettingsService(config, new SyncFolderValidator(), new NoSuggestions(), deviceIds, clock);
+        var lastStep = new LastPassStep();
         var sync = new PersonalSyncService(settings, config, deviceIds, drafts, noteRepository, new SqliteFinalizedPassdownRepository(db),
-            states, conflicts, clock, monthly, overrides, unitOfWork, notifier);
+            states, conflicts, clock, monthly, overrides, unitOfWork, notifier, lastStep);
         var resolution = new PersonalSyncConflictResolutionService(settings, deviceIds, drafts, noteRepository, states, conflicts, unitOfWork, clock,
             monthly, overrides, notifier);
 
         return new Device
         {
             Clock = clock, UnitOfWork = unitOfWork, Drafts = drafts, NoteRepository = noteRepository, States = states, Conflicts = conflicts,
-            Associate = associate, Ert = ert, Notes = notes, Sync = sync, Resolution = resolution, Published = published,
+            Associate = associate, Ert = ert, Notes = notes, Sync = sync, Resolution = resolution, Published = published, LastStep = lastStep,
         };
     }
 
@@ -242,6 +245,85 @@ public sealed class OpenEditorSyncProtectionTests : IDisposable
         Assert.Equal(555, (await StoredDraftAsync(b))!.PreSolds);
         Assert.Equal(100, (await StoredDraftAsync(b))!.ProjectedAttendance);
     }
+
+    /// <summary>Runs one real sync pass on <paramref name="device"/> and, between its import and its announcement, <paramref name="action"/>.</summary>
+    private static async Task DuringASyncPassAsync(Device device, Func<Task> action)
+    {
+        var (reached, finish) = (new TaskCompletionSource(), new TaskCompletionSource());
+        (device.LastStep.Reached, device.LastStep.Finish) = (reached, finish);
+        var pass = device.Sync.RunAsync();
+        await reached.Task;
+        device.LastStep.Reached = null;
+        Assert.Empty(device.Published); // not announced yet
+        Assert.Equal(555, (await StoredDraftAsync(device))!.PreSolds); // but imported
+        await action();
+        finish.SetResult();
+        Assert.Equal(PersonalSyncOutcome.Completed, (await pass).Outcome);
+        Assert.NotEmpty(device.Published);
+    }
+
+    /// <summary>
+    /// docs/passdown-text-loss-fix.md, defect 8: newer official data reloads the open date after a sync pass imported the other computer's
+    /// Passdown and before the pass announces it. The reload used to keep the old fields as if they came from the imported version.
+    /// </summary>
+    [Fact]
+    public Task OfficialReloadDuringASyncPass_ShowsTheImport_AndTheNextEditKeepsBothComputersValues() => UiThreadPump.RunAsync(async () =>
+    {
+        var a = CreateDevice("a", Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"));
+        var b = CreateDevice("b", Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"));
+        var editor = await OpenAssociateEditorAsync(a);
+        editor.ProjectedAttendanceText = "100";
+        await editor.FlushPendingAutosaveAsync();
+        await a.Sync.RunAsync();
+        await RemoteDeviceEditsDraftAsync(b, Payload(attendance: 100, preSolds: 555));
+
+        await DuringASyncPassAsync(a, async () =>
+        {
+            await editor.HandleOfficialDataChangedAsync(new DataChange(DataChangeKind.OfficialData, Date));
+            editor.ProjectedAttendanceText = "200"; // typed before the announcement
+        });
+        await editor.HandleSyncLocalChangesAsync(a.Published.ToList());
+        Assert.Equal(("200", "555"), (editor.ProjectedAttendanceText, editor.PreSoldsText));
+        await editor.FlushPendingAutosaveAsync();
+        await a.Sync.RunAsync();
+        await b.Sync.RunAsync();
+
+        foreach (var device in new[] { a, b })
+        {
+            var stored = (await StoredDraftAsync(device))!;
+            Assert.Equal((200, 555), (stored.ProjectedAttendance, stored.PreSolds));
+            Assert.Empty(await device.Conflicts.ListAsync());
+        }
+
+        var restarted = await OpenAssociateEditorAsync(a);
+        Assert.Equal(("200", "555"), (restarted.ProjectedAttendanceText, restarted.PreSoldsText));
+    });
+
+    [Fact]
+    public Task OfficialReloadDuringASyncPass_WithUnsavedText_KeepsBothVersionsAsAnExplicitConflict() => UiThreadPump.RunAsync(async () =>
+    {
+        var a = CreateDevice("a", Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"));
+        var b = CreateDevice("b", Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"));
+        var editor = await OpenAssociateEditorAsync(a);
+        editor.ProjectedAttendanceText = "100";
+        await editor.FlushPendingAutosaveAsync();
+        await a.Sync.RunAsync();
+        await RemoteDeviceEditsDraftAsync(b, Payload(attendance: 100, preSolds: 555));
+
+        editor.ProjectedAttendanceText = "200"; // typed before the import
+        await DuringASyncPassAsync(a, () => editor.HandleOfficialDataChangedAsync(new DataChange(DataChangeKind.OfficialData, Date)));
+        await editor.FlushPendingAutosaveAsync();
+        await editor.PendingOfficialDataReload; // waited for the text; must not hide the conflict either
+
+        Assert.Equal("200", editor.ProjectedAttendanceText);
+        Assert.Equal(200, (await StoredDraftAsync(a))!.ProjectedAttendance);
+        var conflict = await a.Conflicts.GetAsync(SyncEntityType.AssociateDraft, DraftEntityId);
+        Assert.Equal(555, AssociateDraftPayloadSerializer.Deserialize(conflict!.RemotePayloadJson!).PreSolds);
+        Assert.Equal(AssociateViewModel.DraftSyncConflictMessage, editor.SyncConflictMessage);
+        await a.Sync.RunAsync();
+        await b.Sync.RunAsync();
+        Assert.Equal(555, (await StoredDraftAsync(b))!.PreSolds); // the other computer keeps its version until someone decides
+    });
 
     [Fact]
     public async Task DirtyDraftConflict_UseOtherDevice_RestoresTheSyncedVersion()
@@ -525,6 +607,24 @@ public sealed class OpenEditorSyncProtectionTests : IDisposable
     }
 
     // ------------------------------------------------------------------ fakes
+
+    /// <summary>The last step of a sync pass (price history): what was imported is committed by then, but not announced yet.</summary>
+    private sealed class LastPassStep : IOfficialPriceHistorySync
+    {
+        public TaskCompletionSource? Reached { get; set; }
+        public TaskCompletionSource? Finish { get; set; }
+
+        public async Task<OfficialPriceHistorySyncResult> RunAsync(string selectedRootPath, Guid deviceId, DateTimeOffset nowUtc, CancellationToken cancellationToken = default)
+        {
+            if (Reached is { } reached)
+            {
+                reached.SetResult();
+                await Finish!.Task;
+            }
+
+            return new(0, 0, 0, 0, 0, 0, Exported: false);
+        }
+    }
 
     private sealed class FixedDeviceId(Guid id) : IDeviceIdProvider
     {

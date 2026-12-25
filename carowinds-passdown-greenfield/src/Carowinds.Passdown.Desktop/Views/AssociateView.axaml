@@ -1410,7 +1410,7 @@
                         AutomationProperties.Name="Early Ride Time editor">
                   <StackPanel Spacing="8">
                     <TextBlock Text="MONTHLY DEFAULT" Classes="subsectionTitle" Margin="0" />
-                    <TextBlock Text="{Binding SelectedMonthLabel}" Classes="fieldLabel" />
+                    <TextBlock Text="{Binding EarlyRideTimeEditor.TargetMonthLabel}" Classes="fieldLabel" />
                     <CheckBox Content="No ERT this month"
                               IsChecked="{Binding EarlyRideTimeEditor.MonthlyErtNoErt}"
                               AutomationProperties.Name="No Early Ride Time this month" />
@@ -1435,7 +1435,7 @@
                     <Rectangle Height="1" Fill="{DynamicResource PassdownDividerBrush}" Margin="0,2,0,2" />
 
                     <TextBlock Text="DATE OVERRIDE" Classes="subsectionTitle" Margin="0" />
-                    <CheckBox Content="{Binding UseOverrideForDateLabel}"
+                    <CheckBox Content="{Binding EarlyRideTimeEditor.UseOverrideForDateLabel}"
                               IsChecked="{Binding EarlyRideTimeEditor.ErtUseOverrideForDate}"
                               AutomationProperties.Name="Use an Early Ride Time override for this date" />
                     <StackPanel Spacing="8" IsVisible="{Binding EarlyRideTimeEditor.ErtUseOverrideForDate}">

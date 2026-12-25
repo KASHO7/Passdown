@@ -245,6 +245,44 @@ public class EarlyRideTimeEditorViewModelTests
     }
 
     [Fact]
+    public async Task ASave_LeavesTheOtherSection_AndTextTypedDuringIt_Unsaved()
+    {
+        var h = new Harness();
+        await h.Editor.OpenErtEditorCommand.ExecuteAsync(null);
+        h.Editor.OverrideRidesText = "Synthetic Override";
+        h.Editor.MonthlyErtRidesText = "Synthetic Month";
+        await h.Editor.SaveMonthlyErtCommand.ExecuteAsync(null);
+        Assert.True(h.Editor.IsDirty); // the override was not saved: a reload must still leave the panel alone
+
+        h.Editor.OverrideRidesText = null;
+        Assert.False(h.Editor.IsDirty);
+
+        var gate = h.Service.SaveGate = new TaskCompletionSource();
+        var save = h.Editor.SaveMonthlyErtCommand.ExecuteAsync(null);
+        h.Editor.MonthlyErtRidesText = "Synthetic Month, longer";
+        gate.SetResult();
+        await save;
+        Assert.Equal(["Synthetic Month"], h.Store.SaveMonthlyCalls[^1].Rides);
+        Assert.Equal("Synthetic Month, longer", h.Editor.MonthlyErtRidesText);
+        Assert.True(h.Editor.IsDirty);
+    }
+
+    [Fact]
+    public async Task RefillingACleanPanel_NeverReplacesTextTypedDuringItsReads()
+    {
+        var h = new Harness(x => x.Store.SeedMonthly(AugustMonthly("Synthetic Stored")));
+        await h.Editor.OpenErtEditorCommand.ExecuteAsync(null);
+        var gate = h.Service.ReadGate = new TaskCompletionSource();
+        var refill = h.Editor.LoadErtEditorFieldsAsync(August21); // as after a Personal Sync change
+        h.Editor.MonthlyErtRidesText = "Synthetic Typed";
+        gate.SetResult();
+
+        Assert.False(await refill);
+        Assert.Equal("Synthetic Typed", h.Editor.MonthlyErtRidesText);
+        Assert.True(h.Editor.IsDirty);
+    }
+
+    [Fact]
     public async Task SaveMonthly_NoErt_ClearsTheRidesItSends()
     {
         var h = new Harness();

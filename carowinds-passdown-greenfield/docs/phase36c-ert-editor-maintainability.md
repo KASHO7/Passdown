@@ -100,6 +100,9 @@ bindings, and the panel's `DataContext` is unchanged. No code-behind references 
 
 ## Date and stale-save safety
 
+> Later correction (2026-12-25, [passdown-text-loss-fix.md](passdown-text-loss-fix.md)): the commands read the *selected* date, so a save during a
+> date change went to the wrong date. The panel now keeps its own date, and its two labels moved into the editor.
+
 The rules are unchanged; they moved with the code:
 
 - Every command reads the current date when it starts and re-checks it after each await.
