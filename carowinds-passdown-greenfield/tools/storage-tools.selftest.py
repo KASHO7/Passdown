@@ -422,6 +422,19 @@ class Backup(Base):
             self.git("stash", "drop", "-q")
         self.assertEqual([], [n for n in os.listdir(drive.path) if not n.startswith(".")])
 
+    def test_published_file_with_a_key_like_name_is_no_reason_to_stop(self):
+        base = self.git("rev-parse", "HEAD")
+        write(self.top + "/public.key", "published")
+        self.git("add", "public.key")
+        self.git("commit", "-qm", "published", "--", "public.key")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        write(self.top + "/loose.txt", "loose")
+        self.git("stash", "-q", "-u", "--", "loose.txt")
+        tree_of_merge = self.git("rev-parse", "HEAD^{tree}")
+        feature = self.git("commit-tree", base + "^{tree}", "-p", base, "-m", "feature")
+        self.git("branch", "merged", self.git("commit-tree", tree_of_merge, "-p", feature, "-p", "HEAD", "-m", "merge main"))
+        self.assertNotIn("WARNING", text(self.make(Drive(self), "small") + "/RESULT.txt"))
+
     def test_key_name_with_the_content_of_another_file(self):
         write(self.app + "/src/b.txt", "same"), write(self.app + "/src/z.p12", "same")
         self.git("stash", "-q", "-u", "--", self.app + "/src/b.txt", self.app + "/src/z.p12")

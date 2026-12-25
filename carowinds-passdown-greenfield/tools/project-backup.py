@@ -29,6 +29,7 @@ PROGRAMS = ("*.zip", "*.exe", "*.dll", "*.pdb", "*.so", "*.dylib", "*.nupkg", "*
 KEY_TEXT = re.compile(rb"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----(?:\\[nr]|\s)+[A-Za-z0-9+/=]{4}")
 
 
+RAW_FACTS = re.compile(r":\d+ \d+ [0-9a-f]{40,64} [0-9a-f]{40,64} [A-Z]\d*")
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 
@@ -312,9 +313,11 @@ def check_history(top, refs, plan):
         value, _, name = line.partition(" ")
         if name:
             names[value] = name
-    # The object list gives equal content only one name; the log gives every name.
-    logged = git(top, "log", "-m", "--root", "--no-renames", "--diff-filter=d", "--name-only", "--format=", "-z", "--stdin", data=data.encode()).split("\0")
-    for name in sorted(set(names.values()) | {n.strip("\n") for n in logged if n.strip("\n")}):
+    # The object list gives equal content only one name; the log gives every name. It also shows published files (merges, stashes), so
+    # a name counts only when its content is one of the unpublished objects.
+    fields = git(top, "log", "-m", "--root", "--no-renames", "--diff-filter=d", "--raw", "--no-abbrev", "--format=", "-z", "--stdin", data=data.encode()).split("\0")
+    logged = {name for facts, name in zip(fields, fields[1:]) if RAW_FACTS.fullmatch(facts.strip("\n")) and facts.split()[3] in names}
+    for name in sorted(set(names.values()) | logged):
         base = os.path.basename(name)
         if matches(base, KEY_FILES):
             raise Failure(f"unpublished Git history (a commit or stash) holds a file that looks like a key: {where(name)}. {advice}")
