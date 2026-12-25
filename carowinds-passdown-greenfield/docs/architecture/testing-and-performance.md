@@ -8,9 +8,40 @@ Repository guards (`tests/Carowinds.Passdown.Infrastructure.Tests/RepositoryGuar
 
 Windows verification harnesses outside the solution: `tools/updater-offline-stager` (Phase 27) and, pre-RC.15, `tools/pricing-retention-harness` — a disposable console tool for the `CarowindsTest`/`CarowindsTestB` test accounts (exact-name allowlist `TestAccountPolicy`, linked into Infrastructure.Tests and tested there) that drives the production dated-pricing sources, registration and SQLite repository with embedded synthetic fixtures and its own clock (no network, no system-clock change) for one past date; packaged separately by its `build-harness.sh`, never with the app. See [the fix record §11](../pre-rc15-post-closing-pricing-retention.md).
 
+## Shared test runner
+
+`tools/run-tests.sh` is the authoritative way to build and test on macOS and Linux, and the way to run every other heavy command. It is not a new set of tests: it runs the partitions listed under [Deterministic test commands](#deterministic-test-commands).
+
+| Command | Use |
+|---|---|
+| `tools/run-tests.sh all --clean` | Every partition after a complete rebuild. Required at phase close and before release preparation. |
+| `tools/run-tests.sh changed [<commit>]` | During development only: what edits since `<commit>` (default `HEAD`, uncommitted work) can affect. |
+| `tools/run-tests.sh guards` | Repository and instruction guards and the private-key scan, after every documentation or instruction edit. |
+| `tools/run-tests.sh locked <build\|test\|render\|package\|other> -- <command>` | Any other heavy command: tools outside the solution, `tools/visual-fixtures`, `tools/perf-benchmarks`, packaging. |
+| `tools/run-tests.sh status` | Whether a complete passing run is on record for the current source, and recent records. |
+
+**Selection.** Shared projects select every partition that references them; project files, build configuration, the runner itself, files outside the application folder and unknown paths select everything. `TestRunnerSelectionTests` compares the selection with the real project references. A targeted run is labeled PARTIAL and never replaces a complete one. With nothing changed the command fails instead of appearing to pass.
+
+**When a complete result still stands.** Only when `status` says so. It compares the content of all tracked and new files, the SDK and the system, so committing the same content changes nothing. Only prose (`.md`) under `docs/` is left out; this guide, the specification, `CLAUDE.md`, rules and skills count, because they define validation. After any documentation edit the guards still run. A release always validates its exact commit again.
+
+**One heavy command at a time.** One lock per computer and user covers all checkouts, worktrees and sessions. It is held by the runner and everything it started, so it is released when all of that has ended, also after a crash; there is no stale lock to remove. Never delete the lock file. Cancelling stops the started processes and is recorded. A command that cannot get the lock within 30 minutes (`CAROWINDS_TEST_LOCK_WAIT`, seconds) runs nothing and exits with 75. Limits of this protection:
+
+- It works between commands that use the runner. A bare `dotnet`, `pwsh` or IDE build, and the running app, are not held back.
+- It does not cover other user accounts, other computers or Windows. On Windows use the commands below, one at a time.
+- A test that makes no progress for 60 seconds is ended. A build or `locked` command has no time limit.
+- A process that deliberately detaches itself and closes its files leaves the lock.
+
+**Compute records.** The runner adds one line per step to `~/.cache/carowinds-passdown/compute.tsv` (newest 500 lines, about 50 KB): UTC time, run, kind (`full`, `targeted`, `locked`), step, result (`passed`, `failed`, `timeout`, `cancelled`, `interrupted`, `source-changed`), seconds, peak resident MB of the largest process, source fingerprint, and whether the step had already passed for the same source. It holds no paths, names, commands or test output, and nothing is sent anywhere. There is no background process; the system's `time` command supplies the memory figure, which leaves out compressed memory. Step logs, which do contain paths, stay beside it and are overwritten by the next run; the last failure of each step is kept.
+
+After editing the runner, run `tools/run-tests.selftest.sh` (about 15 seconds, no builds).
+
+**Known open problem.** On 2026-12-24 `Phase34B1PreviewResponsivenessTests.Print_WhenTheDateChangesMidGeneration_PrintsNothing` was the test in progress when the mixed Ui partition stopped making progress and was ended after 60 seconds. Later runs of the same build passed. The cause is unknown and that test may not be the source, so passing retries do not close it. Keep `last-failure-ui-mixed.log` if it happens again.
+
 ## Deterministic test commands
 
-Run from the application directory (the folder containing `CarowindsPassdown.slnx`). These commands are the tracked source of truth; they need no Claude Code configuration.
+Run from the application directory (the folder containing `CarowindsPassdown.slnx`). This is what the shared runner executes. Use the commands directly only on Windows or for a single class; they need no Claude Code configuration.
+
+Build once, first. The test commands use `--no-build`, so they test whatever was last built: run them only after this build succeeded, and build again after any edit.
 
 ```bash
 dotnet build CarowindsPassdown.slnx -c Release
@@ -18,21 +49,23 @@ dotnet build CarowindsPassdown.slnx -c Release
 
 ```bash
 for p in Domain Application Infrastructure Documents; do
-  dotnet test tests/Carowinds.Passdown.$p.Tests/Carowinds.Passdown.$p.Tests.csproj -c Release --filter "Category!=LiveSmoke"
+  dotnet test tests/Carowinds.Passdown.$p.Tests/Carowinds.Passdown.$p.Tests.csproj -c Release --no-build --filter "Category!=LiveSmoke"
 done
 ```
+
+The Ui.Tests commands stop a run in which a test makes no progress for 60 seconds and name that test (the slowest normal test takes about one second). Record a hang even when a rerun passes: an intermittent hang is still open.
 
 Ui.Tests mixed partition (the six real-window classes excluded):
 
 ```bash
-dotnet test tests/Carowinds.Passdown.Ui.Tests/Carowinds.Passdown.Ui.Tests.csproj -c Release --filter "Category!=LiveSmoke&FullyQualifiedName!~.OperationsCalendarViewTests.&FullyQualifiedName!~.Phase15ERealWindowLayoutTests.&FullyQualifiedName!~.RealWindowStartupTimingTests.&FullyQualifiedName!~.SpellCheckNavigationLifecycleTests.&FullyQualifiedName!~.Phase21DMathEditorWindowTests.&FullyQualifiedName!~.Phase33PreviewWindowTests."
+dotnet test tests/Carowinds.Passdown.Ui.Tests/Carowinds.Passdown.Ui.Tests.csproj -c Release --no-build --blame-hang-timeout 60s --blame-hang-dump-type none --filter "Category!=LiveSmoke&FullyQualifiedName!~.OperationsCalendarViewTests.&FullyQualifiedName!~.Phase15ERealWindowLayoutTests.&FullyQualifiedName!~.RealWindowStartupTimingTests.&FullyQualifiedName!~.SpellCheckNavigationLifecycleTests.&FullyQualifiedName!~.Phase21DMathEditorWindowTests.&FullyQualifiedName!~.Phase33PreviewWindowTests."
 ```
 
 The six real-window classes, each run alone:
 
 ```bash
 for c in OperationsCalendarViewTests Phase15ERealWindowLayoutTests RealWindowStartupTimingTests SpellCheckNavigationLifecycleTests Phase21DMathEditorWindowTests Phase33PreviewWindowTests; do
-  dotnet test tests/Carowinds.Passdown.Ui.Tests/Carowinds.Passdown.Ui.Tests.csproj -c Release --filter "FullyQualifiedName~.$c."
+  dotnet test tests/Carowinds.Passdown.Ui.Tests/Carowinds.Passdown.Ui.Tests.csproj -c Release --no-build --blame-hang-timeout 60s --blame-hang-dump-type none --filter "FullyQualifiedName~.$c."
 done
 ```
 
