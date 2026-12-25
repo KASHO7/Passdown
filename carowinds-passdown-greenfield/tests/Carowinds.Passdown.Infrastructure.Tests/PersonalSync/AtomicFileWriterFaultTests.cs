@@ -1,6 +1,7 @@
 using System.Text;
 using Carowinds.Passdown.Application.PersonalSync;
 using Carowinds.Passdown.Infrastructure.PersonalSync;
+using Carowinds.Passdown.Infrastructure.Tests.TestSupport;
 
 namespace Carowinds.Passdown.Infrastructure.Tests.PersonalSync;
 
@@ -12,12 +13,14 @@ namespace Carowinds.Passdown.Infrastructure.Tests.PersonalSync;
 /// </summary>
 public class AtomicFileWriterFaultTests : IDisposable
 {
+    private readonly TestDiskFlush _realFlush = TestDiskFlush.Real();
     private readonly string _directory = Path.Combine(Path.GetTempPath(), $"carowinds-passdown-atomic-fault-tests-{Guid.NewGuid():N}");
 
     public AtomicFileWriterFaultTests() => Directory.CreateDirectory(_directory);
 
     public void Dispose()
     {
+        _realFlush.Dispose();
         if (Directory.Exists(_directory))
         {
             Directory.Delete(_directory, recursive: true);
