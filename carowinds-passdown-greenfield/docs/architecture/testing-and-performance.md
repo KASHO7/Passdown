@@ -23,27 +23,31 @@ It does not build the tools outside the solution; build those when they or the t
 
 Run from the application directory (the folder containing `CarowindsPassdown.slnx`). These commands are the tracked source of truth; they need no Claude Code configuration.
 
+Build once, first. The test commands use `--no-build`, so they test whatever was last built: run them only after this build succeeded, and build again after any edit.
+
 ```bash
 dotnet build CarowindsPassdown.slnx -c Release
 ```
 
 ```bash
 for p in Domain Application Infrastructure Documents; do
-  dotnet test tests/Carowinds.Passdown.$p.Tests/Carowinds.Passdown.$p.Tests.csproj -c Release --filter "Category!=LiveSmoke"
+  dotnet test tests/Carowinds.Passdown.$p.Tests/Carowinds.Passdown.$p.Tests.csproj -c Release --no-build --filter "Category!=LiveSmoke"
 done
 ```
+
+The Ui.Tests commands stop a run in which a test makes no progress for 60 seconds and name that test (the slowest normal test takes about one second). Find the cause before running it again; an unchanged rerun hangs again.
 
 Ui.Tests mixed partition (the six real-window classes excluded):
 
 ```bash
-dotnet test tests/Carowinds.Passdown.Ui.Tests/Carowinds.Passdown.Ui.Tests.csproj -c Release --filter "Category!=LiveSmoke&FullyQualifiedName!~.OperationsCalendarViewTests.&FullyQualifiedName!~.Phase15ERealWindowLayoutTests.&FullyQualifiedName!~.RealWindowStartupTimingTests.&FullyQualifiedName!~.SpellCheckNavigationLifecycleTests.&FullyQualifiedName!~.Phase21DMathEditorWindowTests.&FullyQualifiedName!~.Phase33PreviewWindowTests."
+dotnet test tests/Carowinds.Passdown.Ui.Tests/Carowinds.Passdown.Ui.Tests.csproj -c Release --no-build --blame-hang-timeout 60s --blame-hang-dump-type none --filter "Category!=LiveSmoke&FullyQualifiedName!~.OperationsCalendarViewTests.&FullyQualifiedName!~.Phase15ERealWindowLayoutTests.&FullyQualifiedName!~.RealWindowStartupTimingTests.&FullyQualifiedName!~.SpellCheckNavigationLifecycleTests.&FullyQualifiedName!~.Phase21DMathEditorWindowTests.&FullyQualifiedName!~.Phase33PreviewWindowTests."
 ```
 
 The six real-window classes, each run alone:
 
 ```bash
 for c in OperationsCalendarViewTests Phase15ERealWindowLayoutTests RealWindowStartupTimingTests SpellCheckNavigationLifecycleTests Phase21DMathEditorWindowTests Phase33PreviewWindowTests; do
-  dotnet test tests/Carowinds.Passdown.Ui.Tests/Carowinds.Passdown.Ui.Tests.csproj -c Release --filter "FullyQualifiedName~.$c."
+  dotnet test tests/Carowinds.Passdown.Ui.Tests/Carowinds.Passdown.Ui.Tests.csproj -c Release --no-build --blame-hang-timeout 60s --blame-hang-dump-type none --filter "FullyQualifiedName~.$c."
 done
 ```
 
