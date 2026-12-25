@@ -1,6 +1,6 @@
 # Passdown text loss and wrong-date correction
 
-Authorized by the product owner on 2026-12-25 for these defects only. Not merged, versioned or released.
+Authorized by the product owner on 2026-12-25: first defects 1 to 3, then 4 to 7, which review of the first correction found. Not merged, versioned or released.
 Reviewed source baseline: `4e35c84` (`main`). Not validated on Windows.
 
 ## Defects
@@ -10,8 +10,13 @@ Reviewed source baseline: `4e35c84` (`main`). Not validated on Windows.
 | 1 | Check Online, then another date before it finished | The header showed the new date, the fields the old one. Typing was saved to the old date; Create PDF and Copy used the old date. An edit already waiting on the new date was saved together with the old date's values. |
 | 2 | Typed while Check Online ran | The text disappeared when the check finished, unless autosave had just stored it. |
 | 3 | Saved or removed Early Ride Time within 0.8 s of typing, or after "Save failed" | The unsaved text disappeared. |
+| 4 | Saved or removed Early Ride Time while the next date was loading, or after a date had failed to load | It was stored for, or removed from, the newly selected date (or its month) instead of the date the panel was opened for. |
+| 5 | Typed, then saved Early Ride Time while newer official data was waiting and autosave finished in between | The typed text left the screen, and the next edit overwrote it in the stored Passdown. |
+| 6 | Pressed Close in the Early Ride Time panel while newer prices or hours waited for its unsaved text | They stayed hidden, also in PDF and Copy, until some later change. |
+| 7 | Newer official data could not be read once | It was not tried again until some later change (in the ordinary reload, and after an Early Ride Time save in the first version of this correction). |
 
-All three are in the published RC.16 (`50b908d`): the file is identical there and in `main` at the baseline.
+All are in the published RC.16 (`50b908d`): `AssociateViewModel.cs` and
+`EarlyRideTimeEditorViewModel.cs` are identical there and in `main` at the baseline.
 
 ## Cause
 
@@ -22,15 +27,28 @@ ask all of it. Two neighbouring gaps with the same cause are closed with it, bec
 the correct date", "rapid date changes") needs them: text typed while the next date loads, and a slower date change
 finishing after a newer one.
 
+The Early Ride Time panel had the same weakness: it did not know its own date. Its actions used whatever date was selected at
+that moment.
+
 ## Correction
 
-Described in [desktop-ui.md](architecture/desktop-ui.md). Source: `AssociateViewModel.cs`; in
-`EarlyRideTimeEditorViewModel.cs` only comments changed. No change to storage, schema, sync formats, retrieval, PDF content,
-finalized records, dependencies or configuration.
+Described in [desktop-ui.md](architecture/desktop-ui.md). Source: `AssociateViewModel.cs`, `EarlyRideTimeEditorViewModel.cs` and two
+label bindings in `AssociateView.axaml`. No change to storage, schema, sync formats, retrieval, PDF content, finalized records,
+dependencies or configuration.
+
+- **The panel belongs to one date** (`TargetDate`). Save and Remove write that date or its month, its labels name it, and it closes with
+  it, also when the next date cannot be loaded. This is the rule the Phase 36C record already states ("a save writes the month
+  or date whose values the panel was showing"), so no product decision was needed. Personal Sync's conditional saves are unchanged.
+- **One way to show what waited.** An Early Ride Time save replaces only that value. Official data that waited for the panel then
+  takes the ordinary clean-editor reload, after a save as after Close. It keeps waiting while anything is unsaved, and
+  after a failed read.
+- **Every reload of a clean editor** (official data, Personal Sync) reads again when something was typed and saved during its read.
+- Saving one section of the panel no longer marks unsaved text in the other section, or typed during the save, as saved.
 
 Behaviour an associate can notice:
 
-- After Check Online with a date change, no result message appears for the date now on screen (it was not the date checked).
+- After Check Online with a date change, no result or failure message appears for the date now on screen (it was not the date checked).
+- Closing the Early Ride Time panel can show newer prices and hours at once.
 - An open Early Ride Time panel stays open when Check Online finishes; before, it closed and its unsaved text was lost.
 - An unfinished number or time stays in its field with its message when the same date reloads.
 
@@ -42,26 +60,29 @@ They existed before and are outside the authorized defects:
 
 - Text typed during the very short local save of an added, removed or replaced operational note is not separately protected, and
   a note added while the next date is still loading goes to that next date.
-- A date change in the moment between an Early Ride Time save and its refresh can reopen the panel on the new date with the
-  previous date's text in it; pressing Save again stores it there. Pressing Save in a panel that is still open while the next
-  date loads also stores its text for that next date (or its month).
 - If a refused date change is followed by a failing read of an older one, the restored date shows a load error with empty
   fields. Its text is already saved.
+- Unsaved Early Ride Time text is discarded by a date change, as always (Phase 36C); it is never autosaved.
+- Create PDF does nothing, without a message, when the date changes in the moment it is pressed.
 - Morning Message does not yet check, as Copy now does, that the Passdown it takes in is the date on screen.
 - Text typed after a date failed to load belongs to no date and is not saved; the error message is on screen then.
 
 ## Tests
 
-`PassdownTextLossTests` (27 cases, controlled gates, no real waiting) and `PassdownTextLossPersistenceTests` (3 cases, real
-service and SQLite file, read back by a second "start" of the editor). On the unmodified source 26 or 27 of the 30 fail; all
-30 pass with the correction, together and each one alone.
+`PassdownTextLossTests`, and on the real services with a SQLite file that is read back by a second "start"
+`PassdownTextLossPersistenceTests` and `EarlyRideTimeDateOwnershipTests`. Reads, saves and checks are held by gates; nothing waits on a clock.
+With three cases in the existing Early Ride Time test classes these are 49 cases. Three runs each: 44 or 45 fail on unmodified `main`; the
+same 18 fail every time on the first version of this correction (`47271ed`); all 49 pass now.
 
-- `ADateChangeOvertakenByANewerOne…` depends there on the order in which two waiting continuations run, so it fails usually, not
-  always. `ADateChangeOvertakenJustBeforeItsLoad…` forces the one order that showed the older date, and always fails there. The
+- `ADateChangeOvertakenByANewerOne…` depends on unmodified `main` on the order in which two waiting continuations run, so it fails there
+  usually, not always. `ADateChangeOvertakenJustBeforeItsLoad…` forces the one order that showed the older date. The
   first stays, because its other orders save one date's fields to another date.
-- `TextTypedWhileADateFailsToLoad…` fails there only because the text was stored 0.8 s later instead of at once.
-- Three cases pass there and guard existing behaviour: a check that throws, a date change during an Early Ride Time save, and
-  official data that waited for unsaved Early Ride Time text (an earlier version of this correction broke it; review found it).
+- `TextTypedWhileADateFailsToLoad…` fails on `main` only because the text was stored 0.8 s later instead of at once.
+- Some cases pass on older source and guard behaviour that must not change.
+- **Changed expectation:** `Phase36CErtEditorIntegrationTests.ADirtyEditor_DefersAnOfficialDataReload…` pressed Close, reported a second change, and
+  expected one read in all. It thereby accepted defect 6: that Close itself showed nothing. Waiting protects unsaved text only, and Close
+  discards that text; the specification asks for current official data in the workspace, PDF and Copy. It now requires that Close reads
+  exactly once and shows the newer hours, that a further change is read too, and that Close without waiting data reads nothing.
 - They run through `UiThreadPump`: a test that waits for a gate can otherwise hang when it is the first in its process.
 
 Product specification: reviewed, no change required (§22 already requires that autosave preserves manual information and that
@@ -73,3 +94,4 @@ stale results do not replace the current date). Architecture documentation: upda
 2. Check Online and type in Pre-solds and a time field while it runs: both stay, and are there after a restart.
 3. Type in Pre-solds and press Save in Early Ride Time at once: the number stays, and is there after a restart.
 4. After step 1, Create PDF and Copy show the new date's values.
+5. Early Ride Time: Save Override, Save Monthly and Remove Override each change only the date or month the panel names, also after a restart.

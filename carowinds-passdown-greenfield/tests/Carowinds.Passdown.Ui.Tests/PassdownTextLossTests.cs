@@ -485,6 +485,79 @@ public class PassdownTextLossTests
         Assert.True(lab.ViewModel.EarlyRideTimeEditor.IsErtEditorOpen);
     });
 
+    [Theory]
+    [InlineData("close")]
+    [InlineData("save")]
+    public Task PdfAndCopy_UseOfficialDataThatWaitedForThePanel(string action) => UiThreadPump.RunAsync(async () =>
+    {
+        var lab = await Lab.OpenAsync(l => l.Service.SimulateSyncImport(Day1, Draft(preSolds: 77)));
+        var editor = lab.ViewModel.EarlyRideTimeEditor;
+        await editor.OpenErtEditorCommand.ExecuteAsync(null);
+        editor.MonthlyErtRidesText = "Synthetic Ride";
+        lab.Service.WorkspaceFactory = date => FakeAssociatePassdownService.DefaultWorkspace(date) with
+        {
+            Draft = lab.Service.StoredDraft(date)!, ParkHours = CheckedHours(new TimeOnly(22, 0)), EarlyRideTime = lab.Ert.Resolve(date),
+        };
+        await lab.ViewModel.HandleOfficialDataChangedAsync(new DataChange(DataChangeKind.OfficialData, Day1));
+
+        await (action == "close" ? RunAsync(() => editor.CancelErtEditorCommand.Execute(null)) : editor.SaveMonthlyErtCommand.ExecuteAsync(null));
+        await lab.ViewModel.PendingOfficialDataReload;
+        await lab.ViewModel.CopyForTeamsCommand.ExecuteAsync(AssociateTeamsCopyKind.OperationsSummary);
+        await lab.ViewModel.CreatePdfCommand.ExecuteAsync(null);
+
+        var pdf = lab.Export.Calls[^1].Workspace;
+        Assert.Equal((Day1, new TimeOnly(22, 0), 77), (pdf.OperatingDate, pdf.ParkHours.OfficialClosing, pdf.Draft.PreSolds));
+        Assert.Equal(action == "close" ? [] : ["Synthetic Ride"], pdf.EarlyRideTime.Rides);
+        Assert.Contains("10:00", lab.Clipboard.Texts[^1]);
+        Assert.Contains("77", lab.Clipboard.Texts[^1]);
+
+        static Task RunAsync(Action act)
+        {
+            act();
+            return Task.CompletedTask;
+        }
+    });
+
+    [Fact]
+    public Task TwoOverlappingEarlyRideTimeReads_ShowTheLaterSave() => UiThreadPump.RunAsync(async () =>
+    {
+        var lab = await Lab.OpenAsync();
+        var editor = lab.ViewModel.EarlyRideTimeEditor;
+        await editor.OpenErtEditorCommand.ExecuteAsync(null);
+        AssociateWorkspace WithRide(string ride) => FakeAssociatePassdownService.DefaultWorkspace(Day1) with
+        {
+            EarlyRideTime = EffectiveErt.NotConfigured with { Kind = EffectiveErtKind.Configured, Rides = [ride] },
+        };
+        lab.Service.WorkspaceFactory = _ => WithRide("Synthetic Older");
+        var first = lab.Service.LoadGate = new TaskCompletionSource<bool>();
+        var older = editor.SaveMonthlyErtCommand.ExecuteAsync(null);
+        lab.Service.LoadGate = null;
+        lab.Service.WorkspaceFactory = _ => WithRide("Synthetic Newer");
+        await editor.SaveOverrideCommand.ExecuteAsync(null);
+        lab.Service.WorkspaceFactory = _ => WithRide("Synthetic Older"); // what the first read had seen
+        first.SetResult(true);
+        await older;
+
+        Assert.Equal(["Synthetic Newer"], lab.ViewModel.Workspace!.EarlyRideTime.Rides);
+    });
+
+    [Fact]
+    public Task AFailedCheck_ThatFinishesUnderAnotherDate_ShowsNoMessageThere_AndReadsWhatItStored() => UiThreadPump.RunAsync(async () =>
+    {
+        var lab = await Lab.OpenAsync();
+        lab.Service.CheckOnlineResultFactory = _ => throw new InvalidOperationException("Synthetic failure");
+        var check = lab.StartCheck();
+        await lab.SelectAsync(Day2);
+        lab.Service.WorkspaceFactory = date => FakeAssociatePassdownService.DefaultWorkspace(date) with { ParkHours = CheckedHours(new TimeOnly(22, 0)) };
+
+        await lab.FinishCheckAsync(check);
+
+        lab.AssertShowing(Day2);
+        Assert.Null(lab.ViewModel.RefreshResultMessage);
+        Assert.False(lab.ViewModel.RefreshHadFailures);
+        Assert.Equal(new TimeOnly(22, 0), lab.ViewModel.Workspace!.ParkHours.OfficialClosing);
+    });
+
     [Fact]
     public Task ACheckResultReadBeforeAnEarlyRideTimeSave_NeverPutsTheOldValueBack() => UiThreadPump.RunAsync(async () =>
     {

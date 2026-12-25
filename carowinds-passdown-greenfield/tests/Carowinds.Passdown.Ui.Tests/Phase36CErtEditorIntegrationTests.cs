@@ -205,8 +205,24 @@ public class Phase36CErtEditorIntegrationTests
         Assert.True(editor.IsErtEditorOpen);
         Assert.Equal("unsaved", editor.MonthlyErtRidesText);
 
+        // Closing discards the unsaved text, so nothing holds the newer data back any more: it is read at once and exactly
+        // once. (Until 2026-12-25 this test accepted that it stayed hidden until some later change; see
+        // docs/passdown-text-loss-fix.md.)
+        service.WorkspaceFactory = date => FakeAssociatePassdownService.DefaultWorkspace(date) with
+        {
+            ParkHours = new AssociateParkHoursView(FakeAssociatePassdownService.NotCheckedHours, AssociateVerificationInfo.NotCheckedYet, false, new TimeOnly(11, 0), new TimeOnly(22, 0)),
+        };
         editor.CancelErtEditorCommand.Execute(null);
-        await viewModel.HandleOfficialDataChangedAsync(new DataChange(DataChangeKind.OfficialData, Today));
+        await viewModel.PendingOfficialDataReload;
         Assert.Equal(loadsBefore + 1, service.LoadCalls.Count);
+        Assert.Equal(new TimeOnly(22, 0), viewModel.Workspace!.ParkHours.OfficialClosing);
+        Assert.False(editor.IsErtEditorOpen);
+
+        await viewModel.HandleOfficialDataChangedAsync(new DataChange(DataChangeKind.OfficialData, Today));
+        Assert.Equal(loadsBefore + 2, service.LoadCalls.Count); // a clean editor follows every further change at once
+
+        editor.CancelErtEditorCommand.Execute(null);
+        await viewModel.PendingOfficialDataReload;
+        Assert.Equal(loadsBefore + 2, service.LoadCalls.Count); // and Close reads nothing when nothing waited
     }
 }

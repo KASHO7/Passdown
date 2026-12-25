@@ -128,6 +128,9 @@ public partial class AssociateViewModel : ViewModelBase
     /// <summary>Counts every edit and every workspace put on screen, so an operation that read or composed a workspace earlier can tell that it is out of date (docs/passdown-text-loss-fix.md).</summary>
     private int _editorVersion;
 
+    // The latest Early Ride Time refresh: an older one finishing later never shows its older value.
+    private int _ertRefreshVersion;
+
     // Phase 23A: set while a blocked date switch puts SelectedDate back on the date still in edit, so
     // that restore is not itself treated as a new date change (no flush, no load).
     private bool _isRestoringSelectedDate;
@@ -231,7 +234,6 @@ public partial class AssociateViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(IsCalendarTodayHighlighted))]
     [NotifyPropertyChangedFor(nameof(AvailableOperationalNoteSuggestionsHeading))]
     [NotifyPropertyChangedFor(nameof(SelectedMonthLabel))]
-    [NotifyPropertyChangedFor(nameof(UseOverrideForDateLabel))]
     [NotifyPropertyChangedFor(nameof(EarlyRideTimeStatusText))]
     public partial DateOnly SelectedDate { get; set; }
 
@@ -1007,7 +1009,8 @@ public partial class AssociateViewModel : ViewModelBase
             () => SelectedDate,
             RefreshWorkspaceAsync,
             message => SyncConflictMessage = message,
-            logger);
+            logger,
+            ShowWaitingOfficialData);
         CustomProducts.CollectionChanged += OnCustomProductsCollectionChanged;
 
         // Phase 32: the Pass Perks panel (Products) reads the cached official perks only.
@@ -1198,6 +1201,7 @@ public partial class AssociateViewModel : ViewModelBase
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            _officialDataReloadDeferred = true; // still waiting: tried again after the next save, Close or change.
             _logger?.LogWarning(ex, "Failed to show newer official data for the selected date; the previous information is still shown.");
         }
     }
@@ -1207,8 +1211,7 @@ public partial class AssociateViewModel : ViewModelBase
         _officialDataReloadDeferred = false;
         var ertPanelWasOpen = EarlyRideTimeEditor.IsErtEditorOpen;
 
-        var workspace = await _service.LoadAssociateDateAsync(date).ConfigureAwait(true);
-        if (date != SelectedDate || _draftDateInEdit != date || _isDirty || _saveInFlight || IsCheckingOnline || EarlyRideTimeEditor.IsDirty)
+        if (await LoadForCleanEditorAsync(date, () => _draftDateInEdit == date && !IsCheckingOnline && !EarlyRideTimeEditor.IsDirty).ConfigureAwait(true) is not { } workspace)
         {
             _officialDataReloadDeferred = date == SelectedDate;
             return;
@@ -1276,8 +1279,7 @@ public partial class AssociateViewModel : ViewModelBase
 
             if (!_isDirty && !_saveInFlight)
             {
-                var workspace = await _service.LoadAssociateDateAsync(date).ConfigureAwait(true);
-                if (date == SelectedDate && _draftDateInEdit == date && !_isDirty && !_saveInFlight)
+                if (await LoadForCleanEditorAsync(date, () => _draftDateInEdit == date).ConfigureAwait(true) is { } workspace)
                 {
                     ApplyWorkspaceToFields(workspace); // Closes the ERT panel but never touches its field values.
                     EarlyRideTimeEditor.IsErtEditorOpen = ertPanelWasOpen;
@@ -1559,11 +1561,8 @@ public partial class AssociateViewModel : ViewModelBase
 
     public ParkHoursPresentation? ParkHours => LiveParkHours is { } live ? ParkHoursPresentation.Build(live) : null;
 
-    /// <summary>"September 2026" — the Associate-selected date's month/year (Phase 17B spec Part 6/7), used by both the effective-ERT "Not configured for ..." message and the Configure Monthly ERT panel's own heading.</summary>
+    /// <summary>"September 2026" — the Associate-selected date's month/year (Phase 17B spec Part 6/7), used by the effective-ERT "Not configured for ..." message. The Early Ride Time panel names its own <see cref="EarlyRideTimeEditorViewModel.TargetMonthLabel"/>.</summary>
     public string SelectedMonthLabel => SelectedDate.ToString("MMMM yyyy", PresentationCulture.UnitedStates);
-
-    /// <summary>"Use override for Sep 19" — Phase 18B: formatted here in en-US rather than by a XAML <c>StringFormat</c>, which would use the machine culture.</summary>
-    public string UseOverrideForDateLabel => $"Use override for {SelectedDate.ToString("MMM d", PresentationCulture.UnitedStates)}";
 
     private EffectiveErt EffectiveEarlyRideTime => Workspace?.EarlyRideTime ?? EffectiveErt.NotConfigured;
 
@@ -1971,6 +1970,7 @@ public partial class AssociateViewModel : ViewModelBase
         }
 
         SaveBlockedMessage = DateSwitchBlockedMessage;
+        _officialDataReloadDeferred = true; // whatever changed for the restored date meanwhile is read after its next save.
     }
 
     /// <summary>
@@ -1997,6 +1997,29 @@ public partial class AssociateViewModel : ViewModelBase
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Reads <paramref name="date"/>'s stored workspace to replace an editor without unsaved edits, or null when the date is no
+    /// longer selected, there are unsaved edits, or <paramref name="mayReplace"/> no longer holds. Text typed <em>and</em> saved during the
+    /// read leaves the editor clean but the read outdated, so then the stored workspace is read again.
+    /// </summary>
+    private async Task<AssociateWorkspace?> LoadForCleanEditorAsync(DateOnly date, Func<bool> mayReplace)
+    {
+        while (true)
+        {
+            var version = _editorVersion;
+            var workspace = await _service.LoadAssociateDateAsync(date).ConfigureAwait(true);
+            if (date != SelectedDate || _isDirty || _saveInFlight || !mayReplace())
+            {
+                return null;
+            }
+
+            if (version == _editorVersion)
+            {
+                return workspace;
+            }
+        }
     }
 
     private async Task LoadDateAsync(DateOnly date)
@@ -2052,6 +2075,7 @@ public partial class AssociateViewModel : ViewModelBase
                 Workspace = null;
                 _draftDateInEdit = null;
                 _isDirty = false;
+                EarlyRideTimeEditor.CloseForWorkspaceReplacement(); // its values belong to the date that is no longer selected.
             }
         }
         finally
@@ -2074,7 +2098,7 @@ public partial class AssociateViewModel : ViewModelBase
         RefreshStatusMessage = RefreshMessages.InProgressDefault;
 
         var progress = new Progress<RefreshProgress>(p => RefreshStatusMessage = RefreshMessages.Progress(p));
-        var otherDateSelected = false;
+        var reloadAfterwards = false;
 
         try
         {
@@ -2099,7 +2123,7 @@ public partial class AssociateViewModel : ViewModelBase
                 : await LoadForEditorAsync(date, () => date == SelectedDate).ConfigureAwait(true);
             if (date != SelectedDate)
             {
-                otherDateSelected = true; // the result, and its message, belong to a date that is no longer on screen.
+                reloadAfterwards = true; // the result, and its message, belong to a date that is no longer on screen.
                 return;
             }
 
@@ -2124,6 +2148,12 @@ public partial class AssociateViewModel : ViewModelBase
             // reaching here means the check itself could not run at all (e.g. no local database
             // access), so the screen must still stay usable with whatever was already loaded.
             _logger?.LogError(ex, "Check Online failed unexpectedly for {OperatingDate}.", date);
+            reloadAfterwards = true; // some sources can have been stored before the failure.
+            if (date != SelectedDate)
+            {
+                return; // the message, too, belongs to a date that is no longer on screen.
+            }
+
             RefreshResultMessage = "Could not check online right now. Your saved draft and previously verified information are still available.";
             RefreshHadFailures = true;
         }
@@ -2131,7 +2161,7 @@ public partial class AssociateViewModel : ViewModelBase
         {
             IsCheckingOnline = false;
             RefreshStatusMessage = null;
-            if (otherDateSelected)
+            if (reloadAfterwards || _officialDataReloadDeferred)
             {
                 // HandleOfficialDataChangedAsync ignores changes while a check runs, but this one can also have brought
                 // newer data (catalog prices, a wide refresh) for the date now on screen.
@@ -2508,38 +2538,38 @@ public partial class AssociateViewModel : ViewModelBase
     /// <summary>
     /// Shows the effective Early Ride Time of <paramref name="date"/> after an ERT save/remove (spec Part 4/16). Early Ride
     /// Time is not part of the draft (Phase 17B), so only that value of the workspace is replaced: the editable fields,
-    /// unsaved edits, their pending autosave and a save failure stay exactly as they are. Newer official data that waited
-    /// only for the panel's unsaved text is shown with it; if the draft has edits too, it follows their next save.
+    /// unsaved edits, their pending autosave and a save failure stay exactly as they are. When the read fails, what was
+    /// saved is shown by the next official-data reload instead, like any other newer data (<see cref="ShowWaitingOfficialData"/>).
     /// </summary>
     private async Task RefreshWorkspaceAsync(DateOnly date)
     {
-        AssociateWorkspace workspace;
-        int version;
-        var newerDataWaited = false;
-        do
+        var request = ++_ertRefreshVersion;
+        try
         {
-            newerDataWaited |= _officialDataReloadDeferred;
-            _officialDataReloadDeferred = false;
-            version = _editorVersion;
-            workspace = await _service.LoadAssociateDateAsync(date).ConfigureAwait(true);
+            var workspace = await _service.LoadAssociateDateAsync(date).ConfigureAwait(true);
+            if (request == _ertRefreshVersion && date == SelectedDate && Workspace is { } current && current.OperatingDate == date)
+            {
+                Workspace = current with { EarlyRideTime = workspace.EarlyRideTime };
+                _editorVersion++; // a check or reload that read the previous Early Ride Time must not put it back.
+            }
         }
-        while (_officialDataReloadDeferred); // still newer data arrived during the read.
-
-        var canShowAll = newerDataWaited && version == _editorVersion && !_isDirty && !_saveInFlight && !IsCheckingOnline;
-        _officialDataReloadDeferred = newerDataWaited && !canShowAll;
-        if (date != SelectedDate || Workspace is not { } current || current.OperatingDate != date)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return;
+            _officialDataReloadDeferred |= date == SelectedDate;
+            _logger?.LogWarning(ex, "Failed to show the saved Early Ride Time for {OperatingDate}; it is read again with the next reload.", date);
         }
+    }
 
-        if (canShowAll)
+    /// <summary>
+    /// The Early Ride Time panel may have no unsaved text any more (saved, or closed): official data that waited for it is now
+    /// shown by the ordinary reload, which still waits while anything else is unsaved.
+    /// </summary>
+    private void ShowWaitingOfficialData()
+    {
+        if (_officialDataReloadDeferred)
         {
-            ApplyWorkspaceToFields(workspace);
-            return;
+            _pendingOfficialDataReload = HandleOfficialDataChangedAsync(new DataChange(DataChangeKind.OfficialData, SelectedDate));
         }
-
-        Workspace = current with { EarlyRideTime = workspace.EarlyRideTime };
-        _editorVersion++; // a check that read the previous Early Ride Time must not put it back.
     }
 
     partial void OnManualHoursOverrideEnabledChanged(bool value)
