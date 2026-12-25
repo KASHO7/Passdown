@@ -133,6 +133,7 @@ Windows.** RC.17 and every earlier version with included notes have the defect; 
 | Typed while a note was being added, removed or updated in the Passdown | The text left the screen and was not stored. If autosave ran in that moment, the note change was put back in the stored Passdown |
 | The same, then selected another date | The text was stored, but the note change was undone |
 | Pressed Add while the next date was still loading | The note went to the next date |
+| Changed a note, and a step after storing it failed | The next edit undid the note change and recorded a sync conflict that is none |
 | Changed a note while the Early Ride Time panel was open | The panel closed |
 
 **Cause.** The same as before: a complete, older Passdown was put on screen when the note was stored. In addition, the note change and autosave both
@@ -141,9 +142,15 @@ text first would remove the note again and report a sync conflict that is none.
 
 **Correction** (`AssociateViewModel.cs` only). The three note actions share one path: it belongs to the date whose Passdown is on screen, autosave waits until
 the note is stored, and then only the notes are replaced on screen. Text typed meanwhile is saved afterwards, together with the notes. If Personal Sync had
-imported another version meanwhile, it is shown, or becomes an ordinary conflict when there is unsaved text. No change to storage, sync formats, PDF content or
+imported another version meanwhile, it is shown, or becomes an ordinary conflict when there is unsaved text. After a failed note change the stored Passdown is read, and what it holds is shown. No change to storage, sync formats, PDF content or
 finalized records.
 
-**Tests.** `OperationalNoteTextLossTests`: 18 cases over the real services and a SQLite file; the note change is held by a gate, nothing waits on a clock.
+**Tests.** `OperationalNoteTextLossTests`: 22 cases over the real services and a SQLite file; the note change is held by a gate, nothing waits on a clock. 16 fail without the
+correction; the others guard behaviour that must not change. Their test data is text, not an enum of the test project: listing such an enum loads the project on the wrong
+thread, and every real-window class fails (seen in the first full run).
+
+**Known limits,** found in the independent review and not changed: a note change that fails shows no message, as before; changing the Passdown defaults for a date that was never
+saved, with unsaved Early Ride Time text, and then typing during its first note can record a conflict that is none (nothing is lost); closing the app does not wait for a note
+change when nothing else is unsaved, as before; after a refused date change an added note can still be offered once more, which is harmless.
 
 Product specification: reviewed, no change required (§13.2, §22). Architecture documentation: updated ([desktop-ui.md](architecture/desktop-ui.md)).

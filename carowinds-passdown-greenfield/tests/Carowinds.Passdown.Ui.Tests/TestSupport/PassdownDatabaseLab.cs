@@ -89,6 +89,8 @@ internal sealed class PassdownDatabaseLab(DateTimeOffset now) : IDisposable
         /// <summary>Holds the end of a note change: the note is stored, the editor does not know it yet.</summary>
         public TaskCompletionSource? AfterNoteChange { get; set; }
         public TaskCompletionSource? NoteChangeReached { get; set; }
+        /// <summary>Note changes fail before anything is stored.</summary>
+        public bool FailNoteChanges { get; set; }
         public DateOnly? FailFor { get; set; }
         public bool FailSaves { get; set; }
     }
@@ -112,13 +114,18 @@ internal sealed class PassdownDatabaseLab(DateTimeOffset now) : IDisposable
             nameof(IAssociatePassdownService.LoadAssociateDateAsync) => LoadAsync((DateOnly)args![0]!),
             nameof(IAssociatePassdownService.SaveEditorDraftAsync) when _gate.FailSaves => throw new IOException("Synthetic disk problem"),
             nameof(IAssociatePassdownService.SelectOperationalNoteAsync) or nameof(IAssociatePassdownService.DeselectOperationalNoteAsync)
-                or nameof(IAssociatePassdownService.ReplaceOperationalNoteWithCurrentAsync) => ChangeNoteAsync((Task<AssociateWorkspace>)method.Invoke(_inner, args)!),
+                or nameof(IAssociatePassdownService.ReplaceOperationalNoteWithCurrentAsync) => ChangeNoteAsync(() => (Task<AssociateWorkspace>)method.Invoke(_inner, args)!),
             _ => method.Invoke(_inner, args),
         };
 
-        private async Task<AssociateWorkspace> ChangeNoteAsync(Task<AssociateWorkspace> change)
+        private async Task<AssociateWorkspace> ChangeNoteAsync(Func<Task<AssociateWorkspace>> change)
         {
-            var workspace = await change;
+            if (_gate.FailNoteChanges)
+            {
+                throw new IOException("Synthetic disk problem");
+            }
+
+            var workspace = await change();
             if (_gate.AfterNoteChange is { } after)
             {
                 _gate.NoteChangeReached?.TrySetResult();

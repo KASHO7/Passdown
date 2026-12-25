@@ -2449,11 +2449,23 @@ public partial class AssociateViewModel : ViewModelBase
         await _saveSemaphore.WaitAsync().ConfigureAwait(true);
         try
         {
-            ShowChangedOperationalNotes(await change(date).ConfigureAwait(true));
+            AssociateWorkspace stored;
+            try
+            {
+                stored = await change(date).ConfigureAwait(true);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The note can be stored although a later step failed: what is stored now decides, or the next save would undo it.
+                _logger?.LogError(ex, "Failed to change operational note {OperationalNoteId} for {OperatingDate}.", operationalNoteId, date);
+                stored = await _service.LoadAssociateDateAsync(date).ConfigureAwait(true);
+            }
+
+            ShowChangedOperationalNotes(stored);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger?.LogError(ex, "Failed to change operational note {OperationalNoteId} for {OperatingDate}.", operationalNoteId, date);
+            _logger?.LogError(ex, "Failed to read the Passdown for {OperatingDate} after a failed note change.", date);
             return;
         }
         finally
@@ -2469,8 +2481,8 @@ public partial class AssociateViewModel : ViewModelBase
 
     /// <summary>
     /// Puts a stored note change on screen. Only the notes are replaced: every field, unsaved text, its pending autosave and an open
-    /// Early Ride Time panel stay as they are. When the stored Passdown differs in more than the notes, Personal Sync imported another
-    /// version that the fields do not show yet: an editor without unsaved edits shows it in full, and one with unsaved edits
+    /// Early Ride Time panel stay as they are. When the stored Passdown differs in more than the notes (normally: Personal Sync imported another
+    /// version), the fields do not show that version yet: an editor without unsaved edits shows it in full, and one with unsaved edits
     /// keeps the version it came from, so that its next save records a conflict instead of overwriting the import.
     /// </summary>
     private void ShowChangedOperationalNotes(AssociateWorkspace stored)
