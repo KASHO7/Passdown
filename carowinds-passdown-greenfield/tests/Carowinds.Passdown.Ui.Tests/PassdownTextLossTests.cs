@@ -466,6 +466,26 @@ public class PassdownTextLossTests
     });
 
     [Fact]
+    public Task NewerOfficialData_ThatArrivesDuringTheReadAfterAnEarlyRideTimeSave_IsShownToo() => UiThreadPump.RunAsync(async () =>
+    {
+        var lab = await Lab.OpenAsync();
+        await lab.ViewModel.EarlyRideTimeEditor.OpenErtEditorCommand.ExecuteAsync(null);
+        lab.ViewModel.EarlyRideTimeEditor.MonthlyErtRidesText = "Synthetic Ride";
+        lab.Service.WorkspaceFactory = date =>
+        {
+            var readBefore = FakeAssociatePassdownService.DefaultWorkspace(date);
+            lab.Service.WorkspaceFactory = later => FakeAssociatePassdownService.DefaultWorkspace(later) with { ParkHours = CheckedHours(new TimeOnly(22, 0)) };
+            _ = lab.ViewModel.HandleOfficialDataChangedAsync(new DataChange(DataChangeKind.OfficialData, date)); // waits: the panel is not clean yet
+            return readBefore;
+        };
+
+        await lab.ViewModel.EarlyRideTimeEditor.SaveMonthlyErtCommand.ExecuteAsync(null);
+
+        Assert.Equal(new TimeOnly(22, 0), lab.ViewModel.Workspace!.ParkHours.OfficialClosing);
+        Assert.True(lab.ViewModel.EarlyRideTimeEditor.IsErtEditorOpen);
+    });
+
+    [Fact]
     public Task ACheckResultReadBeforeAnEarlyRideTimeSave_NeverPutsTheOldValueBack() => UiThreadPump.RunAsync(async () =>
     {
         var lab = await Lab.OpenAsync();

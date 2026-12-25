@@ -36,7 +36,6 @@ Behaviour an associate can notice:
 
 Not changed: the price pop-up still closes without saving when the product list reloads (approved Phase 35C behaviour).
 
-
 ## Known limits, found in review and not changed
 
 They existed before and are outside the authorized defects:
@@ -44,14 +43,18 @@ They existed before and are outside the authorized defects:
 - Text typed during the very short local save of an added, removed or replaced operational note is not separately protected, and
   a note added while the next date is still loading goes to that next date.
 - A date change in the moment between an Early Ride Time save and its refresh can reopen the panel on the new date with the
-  previous date's text in it. It is stored there only if Save is pressed again.
+  previous date's text in it; pressing Save again stores it there. Pressing Save in a panel that is still open while the next
+  date loads also stores its text for that next date (or its month).
+- If a refused date change is followed by a failing read of an older one, the restored date shows a load error with empty
+  fields. Its text is already saved.
+- Morning Message does not yet check, as Copy now does, that the Passdown it takes in is the date on screen.
 - Text typed after a date failed to load belongs to no date and is not saved; the error message is on screen then.
 
 ## Tests
 
-`PassdownTextLossTests` (26 cases, controlled gates, no real waiting) and `PassdownTextLossPersistenceTests` (3 cases, real
-service and SQLite file, read back by a second "start" of the editor). On the unmodified source 25 or 26 of the 29 fail; all
-29 pass with the correction, together and each one alone.
+`PassdownTextLossTests` (27 cases, controlled gates, no real waiting) and `PassdownTextLossPersistenceTests` (3 cases, real
+service and SQLite file, read back by a second "start" of the editor). On the unmodified source 26 or 27 of the 30 fail; all
+30 pass with the correction, together and each one alone.
 
 - `ADateChangeOvertakenByANewerOne…` depends there on the order in which two waiting continuations run, so it fails usually, not
   always. `ADateChangeOvertakenJustBeforeItsLoad…` forces the one order that showed the older date, and always fails there. The

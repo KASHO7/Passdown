@@ -2513,16 +2513,27 @@ public partial class AssociateViewModel : ViewModelBase
     /// </summary>
     private async Task RefreshWorkspaceAsync(DateOnly date)
     {
-        var version = _editorVersion;
-        var workspace = await _service.LoadAssociateDateAsync(date).ConfigureAwait(true);
+        AssociateWorkspace workspace;
+        int version;
+        var newerDataWaited = false;
+        do
+        {
+            newerDataWaited |= _officialDataReloadDeferred;
+            _officialDataReloadDeferred = false;
+            version = _editorVersion;
+            workspace = await _service.LoadAssociateDateAsync(date).ConfigureAwait(true);
+        }
+        while (_officialDataReloadDeferred); // still newer data arrived during the read.
+
+        var canShowAll = newerDataWaited && version == _editorVersion && !_isDirty && !_saveInFlight && !IsCheckingOnline;
+        _officialDataReloadDeferred = newerDataWaited && !canShowAll;
         if (date != SelectedDate || Workspace is not { } current || current.OperatingDate != date)
         {
             return;
         }
 
-        if (_officialDataReloadDeferred && version == _editorVersion && !_isDirty && !_saveInFlight && !IsCheckingOnline)
+        if (canShowAll)
         {
-            _officialDataReloadDeferred = false;
             ApplyWorkspaceToFields(workspace);
             return;
         }
