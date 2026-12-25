@@ -2148,10 +2148,10 @@ public partial class AssociateViewModel : ViewModelBase
             // reaching here means the check itself could not run at all (e.g. no local database
             // access), so the screen must still stay usable with whatever was already loaded.
             _logger?.LogError(ex, "Check Online failed unexpectedly for {OperatingDate}.", date);
-            reloadAfterwards = true; // some sources can have been stored before the failure.
             if (date != SelectedDate)
             {
-                return; // the message, too, belongs to a date that is no longer on screen.
+                reloadAfterwards = true; // as above; some sources can have been stored before the failure.
+                return;
             }
 
             RefreshResultMessage = "Could not check online right now. Your saved draft and previously verified information are still available.";
