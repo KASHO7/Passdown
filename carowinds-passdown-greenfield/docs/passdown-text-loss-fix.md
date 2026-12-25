@@ -150,9 +150,24 @@ finalized records.
 correction; the others guard behaviour that must not change. Their test data is text, not an enum of the test project: listing such an enum loads the project on the wrong
 thread, and every real-window class fails (seen in the first full run).
 
-**Known limits,** found in the independent review and not changed: a note change that fails shows no message, as before; if the note is stored, a later step fails and the Passdown cannot be read
-afterwards either, the next edit still undoes the note and records a conflict, as before; changing the Passdown defaults for a date that was never
+**Known limits,** found in the independent review and not changed: three failure paths, assessed below; changing the Passdown defaults for a date that was never
 saved, with unsaved Early Ride Time text, and then typing during its first note can record a conflict that is none (nothing is lost); closing the app does not wait for a note
 change when nothing else is unsaved, as before; after a refused date change an added note can still be offered once more, which is harmless.
 
 Product specification: reviewed, no change required (§13.2, §22). Architecture documentation: updated ([desktop-ui.md](architecture/desktop-ui.md)).
+
+### Failure paths of defect 9, assessed 2026-12-25, not corrected
+
+The same 17 probe cases ran twice on unmodified `main` (`b1e9415`) and on `2ccef5c`: real services, synthetic records, a temporary SQLite file, and real database
+faults (a trigger that refuses the write, a table that cannot be read). Each correction needs the owner's approval.
+
+| | `main` | `2ccef5c` | Persisted result |
+|---|---|---|---|
+| **A.** The note change cannot be stored | No message; the status stays "Saved" | The same | Nothing is lost. The note list and its check boxes show the true state |
+| **B.** The note change is stored, then a later step fails | The screen shows the old notes; the next edit undoes the change and records a conflict that is none | Corrected when the Passdown can be read again at once; otherwise the same as `main` | See below |
+| **C.** Personal Sync imported another wording of an included note, Remove or Update of that note cannot be stored, and the associate types meanwhile | This Passdown keeps its wording; the import is in the conflict | **Regression:** the import's wording replaces this one's, and both sides of the conflict hold it | The older wording is nowhere in the database any more. The note stays included; its source note and all other text are kept |
+
+**B in detail.** The conflict holds the version with the note change but without the later text, the Passdown holds the opposite; choosing one side drops the other. Without a
+later edit nothing is lost: reopening the date shows the note. There is one conflict per date, and an editor save replaces it. A second such failure therefore
+drops the first preserved version, and **a real conflict that was waiting is replaced by the false one: the other computer's version is then nowhere in this
+database.** Whether its sync folder still holds it was not examined.
