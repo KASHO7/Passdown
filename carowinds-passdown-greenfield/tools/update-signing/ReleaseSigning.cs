@@ -13,7 +13,7 @@ public sealed class ReleaseSigningException(string message) : Exception(message)
 /// <summary>
 /// Phase 23D: the release signing operations. The private key is only ever read from a PEM file the caller names
 /// (or <see cref="KeyFileEnvironmentVariable"/>); it is never printed, never written into the manifest or signature,
-/// and a key file inside a Git working tree is refused.
+/// and a key file inside a Git working tree is refused, both when it is created and each time it is used.
 /// </summary>
 public static class ReleaseSigning
 {
@@ -127,6 +127,8 @@ public static class ReleaseSigning
             throw new ReleaseSigningException("The signing key file was not found.");
         }
 
+        RefuseInsideGitWorkingTree(Path.GetFullPath(privateKeyPath));
+
         if (!EcdsaUpdateManifestVerifier.IsValidKeyId(keyId))
         {
             throw new ReleaseSigningException("The key id may contain only letters, digits, '-', '_' and '.' (1–64 characters).");
@@ -189,17 +191,68 @@ public static class ReleaseSigning
             .ToList();
     }
 
+    /// <summary>Checks every folder above the file, for the path as given and for the place it really leads to.</summary>
     private static void RefuseInsideGitWorkingTree(string path)
     {
-        var directory = new DirectoryInfo(Path.GetDirectoryName(path)!);
-        while (directory is not null)
+        foreach (var location in new[] { path, ResolveLinks(path) })
         {
-            if (Directory.Exists(Path.Combine(directory.FullName, ".git")) || File.Exists(Path.Combine(directory.FullName, ".git")))
+            for (var directory = Path.GetDirectoryName(location); directory is not null; directory = Path.GetDirectoryName(directory))
             {
-                throw new ReleaseSigningException("Refusing to create a signing key inside a Git working tree. Choose a folder outside the repository (and outside any cloud-synced folder).");
+                var git = Path.Combine(directory, ".git");
+                if (Directory.Exists(git) || File.Exists(git))
+                {
+                    throw new ReleaseSigningException("Refusing a signing key inside a Git working tree. Keep it in a folder outside every repository (and outside any cloud-synced folder).");
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Follows every link in a full path from the root down, as the operating system does. ResolveLinkTarget is not enough:
+    /// it counts a relative link from the path as typed, which is wrong below a linked folder. Missing parts stay as they are.
+    /// </summary>
+    private static string ResolveLinks(string fullPath)
+    {
+        const int MaximumLinks = 64;
+        char[] separators = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];
+        var resolved = Path.GetPathRoot(fullPath)!;
+        var remaining = new Stack<string>();
+        Add(fullPath[resolved.Length..]);
+        var links = 0;
+        while (remaining.TryPop(out var part))
+        {
+            if (part is "." or "..")
+            {
+                resolved = part == "." ? resolved : Path.GetDirectoryName(resolved) ?? resolved;
+                continue;
             }
 
-            directory = directory.Parent;
+            var next = Path.Combine(resolved, part);
+            var target = Directory.Exists(next) ? new DirectoryInfo(next).LinkTarget : new FileInfo(next).LinkTarget;
+            if (target is null)
+            {
+                resolved = next;
+                continue;
+            }
+
+            if (++links > MaximumLinks)
+            {
+                throw new ReleaseSigningException("The signing key path contains links that lead in a circle.");
+            }
+
+            var root = Path.GetPathRoot(target) ?? string.Empty;
+            resolved = root.Length == 0 ? resolved : Path.GetFullPath(root, resolved);
+            Add(target[root.Length..]);
+        }
+
+        return resolved;
+
+        void Add(string relativePath)
+        {
+            foreach (var part in relativePath.Split(separators, StringSplitOptions.RemoveEmptyEntries).Reverse())
+            {
+                remaining.Push(part);
+            }
         }
     }
 

@@ -285,6 +285,9 @@ the first release.
 7. `dotnet run --project tools/update-signing -- verify --manifest … .update.json --signature … .update.json.sig --appsettings src/Carowinds.Passdown.Desktop/appsettings.json`
    must print `VERIFIED`.
 
+   Since 2026-12-25 `sign` stops with "Refusing a signing key inside a Git working tree" when the key file, or what a
+   link leads to, lies inside any Git folder; see `docs/architecture/updates-and-release.md`.
+
 **C. Testing** — install the *previous* updater-enabled version on a Windows test PC, publish the new release
 as a **draft** first if you want to rehearse (drafts are ignored by the app), then follow §12.
 

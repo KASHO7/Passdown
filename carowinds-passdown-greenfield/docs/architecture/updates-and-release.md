@@ -10,6 +10,8 @@ Current-state guide — see [review baseline](../architecture.md).
 
 Separate Updater entry point delegates installation to Infrastructure; discovery and coordination are in Application. Signed manifests, package and file hashes, safe extraction, installation recovery and rollback protect updates. Portable Windows x64 packaging and existing local-test labels distinguish development artifacts from published releases. Never modify published artifacts, include user data or expose signing keys. Consult latest release records rather than historical version references.
 
+**Signing key location.** The signing tool (`tools/update-signing`) refuses a private key inside a Git working tree, both in `generate-key` and in `sign`, before it reads the key. It checks every folder above the file, for the path as given and for the place it leads to once every link in it is followed. Until 2026-12-25 only `generate-key` checked, so a key moved or copied into a repository later was accepted. The tool cannot recognize a cloud-synced folder, a bare repository, or a further copy or hard link of the key elsewhere; keeping the key out of these stays the owner's responsibility. A key that has ever been in a repository or a cloud folder should be treated as exposed and rotated, even after it was moved. Tests: `ReleaseSigningAndLocalStateTests`, with disposable keys only.
+
 ## Evidence and detailed implementation records
 
 - [phase23d-github-updater.md](../phase23d-github-updater.md)
