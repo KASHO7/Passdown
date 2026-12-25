@@ -1,6 +1,6 @@
 # Passdown text loss and wrong-date correction
 
-Authorized by the product owner on 2026-12-25: defects 1 to 3 first, then 4 to 7 and 8, which the independent reviews found. Merged into `main` on 2026-12-25 (PR #22, `107d9f0`). Not versioned or released.
+Authorized by the product owner on 2026-12-25: defects 1 to 3 first, then 4 to 7 and 8, which the independent reviews found. Merged into `main` on 2026-12-25 (PR #22, `107d9f0`). Released in RC.17 (`0.1.0-rc.17`, 2026-12-25; [record](releases/rc17-release-preparation.md)).
 Reviewed source baseline: `4e35c84` (`main`). Checked on Windows by the owner on 2026-12-25, overall result only (see the last section).
 
 ## Defects
