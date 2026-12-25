@@ -36,7 +36,7 @@ internal sealed class PassdownDatabaseLab(DateTimeOffset now) : IDisposable
         }
     }
 
-    internal sealed record App(AssociateViewModel ViewModel, IAssociateDraftRepository Drafts, IMonthlyErtRepository Monthly, IErtDateOverrideRepository Overrides, IErtConfigurationService Ert, Gate Gate, ISyncConflictRepository Conflicts, ManualDebounceScheduler Autosave);
+    internal sealed record App(AssociateViewModel ViewModel, IAssociateDraftRepository Drafts, IMonthlyErtRepository Monthly, IErtDateOverrideRepository Overrides, IErtConfigurationService Ert, Gate Gate, ISyncConflictRepository Conflicts, ManualDebounceScheduler Autosave, IOperationalNotesService Notes);
 
     /// <summary>Starts "the application" over the database file, creating it the first time.</summary>
     internal async Task<App> StartAsync()
@@ -60,9 +60,10 @@ internal sealed class PassdownDatabaseLab(DateTimeOffset now) : IDisposable
         var unitOfWork = new SqliteUnitOfWorkFactory(db);
         var tracker = new SyncChangeTracker(states, clock);
         var recorder = new OpenEditorConflictRecorder(states, conflicts, clock);
+        var notes = new OperationalNotesService(new SqliteOperationalNoteRepository(db), clock, tracker, unitOfWork, recorder);
         var service = new AssociatePassdownService(
             drafts, new SqliteDatedResultRepository(db), new SqliteCatalogProductRepository(db), Online,
-            new OperationalNotesService(new SqliteOperationalNoteRepository(db), clock, tracker, unitOfWork, recorder), clock,
+            notes, clock,
             syncChangeTracker: tracker, effectiveErtResolver: new EffectiveErtResolver(monthly, overrides),
             unitOfWorkFactory: unitOfWork, openEditorConflictRecorder: recorder);
         var gate = new Gate();
@@ -73,7 +74,7 @@ internal sealed class PassdownDatabaseLab(DateTimeOffset now) : IDisposable
             ertConfigurationService: ert,
             templatePreferenceStore: new FakeAssociatePassdownTemplatePreferenceStore());
         await viewModel.PendingLoad;
-        return new App(viewModel, drafts, monthly, overrides, ert, gate, conflicts, autosave);
+        return new App(viewModel, drafts, monthly, overrides, ert, gate, conflicts, autosave, notes);
     }
 
     internal static async Task<AssociateDraftPayload?> StoredAsync(App app, DateOnly date) =>
@@ -85,6 +86,9 @@ internal sealed class PassdownDatabaseLab(DateTimeOffset now) : IDisposable
         public TaskCompletionSource? BeforeRead { get; set; }
         public TaskCompletionSource? AfterRead { get; set; }
         public TaskCompletionSource? ReadReached { get; set; }
+        /// <summary>Holds the end of a note change: the note is stored, the editor does not know it yet.</summary>
+        public TaskCompletionSource? AfterNoteChange { get; set; }
+        public TaskCompletionSource? NoteChangeReached { get; set; }
         public DateOnly? FailFor { get; set; }
         public bool FailSaves { get; set; }
     }
@@ -107,8 +111,22 @@ internal sealed class PassdownDatabaseLab(DateTimeOffset now) : IDisposable
         {
             nameof(IAssociatePassdownService.LoadAssociateDateAsync) => LoadAsync((DateOnly)args![0]!),
             nameof(IAssociatePassdownService.SaveEditorDraftAsync) when _gate.FailSaves => throw new IOException("Synthetic disk problem"),
+            nameof(IAssociatePassdownService.SelectOperationalNoteAsync) or nameof(IAssociatePassdownService.DeselectOperationalNoteAsync)
+                or nameof(IAssociatePassdownService.ReplaceOperationalNoteWithCurrentAsync) => ChangeNoteAsync((Task<AssociateWorkspace>)method.Invoke(_inner, args)!),
             _ => method.Invoke(_inner, args),
         };
+
+        private async Task<AssociateWorkspace> ChangeNoteAsync(Task<AssociateWorkspace> change)
+        {
+            var workspace = await change;
+            if (_gate.AfterNoteChange is { } after)
+            {
+                _gate.NoteChangeReached?.TrySetResult();
+                await after.Task;
+            }
+
+            return workspace;
+        }
 
         private async Task<AssociateWorkspace> LoadAsync(DateOnly date)
         {

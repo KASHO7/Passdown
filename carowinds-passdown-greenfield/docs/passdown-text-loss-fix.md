@@ -71,10 +71,7 @@ Not changed: the price pop-up still closes without saving when the product list 
 
 Unless noted, they existed before; they are outside the authorized defects:
 
-- **Operational notes, a separate finding.** Text typed during the very short local save of an added, removed or replaced operational note disappears and is not
-  in the Passdown (reproduced for adding, the same on `main` and here). If autosave stored it in that moment, it usually survives as a Personal Sync
-  conflict, but not in every order.
-  A note added while the next date is still loading goes to that next date.
+- **Operational notes** were a separate finding here. They are corrected after RC.17: defect 9, below.
 - If a refused date change is followed by a failing read of an older one, the restored date shows a load error with empty
   fields. Its text is already saved.
 - Unsaved Early Ride Time text is discarded by a date change, as always (Phase 36C); it is never autosaved.
@@ -125,3 +122,28 @@ The checklist covered, among others:
 3. Type in Pre-solds and press Save in Early Ride Time at once: the number stays, and is there after a restart.
 4. After step 1, Create PDF and Copy show the new date's values.
 5. Early Ride Time: Save Override, Save Monthly and Remove Override each change only the date or month the panel names, also after a restart.
+
+## Defect 9: operational notes (after RC.17)
+
+Authorized by the product owner on 2026-12-25. Branch `fix/operational-note-text-loss`, from `main` at `b1e9415`. **Not versioned, not released, not checked on
+Windows.** RC.17 and every earlier version with included notes have the defect; the RC.17 release notes name it as a known issue.
+
+| What the associate did | What happened |
+|---|---|
+| Typed while a note was being added, removed or updated in the Passdown | The text left the screen and was not stored. If autosave ran in that moment, the note change was put back in the stored Passdown |
+| The same, then selected another date | The text was stored, but the note change was undone |
+| Pressed Add while the next date was still loading | The note went to the next date |
+| Changed a note while the Early Ride Time panel was open | The panel closed |
+
+**Cause.** The same as before: a complete, older Passdown was put on screen when the note was stored. In addition, the note change and autosave both
+write the stored Passdown, and nothing kept them apart. Reading again after the note change, as the earlier corrections do, is therefore not enough: saving the typed
+text first would remove the note again and report a sync conflict that is none.
+
+**Correction** (`AssociateViewModel.cs` only). The three note actions share one path: it belongs to the date whose Passdown is on screen, autosave waits until
+the note is stored, and then only the notes are replaced on screen. Text typed meanwhile is saved afterwards, together with the notes. If Personal Sync had
+imported another version meanwhile, it is shown, or becomes an ordinary conflict when there is unsaved text. No change to storage, sync formats, PDF content or
+finalized records.
+
+**Tests.** `OperationalNoteTextLossTests`: 18 cases over the real services and a SQLite file; the note change is held by a gate, nothing waits on a clock.
+
+Product specification: reviewed, no change required (§13.2, §22). Architecture documentation: updated ([desktop-ui.md](architecture/desktop-ui.md)).
