@@ -6,8 +6,10 @@ using Carowinds.Passdown.Application.OperationalNotes;
 using Carowinds.Passdown.Application.Persistence;
 using Carowinds.Passdown.Application.PersonalSync;
 using Carowinds.Passdown.Application.Refresh;
+using Carowinds.Passdown.Application.Time;
 using Carowinds.Passdown.Desktop.ViewModels;
 using Carowinds.Passdown.Domain.Ert;
+using Carowinds.Passdown.Infrastructure.PersonalSync;
 using Carowinds.Passdown.Infrastructure.Storage;
 using Carowinds.Passdown.Infrastructure.Storage.Migrations;
 using Carowinds.Passdown.Infrastructure.Storage.Repositories;
@@ -25,7 +27,31 @@ namespace Carowinds.Passdown.Ui.Tests.TestSupport;
 internal sealed class PassdownDatabaseLab(DateTimeOffset now) : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"carowinds-passdown-db-{Guid.NewGuid():N}");
+    private readonly TickingClock _clock = new(now);
+    private string DbPath => Path.Combine(_root, "passdown.db");
     public GatedOrchestrator Online { get; } = new();
+    public FakeAssociatePassdownPdfExportService Pdf { get; } = new();
+    public FakeClipboardService Clipboard { get; } = new();
+
+    /// <summary>Runs SQL against the database file from outside the application, for example to make it refuse a write.</summary>
+    public void Sql(string sql)
+    {
+        using var connection = new SqliteConnection($"Data Source={DbPath}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>The Personal Sync choice "Keep This Device" / "Use Other Device" over the same file.</summary>
+    public PersonalSyncConflictResolutionService Resolution()
+    {
+        var db = new SqliteConnectionFactory(DbPath);
+        return new PersonalSyncConflictResolutionService(
+            new FakePersonalSyncSettingsService(), new FileDeviceIdProvider(Path.Combine(_root, "device-id")),
+            new SqliteAssociateDraftRepository(db), new SqliteOperationalNoteRepository(db), new SqliteSyncEntityStateRepository(db), new SqliteSyncConflictRepository(db),
+            new SqliteUnitOfWorkFactory(db), _clock, new SqliteMonthlyErtRepository(db), new SqliteErtDateOverrideRepository(db));
+    }
 
     public void Dispose()
     {
@@ -41,8 +67,8 @@ internal sealed class PassdownDatabaseLab(DateTimeOffset now) : IDisposable
     /// <summary>Starts "the application" over the database file, creating it the first time.</summary>
     internal async Task<App> StartAsync()
     {
-        var clock = new FakeClock(now);
-        var db = new SqliteConnectionFactory(Path.Combine(_root, "passdown.db"));
+        var clock = _clock;
+        var db = new SqliteConnectionFactory(DbPath);
         new MigrationRunner(db,
         [
             new Migration0001CreateSchemaVersionTable(), new Migration0002CreateSourceStateTable(), new Migration0003CreateDatedResultsTable(),
@@ -72,6 +98,7 @@ internal sealed class PassdownDatabaseLab(DateTimeOffset now) : IDisposable
         var viewModel = new AssociateViewModel(
             GatedService.Around(service, gate), clock, autosaveDelay: autosave.Delay,
             ertConfigurationService: ert,
+            pdfExportService: Pdf, pdfSavePicker: new FakePdfSaveFilePicker(), clipboardService: Clipboard,
             templatePreferenceStore: new FakeAssociatePassdownTemplatePreferenceStore());
         await viewModel.PendingLoad;
         return new App(viewModel, drafts, monthly, overrides, ert, gate, conflicts, autosave, notes);
@@ -79,6 +106,13 @@ internal sealed class PassdownDatabaseLab(DateTimeOffset now) : IDisposable
 
     internal static async Task<AssociateDraftPayload?> StoredAsync(App app, DateOnly date) =>
         await app.Drafts.GetAsync(date) is { } record ? AssociateDraftPayloadSerializer.Deserialize(record.PayloadJson) : null;
+
+    /// <summary>Moves on by a millisecond at every look, as a real clock does: a note copied earlier never carries the time of a later change.</summary>
+    private sealed class TickingClock(DateTimeOffset start) : IClock
+    {
+        private DateTimeOffset _now = start;
+        public DateTimeOffset UtcNow => _now = _now.AddMilliseconds(1);
+    }
 
     /// <summary>Holds or fails the reads and saves of the Passdown service.</summary>
     public sealed class Gate
@@ -93,6 +127,10 @@ internal sealed class PassdownDatabaseLab(DateTimeOffset now) : IDisposable
         public bool FailNoteChanges { get; set; }
         public DateOnly? FailFor { get; set; }
         public bool FailSaves { get; set; }
+        /// <summary>The stored Passdown cannot be read back after a failed note change, although saving would work.</summary>
+        public bool FailStoredReads { get; set; }
+        /// <summary>How often the editor tried to write its Passdown.</summary>
+        public int SaveAttempts { get; set; }
     }
 
     /// <summary>The real service behind a <see cref="Gate"/>.</summary>
@@ -112,11 +150,18 @@ internal sealed class PassdownDatabaseLab(DateTimeOffset now) : IDisposable
         protected override object? Invoke(MethodInfo? method, object?[]? args) => method!.Name switch
         {
             nameof(IAssociatePassdownService.LoadAssociateDateAsync) => LoadAsync((DateOnly)args![0]!),
-            nameof(IAssociatePassdownService.SaveEditorDraftAsync) when _gate.FailSaves => throw new IOException("Synthetic disk problem"),
+            nameof(IAssociatePassdownService.SaveEditorDraftAsync) => Save(() => method.Invoke(_inner, args)),
+            nameof(IAssociatePassdownService.ReadStoredDraftAsync) when _gate.FailStoredReads => throw new IOException("Synthetic read failure"),
             nameof(IAssociatePassdownService.SelectOperationalNoteAsync) or nameof(IAssociatePassdownService.DeselectOperationalNoteAsync)
                 or nameof(IAssociatePassdownService.ReplaceOperationalNoteWithCurrentAsync) => ChangeNoteAsync(() => (Task<AssociateWorkspace>)method.Invoke(_inner, args)!),
             _ => method.Invoke(_inner, args),
         };
+
+        private object? Save(Func<object?> save)
+        {
+            _gate.SaveAttempts++;
+            return _gate.FailSaves ? throw new IOException("Synthetic disk problem") : save();
+        }
 
         private async Task<AssociateWorkspace> ChangeNoteAsync(Func<Task<AssociateWorkspace>> change)
         {
@@ -125,7 +170,18 @@ internal sealed class PassdownDatabaseLab(DateTimeOffset now) : IDisposable
                 throw new IOException("Synthetic disk problem");
             }
 
-            var workspace = await change();
+            AssociateWorkspace workspace;
+            try
+            {
+                workspace = await change();
+            }
+            catch when (_gate.AfterNoteChange is not null)
+            {
+                _gate.NoteChangeReached?.TrySetResult();
+                await _gate.AfterNoteChange.Task; // the change has failed; the editor does not know it yet.
+                throw;
+            }
+
             if (_gate.AfterNoteChange is { } after)
             {
                 _gate.NoteChangeReached?.TrySetResult();

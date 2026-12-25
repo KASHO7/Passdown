@@ -156,10 +156,10 @@ change when nothing else is unsaved, as before; after a refused date change an a
 
 Product specification: reviewed, no change required (§13.2, §22). Architecture documentation: updated ([desktop-ui.md](architecture/desktop-ui.md)).
 
-### Failure paths of defect 9, assessed 2026-12-25, not corrected
+### Failure paths of defect 9, assessed 2026-12-25 (corrected as defect 10, below)
 
 The same 17 probe cases ran twice on unmodified `main` (`b1e9415`) and on `2ccef5c`: real services, synthetic records, a temporary SQLite file, and real database
-faults (a trigger that refuses the write, a table that cannot be read). Each correction needs the owner's approval.
+faults (a trigger that refuses the write, a table that cannot be read).
 
 | | `main` | `2ccef5c` | Persisted result |
 |---|---|---|---|
@@ -171,3 +171,37 @@ faults (a trigger that refuses the write, a table that cannot be read). Each cor
 later edit nothing is lost: reopening the date shows the note. There is one conflict per date, and an editor save replaces it. A second such failure therefore
 drops the first preserved version, and **a real conflict that was waiting is replaced by the false one: the other computer's version is then nowhere in this
 database.** Whether its sync folder still holds it was not examined.
+
+## Defect 10: note changes that fail
+
+Approved by the product owner on 2026-12-25 (corrections A, B and C of the assessment above); same branch, on top of `8874059`. **Not merged, not released, not checked on Windows.**
+
+**Correction.**
+
+- **A.** A note change that was not stored is said in its own red line of the message area. A successful save of something else does not clear it; the next note change or another date does.
+  If the result cannot be read, the line says that it is not certain. If the failure arrives when another date is open, it names its date.
+- **B.** After a failure only the stored Passdown is read, without prices or hours (`ReadStoredDraftAsync`). A stored change is taken over, so the next save neither undoes it nor
+  records a conflict, and a waiting conflict stays as it is. While even that cannot be read, nothing is written for that date: the save fails visibly, the text stays, and every later
+  edit, Retry Save or note change tries again. Without unsaved text nothing is blocked, and another date can be opened.
+- **C.** If the change was not stored, this Passdown keeps its wording of the note, and the import becomes the other side of the conflict. An Update is recognized
+  by the time its copy was made, because the stored wording can be an imported one. Without unsaved text an import is shown in full, as always.
+
+No change to the database schema, storage or sync formats, conflict rules, PDF content or finalized records.
+
+**Tests.** `OperationalNoteFailurePathTests`: 55 cases with real faults of a SQLite file; stored Passdowns and conflicts are read from the file, also after a restart. With the message
+checks taken out, 39 fail on `main` and 38 on `2ccef5c`; C fails only there. Four window cases check the message at 1536 × 960 and at the minimum size of 960 × 640, in Light and Dark, with the preview shown and hidden.
+The 17 probe cases of the assessment give the right result in every case.
+
+**Known limits.** An Update is judged by this computer's clock: if the clock is set back during the failing change, a stored Update can be taken for one that was not stored. After an
+Update settled this way, a still newer source note is offered again only after the date is reopened.
+
+### Separate and open: one conflict per date (high priority, Personal Sync)
+
+Found during this work, on `main` as well, **not corrected**; probes with synthetic records on one computer:
+
+- **Confirmed:** a date holds one preserved version. When the stored Passdown changes underneath an open editor twice, with an edit after each, the second version replaces the first, which
+  is then nowhere in this database.
+- **Confirmed:** an ordinary save, without any note, that is stored but whose sync state cannot be written counts as failed. The next edit then records a conflict that is none, and it replaces
+  a waiting genuine one in the same way.
+- **Not tested:** whether the sync folder, the other computer or an earlier OneDrive version still has the replaced version, and how often a real sync pass can cause the first case (an import
+  pauses while a date is in conflict; the probe wrote the stored Passdown directly).

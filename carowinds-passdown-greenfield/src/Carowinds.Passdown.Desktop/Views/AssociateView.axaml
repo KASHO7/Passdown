@@ -1036,6 +1036,13 @@
                      Foreground="{DynamicResource PassdownErrorBrush}"
                      AutomationProperties.LiveSetting="Assertive" />
 
+          <!-- A note change that failed: its own line, because the next successful save clears the one above. -->
+          <TextBlock x:Name="NoteChangeMessageText" Text="{Binding NoteChangeMessage}"
+                     IsVisible="{Binding NoteChangeMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                     TextWrapping="Wrap"
+                     Foreground="{DynamicResource PassdownErrorBrush}"
+                     AutomationProperties.LiveSetting="Assertive" />
+
           <TextBlock Text="{Binding LoadErrorMessage}"
                      IsVisible="{Binding LoadErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                      TextWrapping="Wrap"

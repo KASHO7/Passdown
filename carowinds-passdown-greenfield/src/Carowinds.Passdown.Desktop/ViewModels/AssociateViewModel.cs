@@ -151,6 +151,15 @@ public partial class AssociateViewModel : ViewModelBase
     internal const string NoteChangeBlockedMessage =
         "The note was not changed because your other changes could not be saved on this computer. Select Retry Save, then try again.";
 
+    internal const string NoteChangeFailedMessage =
+        "The note change was not saved on this computer. Please try it again.";
+
+    internal const string NoteChangeUnconfirmedMessage =
+        "It is not certain that the note change was saved. Check the notes after your next successful save, or try the change again.";
+
+    internal static string NoteChangeOnOtherDateMessage(DateOnly date) => string.Create(
+        System.Globalization.CultureInfo.InvariantCulture, $"A note change for {date:MMMM d, yyyy} may not have been saved. Open that date to check its notes.");
+
     internal const string PdfBlockedMessage =
         "The PDF was not created because your changes could not be saved on this computer. Select Retry Save, then try again.";
 
@@ -161,6 +170,8 @@ public partial class AssociateViewModel : ViewModelBase
     // the expected base of its next save, so a version Personal Sync changed underneath the editor is
     // never silently overwritten (see IAssociatePassdownService.SaveEditorDraftAsync).
     private string? _draftBaseHash;
+    // A failed note change whose result could not be read yet. The editor must not save this date before it is settled.
+    private UnsettledNoteChange? _unsettledNoteChange;
     // Phase 36C: the Early Ride Time editor's own hashes and baseline live in EarlyRideTimeEditorViewModel.
 
     internal const string DraftSyncConflictMessage =
@@ -498,6 +509,13 @@ public partial class AssociateViewModel : ViewModelBase
     /// </summary>
     [ObservableProperty]
     public partial string? SaveBlockedMessage { get; set; }
+
+    /// <summary>
+    /// Why the last note change did not take effect, or null. Unlike <see cref="SaveBlockedMessage"/> a successful save of something else
+    /// does not clear it: only the next note change or another date does.
+    /// </summary>
+    [ObservableProperty]
+    public partial string? NoteChangeMessage { get; set; }
 
     /// <summary>
     /// Phase 23: the reason the most recent save attempt failed (the exception message), or null once a
@@ -2039,6 +2057,7 @@ public partial class AssociateViewModel : ViewModelBase
         IsLoadingDate = true;
         LoadErrorMessage = null;
         SyncConflictMessage = null;
+        NoteChangeMessage = null;
         try
         {
             bool IsWanted() => version == _loadVersion && date == SelectedDate;
@@ -2413,32 +2432,34 @@ public partial class AssociateViewModel : ViewModelBase
 
     /// <summary>Explicit inclusion of one persistent Operational Note into the Passdown on screen (Phase 11D Part B/Q).</summary>
     private Task AddOperationalNoteAsync(Guid operationalNoteId) =>
-        ChangeSelectedOperationalNotesAsync(operationalNoteId, date => _service.SelectOperationalNoteAsync(date, operationalNoteId));
+        ChangeSelectedOperationalNotesAsync(operationalNoteId, date => _service.SelectOperationalNoteAsync(date, operationalNoteId), NoteChangeKind.Add);
 
     /// <summary>Removes a previously selected persistent note from the Passdown on screen (Phase 11D Part AH).</summary>
     private Task RemoveOperationalNoteAsync(Guid operationalNoteId) =>
-        ChangeSelectedOperationalNotesAsync(operationalNoteId, date => _service.DeselectOperationalNoteAsync(date, operationalNoteId), isRemoval: true);
+        ChangeSelectedOperationalNotesAsync(operationalNoteId, date => _service.DeselectOperationalNoteAsync(date, operationalNoteId), NoteChangeKind.Remove);
 
     /// <summary>
     /// The one deliberate way an already-selected note's frozen copy can change (Phase 11E Part I) —
     /// pulls the source note's current display content in explicitly, never automatically (Part P).
     /// </summary>
     private Task ReplaceOperationalNoteAsync(Guid operationalNoteId) =>
-        ChangeSelectedOperationalNotesAsync(operationalNoteId, date => _service.ReplaceOperationalNoteWithCurrentAsync(date, operationalNoteId));
+        ChangeSelectedOperationalNotesAsync(operationalNoteId, date => _service.ReplaceOperationalNoteWithCurrentAsync(date, operationalNoteId), NoteChangeKind.Replace);
 
     /// <summary>
     /// Stores one note change at once (not routed through the debounce timer) for the date whose Passdown is on screen, also while
     /// another date is loading. The service reads, changes and writes the stored draft, so pending edits are saved first and no
     /// autosave may run in between: one that did would put the stored note back to what the editor knew. It waits on
     /// <see cref="_saveSemaphore"/> and then saves text typed meanwhile together with the changed notes
-    /// (docs/passdown-text-loss-fix.md, defect 9).
+    /// (docs/passdown-text-loss-fix.md, defects 9 and 10).
     /// </summary>
-    private async Task ChangeSelectedOperationalNotesAsync(Guid operationalNoteId, Func<DateOnly, Task<AssociateWorkspace>> change, bool isRemoval = false)
+    private async Task ChangeSelectedOperationalNotesAsync(Guid operationalNoteId, Func<DateOnly, Task<AssociateWorkspace>> change, NoteChangeKind kind)
     {
         if (_draftDateInEdit is not { } date)
         {
             return; // no Passdown is on screen (its date failed to load).
         }
+
+        NoteChangeMessage = null; // about an earlier attempt.
 
         if (!await FlushPendingAutosaveAsync().ConfigureAwait(true))
         {
@@ -2449,23 +2470,39 @@ public partial class AssociateViewModel : ViewModelBase
         await _saveSemaphore.WaitAsync().ConfigureAwait(true);
         try
         {
-            AssociateWorkspace stored;
+            await SettleNoteChangeAsync().ConfigureAwait(true); // an earlier one, whose result could not be read.
+
+            var started = _clock.UtcNow;
+            AssociateWorkspace? stored = null;
             try
             {
                 stored = await change(date).ConfigureAwait(true);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // The note can be stored although a later step failed: what is stored now decides, or the next save would undo it.
                 _logger?.LogError(ex, "Failed to change operational note {OperationalNoteId} for {OperatingDate}.", operationalNoteId, date);
-                stored = await _service.LoadAssociateDateAsync(date).ConfigureAwait(true);
+                _editorVersion++; // the change may be stored: whatever was read before it must be read again.
+                _unsettledNoteChange = new UnsettledNoteChange(date, operationalNoteId, kind, started, _clock.UtcNow);
             }
 
-            ShowChangedOperationalNotes(operationalNoteId, isRemoval, stored);
+            if (stored is null)
+            {
+                await SettleNoteChangeAsync().ConfigureAwait(true);
+            }
+            else
+            {
+                ShowChangedOperationalNotes(operationalNoteId, kind == NoteChangeKind.Remove, stored);
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger?.LogError(ex, "Failed to read the Passdown for {OperatingDate} after a failed note change.", date);
+            NoteChangeMessage = date == SelectedDate ? NoteChangeUnconfirmedMessage : NoteChangeOnOtherDateMessage(date);
+            if (_draftDateInEdit != date)
+            {
+                _unsettledNoteChange = null; // another date is on screen, which this must not keep from being saved.
+            }
+
             return;
         }
         finally
@@ -2521,15 +2558,120 @@ public partial class AssociateViewModel : ViewModelBase
             sourceStates[noteId] = state;
         }
 
+        ShowOperationalNotes(current, draft, sourceStates, stored.SaveStatus);
+    }
+
+    /// <summary>Replaces only the notes of the Passdown on screen.</summary>
+    private void ShowOperationalNotes(
+        AssociateWorkspace current, AssociateDraftPayload draft, IReadOnlyDictionary<Guid, OperationalNoteSourceComparisonState> sourceStates, AssociateSaveStatus saveStatus)
+    {
         var shown = current with
         {
             Draft = draft,
             SelectedOperationalNoteSourceStates = sourceStates,
-            SaveStatus = stored.SaveStatus,
+            SaveStatus = saveStatus,
             DraftContentHash = _draftBaseHash,
         };
         SelectedOperationalNotes = BuildSelectedOperationalNoteRows(shown);
         Workspace = shown;
+    }
+
+    /// <summary>
+    /// Finds out what a failed note change left in the stored Passdown and brings the editor in line with it. The note can be stored
+    /// although a later step failed: then the change is taken over, or the next save would undo it and report a conflict that is none.
+    /// If it was not stored, the associate is told, and this Passdown keeps its own wording of the note whatever an import made of it.
+    /// Throws when the stored Passdown cannot be read; the change then stays unsettled, and no save may run before it is settled.
+    /// The caller holds <see cref="_saveSemaphore"/>.
+    /// </summary>
+    private async Task SettleNoteChangeAsync()
+    {
+        if (_unsettledNoteChange is not { } change)
+        {
+            return;
+        }
+
+        var stored = await _service.ReadStoredDraftAsync(change.Date).ConfigureAwait(true);
+        var isStored = stored is not null && change.IsIn(stored.Draft.SelectedOperationalNotes);
+        if (!_isDirty && _draftDateInEdit == change.Date && stored is not null
+            && SyncContentHash.ComputeDraftHash(WithNoteChange(change, isStored, stored, Workspace!.Draft)) != stored.ContentHash)
+        {
+            // Personal Sync imported another version: an editor without unsaved edits shows it in full, as always.
+            await TryShowStoredWorkspaceAsync(change.Date).ConfigureAwait(true);
+        }
+
+        if (!ReferenceEquals(_unsettledNoteChange, change))
+        {
+            return; // a complete workspace was put on screen meanwhile and has settled it.
+        }
+
+        _unsettledNoteChange = null;
+        NoteChangeMessage = isStored ? null : change.Date == SelectedDate ? NoteChangeFailedMessage : NoteChangeOnOtherDateMessage(change.Date);
+        if (!isStored || _draftDateInEdit != change.Date || Workspace is not { } current)
+        {
+            return;
+        }
+
+        var draft = WithNoteChange(change, isStored, stored!, current.Draft);
+        if (SyncContentHash.ComputeDraftHash(draft) == stored!.ContentHash)
+        {
+            _draftBaseHash = stored.ContentHash; // otherwise the next save records the imported version as a conflict.
+        }
+
+        var sourceStates = new Dictionary<Guid, OperationalNoteSourceComparisonState>(current.SelectedOperationalNoteSourceStates ?? EmptySourceStates);
+        sourceStates.Remove(change.NoteId); // just copied from its source, or no longer included.
+        ShowOperationalNotes(current, draft, sourceStates, new AssociateSaveStatus(AssociateSaveState.Saved, stored.SavedAt));
+    }
+
+    private static AssociateDraftPayload WithNoteChange(UnsettledNoteChange change, bool isStored, AssociateStoredDraft stored, AssociateDraftPayload shown) => !isStored
+        ? shown
+        : shown with
+        {
+            SelectedOperationalNotes = WithNoteFrom(stored.Draft.SelectedOperationalNotes, shown.SelectedOperationalNotes, change.NoteId, change.Kind == NoteChangeKind.Remove),
+        };
+
+    /// <summary>Shows the complete stored Passdown when it can be read and nothing was typed meanwhile.</summary>
+    private async Task TryShowStoredWorkspaceAsync(DateOnly date)
+    {
+        try
+        {
+            var workspace = await _service.LoadAssociateDateAsync(date).ConfigureAwait(true);
+            if (!_isDirty && _draftDateInEdit == date)
+            {
+                var ertPanelWasOpen = EarlyRideTimeEditor.IsErtEditorOpen;
+                ApplyWorkspaceToFields(workspace);
+                EarlyRideTimeEditor.IsErtEditorOpen = ertPanelWasOpen;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogWarning(ex, "Failed to show the imported Passdown for {OperatingDate}; it stays stored.", date);
+        }
+    }
+
+    private enum NoteChangeKind
+    {
+        Add,
+        Remove,
+        Replace,
+    }
+
+    /// <summary>A note change that failed between <paramref name="Started"/> and <paramref name="Ended"/>, while it is not known whether it was stored.</summary>
+    private sealed record UnsettledNoteChange(DateOnly Date, Guid NoteId, NoteChangeKind Kind, DateTimeOffset Started, DateTimeOffset Ended)
+    {
+        /// <summary>
+        /// Whether the change is in the stored notes. An Update is recognized by the time its copy was made, not by its wording: another
+        /// computer's copy of the note may be there instead.
+        /// </summary>
+        public bool IsIn(IReadOnlyList<AssociateOperationalNoteSelection> notes)
+        {
+            var copy = notes.FirstOrDefault(note => note.SourceOperationalNoteId == NoteId);
+            return Kind switch
+            {
+                NoteChangeKind.Add => copy is not null,
+                NoteChangeKind.Remove => copy is null,
+                _ => copy is not null && copy.SelectedAtUtc >= Started && copy.SelectedAtUtc <= Ended,
+            };
+        }
     }
 
     /// <summary>
@@ -2934,6 +3076,12 @@ public partial class AssociateViewModel : ViewModelBase
 
             _draftDateInEdit = workspace.OperatingDate;
             _draftBaseHash = workspace.DraftContentHash;
+            if (_unsettledNoteChange is { } noteChange && noteChange.Date == workspace.OperatingDate)
+            {
+                NoteChangeMessage = noteChange.IsIn(draft.SelectedOperationalNotes) ? null : NoteChangeFailedMessage;
+            }
+
+            _unsettledNoteChange = null; // the fields now show what is stored.
             _isDirty = false;
             SaveFailureReason = null;
             SaveBlockedMessage = null;
@@ -3174,12 +3322,20 @@ public partial class AssociateViewModel : ViewModelBase
             return true; // the fields now belong to another date; only that date may be saved from them.
         }
 
+        var settlesNoteChange = _unsettledNoteChange is not null;
+        if (settlesNoteChange && !_isDirty)
+        {
+            _saveSemaphore.Release();
+            return true; // nothing to save, and what is stored is not known.
+        }
+
         _saveInFlight = true;
         var saveFailed = false;
         try
         {
-            _isDirty = false;
             AutosaveState = AssociateAutosaveState.Saving;
+            await SettleNoteChangeAsync().ConfigureAwait(true); // fails this save when what is stored cannot be read.
+            _isDirty = false;
             var draft = BuildDraft();
 
             // Phase 18B REL-004: conditional on the version this editor loaded/last saved — a draft that
@@ -3238,6 +3394,11 @@ public partial class AssociateViewModel : ViewModelBase
         if (_officialDataReloadDeferred && !_isDirty && _draftDateInEdit == date && date == SelectedDate && !IsCheckingOnline)
         {
             _pendingOfficialDataReload = HandleOfficialDataChangedAsync(new DataChange(DataChangeKind.OfficialData, date));
+        }
+
+        if (settlesNoteChange && _unsettledNoteChange is null && date == SelectedDate)
+        {
+            await RefreshOperationalNoteSuggestionsAsync(date).ConfigureAwait(true);
         }
 
         return !saveFailed;

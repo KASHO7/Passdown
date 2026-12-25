@@ -114,3 +114,6 @@ public sealed record AssociateWorkspace(
 /// the conflict is resolved explicitly.
 /// </summary>
 public sealed record AssociateDraftSaveResult(AssociateSaveStatus Status, string ContentHash, bool ConflictDetected);
+
+/// <summary>A date's stored manual draft on its own; <see cref="ContentHash"/> is the one <see cref="AssociateWorkspace.DraftContentHash"/> would have.</summary>
+public sealed record AssociateStoredDraft(AssociateDraftPayload Draft, string ContentHash, DateTimeOffset SavedAt);
