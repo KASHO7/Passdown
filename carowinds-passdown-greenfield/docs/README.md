@@ -25,6 +25,7 @@ verification against source and tests.
 | [architecture/pdf-and-printing.md](architecture/pdf-and-printing.md) | Shared generation, preview, printing |
 | [architecture/updates-and-release.md](architecture/updates-and-release.md) | Signing, packaging, installation |
 | [architecture/testing-and-performance.md](architecture/testing-and-performance.md) | Test partitions, benchmarks, open concerns |
+| [storage-and-backup.md](storage-and-backup.md) | Development computer: storage rules, storage report, project backup |
 | [retrieval/pricing-semantics.md](retrieval/pricing-semantics.md) | Price vocabulary (authoritative vocabulary; verify against source) |
 | [support-troubleshooting.md](support-troubleshooting.md) | Support guide (repository-only, not shipped) |
 | [templates/phase-record-template.md](templates/phase-record-template.md) | Required structure for new phase records (maintenance status lines are test-enforced) |

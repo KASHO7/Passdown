@@ -38,6 +38,10 @@ After editing the runner, run `tools/run-tests.selftest.sh` (about 15 seconds, n
 
 **Known open problem.** On 2026-12-24 `Phase34B1PreviewResponsivenessTests.Print_WhenTheDateChangesMidGeneration_PrintsNothing` was the test in progress when the mixed Ui partition stopped making progress and was ended after 60 seconds. Later runs of the same build passed. The cause is unknown and that test may not be the source, so passing retries do not close it. Keep `last-failure-ui-mixed.log` if it happens again.
 
+## Storage and backup
+
+Temporary copies, memory dumps, `tools/storage-report.py` and the project backup: [storage-and-backup.md](../storage-and-backup.md). At most two temporary built copies at a time; no memory dumps and no deletion without the owner's approval.
+
 ## Deterministic test commands
 
 Run from the application directory (the folder containing `CarowindsPassdown.slnx`). This is what the shared runner executes. Use the commands directly only on Windows; for a single class use `only`. They need no Claude Code configuration.
