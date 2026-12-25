@@ -54,7 +54,7 @@ Four related gaps with the same cause, found by the second review and needed for
 | Gap | Now | Behaviour change | Test |
 |---|---|---|---|
 | A check worked, but reading its result back failed | Read again at once, or after the next save | Newer prices appear instead of staying hidden | `WhenOnlyShowingACheckResultFails…` |
-| A panel opened for a date whose selection was then refused stayed open | It closes with that date | The panel never names another date than the screen | `ARefusedDateChange_ClosesAPanel…` |
+| A panel opened for a date whose selection was then refused stayed open | It closes with that date | After a refused change, no panel stays open for the refused date | `ARefusedDateChange_ClosesAPanel…` |
 | Official data stored after a date load had read, before it was shown | The load reads again | One extra local read | `OfficialOrEarlyRideTimeData_StoredAfterARunningRead…` |
 | Applying new Passdown defaults could bring back an older Early Ride Time | It reads again too | None visible | same |
 
@@ -72,7 +72,8 @@ Not changed: the price pop-up still closes without saving when the product list 
 Unless noted, they existed before; they are outside the authorized defects:
 
 - **Operational notes, a separate finding.** Text typed during the very short local save of an added, removed or replaced operational note disappears and is not
-  in the Passdown (reproduced for adding, the same on `main` and here). If autosave stored it in that moment, it survives only as a Personal Sync conflict.
+  in the Passdown (reproduced for adding, the same on `main` and here). If autosave stored it in that moment, it usually survives as a Personal Sync
+  conflict, but not in every order.
   A note added while the next date is still loading goes to that next date.
 - If a refused date change is followed by a failing read of an older one, the restored date shows a load error with empty
   fields. Its text is already saved.
@@ -81,6 +82,8 @@ Unless noted, they existed before; they are outside the authorized defects:
 - If a month is saved while the panel is being opened on another day of that month, the next save of the month can ask to resolve a
   conflict that is none. Nothing is lost. New with this correction: before, the later save would have replaced the month without asking.
 - Changing dates back and forth quickly with unsaved Early Ride Time text, while official data changes, can leave older prices until the next change.
+- A Personal Sync import that arrives while its date is still loading can stay hidden, also in PDF and Copy, until the next reload. An edit then becomes an
+  ordinary conflict, so nothing is overwritten silently.
 - Create PDF does nothing, without a message, when the date changes in the moment it is pressed.
 - Morning Message does not yet check, as Copy now does, that the Passdown it takes in is the date on screen.
 - Text typed after a date failed to load belongs to no date and is not saved; the error message is on screen then.
