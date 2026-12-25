@@ -273,26 +273,47 @@ public sealed class OperationalNoteTextLossTests : IDisposable
         }
     });
 
-    /// <summary>The imported version lacks a note this Passdown includes. With unsaved text the import becomes a conflict, so this side must keep that note.</summary>
+    /// <summary>
+    /// The imported version lacks a note this Passdown includes; it differs in that alone or in more. With unsaved text the import becomes a
+    /// conflict, whichever note action ran, and this side keeps every note the associate did not remove.
+    /// </summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public Task AnImportWithoutAnIncludedNote_DoesNotTakeItFromTheUnsavedPassdown(bool changeFailsAfterStoring) => UiThreadPump.RunAsync(async () =>
+    [InlineData(Add, false, false)]
+    [InlineData(Add, false, true)]
+    [InlineData(Add, true, false)]
+    [InlineData(Remove, false, false)]
+    [InlineData(Replace, false, false)]
+    [InlineData(Replace, false, true)]
+    [InlineData(Replace, true, false)]
+    public Task AnImportWithoutAnIncludedNote_DoesNotTakeItFromTheUnsavedPassdown(string change, bool onlyNotesDiffer, bool changeFails) => UiThreadPump.RunAsync(async () =>
     {
         var app = await StartAsync(Remove); // "Synthetic note" is included.
         await app.Notes.CreateAsync(new OperationalNoteDraft("Synthetic second note", null, default, default, Day1, Day2));
         await SelectAsync(app, Day2);
         await SelectAsync(app, Day1);
+        await app.ViewModel.AvailableOperationalNoteSuggestions.Single(row => row.Title == "Synthetic second note").AddCommand.ExecuteAsync(null);
+        await app.Notes.CreateAsync(new OperationalNoteDraft("Synthetic third note", null, default, default, Day1, Day2));
+        await SelectAsync(app, Day2);
+        await SelectAsync(app, Day1);
+        var before = app.ViewModel.SelectedOperationalNotes.Select(row => row.Title).ToArray();
+        Assert.Equal(["Synthetic note", "Synthetic second note"], before);
         var record = (await app.Drafts.GetAsync(Day1))!;
-        var imported = AssociateDraftPayloadSerializer.Deserialize(record.PayloadJson) with { ProjectedAttendance = 4444, SelectedOperationalNotes = [] };
+        var imported = AssociateDraftPayloadSerializer.Deserialize(record.PayloadJson) with { SelectedOperationalNotes = [] };
+        imported = onlyNotesDiffer ? imported : imported with { ProjectedAttendance = 4444 };
         await app.Drafts.SaveAsync(record with { PayloadJson = JsonSerializer.Serialize(imported) });
 
         var release = app.Gate.AfterNoteChange = new();
         var reached = app.Gate.NoteChangeReached = new();
-        var pressed = app.ViewModel.AvailableOperationalNoteSuggestions.Single(row => row.Title == "Synthetic second note").AddCommand.ExecuteAsync(null);
+        var selected = app.ViewModel.SelectedOperationalNotes[0];
+        var pressed = change switch
+        {
+            Add => app.ViewModel.AvailableOperationalNoteSuggestions.Single(row => row.Title == "Synthetic third note").AddCommand.ExecuteAsync(null),
+            Remove => selected.RemoveCommand.ExecuteAsync(null),
+            _ => selected.ReplaceCommand.ExecuteAsync(null),
+        };
         await reached.Task;
         app.ViewModel.PreSoldsText = "77";
-        if (changeFailsAfterStoring)
+        if (changeFails)
         {
             release.SetException(new IOException("Synthetic disk problem"));
         }
@@ -302,14 +323,21 @@ public sealed class OperationalNoteTextLossTests : IDisposable
         }
 
         await pressed;
-        Assert.Equal(["Synthetic note", "Synthetic second note"], app.ViewModel.SelectedOperationalNotes.Select(row => row.Title));
+        string[] expected = change switch
+        {
+            Add => [.. before, "Synthetic third note"],
+            Remove => ["Synthetic second note"],
+            _ => before,
+        };
+        Assert.Equal(expected, app.ViewModel.SelectedOperationalNotes.Select(row => row.Title));
         Assert.True(await app.ViewModel.FlushPendingAutosaveAsync());
 
         var stored = (await StoredAsync(app, Day1))!;
         Assert.Equal((1111, 77), (stored.ProjectedAttendance, stored.PreSolds));
-        Assert.Equal(["Synthetic note", "Synthetic second note"], Titles(stored));
+        Assert.Equal(expected, Titles(stored));
         var kept = AssociateDraftPayloadSerializer.Deserialize(Assert.Single(await app.Conflicts.ListAsync()).RemotePayloadJson!);
-        Assert.Equal(4444, kept.ProjectedAttendance);
+        Assert.Equal(onlyNotesDiffer ? 1111 : 4444, kept.ProjectedAttendance);
+        Assert.Equal(change == Add ? ["Synthetic third note"] : [], Titles(kept));
     });
 
     [Fact]

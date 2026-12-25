@@ -142,11 +142,11 @@ text first would remove the note again and report a sync conflict that is none.
 
 **Correction** (`AssociateViewModel.cs` only). The three note actions share one path: it belongs to the date whose Passdown is on screen, autosave waits until
 the note is stored, and then only the notes are replaced on screen. Text typed meanwhile is saved afterwards, together with the notes. If Personal Sync had
-imported another version meanwhile, it is shown. When there is unsaved text it becomes an ordinary conflict instead, and only the changed note is taken over, so each side of the conflict keeps its own
-notes. After a failed note change the stored Passdown is read and treated the same way. No change to storage, sync formats, PDF content or
+imported another version meanwhile, it is shown. When there is unsaved text it becomes an ordinary conflict instead, also when it differs only in its notes, and only the associate's own
+note change is made on screen, so each side of the conflict keeps its own notes. After a failed note change the stored Passdown is read and treated the same way. No change to storage, sync formats, PDF content or
 finalized records.
 
-**Tests.** `OperationalNoteTextLossTests`: 24 cases over the real services and a SQLite file; the note change is held by a gate, nothing waits on a clock. 18 fail without the
+**Tests.** `OperationalNoteTextLossTests`: 29 cases over the real services and a SQLite file; the note change is held by a gate, nothing waits on a clock. 1
 correction; the others guard behaviour that must not change. Their test data is text, not an enum of the test project: listing such an enum loads the project on the wrong
 thread, and every real-window class fails (seen in the first full run).
 

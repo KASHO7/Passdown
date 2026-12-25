@@ -2417,7 +2417,7 @@ public partial class AssociateViewModel : ViewModelBase
 
     /// <summary>Removes a previously selected persistent note from the Passdown on screen (Phase 11D Part AH).</summary>
     private Task RemoveOperationalNoteAsync(Guid operationalNoteId) =>
-        ChangeSelectedOperationalNotesAsync(operationalNoteId, date => _service.DeselectOperationalNoteAsync(date, operationalNoteId));
+        ChangeSelectedOperationalNotesAsync(operationalNoteId, date => _service.DeselectOperationalNoteAsync(date, operationalNoteId), isRemoval: true);
 
     /// <summary>
     /// The one deliberate way an already-selected note's frozen copy can change (Phase 11E Part I) —
@@ -2433,7 +2433,7 @@ public partial class AssociateViewModel : ViewModelBase
     /// <see cref="_saveSemaphore"/> and then saves text typed meanwhile together with the changed notes
     /// (docs/passdown-text-loss-fix.md, defect 9).
     /// </summary>
-    private async Task ChangeSelectedOperationalNotesAsync(Guid operationalNoteId, Func<DateOnly, Task<AssociateWorkspace>> change)
+    private async Task ChangeSelectedOperationalNotesAsync(Guid operationalNoteId, Func<DateOnly, Task<AssociateWorkspace>> change, bool isRemoval = false)
     {
         if (_draftDateInEdit is not { } date)
         {
@@ -2461,7 +2461,7 @@ public partial class AssociateViewModel : ViewModelBase
                 stored = await _service.LoadAssociateDateAsync(date).ConfigureAwait(true);
             }
 
-            ShowChangedOperationalNotes(operationalNoteId, stored);
+            ShowChangedOperationalNotes(operationalNoteId, isRemoval, stored);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -2481,12 +2481,12 @@ public partial class AssociateViewModel : ViewModelBase
 
     /// <summary>
     /// Puts a stored note change on screen. Only the notes are replaced: every field, unsaved text, its pending autosave and an open
-    /// Early Ride Time panel stay as they are. When the stored Passdown differs in more than the notes (normally: Personal Sync imported another
+    /// Early Ride Time panel stay as they are. When the stored Passdown differs in more than this change (normally: Personal Sync imported another
     /// version), the fields do not show that version yet: an editor without unsaved edits shows it in full. One with unsaved edits
     /// takes over only the changed note and keeps the version it came from, so that its next save records a conflict instead of
     /// overwriting the import, and each side of that conflict keeps its own notes.
     /// </summary>
-    private void ShowChangedOperationalNotes(Guid changedNoteId, AssociateWorkspace stored)
+    private void ShowChangedOperationalNotes(Guid changedNoteId, bool isRemoval, AssociateWorkspace stored)
     {
         _editorVersion++; // a check, load or reload that read this Passdown before the change must read it again.
         if (_draftDateInEdit != stored.OperatingDate || Workspace is not { } current || current.OperatingDate != stored.OperatingDate)
@@ -2499,8 +2499,10 @@ public partial class AssociateViewModel : ViewModelBase
             return; // nothing was stored for this date, before or now: a failed change of a Passdown that was never saved.
         }
 
-        var draft = current.Draft with { SelectedOperationalNotes = stored.Draft.SelectedOperationalNotes };
-        var sourceStates = stored.SelectedOperationalNoteSourceStates;
+        var draft = current.Draft with
+        {
+            SelectedOperationalNotes = WithNoteFrom(stored.Draft.SelectedOperationalNotes, current.Draft.SelectedOperationalNotes, changedNoteId, isRemoval),
+        };
         if (SyncContentHash.ComputeDraftHash(draft) == stored.DraftContentHash)
         {
             _draftBaseHash = stored.DraftContentHash;
@@ -2512,16 +2514,11 @@ public partial class AssociateViewModel : ViewModelBase
             EarlyRideTimeEditor.IsErtEditorOpen = ertPanelWasOpen;
             return;
         }
-        else
-        {
-            draft = current.Draft with { SelectedOperationalNotes = WithNoteFrom(stored.Draft.SelectedOperationalNotes, current.Draft.SelectedOperationalNotes, changedNoteId) };
-            var states = new Dictionary<Guid, OperationalNoteSourceComparisonState>(current.SelectedOperationalNoteSourceStates ?? EmptySourceStates);
-            if (sourceStates is not null && sourceStates.TryGetValue(changedNoteId, out var state))
-            {
-                states[changedNoteId] = state;
-            }
 
-            sourceStates = states;
+        var sourceStates = new Dictionary<Guid, OperationalNoteSourceComparisonState>(current.SelectedOperationalNoteSourceStates ?? EmptySourceStates);
+        foreach (var (noteId, state) in stored.SelectedOperationalNoteSourceStates ?? EmptySourceStates)
+        {
+            sourceStates[noteId] = state;
         }
 
         var shown = current with
@@ -2535,21 +2532,29 @@ public partial class AssociateViewModel : ViewModelBase
         Workspace = shown;
     }
 
-    /// <summary><paramref name="shown"/> with the one note <paramref name="noteId"/> as it is in <paramref name="stored"/>: replaced in place, added at the end, or removed.</summary>
+    /// <summary>
+    /// <paramref name="shown"/> with the one note <paramref name="noteId"/> as it is in <paramref name="stored"/>: replaced in place or added at the
+    /// end. A note missing there leaves only when the associate removed it; otherwise an import lacks it, which is not this change.
+    /// </summary>
     private static List<AssociateOperationalNoteSelection> WithNoteFrom(
-        IReadOnlyList<AssociateOperationalNoteSelection> stored, IReadOnlyList<AssociateOperationalNoteSelection> shown, Guid noteId)
+        IReadOnlyList<AssociateOperationalNoteSelection> stored, IReadOnlyList<AssociateOperationalNoteSelection> shown, Guid noteId, bool isRemoval)
     {
         var notes = shown.ToList();
         var index = notes.FindIndex(note => note.SourceOperationalNoteId == noteId);
-        var changed = stored.FirstOrDefault(note => note.SourceOperationalNoteId == noteId);
-        if (index >= 0)
+        if (stored.FirstOrDefault(note => note.SourceOperationalNoteId == noteId) is { } changed)
+        {
+            if (index >= 0)
+            {
+                notes[index] = changed;
+            }
+            else
+            {
+                notes.Add(changed);
+            }
+        }
+        else if (index >= 0 && isRemoval)
         {
             notes.RemoveAt(index);
-        }
-
-        if (changed is not null)
-        {
-            notes.Insert(index >= 0 ? index : notes.Count, changed);
         }
 
         return notes;
