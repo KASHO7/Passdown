@@ -268,6 +268,11 @@ public sealed class AssociatePassdownService(
         return new AssociateDraftSaveResult(new AssociateSaveStatus(AssociateSaveState.Saved, now), newHash, conflictDetected);
     }
 
+    public async Task<AssociateStoredDraft?> ReadStoredDraftAsync(DateOnly operatingDate, CancellationToken cancellationToken = default) =>
+        await draftRepository.GetAsync(operatingDate, cancellationToken).ConfigureAwait(false) is { } record
+            ? new AssociateStoredDraft(AssociateDraftPayloadSerializer.Deserialize(record.PayloadJson), ComputeStoredDraftHash(record.PayloadJson), record.UpdatedAt)
+            : null;
+
     /// <summary>Phase 18B REL-004: the same canonical hash Personal Sync uses, over the payload as this service reads it back (legacy fields migrated), so two spellings of the same draft never look different.</summary>
     private static string ComputeStoredDraftHash(string payloadJson) =>
         SyncContentHash.ComputeDraftHash(AssociateDraftPayloadSerializer.Deserialize(payloadJson));

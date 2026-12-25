@@ -69,6 +69,12 @@ public interface IAssociatePassdownService
     Task<AssociateDraftSaveResult> SaveEditorDraftAsync(DateOnly operatingDate, AssociateDraftPayload draft, string? expectedContentHash, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Only the manual draft stored for <paramref name="operatingDate"/>, or null when there is none: without prices, hours or
+    /// anything else, so that it can still be read when those cannot. For an editor that must know what a failed change left behind.
+    /// </summary>
+    Task<AssociateStoredDraft?> ReadStoredDraftAsync(DateOnly operatingDate, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Phase 11D: persistent Operational Notes relevant to <paramref name="operatingDate"/> — the
     /// Associate-selected date, not Dashboard's Eastern "today" (spec Phase 11D Part E). Suggestions
     /// only; this never mutates the draft. The caller is responsible for excluding notes already

@@ -844,6 +844,8 @@ Persistent notes and their included Passdown copies are separate concepts.
 
 Editing a persistent note must not silently modify an already included frozen copy where the established behavior preserves that copy.
 
+Adding, removing or updating an included note that could not be stored is said on the Passdown screen until the next note change is started or another date is opened; saving something else does not clear it. A note change that was stored is never undone by a later save (approved 2026-12-25; not released).
+
 ### 13.3 Note presentation
 
 Use the approved searchable list-and-detail presentation.

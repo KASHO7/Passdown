@@ -150,6 +150,11 @@ internal sealed class FakeAssociatePassdownService : IAssociatePassdownService
         _savedAt[operatingDate] = DateTimeOffset.UtcNow;
     }
 
+    public Task<AssociateStoredDraft?> ReadStoredDraftAsync(DateOnly operatingDate, CancellationToken cancellationToken = default) =>
+        Task.FromResult(_savedDrafts.TryGetValue(operatingDate, out var draft)
+            ? new AssociateStoredDraft(draft, SyncContentHash.ComputeDraftHash(draft), _savedAt[operatingDate])
+            : null);
+
     public AssociateDraftPayload? StoredDraft(DateOnly operatingDate) => _savedDrafts.GetValueOrDefault(operatingDate);
 
     public async Task<AssociateSaveStatus> SaveDraftAsync(DateOnly operatingDate, AssociateDraftPayload draft, CancellationToken cancellationToken = default)

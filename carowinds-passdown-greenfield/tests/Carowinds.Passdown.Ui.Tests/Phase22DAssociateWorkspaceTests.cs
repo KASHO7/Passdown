@@ -341,12 +341,12 @@ public sealed class Phase22DAssociateWorkspaceTests
         var feedbackEnd = markup.IndexOf("x:Name=\"AssociateBodyGrid\"", StringComparison.Ordinal);
         var feedback = markup[feedbackStart..feedbackEnd];
 
-        foreach (var binding in new[] { "HasMultiPagePdfWarning", "RefreshStatusMessage", "RefreshResultMessage", "RefreshHadFailures", "PdfExportMessage", "CopyMessage", "LoadErrorMessage", "SyncConflictMessage", "SaveBlockedMessage" })
+        foreach (var binding in new[] { "HasMultiPagePdfWarning", "RefreshStatusMessage", "RefreshResultMessage", "RefreshHadFailures", "PdfExportMessage", "CopyMessage", "LoadErrorMessage", "SyncConflictMessage", "NoteChangeMessage", "SaveBlockedMessage" })
         {
             Assert.Contains("{Binding " + binding, feedback);
         }
 
-        Assert.Equal(3, Regex.Matches(feedback, "PassdownErrorBrush").Count); // load error + sync conflict + Phase 23A save-blocked keep the error color.
+        Assert.Equal(4, Regex.Matches(feedback, "PassdownErrorBrush").Count); // load error + sync conflict + Phase 23A save-blocked + a failed note change keep the error color.
     }
 
     [Fact]

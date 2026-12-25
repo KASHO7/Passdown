@@ -97,6 +97,53 @@ public partial class Phase33PreviewWindowTests
         Pump();
     }
 
+    /// <summary>A failed note change is said in the message area of the header, in full, and leaves the note list usable (docs/passdown-text-loss-fix.md, defect 10).</summary>
+    [Theory]
+    [InlineData(1536d, 960d, false)]
+    [InlineData(1536d, 960d, true)]
+    [InlineData(960d, 640d, false)]
+    [InlineData(960d, 640d, true)]
+    public async Task NoteChangeMessage_FitsAtNormalAndMinimumSize_InLightAndDark(double width, double height, bool dark)
+    {
+        foreach (var previewVisible in new[] { true, false })
+        {
+            var w = await RealizeShowsNotesAsync(width, height, dark ? ThemeVariant.Dark : ThemeVariant.Light,
+                PdfPreviewLayoutPreferences.BuiltIn with { IsPreviewVisible = previewVisible }, [P35DNote("Scanner down")]);
+            try
+            {
+                w.ViewModel.ShowNotesSectionCommand.Execute(null);
+                Pump();
+                var message = (TextBlock)Named(w.Window, "NoteChangeMessageText");
+                Assert.False(message.IsEffectivelyVisible);
+
+                foreach (var text in new[] { AssociateViewModel.NoteChangeFailedMessage, AssociateViewModel.EarlierNoteChangeFailedMessage, AssociateViewModel.NoteChangeUnconfirmedMessage, AssociateViewModel.NoteChangeOnOtherDateMessage(new DateOnly(2026, 9, 30)) })
+                {
+                    w.ViewModel.NoteChangeMessage = text;
+                    w.ViewModel.SaveBlockedMessage = AssociateViewModel.NoteChangeBlockedMessage; // both at once: the tallest header.
+                    Pump();
+                    var bounds = AbsoluteBounds(message, w.Window);
+                    Assert.True(message.IsEffectivelyVisible);
+                    Assert.True(bounds is { Left: >= 0, Top: >= 0 } && bounds.Right <= width + 0.5 && bounds.Bottom <= height + 0.5, $"the message is outside the window: {bounds}");
+                    Assert.DoesNotContain(message.TextLayout.TextLines, line => line.HasCollapsed);
+                    Assert.True(message.Bounds.Height >= message.TextLayout.Height - 0.5, "the message is cut off");
+                    Assert.False(bounds.Intersects(AbsoluteBounds(Named(w.Window, "SaveBlockedMessageText"), w.Window)));
+                    AssertNoControlClipsHorizontally(w.Window);
+                    var section = AbsoluteBounds(VisibleSection(w.Window), w.Window);
+                    Assert.True(section.Top >= bounds.Bottom - 0.5 && section.Height >= 100, $"only {section.Height}px are left for the notes");
+                }
+
+                Assert.Equal(AutomationLiveSetting.Assertive, AutomationProperties.GetLiveSetting(message));
+                w.ViewModel.NoteChangeMessage = null;
+                Pump();
+                Assert.False(message.IsEffectivelyVisible);
+            }
+            finally
+            {
+                w.Window.Close();
+            }
+        }
+    }
+
     [Theory]
     [InlineData(1920d, 1080d, false)]
     [InlineData(1536d, 960d, true)]
