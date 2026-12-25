@@ -23,8 +23,8 @@ namespace Carowinds.Passdown.Desktop.ViewModels;
 /// <c>currentDate</c> callback at the moment it starts, and re-checks it after each await: a load or save that a date switch
 /// superseded never fills the panel or refreshes the workspace for the new date. A save always writes the date (or month)
 /// whose values the panel was showing when Save was pressed. After a successful save the parent's <c>refreshWorkspaceAsync</c>
-/// reloads the selected date's workspace (closing the panel, as every workspace replacement does), and the editor then
-/// reopens itself, as before.
+/// shows the selected date's new effective Early Ride Time; it leaves the panel open and the Passdown's own fields, unsaved
+/// edits included, untouched.
 /// </para>
 /// </remarks>
 public partial class EarlyRideTimeEditorViewModel : ObservableObject
@@ -49,7 +49,7 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
 
     /// <param name="ertConfigurationService">The one ERT application service (monthly defaults and date overrides).</param>
     /// <param name="currentDate">The workspace's selected operating date, read at the moment each action starts and after each await.</param>
-    /// <param name="refreshWorkspaceAsync">Reloads the workspace for a date after a save (the parent ignores a superseded date).</param>
+    /// <param name="refreshWorkspaceAsync">Shows a date's new effective Early Ride Time after a save (the parent ignores a superseded date).</param>
     /// <param name="reportSyncConflict">Shows a Personal Sync conflict message in the workspace.</param>
     /// <param name="logger">Optional; logs save failures with the date only, never the ride text.</param>
     public EarlyRideTimeEditorViewModel(
@@ -207,7 +207,7 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
         }
 
         await _refreshWorkspaceAsync(date).ConfigureAwait(true);
-        IsErtEditorOpen = true; // the workspace refresh closes it unconditionally; Phase 17D §3 keeps the shared panel open across an in-panel Save.
+        IsErtEditorOpen = true; // Phase 17D §3 keeps the shared panel open across an in-panel Save, also when a reload closed it meanwhile.
         _ertEditorLoadedFields = CurrentErtEditorFields();
     }
 
