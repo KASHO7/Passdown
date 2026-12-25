@@ -439,6 +439,25 @@ public sealed class OperationalNoteFailurePathTests : IDisposable
         await AssertStoredAsync(app, Day1, 1111, null, ["Wording one"]);
     });
 
+    /// <summary>One note, two dates at once: the success on the second date must not withdraw the failure of the first.</summary>
+    [Fact]
+    public Task TheSameNoteOnAnotherDate_DoesNotWithdrawTheFailure() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await StartAsync(Add);
+        _lab.Sql(RefuseDrafts);
+        var (first, release) = await PressAndHoldAsync(app, Add);
+        _lab.Sql(AcceptDrafts);
+        await SelectAsync(app, Day2);
+        var second = Press(app, Add); // waits for the first.
+        release.SetResult();
+        await first;
+        await second;
+
+        Assert.Equal(AssociateViewModel.NoteChangeOnOtherDateMessage(Day1), app.ViewModel.NoteChangeMessage);
+        await AssertStoredAsync(app, Day1, 1111, null, []);
+        Assert.Equal(["Wording one"], Titles((await StoredAsync(app, Day2))!));
+    });
+
     /// <summary>The source note was changed once more before the editor could learn that its Update had been stored.</summary>
     [Fact]
     public Task AnUpdateStoredEarlier_IsRecognizedAfterItsSourceChangedAgain() => UiThreadPump.RunAsync(async () =>

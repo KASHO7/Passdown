@@ -176,8 +176,8 @@ public partial class AssociateViewModel : ViewModelBase
     // A failed note change whose result could not be read yet. The editor must not save this date before it is settled.
     private UnsettledNoteChange? _unsettledNoteChange;
 
-    // The note NoteChangeMessage is about: only a successful change of that note withdraws a message found while making it.
-    private Guid? _noteChangeMessageNoteId;
+    // The date and note NoteChangeMessage is about: a change that succeeded withdraws only the message about itself.
+    private (DateOnly Date, Guid NoteId)? _noteChangeMessageSubject;
     // Phase 36C: the Early Ride Time editor's own hashes and baseline live in EarlyRideTimeEditorViewModel.
 
     internal const string DraftSyncConflictMessage =
@@ -2498,7 +2498,7 @@ public partial class AssociateViewModel : ViewModelBase
             else
             {
                 ShowChangedOperationalNotes(operationalNoteId, kind == NoteChangeKind.Remove, stored);
-                if (NoteChangeMessage is not null && _noteChangeMessageNoteId == operationalNoteId)
+                if (NoteChangeMessage is not null && _noteChangeMessageSubject == (date, operationalNoteId))
                 {
                     NoteChangeMessage = null; // an earlier change, settled just now, was not stored; this one has made up for it.
                 }
@@ -2511,6 +2511,7 @@ public partial class AssociateViewModel : ViewModelBase
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger?.LogError(ex, "Failed to read the Passdown for {OperatingDate} after a failed note change.", date);
+            _noteChangeMessageSubject = (date, _unsettledNoteChange?.NoteId ?? operationalNoteId);
             NoteChangeMessage = date == SelectedDate ? NoteChangeUnconfirmedMessage : NoteChangeOnOtherDateMessage(date);
             if (_draftDateInEdit != date)
             {
@@ -2625,10 +2626,13 @@ public partial class AssociateViewModel : ViewModelBase
         }
 
         _unsettledNoteChange = null;
-        NoteChangeMessage = null;
         if (!isStored)
         {
             ShowNoteChangeFailure(change);
+        }
+        else if (_noteChangeMessageSubject == (change.Date, change.NoteId))
+        {
+            NoteChangeMessage = null; // it was not certain until now.
         }
 
         if (!isStored || _draftDateInEdit != change.Date || Workspace is not { } current)
@@ -2649,7 +2653,7 @@ public partial class AssociateViewModel : ViewModelBase
 
     private void ShowNoteChangeFailure(UnsettledNoteChange change)
     {
-        _noteChangeMessageNoteId = change.NoteId;
+        _noteChangeMessageSubject = (change.Date, change.NoteId);
         NoteChangeMessage = change.Date == SelectedDate ? NoteChangeFailedMessage : NoteChangeOnOtherDateMessage(change.Date);
     }
 
@@ -3109,7 +3113,7 @@ public partial class AssociateViewModel : ViewModelBase
             _draftBaseHash = workspace.DraftContentHash;
             if (_unsettledNoteChange is { } noteChange && noteChange.Date == workspace.OperatingDate)
             {
-                _noteChangeMessageNoteId = noteChange.NoteId;
+                _noteChangeMessageSubject = (noteChange.Date, noteChange.NoteId);
                 NoteChangeMessage = noteChange.IsIn(draft.SelectedOperationalNotes) ? null : NoteChangeFailedMessage;
             }
 
