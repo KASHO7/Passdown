@@ -184,6 +184,24 @@ public sealed class EarlyRideTimeDateOwnershipTests : IDisposable
         await AssertStoredOverridesAsync("Synthetic Day One, again", null);
     });
 
+    [Fact]
+    public Task ARefusedDateChange_ClosesAPanelOpenedForTheRefusedDate() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await StartAsync();
+        await GoAsync(app, Day1);
+        var load = app.Gate.BeforeRead = new();
+        app.ViewModel.SelectedDate = Day2;
+        app.Gate.BeforeRead = null;
+        await app.ViewModel.EarlyRideTimeEditor.OpenErtEditorCommand.ExecuteAsync(null); // Day 2's panel, Day 2 still loading
+        app.Gate.FailSaves = true;
+        app.ViewModel.PreSoldsText = "77"; // Day 1's text, which cannot be saved
+        load.SetResult();
+        await app.ViewModel.PendingLoad;
+
+        Assert.Equal((Day1, "77"), (app.ViewModel.SelectedDate, app.ViewModel.PreSoldsText));
+        Assert.False(app.ViewModel.EarlyRideTimeEditor.IsErtEditorOpen);
+    });
+
     // ---------------------------------------------------------------- what waited for the panel's unsaved text
 
     private static Task NewOfficialDataAsync(App app) =>

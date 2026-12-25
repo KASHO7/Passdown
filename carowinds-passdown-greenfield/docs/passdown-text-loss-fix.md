@@ -63,6 +63,9 @@ They existed before and are outside the authorized defects:
 - If a refused date change is followed by a failing read of an older one, the restored date shows a load error with empty
   fields. Its text is already saved.
 - Unsaved Early Ride Time text is discarded by a date change, as always (Phase 36C); it is never autosaved.
+- An Early Ride Time save that fails after the date was changed shows no message, because its panel is closed.
+- If a month is saved while the panel is being opened on another day of that month, the next save of the month can ask to resolve a
+  conflict that is none. Nothing is lost.
 - Create PDF does nothing, without a message, when the date changes in the moment it is pressed.
 - Morning Message does not yet check, as Copy now does, that the Passdown it takes in is the date on screen.
 - Text typed after a date failed to load belongs to no date and is not saved; the error message is on screen then.
@@ -72,7 +75,8 @@ They existed before and are outside the authorized defects:
 `PassdownTextLossTests`, and on the real services with a SQLite file that is read back by a second "start"
 `PassdownTextLossPersistenceTests` and `EarlyRideTimeDateOwnershipTests`. Reads, saves and checks are held by gates; nothing waits on a clock.
 With three cases in the existing Early Ride Time test classes these are 49 cases. Three runs each: 44 or 45 fail on unmodified `main`; the
-same 18 fail every time on the first version of this correction (`47271ed`); all 49 pass now.
+same 18 fail every time on the first version of this correction (`47271ed`); all pass now. Four more cases came from the second review (a
+panel opened for a refused date, a check result that could not be shown, newer data stored during a running read); they fail on `47271ed` too.
 
 - `ADateChangeOvertakenByANewerOne…` depends on unmodified `main` on the order in which two waiting continuations run, so it fails there
   usually, not always. `ADateChangeOvertakenJustBeforeItsLoad…` forces the one order that showed the older date. The

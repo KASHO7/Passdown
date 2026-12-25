@@ -559,6 +559,64 @@ public class PassdownTextLossTests
     });
 
     [Fact]
+    public Task WhenOnlyShowingACheckResultFails_TheNewerDataIsReadAgain() => UiThreadPump.RunAsync(async () =>
+    {
+        var lab = await Lab.OpenAsync();
+        lab.Service.CheckOnlineResultFactory = date => new AssociateOnlineCheckResult(
+            FakeAssociatePassdownService.DefaultWorkspace(date), new RefreshSummary(RefreshJobType.UserForced, FixedNow, FixedNow, 1, 1, 0, Cancelled: 0, Results: []));
+        var check = lab.StartCheck();
+        lab.ViewModel.PreSoldsText = "77"; // so the finished check reads the stored Passdown instead of its own result
+        var reads = 0;
+        lab.Service.WorkspaceFactory = date => ++reads == 1
+            ? throw new IOException("Synthetic read failure")
+            : FakeAssociatePassdownService.DefaultWorkspace(date) with { Draft = lab.Service.StoredDraft(date)!, ParkHours = CheckedHours(new TimeOnly(22, 0)) };
+
+        await lab.FinishCheckAsync(check);
+        await lab.ViewModel.PendingOfficialDataReload;
+
+        Assert.Equal(new TimeOnly(22, 0), lab.ViewModel.Workspace!.ParkHours.OfficialClosing);
+        Assert.Equal("77", lab.ViewModel.PreSoldsText);
+    });
+
+    [Theory]
+    [InlineData("date change")]
+    [InlineData("new defaults")]
+    public Task OfficialOrEarlyRideTimeData_StoredAfterARunningRead_IsReadAgain(string reader) => UiThreadPump.RunAsync(async () =>
+    {
+        var lab = await Lab.OpenAsync();
+        AssociateWorkspace With(DateOnly date, int closing, string ride) => FakeAssociatePassdownService.DefaultWorkspace(date) with
+        {
+            ParkHours = CheckedHours(new TimeOnly(closing, 0)),
+            EarlyRideTime = EffectiveErt.NotConfigured with { Kind = EffectiveErtKind.Configured, Rides = [ride] },
+        };
+        lab.Service.WorkspaceFactory = date => With(date, 20, "Synthetic Older");
+        var gate = lab.Service.LoadGate = new TaskCompletionSource<bool>();
+        var reads = 0;
+        Task pending;
+        if (reader == "date change")
+        {
+            lab.ViewModel.SelectedDate = Day2;
+            pending = lab.ViewModel.PendingLoad;
+        }
+        else
+        {
+            pending = lab.ViewModel.RefreshNewPassdownDefaultsAsync();
+        }
+
+        lab.Service.LoadGate = null;
+        lab.Service.WorkspaceFactory = date => With(date, 22, "Synthetic Newer");
+        await (reader == "date change"
+            ? lab.ViewModel.HandleOfficialDataChangedAsync(new DataChange(DataChangeKind.OfficialData, Day2))
+            : lab.ViewModel.EarlyRideTimeEditor.SaveOverrideCommand.ExecuteAsync(null));
+        lab.Service.WorkspaceFactory = date => ++reads == 1 ? With(date, 20, "Synthetic Older") : With(date, 22, "Synthetic Newer"); // the held read had seen the older data
+        gate.SetResult(true);
+        await pending;
+
+        Assert.Equal(["Synthetic Newer"], lab.ViewModel.Workspace!.EarlyRideTime.Rides);
+        Assert.Equal(new TimeOnly(22, 0), lab.ViewModel.Workspace!.ParkHours.OfficialClosing);
+    });
+
+    [Fact]
     public Task ACheckResultReadBeforeAnEarlyRideTimeSave_NeverPutsTheOldValueBack() => UiThreadPump.RunAsync(async () =>
     {
         var lab = await Lab.OpenAsync();

@@ -1084,8 +1084,7 @@ public partial class AssociateViewModel : ViewModelBase
                 return;
             }
 
-            var workspace = await _service.LoadAssociateDateAsync(date).ConfigureAwait(true);
-            if (!IsShowingUnsavedDefaultDraft(date) || workspace.SaveStatus.State != AssociateSaveState.NeverSaved)
+            if (await LoadForCleanEditorAsync(date, () => IsShowingUnsavedDefaultDraft(date)).ConfigureAwait(true) is not { SaveStatus.State: AssociateSaveState.NeverSaved } workspace)
             {
                 return; // something changed while loading (an edit, a save, a date switch): leave it alone.
             }
@@ -1186,9 +1185,15 @@ public partial class AssociateViewModel : ViewModelBase
         try
         {
             var date = SelectedDate;
-            if (!change.MayAffect(date) || IsCheckingOnline || _draftDateInEdit != date)
+            if (!change.MayAffect(date) || IsCheckingOnline)
             {
-                return; // Check Online applies its own result; a load in flight reads fresh data itself.
+                return; // Check Online applies its own result.
+            }
+
+            if (_draftDateInEdit != date)
+            {
+                _editorVersion++; // a load in flight may have read already: it reads again.
+                return;
             }
 
             if (_isDirty || _saveInFlight || EarlyRideTimeEditor.IsDirty)
@@ -1967,6 +1972,11 @@ public partial class AssociateViewModel : ViewModelBase
             {
                 _isRestoringSelectedDate = false;
             }
+
+            if (EarlyRideTimeEditor.TargetDate != previous)
+            {
+                EarlyRideTimeEditor.CloseForWorkspaceReplacement(); // opened for the refused date while it was loading.
+            }
         }
 
         SaveBlockedMessage = DateSwitchBlockedMessage;
@@ -2099,6 +2109,7 @@ public partial class AssociateViewModel : ViewModelBase
 
         var progress = new Progress<RefreshProgress>(p => RefreshStatusMessage = RefreshMessages.Progress(p));
         var reloadAfterwards = false;
+        var checkFinished = false;
 
         try
         {
@@ -2115,6 +2126,7 @@ public partial class AssociateViewModel : ViewModelBase
 
             var version = _editorVersion;
             var result = await _service.CheckAssociateDateOnlineAsync(date, progress).ConfigureAwait(true);
+            checkFinished = true;
 
             // The result was composed from the draft saved above. After any later edit, save or date change it is only a
             // sign that official data may be newer: the stored workspace is read again, never put over what came later.
@@ -2148,9 +2160,9 @@ public partial class AssociateViewModel : ViewModelBase
             // reaching here means the check itself could not run at all (e.g. no local database
             // access), so the screen must still stay usable with whatever was already loaded.
             _logger?.LogError(ex, "Check Online failed unexpectedly for {OperatingDate}.", date);
+            reloadAfterwards = checkFinished || date != SelectedDate; // newer data is stored, only showing it failed; or as above.
             if (date != SelectedDate)
             {
-                reloadAfterwards = true; // as above; some sources can have been stored before the failure.
                 return;
             }
 
