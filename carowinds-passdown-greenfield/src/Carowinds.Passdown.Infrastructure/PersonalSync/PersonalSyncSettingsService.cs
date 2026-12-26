@@ -20,8 +20,18 @@ public sealed class PersonalSyncSettingsService(
 {
     public async Task<PersonalSyncSettingsSnapshot> LoadAsync(CancellationToken cancellationToken = default)
     {
-        var configuration = await configurationStore.LoadAsync(cancellationToken).ConfigureAwait(false);
-        return await BuildSnapshotAsync(configuration, cancellationToken).ConfigureAwait(false);
+        while (true)
+        {
+            var configuration = await configurationStore.LoadAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                return await BuildSnapshotAsync(configuration, cancellationToken).ConfigureAwait(false);
+            }
+            catch (SyncSettingsChangedException)
+            {
+                // Changed since this reading began: the earlier folder is left alone, and what is stored now is shown.
+            }
+        }
     }
 
     public async Task<PersonalSyncSettingsSnapshot> SetEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
@@ -40,13 +50,25 @@ public sealed class PersonalSyncSettingsService(
     private async Task<PersonalSyncSettingsSnapshot> ChangeAsync(Func<SyncConfiguration, SyncConfiguration> change, CancellationToken cancellationToken)
     {
         var updated = await configurationStore.UpdateAsync(change, cancellationToken).ConfigureAwait(false);
-        if (transferGate is not null)
+        if (transferGate is not null && !await transferGate.WaitForRunningTransferAsync(cancellationToken).ConfigureAwait(false))
         {
-            await transferGate.WaitForRunningTransferAsync(cancellationToken).ConfigureAwait(false);
+            return Snapshot(updated, updated.PersonalSyncEnabled ? PersonalSyncStatus.FolderUnavailable : PersonalSyncStatus.Off, updated.PersonalSyncEnabled ? Busy : null);
         }
 
-        return await BuildSnapshotAsync(updated, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await BuildSnapshotAsync(updated, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SyncSettingsChangedException)
+        {
+            return await LoadAsync(cancellationToken).ConfigureAwait(false); // a newer choice, perhaps in another window
+        }
     }
+
+    private const string Busy = "The sync folder is still in use by a sync that has not ended. It is checked again after the next sync.";
+
+    private PersonalSyncSettingsSnapshot Snapshot(SyncConfiguration configuration, PersonalSyncStatus status, string? detail) =>
+        new(configuration.PersonalSyncEnabled, configuration.SyncRootPath, status, detail, suggestionProvider.GetSuggestedRoots(), deviceIdProvider.GetOrCreateDeviceId());
 
     private async Task<PersonalSyncSettingsSnapshot> BuildSnapshotAsync(SyncConfiguration configuration, CancellationToken cancellationToken)
     {
@@ -61,6 +83,13 @@ public sealed class PersonalSyncSettingsService(
         if (string.IsNullOrWhiteSpace(configuration.SyncRootPath))
         {
             return new PersonalSyncSettingsSnapshot(true, null, PersonalSyncStatus.NotConfigured, null, suggestions, deviceId);
+        }
+
+        // Checking the folder writes to it (a probe, and the manifest of a new one), so it takes a turn like every transfer.
+        using var turn = transferGate is null ? null : await transferGate.TryEnterAsync(configuration.SyncRootPath, cancellationToken).ConfigureAwait(false);
+        if (transferGate is not null && turn is null)
+        {
+            return Snapshot(configuration, PersonalSyncStatus.FolderUnavailable, Busy);
         }
 
         var validation = await folderValidator.ValidateAsync(configuration.SyncRootPath, cancellationToken).ConfigureAwait(false);

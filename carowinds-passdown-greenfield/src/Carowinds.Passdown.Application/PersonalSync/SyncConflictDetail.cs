@@ -220,7 +220,7 @@ public sealed record ConflictResolutionResult(ConflictResolutionOutcome Outcome,
     public static ConflictResolutionResult SyncFirst() => new(ConflictResolutionOutcome.ExportUnavailable, "The sync folder was changed. Nothing was decided. Choose Sync Now first, then decide again.");
 
     /// <summary>Sync was switched off, or another folder chosen, while the decision was on its way.</summary>
-    public static ConflictResolutionResult SettingsChanged() => new(ConflictResolutionOutcome.ExportUnavailable, "The sync settings were changed. Nothing was decided. Check them, sync, and decide again.");
+    public static ConflictResolutionResult SettingsChanged() => new(ConflictResolutionOutcome.ExportUnavailable, "The sync settings were changed or could not be read. Nothing was decided. Check them, sync, and decide again.");
 
     /// <summary>Phase 43S2: the folder is there, but its file must not be replaced.</summary>
     public static ConflictResolutionResult FileNotReplaceable() => new(ConflictResolutionOutcome.ExportUnavailable, "The file in the sync folder can't be read right now, or is from a newer version of the app, so it was not replaced. Nothing was lost.");

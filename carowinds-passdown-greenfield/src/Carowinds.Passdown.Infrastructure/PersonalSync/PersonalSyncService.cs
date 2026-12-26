@@ -110,11 +110,7 @@ public sealed class PersonalSyncService(
         Counters? counters = null;
         try
         {
-            PersonalSyncSettingsSnapshot snapshot;
-            using (await _gateToFolder.EnterAsync(root: null, cancellationToken).ConfigureAwait(false)) // may write the folder's manifest
-            {
-                snapshot = await settingsService.LoadAsync(cancellationToken).ConfigureAwait(false);
-            }
+            var snapshot = await settingsService.LoadAsync(cancellationToken).ConfigureAwait(false); // takes its own turn
 
             if (!snapshot.PersonalSyncEnabled)
             {
@@ -270,7 +266,7 @@ public sealed class PersonalSyncService(
     /// <summary>
     /// Before anything is imported: a waiting version and the state that protects it belong together, but RC.17 and earlier could leave one
     /// without the other. A version without its state gets it back. A state without its version would hold the record back for ever, so the
-    /// record is compared with the folder again as if for the first time (not for finalized records, which are always compared).
+    /// record is compared with the folder again as if for the first time.
     /// </summary>
     private async Task RepairConflictStatesAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -287,7 +283,7 @@ public sealed class PersonalSyncService(
             }
         }
 
-        foreach (var entityType in new[] { SyncEntityType.AssociateDraft, SyncEntityType.OperationalNote, SyncEntityType.MonthlyErt, SyncEntityType.ErtDateOverride })
+        foreach (var entityType in Enum.GetValues<SyncEntityType>())
         {
             foreach (var state in await stateRepository.ListByTypeAsync(entityType, cancellationToken).ConfigureAwait(false))
             {
@@ -1598,9 +1594,10 @@ public sealed class PersonalSyncService(
 
             var entityId = SyncEntityIdentity.ForFinalizedPassdown(item.Id);
             var state = await stateRepository.GetAsync(SyncEntityType.FinalizedPassdown, entityId, cancellationToken).ConfigureAwait(false);
-            if (state?.ConflictState == SyncConflictState.Conflicting)
+            if (state is { ConflictState: SyncConflictState.Conflicting } && state.ConflictRemoteDeviceId != Guid.Empty)
             {
-                // Never export over an unresolved immutable-history conflict (§13/§20).
+                // Never export over an unresolved immutable-history conflict (§13/§20). Without a computer's number the other version was
+                // found in an earlier folder and not in this one, so this record may go here; the check of the files below still decides.
                 continue;
             }
 

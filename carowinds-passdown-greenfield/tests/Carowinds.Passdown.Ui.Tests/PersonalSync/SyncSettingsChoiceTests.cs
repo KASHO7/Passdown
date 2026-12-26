@@ -59,7 +59,37 @@ public class SyncSettingsChoiceTests
         await settings.PendingLoad;
 
         Assert.True(settings.PersonalSyncEnabled);
-        Assert.Contains("still on", settings.SyncResultSummary, StringComparison.Ordinal);
+        Assert.Contains("could not be switched off", settings.SyncResultSummary, StringComparison.Ordinal);
+
+        service.Fails = false;
+        settings.PersonalSyncEnabled = false;
+        await settings.PendingLoad;
+        Assert.False(settings.PersonalSyncEnabled);
+        Assert.Null(settings.SyncResultSummary); // the message must not outlive the failure
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AFailureAfterStoring_IsNotCalledAFailureToStore(bool canBeReadAgain)
+    {
+        var service = new HeldService { Fails = true, FailsAfterStoring = true };
+        var settings = Create(service);
+        service.Held[0].SetResult(Snapshot(true));
+        service.HoldLoads = false;
+        service.LoadFails = !canBeReadAgain;
+        settings.PersonalSyncEnabled = false;
+        await settings.PendingLoad;
+
+        Assert.False(settings.PersonalSyncEnabled);
+        if (canBeReadAgain)
+        {
+            Assert.Null(settings.SyncResultSummary);
+        }
+        else
+        {
+            Assert.Contains("not certain", settings.SyncResultSummary, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -120,14 +150,18 @@ public class SyncSettingsChoiceTests
         public bool Stored { get; set; } = true;
         public bool HoldLoads { get; set; } = true;
         public bool HoldChanges { get; init; }
-        public bool Fails { get; init; }
+        public bool Fails { get; set; }
+        public bool FailsAfterStoring { get; init; }
+        public bool LoadFails { get; set; }
 
-        public Task<PersonalSyncSettingsSnapshot> LoadAsync(CancellationToken cancellationToken = default) => HoldLoads ? Hold() : Task.FromResult(Snapshot(Stored));
+        public Task<PersonalSyncSettingsSnapshot> LoadAsync(CancellationToken cancellationToken = default) =>
+            LoadFails ? Task.FromException<PersonalSyncSettingsSnapshot>(new IOException("synthetic")) : HoldLoads ? Hold() : Task.FromResult(Snapshot(Stored));
 
         public Task<PersonalSyncSettingsSnapshot> SetEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
         {
             if (Fails)
             {
+                Stored = FailsAfterStoring ? enabled : Stored;
                 return Task.FromException<PersonalSyncSettingsSnapshot>(new IOException("synthetic"));
             }
 

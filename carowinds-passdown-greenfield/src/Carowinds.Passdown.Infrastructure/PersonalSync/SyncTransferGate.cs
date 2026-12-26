@@ -21,19 +21,26 @@ public sealed class SyncTransferGate(ISyncConfigurationStore configurationStore)
     /// <summary>Shorter only in tests that make a choice inside a turn, where the wait can't end by itself.</summary>
     internal TimeSpan Limit { get; init; } = WaitLimit;
 
-    /// <param name="root">The folder this transfer is for; null while the settings themselves are being read.</param>
-    internal async Task<IDisposable> EnterAsync(string? root, CancellationToken cancellationToken)
+    /// <param name="root">The folder this transfer is for.</param>
+    internal async Task<IDisposable> EnterAsync(string root, CancellationToken cancellationToken) =>
+        (await EnterAsync(root, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false))!;
+
+    /// <summary>For reading the settings, which must not hang on a transfer that hangs: null if none was free within <see cref="Limit"/>.</summary>
+    internal Task<IDisposable?> TryEnterAsync(string root, CancellationToken cancellationToken) => EnterAsync(root, Limit, cancellationToken);
+
+    private async Task<IDisposable?> EnterAsync(string root, TimeSpan limit, CancellationToken cancellationToken)
     {
-        await _turn.WaitAsync(cancellationToken).ConfigureAwait(false);
+        if (!await _turn.WaitAsync(limit, cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
         try
         {
-            if (root is not null)
+            var chosen = await configurationStore.LoadAsync(cancellationToken).ConfigureAwait(false);
+            if (!chosen.PersonalSyncEnabled || !string.Equals(chosen.SyncRootPath, root, StringComparison.Ordinal))
             {
-                var chosen = await configurationStore.LoadAsync(cancellationToken).ConfigureAwait(false);
-                if (!chosen.PersonalSyncEnabled || !string.Equals(chosen.SyncRootPath, root, StringComparison.Ordinal))
-                {
-                    throw new SyncSettingsChangedException();
-                }
+                throw new SyncSettingsChangedException();
             }
 
             return new Turn(_turn);
@@ -45,13 +52,16 @@ public sealed class SyncTransferGate(ISyncConfigurationStore configurationStore)
         }
     }
 
-    /// <summary>Returns once the transfer that was running has ended, at the latest after <see cref="Limit"/>.</summary>
-    internal async Task WaitForRunningTransferAsync(CancellationToken cancellationToken)
+    /// <summary>Returns once the transfer that was running has ended, at the latest after <see cref="Limit"/>; false if it is still running then.</summary>
+    internal async Task<bool> WaitForRunningTransferAsync(CancellationToken cancellationToken)
     {
         if (await _turn.WaitAsync(Limit, cancellationToken).ConfigureAwait(false))
         {
             _turn.Release();
+            return true;
         }
+
+        return false;
     }
 
     private sealed class Turn(SemaphoreSlim turn) : IDisposable

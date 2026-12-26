@@ -93,6 +93,8 @@ Found by the last check before pushing, reproduced on `afbffce`, corrected with 
 
 **Finalized History (B).** Choosing another folder deleted the waiting version of a finalized record. With the same record id and a missing PDF, the other record's file in the old folder was even overwritten.
 Now the waiting version stays through folder changes, restarts and the way back, and `HistoryFileProtection` lets a file be written only if it is exactly this record, or nothing of another one is there.
+A folder that has nothing of the other version still gets this computer's own record; that settles nothing, and the other version goes on waiting.
+One mix can't be told apart: this computer's own JSON with a PDF that isn't its own. The PDF is then taken as damaged and put right.
 
 *What is kept of the other finalized version:* its text (the complete snapshot, with the checksum of its PDF) in this computer's database. **Its PDF is not kept here.** It is only in the old folder and on the computer that made
 it; if both are gone, it can't be recovered. The app does not list waiting finalized versions and offers no choice for them: Settings gives only the number a sync has just found, which is 0 in a new folder
@@ -100,15 +102,17 @@ although one waits. That count is the separate, open finding. Ways to keep the P
 or copying the pair to the new folder (tells other computers about a version nobody has decided on). The first is recommended, together with a way to see these versions.
 
 **The user's settings (C).** A sync that noted its folder wrote back all settings as it had read them. A folder chosen, or a sync switched off, in that moment was undone, and the next sync sent records to the earlier folder.
+Also, a message about a failed change could stay after it had worked (found by the independent review of this correction, as were a late reading of the settings that could still create the manifest in the earlier folder, and
+an own record that was never sent again after a conflict with the same id).
 Now the sync changes only its own field, under a lock that also holds between two windows, and every single transfer first asks for a turn (`SyncTransferGate`) that reads the stored settings again.
 
-*What a change means for a sync that is running:* the choice is stored first. The one record being transferred may still end; no other starts. The app waits up to 5 seconds for it. If the disk or network hangs longer, or another
+*What a change means for a sync that is running:* the choice is stored first. The one record being transferred may still end; no other starts. The app waits up to 5 seconds for it, and says so if the new folder can't be checked yet. If the disk or network hangs longer, or another
 window is transferring, that one record can still arrive in the earlier folder afterwards. Files already there stay there. The status under "Personal Sync" is up to date after the next sync or when Settings is opened.
 
 **Test isolation (E).** Some tests could reach the real folder of the app for its lock file and template choice. All places now come from `AppPaths`; both test projects replace them before anything else runs, however they
 are started, and asking too late is an error instead of a silent return. The shared runner adds a second barrier. The places in the application are unchanged.
 
-**Tests.** `FolderChoiceAndHistoryTests` (29 cases): 24 fail with the synchronization code of `afbffce`; the 5 others guard behavior that was right. `SyncSettingsChoiceTests` (Settings screen) and `TestStorageTests`.
+**Tests.** `FolderChoiceAndHistoryTests` (33 cases): of the first 29, 24 fail with the synchronization code of `afbffce`, and the 5 others guard behavior that was right; 4 came with the review. `SyncSettingsChoiceTests` (Settings screen) and `TestStorageTests`.
 Two real processes on a Mac sharing one settings file: 0 of 300 choices undone. Switched off from a second process during a sync of 400 records, 3 times: at most the one record under way still arrived.
 
 ## 7. Windows checks still to be done

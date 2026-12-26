@@ -60,7 +60,7 @@ public sealed record PersonalSyncResult(
     public int HeldBackCount => HeldBackFiles.Count;
 
     public string HeldBackText =>
-        $"Waiting to be sent: {string.Join(", ", HeldBackFiles)}. The file in the sync folder has just changed, can't be read, or is from a newer version of the app, so it was left as it is. "
+        $"Waiting to be sent: {string.Join(", ", HeldBackFiles)}. The file in the sync folder has just changed, can't be read, is from a newer version of the app, or belongs to another finalized version, so it was left as it is. "
         + "This will be tried again. If it stays, update the app, or restore an earlier version of the file in the sync folder.";
 
     public static PersonalSyncResult AlreadyRunning() =>

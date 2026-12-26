@@ -157,7 +157,7 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
     /// <summary>Counts the user's own changes: what was read before the latest one says nothing about it and is not shown.</summary>
     private int _latestChange;
 
-    private async Task ShowStoredSettingsAsync()
+    private async Task<PersonalSyncSettingsSnapshot> ShowStoredSettingsAsync()
     {
         var change = _latestChange;
         var stored = await _service.LoadAsync().ConfigureAwait(true);
@@ -165,10 +165,18 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         {
             Apply(stored);
         }
+
+        return stored;
     }
 
-    /// <summary>Stores one choice of the user. The screen then shows what is stored, also when storing failed.</summary>
-    private async Task ChangeAsync(Func<Task<PersonalSyncSettingsSnapshot>> store, string failure)
+    /// <summary>The message about the last choice that failed. It goes away with the next choice that is stored.</summary>
+    private string? _changeFailure;
+
+    /// <summary>
+    /// Stores one choice of the user. The screen then shows what is stored, also after a failure, and the message goes by that: a choice can
+    /// have been stored although a later step failed.
+    /// </summary>
+    private async Task ChangeAsync(Func<Task<PersonalSyncSettingsSnapshot>> store, Func<PersonalSyncSettingsSnapshot, bool> isStored, string failure)
     {
         var change = ++_latestChange;
         IsBusy = true;
@@ -179,25 +187,42 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
             {
                 _latestChange++; // whatever was read while this was being stored is older
                 Apply(stored);
+                ShowChangeFailure(null);
             }
         }
         catch (Exception ex)
         {
             _logger?.LogWarning(ex, "Failed to store a Personal Sync setting.");
-            SyncResultSummary = failure;
+            string? message;
             try
             {
-                await ShowStoredSettingsAsync().ConfigureAwait(true);
+                message = isStored(await ShowStoredSettingsAsync().ConfigureAwait(true)) ? null : failure;
             }
             catch (Exception again)
             {
                 _logger?.LogWarning(again, "Failed to read the Personal Sync settings.");
+                message = "It is not certain whether the Personal Sync setting was stored. Open Settings again to check it.";
+            }
+
+            if (change == _latestChange)
+            {
+                ShowChangeFailure(message);
             }
         }
         finally
         {
             IsBusy = false;
         }
+    }
+
+    private void ShowChangeFailure(string? message)
+    {
+        if (message is not null || SyncResultSummary == _changeFailure)
+        {
+            SyncResultSummary = message; // the result of a sync stays
+        }
+
+        _changeFailure = message;
     }
 
     public bool HasConflicts => ConflictCount > 0;
@@ -308,9 +333,14 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         _pendingLoad = SetEnabledAsync(value);
     }
 
-    private Task SetEnabledAsync(bool enabled) => ChangeAsync(
-        () => _service.SetEnabledAsync(enabled),
-        enabled ? "Personal Sync could not be switched on. Please try again." : "Personal Sync could not be switched off. It is still on. Please try again.");
+    private Task SetEnabledAsync(bool enabled)
+    {
+        var folder = SyncRootPath; // a settings file that can't be read looks like "off, no folder"; that is not a stored choice
+        return ChangeAsync(
+            () => _service.SetEnabledAsync(enabled),
+            stored => stored.PersonalSyncEnabled == enabled && stored.SyncRootPath == folder,
+            enabled ? "Personal Sync could not be switched on. Please try again." : "Personal Sync could not be switched off, so it may still be on. Please try again.");
+    }
 
     [RelayCommand(CanExecute = nameof(CanChooseFolder))]
     private async Task ChooseFolderAsync()
@@ -321,7 +351,7 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
             return;
         }
 
-        await ChangeAsync(() => _service.SetSyncRootAsync(picked), "The folder could not be changed. The earlier choice still applies. Please try again.").ConfigureAwait(true);
+        await ChangeAsync(() => _service.SetSyncRootAsync(picked), stored => stored.SyncRootPath == picked, "The folder could not be changed. Please try again.").ConfigureAwait(true);
     }
 
     private bool CanChooseFolder() => !IsBusy;

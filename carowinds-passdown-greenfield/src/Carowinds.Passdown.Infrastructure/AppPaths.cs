@@ -10,11 +10,16 @@ public static class AppPaths
     private static string? _testRoot;
     private static bool _realPathsUsed;
 
-    public static string LocalApplicationDataDirectory => Path.Combine(LocalApplicationDataRoot, "Carowinds Passdown");
+    public static string LocalApplicationDataDirectory => DataDirectoryIn(LocalApplicationDataRoot);
+
+    internal static string DataDirectoryIn(string root) => Path.Combine(root, "Carowinds Passdown");
+
+    /// <summary>Where the app stores its data for this user. Only the name of the folder; nothing is opened.</summary>
+    internal static string RealLocalApplicationDataRoot() => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
     /// <summary>The user's local application-data folder itself; the parent of everything the app stores there.</summary>
     internal static string LocalApplicationDataRoot =>
-        Resolve("local", () => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+        Resolve("local", RealLocalApplicationDataRoot);
 
     /// <summary>The user's temporary folder; the parent of PDF copies handed to the viewer.</summary>
     internal static string TemporaryRoot => Resolve("temp", Path.GetTempPath);

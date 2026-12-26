@@ -334,7 +334,11 @@ public sealed class FolderChoiceAndHistoryTests : IDisposable
         await b.Settings.SetSyncRootAsync(Folder("second"));
         await PassAsync(b);
         await AssertWaitsAsync(b, fromA, fromB);
-        Assert.Empty(HistoryFiles("second")); // not sent while the question is open
+        await PassAsync(Restart(b));
+        await AssertWaitsAsync(b, fromA, fromB); // sending B's own record settles nothing
+        var sent = HistoryFiles("second"); // nothing of A's is here, so B's own record goes out as every other does
+        Assert.Equal(2, sent.Count);
+        Assert.Contains(sent.Values, bytes => bytes.AsSpan().SequenceEqual(fromB.PdfBytes));
 
         var json = SyncPathService.GetHistoryJsonFilePath(Folder("shared"), Date, fromA.Id);
         var pdf = SyncPathService.GetHistoryPdfFilePath(Folder("shared"), Date, fromA.Id);
@@ -428,6 +432,48 @@ public sealed class FolderChoiceAndHistoryTests : IDisposable
 
         Assert.Equal(1, (await PassAsync(b)).HistoryExportedCount);
         Assert.Equal(2, HistoryFiles("shared").Count);
+    }
+
+    /// <summary>A state without its version would block the record for ever.</summary>
+    [Fact]
+    public async Task AFinalizedStateWithoutItsVersion_DoesNotBlockTheRecord()
+    {
+        var (_, b, fromA, _) = await TwoFinalizedAsync(sameId: true);
+        Sql(b, "DELETE FROM sync_conflicts;");
+        File.Delete(SyncPathService.GetHistoryJsonFilePath(Folder("shared"), Date, fromA.Id));
+        File.Delete(SyncPathService.GetHistoryPdfFilePath(Folder("shared"), Date, fromA.Id));
+        Assert.Equal(1, (await PassAsync(b)).HistoryExportedCount);
+    }
+
+    /// <summary>Settings reads the folder too, and may create its manifest. A reading that began before the choice must not do that afterwards.</summary>
+    [Theory]
+    [InlineData("other folder")]
+    [InlineData("off")]
+    public async Task AReadingOfTheSettingsThatIsLate_LeavesTheEarlierFolderAlone(string choice)
+    {
+        var a = Start(0);
+        a.Config.AfterRead = () => Choose(a, choice).Wait();
+        var shown = await a.Settings.LoadAsync();
+
+        Assert.Empty(Directory.GetFileSystemEntries(Folder("shared")));
+        Assert.Equal(await StoredAsync(a), (shown.PersonalSyncEnabled, shown.SyncRootPath));
+    }
+
+    [Fact]
+    public async Task AChoiceDuringATransferThatHangs_IsStoredAndShownAfterTheLimit()
+    {
+        var store = new FileSyncConfigurationStore(Path.Combine(Folder("settings"), "sync-config.json"));
+        await store.SaveAsync(new SyncConfiguration(true, Folder("shared")));
+        var gate = new SyncTransferGate(store) { Limit = TimeSpan.FromMilliseconds(50) };
+        var settings = new PersonalSyncSettingsService(store, new SyncFolderValidator(), new NoSuggestions(), new FixedDeviceId(Ids[0]), new FakeClock(Now), gate);
+        using (await gate.EnterAsync(Folder("shared"), default))
+        {
+            var shown = await settings.SetSyncRootAsync(Folder("third"));
+            Assert.Equal((true, Folder("third"), PersonalSyncStatus.FolderUnavailable), (shown.PersonalSyncEnabled, shown.SyncRootPath, shown.Status));
+            Assert.Equal(PersonalSyncStatus.Off, (await settings.SetEnabledAsync(false)).Status);
+        }
+
+        Assert.Equal(PersonalSyncStatus.Ready, (await settings.SetEnabledAsync(true)).Status);
     }
 
     // ------------------------------------------------------------------ isolation
@@ -619,7 +665,16 @@ public sealed class FolderChoiceAndHistoryTests : IDisposable
     {
         public Action? BeforeFolderIsNoted { get; set; }
 
-        public Task<SyncConfiguration> LoadAsync(CancellationToken cancellationToken = default) => inner.LoadAsync(cancellationToken);
+        public Action? AfterRead { get; set; }
+
+        public async Task<SyncConfiguration> LoadAsync(CancellationToken cancellationToken = default)
+        {
+            var read = await inner.LoadAsync(cancellationToken);
+            var step = AfterRead;
+            AfterRead = null;
+            step?.Invoke();
+            return read;
+        }
 
         public Task SaveAsync(SyncConfiguration configuration, CancellationToken cancellationToken = default)
         {
