@@ -127,15 +127,20 @@ disk, and a restoration that was tried. The upgrade can't be undone without losi
 
 ### 11.1 Groups and count
 
-Every version is compared only with this computer's record of its date.
+The first rule that fits decides:
 
-| Group | When | Counted |
-|---|---|---|
-| To review | Content differs, or can't be compared, and there is no mark | **Yes**, each version by itself; the number of dates stands beside it |
-| Reviewed | The same with a mark | No |
-| Same content | Other record, equal content | No |
-| Waiting | This computer has no record of the date | No |
-| (own record) | `IsPrimaryRecord` | Not listed as another version |
+| | When | Group | Counted |
+|---|---|---|---|
+| 1 | It is this computer's own record (`IsPrimaryRecord`) | Not listed as another version | |
+| 2 | **Its record number belongs to this computer's record of another date** | To review, also with equal content and without a record of its own date | **Yes** |
+| 3 | No record of its date here, and the number is free | Waiting | No |
+| 4 | The texts can't be compared | To review | **Yes** |
+| 5 | The content differs | To review | **Yes** |
+| 6 | The same record number as the record of its date, with another finalized time, format, text or PDF | To review | **Yes** |
+| 7 | Anything else: only the creation time, the PDF's style, Scheduled or Recovery (or Manual) differ | Same content | No |
+
+"To review" with a mark is "Reviewed" and not counted. Each version counts by itself; beside it stands the number of dates, by the version's own date. Rule 2 (owner decision of 2026-12-26): the sync never imports such a version, so it isn't waiting. History names the other date. Rule 7 holds with
+equal and with different record numbers (owner decision of 2026-12-26: Scheduled or Recovery alone never counts), but hides nothing that an earlier rule finds. `FinalizedVersionReview.Of` and `FinalizedVersionComparison` hold the rules.
 
 The count is always read from the database, never from a sync result, so it is the same after a restart, a folder change and with sync off. The same version again makes no new row, so it changes nothing. **A count that can't be read is shown as unknown, never as zero**, and rows read before stay.
 
@@ -149,7 +154,7 @@ The two stored JSON texts are compared part by part, not what this version of th
 | Record number, finalized time, origin (Scheduled, Recovery, Manual), publishing computer | Not content: how and where the record was made. Finalized time, origin and computer are shown for each version |
 | PDF checksum, size and state | Each computer chooses its own PDF style, so equal content gives different PDFs. The state is shown, but doesn't decide the group |
 
-The note about unverified prices is content and counts. **In doubt it counts:** a text that can't be read, a stored text that isn't the declared one, a newer or contradictory format number, a part that is there twice. The same record number with any other data is never "same content".
+The note about unverified prices is content and counts. **In doubt it counts:** a text that can't be read, a stored text that isn't the declared one, a newer or contradictory format number, a part that is there twice. The same record number with other data is never "same content", except Scheduled, Recovery or Manual alone.
 
 Texts and records never change, so a result is kept in memory while the app runs and is made again only for new versions, or if the date's record is another one.
 
@@ -160,7 +165,7 @@ After every attempt the app shows what is stored: a failed save leaves "To revie
 
 ### 11.4 Finding, text and PDF
 
-- History lists a date once, with its other versions in a third line. A date without a record has a row of its own ("Not in History yet"). The count above the list can narrow it to what is to review. The filter "Other versions" shows every date with one, whatever its group, and is there whenever any is kept, so **nothing to review never means nothing to find**. Search finds the groups, the computer and the PDF state.
+- History lists a date once, with its other versions in a third line. A date without a record has a row of its own ("Not in History yet", or "Not in History" if the record number of all its versions is taken). The count above the list can narrow it to what is to review. The filter "Other versions" shows every date with one, whatever its group, and is there whenever any is kept, so **nothing to review never means nothing to find**. Search finds the groups, the computer and the PDF state.
 - "Versions of this date" stands above the record, the record in History first. Everything below belongs to the chosen entry. With no other version, History looks as before.
 - Open and Save take the PDF by the number of the chosen version, checked again by the repository; the record in History uses the existing way. While another entry loads, both are off, and an action already started keeps its own version. Without the declared PDF there is no button and no substitute. A copy of another version gets a file name of its own.
 - Settings has a line "Finalized History" with the count and "Open History", apart from the sync status. "Sync Now" doesn't count finalized items among the conflicts any more; it says how many in the folder aren't the same as on this computer, which includes reviewed ones, ones with the same content, and a wrong PDF of an own record. The unused status `HistoryConflictAttention` stays unused: setting it would hide other conflicts and stop "Last synced".
@@ -184,7 +189,7 @@ The lists are read, and the texts read and compared, off the screen's thread. Ne
 
 ### 11.6 Tests
 
-`FinalizedVersionReviewTests` (database, real sync, local folders), `FinalizedVersionReviewViewTests` (History and Settings), and a case in `Phase15ERealWindowLayoutTests` (real lists, keyboard, focus, both window sizes). All Stage 1 tests are unchanged. Adapted: three tests of the History markup and seams, whose texts moved into the chosen entry and which now also fix the
+`FinalizedVersionReviewTests` (database, real sync, local folders), `FinalizedVersionReviewViewTests` (History and Settings), and a case in `Phase15ERealWindowLayoutTests` (real lists, keyboard, focus, both window sizes). All Stage 1 tests are unchanged. Of the cases for record numbers and Scheduled or Recovery, ten fail with the code of `b7f88cc`. Adapted: three tests of the History markup and seams, whose texts moved into the chosen entry and which now also fix the
 four operations the new service may have; and the test that wanted "requires manual review" after a sync.
 
 ### 11.7 Limits
@@ -193,7 +198,6 @@ four operations the new service may have; and the test that wanted "requires man
 - Two computers with differently fresh prices really differ, and count.
 - With several versions in the smallest window, the buttons are below the list of versions and need scrolling.
 - "PDF not verified" can't say whether the file is damaged or belongs to another version.
-- A version whose record number already belongs to another date here can't join History and stays "waiting", uncounted. Random numbers make this very unlikely.
 - The mark is not shared: each computer is reviewed by itself.
 - Repair of the shared folder and recovery after a lost database are **not** implemented (Stages 3 and 4). Not run on Windows or with a real OneDrive (Stage 5).
 
