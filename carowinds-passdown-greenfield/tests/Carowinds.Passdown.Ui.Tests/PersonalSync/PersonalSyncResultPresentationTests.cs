@@ -25,12 +25,13 @@ public class PersonalSyncResultPresentationTests
     }
 
     [Fact]
-    public void Format_HistoryConflicts_AppendsManualReviewCallout()
+    public void Format_HistoryConflictsOfOnePass_AreNotReportedAsTheCount()
     {
         var result = new PersonalSyncResult(PersonalSyncOutcome.Completed, 0, 0, 0, 0, 0, 0, null,
             HistoryConflictCount: 1);
 
-        Assert.Contains("1 history conflict — requires manual review.", PersonalSyncResultPresentation.Format(result));
+        // What waits for a review is counted from the stored versions: Settings, "Finalized History" (FinalizedVersionReviewViewTests).
+        Assert.DoesNotContain("conflict", PersonalSyncResultPresentation.Format(result));
     }
 
     [Fact]

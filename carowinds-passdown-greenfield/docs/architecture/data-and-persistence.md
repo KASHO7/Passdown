@@ -6,7 +6,7 @@ SQLite schema 19 is the recorded baseline (RC.17: 18); migrations and backups pr
 
 **Finalized versions of other computers (schema 19).** `finalized_passdowns` holds this computer's one record per date and is insert-only. `finalized_passdown_versions` (`IFinalizedPassdownVersionRepository`) holds every other version received through
 Personal Sync, identified by all eight things it declares about itself (a row that later became the own record is marked when listed), with its text and, once checked against the declared checksum and size, its PDF. Rows are never deleted and a kept PDF never changes. Lists never load texts or PDFs; a PDF
-is checked again when read. Record: [finalized-history-preservation.md](../finalized-history-preservation.md).
+is checked again when read. `IFinalizedVersionReviewRepository` (the same class) reads the rows and texts to compare and writes `reviewed_at_utc`, the only column a user action changes; `FinalizedVersionReviewService` counts and compares (singleton, results kept in memory). Record: [finalized-history-preservation.md](../finalized-history-preservation.md).
 
 **Database library.** Microsoft.Data.Sqlite 10.0.13 or later is required: earlier 10.0 versions (10.0.11 in RC.16) could lend one
 pooled connection to two operations that opened at the same moment (dotnet/efcore issue 39008), and one of them then failed with

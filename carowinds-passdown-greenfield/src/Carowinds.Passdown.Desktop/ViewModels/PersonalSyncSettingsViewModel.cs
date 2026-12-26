@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Carowinds.Passdown.Application.Diagnostics;
+using Carowinds.Passdown.Application.History;
 using Carowinds.Passdown.Application.PersonalSync;
 using Carowinds.Passdown.Desktop.Presentation;
 using Carowinds.Passdown.Desktop.Services;
@@ -26,6 +27,7 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
     private readonly ISyncFolderPicker _folderPicker;
     private readonly IPersonalSyncConflictResolutionService _conflictService;
     private readonly IPersonalSyncCoordinator _coordinator;
+    private readonly IFinalizedVersionReviewService? _versionReviews;
     private readonly ILogger<PersonalSyncSettingsViewModel>? _logger;
 
     private Task _pendingLoad = Task.CompletedTask;
@@ -143,6 +145,7 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
 
     private async Task RefreshAsync()
     {
+        await RefreshFinalizedReviewAsync().ConfigureAwait(true);
         try
         {
             await RefreshConflictsAsync().ConfigureAwait(true);
@@ -155,6 +158,38 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         catch (Exception ex)
         {
             _logger?.LogWarning(ex, "Failed to read the Personal Sync settings or conflicts.");
+        }
+    }
+
+    /// <summary>
+    /// The finalized versions of other computers to review, counted from what is stored and not from a sync: the same with Personal Sync off.
+    /// Null when none is kept.
+    /// </summary>
+    [ObservableProperty]
+    public partial FinalizedReviewCountPresentation? FinalizedReview { get; set; }
+
+    /// <summary>The shell shows History; nothing is selected, searched or filtered there by this.</summary>
+    public event EventHandler? OpenHistoryRequested;
+
+    [RelayCommand]
+    private void OpenHistory() => OpenHistoryRequested?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>On its own, so that no failure of the conflicts or settings hides this count, and the other way round.</summary>
+    private async Task RefreshFinalizedReviewAsync()
+    {
+        if (_versionReviews is null)
+        {
+            return;
+        }
+
+        try
+        {
+            FinalizedReview = FinalizedReviewCountPresentation.Build(await _versionReviews.GetOverviewAsync().ConfigureAwait(true));
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to read the finalized versions of other computers.");
+            FinalizedReview = FinalizedReviewCountPresentation.Unknown;
         }
     }
 
@@ -259,7 +294,8 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         CalendarDisplaySettingsViewModel? calendarDisplay = null,
         IUiDispatcher? uiDispatcher = null,
         PassdownWeatherOutlookSettingsViewModel? weatherOutlook = null,
-        AdmissionsRosterSettingsViewModel? admissionsRoster = null)
+        AdmissionsRosterSettingsViewModel? admissionsRoster = null,
+        IFinalizedVersionReviewService? versionReviews = null)
     {
         ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(folderPicker);
@@ -270,6 +306,7 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         _folderPicker = folderPicker;
         _conflictService = conflictService;
         _coordinator = coordinator;
+        _versionReviews = versionReviews;
         _logger = logger;
         Build = buildIdentity ?? BuildIdentity.Current();
         Diagnostics = diagnostics ?? new DiagnosticsExportViewModel();
@@ -326,6 +363,8 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         {
             IsBusy = false;
         }
+
+        await RefreshFinalizedReviewAsync().ConfigureAwait(true);
     }
 
     /// <summary>Bound two-way to the On/Off control; a user-driven toggle persists immediately. Guarded against re-entrancy: <see cref="Apply"/> setting this same property while replaying a loaded snapshot must never itself trigger a second save.</summary>

@@ -550,7 +550,7 @@
               </Grid>
               <Border Classes="divider" />
 
-              <Grid Classes="settingsRows" ColumnDefinitions="175,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+              <Grid Classes="settingsRows" ColumnDefinitions="175,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Selected folder" Classes="fieldLabel" />
                 <StackPanel Grid.Row="0" Grid.Column="1" Spacing="8">
                   <Border Classes="folderPath" IsVisible="{Binding SyncRootPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
@@ -602,9 +602,24 @@
                              AutomationProperties.LiveSetting="Polite" />
                 </StackPanel>
 
+                <!-- Finalized versions of other computers: what is stored here, not what the last sync found, and no part of the sync status above. -->
+                <TextBlock Grid.Row="4" Grid.Column="0" Text="Finalized History" Classes="fieldLabel"
+                           IsVisible="{Binding FinalizedReview, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <StackPanel x:Name="FinalizedReviewRow" Grid.Row="4" Grid.Column="1" Spacing="4"
+                            IsVisible="{Binding FinalizedReview, Converter={x:Static ObjectConverters.IsNotNull}}">
+                  <Border Classes="statusBadge" Classes.warning="{Binding FinalizedReview.NeedsAttention, FallbackValue=False}" HorizontalAlignment="Left">
+                    <TextBlock Text="{Binding FinalizedReview.Text}" AutomationProperties.LiveSetting="Polite"
+                               AutomationProperties.Name="{Binding FinalizedReview.Text, StringFormat='Finalized History: {0}'}" />
+                  </Border>
+                  <TextBlock Text="{Binding FinalizedReview.DetailText}" Classes="muted" TextWrapping="Wrap" />
+                  <TextBlock Text="Finalized by other computers and kept beside your records. Your records in History are never replaced." Classes="muted" TextWrapping="Wrap" />
+                  <Button Content="Open History" Classes="secondaryAction" HorizontalAlignment="Left" Margin="0,4,0,0"
+                          Command="{Binding OpenHistoryCommand}" AutomationProperties.Name="Open History" />
+                </StackPanel>
+
                 <!-- Phase 26: official price history rides the same folder, no extra setup. -->
-                <TextBlock Grid.Row="4" Grid.Column="0" Text="Data integrity" Classes="fieldLabel" />
-                <TextBlock x:Name="OfficialPriceHistoryNote" Grid.Row="4" Grid.Column="1" TextWrapping="Wrap" Classes="muted"
+                <TextBlock Grid.Row="5" Grid.Column="0" Text="Data integrity" Classes="fieldLabel" />
+                <TextBlock x:Name="OfficialPriceHistoryNote" Grid.Row="5" Grid.Column="1" TextWrapping="Wrap" Classes="muted"
                            Text="Official price history is merge-only: verified prices from each computer are combined with their original dates, and nothing is ever removed. Computers on an older app version neither send nor receive it." />
               </Grid>
 

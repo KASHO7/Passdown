@@ -32,6 +32,51 @@
     <Style Selector="TextBlock.pdfTag.missing">
       <Setter Property="Foreground" Value="{DynamicResource PassdownStaleBrush}" />
     </Style>
+    <!-- Finalized versions of other computers: the count above the list and "Versions of this date" above the record. -->
+    <Style Selector="Border.reviewStrip">
+      <Setter Property="Padding" Value="16,9" />
+      <Setter Property="Background" Value="{DynamicResource PassdownWarningBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PassdownDividerBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+    <Style Selector="Border.statePill.review, Border.chip.review">
+      <Setter Property="Background" Value="{DynamicResource PassdownWarningBackgroundBrush}" />
+    </Style>
+    <Style Selector="Border.statePill.review TextBlock, Border.chip.review TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource PassdownWarningBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="ListBox.versionList ListBoxItem">
+      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PassdownDividerBrush}" />
+    </Style>
+    <Style Selector="ListBox.versionList ListBoxItem:nth-child(1)">
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="ListBox.versionList Ellipse.choice">
+      <Setter Property="Width" Value="14" />
+      <Setter Property="Height" Value="14" />
+      <Setter Property="Stroke" Value="{DynamicResource PassdownBorderStrongBrush}" />
+      <Setter Property="StrokeThickness" Value="1.5" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="Margin" Value="0,1,0,0" />
+    </Style>
+    <Style Selector="ListBox.versionList ListBoxItem:selected Ellipse.choice">
+      <Setter Property="Stroke" Value="{DynamicResource PassdownAccentBrush}" />
+      <Setter Property="StrokeThickness" Value="4.5" />
+    </Style>
+    <Style Selector="StackPanel.versionTags">
+      <Setter Property="Orientation" Value="Horizontal" />
+    </Style>
+    <Style Selector="StackPanel.versionTags > Border">
+      <Setter Property="HorizontalAlignment" Value="Right" />
+    </Style>
+    <Style Selector="WrapPanel.recordButtons">
+      <Setter Property="ItemsAlignment" Value="End" />
+      <Setter Property="MaxWidth" Value="280" />
+    </Style>
     <!-- The record's sections: a heading over a hairline, no cards. -->
     <Style Selector="StackPanel.recordSection">
       <Setter Property="Spacing" Value="12" />
@@ -64,6 +109,13 @@
       </Style>
       <Style Selector="UniformGrid.statGrid">
         <Setter Property="Columns" Value="2" />
+      </Style>
+      <Style Selector="WrapPanel.recordButtons">
+        <Setter Property="ItemsAlignment" Value="Start" />
+        <Setter Property="MaxWidth" Value="600" />
+      </Style>
+      <Style Selector="StackPanel.versionTags">
+        <Setter Property="Orientation" Value="Vertical" />
       </Style>
     </ContainerQuery>
     <Style Selector="Border.entryRow">
@@ -113,6 +165,10 @@
                   Command="{Binding SetOriginFilterCommand}" CommandParameter="{x:Static finalization:FinalizationOrigin.Manual}"
                   IsVisible="{Binding HasManualRecords}"
                   AutomationProperties.Name="Manual records filter" />
+          <Button Classes="segment" Classes.active="{Binding IsOtherVersionsSelected}" Content="Other versions"
+                  Command="{Binding ShowOtherVersionsCommand}" IsVisible="{Binding HasOtherVersions}"
+                  AutomationProperties.Name="Dates with other versions filter"
+                  AutomationProperties.HelpText="Shows every date with a finalized version of another computer, also reviewed ones, ones with the same content and ones waiting for their PDF." />
         </StackPanel>
 
         <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
@@ -138,7 +194,7 @@
 
       <!-- List (spec Part B/L): metadata-only rows; selecting one loads its detail on demand. -->
       <Border Grid.Column="0" Classes="workspaceCard">
-        <Grid RowDefinitions="Auto,Auto,*">
+        <Grid RowDefinitions="Auto,Auto,Auto,*">
           <Border Grid.Row="0" Classes="listHeader">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Grid.Column="0" Text="Finalized records" FontWeight="SemiBold" FontSize="13" />
@@ -147,34 +203,48 @@
             </Grid>
           </Border>
 
-          <ProgressBar Grid.Row="1" IsIndeterminate="True" Height="3" IsVisible="{Binding IsLoadingList}" AutomationProperties.Name="Loading history" />
+          <Border x:Name="ReviewStrip" Grid.Row="1" Classes="reviewStrip" IsVisible="{Binding ShowReviewCount}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <StackPanel Grid.Column="0" Spacing="2">
+                <TextBlock Text="{Binding ReviewCount.Text}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"
+                           Foreground="{DynamicResource PassdownWarningBrush}" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock Text="{Binding ReviewCount.DetailText}" FontSize="12" TextWrapping="Wrap" />
+              </StackPanel>
+              <Button Grid.Column="1" Classes="textAction" Content="{Binding ShowOnlyToReviewText}" Command="{Binding ToggleOnlyToReviewCommand}"
+                      IsVisible="{Binding ShowOnlyToReviewText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" VerticalAlignment="Center" />
+            </Grid>
+          </Border>
 
-          <TextBlock Grid.Row="2" Text="{Binding ListErrorMessage}" Classes="fieldError"
+          <ProgressBar Grid.Row="2" IsIndeterminate="True" Height="3" IsVisible="{Binding IsLoadingList}" AutomationProperties.Name="Loading history" />
+
+          <TextBlock Grid.Row="3" Text="{Binding ListErrorMessage}" Classes="fieldError"
                      Margin="16" TextWrapping="Wrap"
                      IsVisible="{Binding ListErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
-          <StackPanel Grid.Row="2" Margin="16" Spacing="4" IsVisible="{Binding ShowEmptyState}">
+          <StackPanel Grid.Row="3" Margin="16" Spacing="4" IsVisible="{Binding ShowEmptyState}">
             <TextBlock Text="No finalized passdowns yet." FontWeight="SemiBold" TextWrapping="Wrap" />
             <TextBlock Classes="muted" TextWrapping="Wrap"
                        Text="Passdowns are automatically finalized after their operating date once the 6:00 AM finalization cutoff has passed." />
           </StackPanel>
 
-          <TextBlock Grid.Row="2" Margin="16" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding ShowFilteredEmptyState}"
+          <TextBlock Grid.Row="3" Margin="16" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding ShowFilteredEmptyState}"
                      Text="No finalized records match this search or filter. Try clearing filters."
                      AutomationProperties.LiveSetting="Polite" />
 
-          <ListBox Grid.Row="2" Classes="selectableRows historyList" ItemsSource="{Binding HistoryItems}" SelectedItem="{Binding SelectedItem}"
+          <ListBox Grid.Row="3" Classes="selectableRows historyList" ItemsSource="{Binding HistoryItems}" SelectedItem="{Binding SelectedItem}"
                    Background="Transparent" BorderThickness="0"
                    IsVisible="{Binding HasHistory}"
                    AutomationProperties.Name="Finalized passdown history">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="presentation:PassdownHistorySummaryPresentation">
-                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" AutomationProperties.Name="{Binding AccessibleSummary}">
+                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" AutomationProperties.Name="{Binding AccessibleSummary}">
                   <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding ListTitleText}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" />
                   <Border Grid.Row="0" Grid.Column="1" Classes="statePill" Margin="8,0,0,0">
                     <TextBlock Text="{Binding PdfTagText}" Classes="pdfTag" Classes.missing="{Binding !HasFrozenPdf}" ToolTip.Tip="{Binding PdfAvailabilityText}" />
                   </Border>
                   <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding ListDetailText}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" Margin="0,4,0,0" />
+                  <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="muted" FontSize="11.5" TextWrapping="Wrap" Margin="0,4,0,0"
+                             IsVisible="{Binding OtherVersionsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"><Run Text="{Binding OtherVersionsText, Mode=OneWay}" /><Run Text="{Binding ToReviewText, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource PassdownWarningBrush}" /></TextBlock>
                 </Grid>
               </DataTemplate>
             </ListBox.ItemTemplate>
@@ -199,39 +269,83 @@
 
             <StackPanel Spacing="18" IsVisible="{Binding HasSelection}">
 
+              <!-- Which finalized version of the date the page shows. Only when there is one of another computer. -->
+              <StackPanel x:Name="VersionsOfDate" Spacing="9" IsVisible="{Binding ShowVersions}">
+                <TextBlock Text="{Binding VersionsTitle}" Classes="sectionTitle" Margin="0" />
+                <Border BorderThickness="1" BorderBrush="{DynamicResource PassdownBorderBrush}" CornerRadius="{DynamicResource PassdownRadiusControl}" ClipToBounds="True">
+                  <ListBox Classes="selectableRows versionList" ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion}" SelectionMode="AlwaysSelected"
+                           Background="Transparent" BorderThickness="0" Padding="0"
+                           ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                           AutomationProperties.Name="Versions of this date">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="presentation:FinalizedVersionPresentation">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="11" AutomationProperties.Name="{Binding AccessibleSummary}">
+                          <Ellipse Grid.Column="0" Classes="choice" />
+                          <StackPanel Grid.Column="1" Spacing="3">
+                            <TextBlock Text="{Binding TitleText}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" ToolTip.Tip="{Binding ComputerText}" />
+                            <TextBlock Text="{Binding FinalizedText}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding DifferenceText}" Classes="muted" FontSize="11.5" TextWrapping="Wrap"
+                                       IsVisible="{Binding DifferenceText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <TextBlock Text="{Binding PdfArrivedText}" Classes="muted" FontSize="11.5" TextWrapping="Wrap"
+                                       IsVisible="{Binding PdfArrivedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="2" Classes="versionTags" Spacing="6">
+                            <Border Classes="statePill" Classes.review="{Binding IsToReview}" IsVisible="{Binding StateText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                              <TextBlock Text="{Binding StateText}" />
+                            </Border>
+                            <Border Classes="statePill">
+                              <TextBlock Text="{Binding PdfTagText}" Classes="pdfTag" Classes.missing="{Binding !HasPdf}" ToolTip.Tip="{Binding PdfStatusText}" />
+                            </Border>
+                          </StackPanel>
+                        </Grid>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </Border>
+              </StackPanel>
+
               <!-- Identity + the original-PDF actions (spec Part I/J/H): shown whenever a record is selected, even when
                    its structured snapshot cannot be read — the stored bytes are served as-is. -->
               <Grid Classes="recordHeader" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="16">
                 <StackPanel Grid.Column="0" Spacing="6">
-                  <TextBlock Text="FINALIZED ASSOCIATE PASSDOWN" Classes="eyebrow" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding SelectedVersion.EyebrowText}" Classes="eyebrow" TextWrapping="Wrap" />
                   <TextBlock Text="{Binding SelectedItem.ListTitleText}" Classes="detailTitle"
                              AutomationProperties.Name="{Binding SelectedItem.PassdownDateText, StringFormat='Finalized passdown for {0}'}" />
-                  <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"><Run Text="{Binding SelectedItem.FinalizedText}" /><Run Text=" · " /><Run Text="{Binding SelectedItem.OriginText}" /><Run Text=" · Original saved record" /></TextBlock>
+                  <TextBlock Text="{Binding SelectedVersion.HeaderText}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
                   <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6" Margin="0,4,0,0">
                     <Border Classes="readOnlyBadge">
                       <TextBlock Text="Finalized — Read Only" />
                     </Border>
                     <Border Classes="chip">
-                      <TextBlock Text="{Binding SelectedItem.OriginText}" />
+                      <TextBlock Text="{Binding SelectedVersion.OriginText}" />
+                    </Border>
+                    <Border Classes="chip" Classes.review="{Binding SelectedVersion.IsToReview, FallbackValue=False}"
+                            IsVisible="{Binding SelectedVersion.StateChipText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
+                      <TextBlock Text="{Binding SelectedVersion.StateChipText}" />
                     </Border>
                     <Border Classes="chip">
-                      <TextBlock Text="{Binding SelectedItem.PdfAvailabilityText}" />
+                      <TextBlock Text="{Binding PdfStatusText}" />
                     </Border>
                   </WrapPanel>
                 </StackPanel>
 
                 <StackPanel Classes="recordActions" Spacing="6" VerticalAlignment="Top">
-                  <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right"
-                              IsVisible="{Binding SelectedDetail.Summary.HasFrozenPdf, FallbackValue=False}">
+                  <WrapPanel Classes="recordButtons" ItemSpacing="8" LineSpacing="8">
                     <Button Content="Open Final PDF" Classes="primaryAction"
                             Command="{Binding OpenFinalPdfCommand}"
+                            IsVisible="{Binding SelectedDetail.Summary.HasFrozenPdf, FallbackValue=False}"
                             AutomationProperties.Name="Open Final PDF"
                             AutomationProperties.HelpText="Opens the exact frozen PDF stored for this finalized passdown in your default PDF viewer." />
                     <Button Content="Save PDF Copy" Classes="secondaryAction"
                             Command="{Binding SavePdfCopyCommand}"
+                            IsVisible="{Binding SelectedDetail.Summary.HasFrozenPdf, FallbackValue=False}"
                             AutomationProperties.Name="Save PDF Copy"
                             AutomationProperties.HelpText="Saves a copy of the exact frozen PDF stored for this finalized passdown." />
-                  </StackPanel>
+                    <Button Content="{Binding MarkText}" Classes="secondaryAction" Command="{Binding ToggleReviewedCommand}"
+                            IsVisible="{Binding MarkText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                            AutomationProperties.Name="{Binding MarkText}"
+                            AutomationProperties.HelpText="Only changes whether this one version is counted on this computer. Nothing is deleted or replaced, and it can be taken back." />
+                  </WrapPanel>
                 </StackPanel>
               </Grid>
 
@@ -239,12 +353,16 @@
                          IsVisible="{Binding PdfActionMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                          AutomationProperties.LiveSetting="Polite" />
 
+              <TextBlock Text="{Binding ReviewMessage}" Classes="muted" TextWrapping="Wrap"
+                         IsVisible="{Binding ReviewMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                         AutomationProperties.LiveSetting="Polite" />
+
               <ProgressBar IsIndeterminate="True" Height="3" IsVisible="{Binding IsLoadingDetail}" AutomationProperties.Name="Loading finalized passdown" />
 
               <Border Classes="divider" Margin="0" />
 
               <Border Classes="noticeBox">
-                <TextBlock><Run Text="Read-only historical snapshot." FontWeight="SemiBold" /><Run Text=" This page shows what was preserved when the Passdown was finalized. It is never updated with today's prices, shows or notes." /></TextBlock>
+                <TextBlock><Run Text="{Binding SelectedVersion.NoticeTitle, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="{Binding SelectedVersion.NoticeText, Mode=OneWay}" /></TextBlock>
               </Border>
 
               <TextBlock Text="{Binding DetailErrorMessage}" Classes="fieldError" TextWrapping="Wrap"

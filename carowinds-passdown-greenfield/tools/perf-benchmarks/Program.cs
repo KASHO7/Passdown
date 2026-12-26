@@ -23,6 +23,7 @@ if (args.Length == 0)
           weather [iterations]          Phase 37C: weather cache load, snapshot and card build, Dashboard realize with/without the card
           pdf-weather [iterations] [outDir]  Phase 37F: PDF generation with/without the Weather Outlook; renders to outDir
           calendar-weather [iterations] Phase 37D: Calendar Weather group build; Calendar date/month navigation with/without it
+          versions <scratchDir> [rounds]  Finalized versions of other computers: count, History, choice, mark, refresh (default 7)
           all <scratchDir>              everything above with defaults
         """);
     return 1;
@@ -60,6 +61,9 @@ switch (args[0])
     case "placement":
         InitializeHeadlessSkia();
         return await PlacementBenchmark.RunAsync(RequireScratch(args), args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : 30);
+    case "versions":
+        InitializeHeadlessSkia();
+        return FinalizedVersionBenchmark.Run(RequireScratch(args), args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : 7);
     case "all":
         var scratch = RequireScratch(args);
         var status = PdfStartupBenchmark.RunSuite(7);

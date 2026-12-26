@@ -866,6 +866,9 @@ public partial class App : global::Avalonia.Application
         services.AddSingleton<IOfficialPriceHistorySync, OfficialPriceHistorySync>();
         // Finalized versions of other computers with their PDFs; resolved into PersonalSyncService's optional parameter.
         services.AddSingleton<IFinalizedPassdownVersionRepository, SqliteFinalizedPassdownVersionRepository>();
+        // Their count, texts and "Reviewed" mark for History and Settings. The same storage; nothing of it takes part in a sync.
+        services.AddSingleton<IFinalizedVersionReviewRepository, SqliteFinalizedPassdownVersionRepository>();
+        services.AddSingleton<IFinalizedVersionReviewService, FinalizedVersionReviewService>();
         services.AddSingleton<IPersonalSyncService, PersonalSyncService>();
 
         // Phase 16D: explicit conflict resolution and deletion/tombstone propagation. ISyncConflictRepository

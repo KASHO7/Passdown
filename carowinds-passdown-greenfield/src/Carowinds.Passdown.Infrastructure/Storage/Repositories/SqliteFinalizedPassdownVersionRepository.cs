@@ -5,8 +5,8 @@ using Microsoft.Data.Sqlite;
 
 namespace Carowinds.Passdown.Infrastructure.Storage.Repositories;
 
-/// <summary><see cref="IFinalizedPassdownVersionRepository"/> over <c>finalized_passdown_versions</c>.</summary>
-public sealed class SqliteFinalizedPassdownVersionRepository(SqliteConnectionFactory connectionFactory) : IFinalizedPassdownVersionRepository
+/// <summary><see cref="IFinalizedPassdownVersionRepository"/> and <see cref="IFinalizedVersionReviewRepository"/> over <c>finalized_passdown_versions</c>.</summary>
+public sealed class SqliteFinalizedPassdownVersionRepository(SqliteConnectionFactory connectionFactory) : IFinalizedPassdownVersionRepository, IFinalizedVersionReviewRepository
 {
     // The last column compares with the computer's own record of the same id in everything the identity has.
     private const string SummaryColumns =
@@ -72,6 +72,63 @@ public sealed class SqliteFinalizedPassdownVersionRepository(SqliteConnectionFac
         using var command = connection.CreateCommand();
         Configure(command, version);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<FinalizedVersionReviewRow>> ListForReviewAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            $"""
+            SELECT {SummaryColumns}, v.reviewed_at_utc, v.pdf_kept_at_utc, own.id, own.content_hash
+            FROM finalized_passdown_versions v LEFT JOIN finalized_passdowns own ON own.passdown_date = v.passdown_date
+            ORDER BY v.passdown_date DESC, v.finalized_at_utc, v.version_id;
+            """;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var rows = new List<FinalizedVersionReviewRow>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            rows.Add(new FinalizedVersionReviewRow(
+                MapSummary(reader),
+                reader.IsDBNull(13) ? null : SqliteConvert.ReadDateTimeOffset(reader, 13),
+                reader.IsDBNull(14) ? null : SqliteConvert.ReadDateTimeOffset(reader, 14),
+                reader.IsDBNull(15) ? null : Guid.Parse(reader.GetString(15)),
+                reader.IsDBNull(16) ? null : reader.GetString(16)));
+        }
+
+        return rows;
+    }
+
+    public async Task<IReadOnlyList<FinalizedVersionTexts>> ReadTextsAsync(IReadOnlyCollection<long> versionIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(versionIds);
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            """
+            SELECT v.version_id, v.payload_json, own.snapshot_schema_version, own.snapshot_json, own.content_hash
+            FROM finalized_passdown_versions v JOIN finalized_passdowns own ON own.passdown_date = v.passdown_date
+            WHERE v.version_id IN (SELECT value FROM json_each($ids));
+            """;
+        command.Parameters.AddWithValue("$ids", System.Text.Json.JsonSerializer.Serialize(versionIds));
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var texts = new List<FinalizedVersionTexts>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            texts.Add(new FinalizedVersionTexts(reader.GetInt64(0), reader.GetString(1), reader.GetInt32(2), reader.GetString(3), reader.GetString(4)));
+        }
+
+        return texts;
+    }
+
+    public async Task<bool> SetReviewedAsync(long versionId, DateTimeOffset? reviewedAtUtc, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE finalized_passdown_versions SET reviewed_at_utc = $at WHERE version_id = $id;";
+        command.Parameters.AddWithValue("$id", versionId);
+        command.Parameters.AddWithValue("$at", reviewedAtUtc is { } at ? SqliteConvert.ToText(at) : DBNull.Value);
+        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1;
     }
 
     private static bool IsDeclaredPdf(FinalizedVersionIdentity identity, byte[] pdf) =>

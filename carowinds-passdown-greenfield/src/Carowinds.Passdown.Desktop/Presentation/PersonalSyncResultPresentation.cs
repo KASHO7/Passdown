@@ -44,10 +44,7 @@ public static class PersonalSyncResultPresentation
                 {
                     summary += $" {historySynced} history item{(historySynced == 1 ? "" : "s")} synced.";
                 }
-                if (result.HistoryConflictCount > 0)
-                {
-                    summary += $" {result.HistoryConflictCount} history conflict{(result.HistoryConflictCount == 1 ? "" : "s")} — requires manual review.";
-                }
+                // Not result.HistoryConflictCount: it is what one pass found, not what waits for a review (Settings, "Finalized History").
                 if (result.HistoryIncompleteCount > 0)
                 {
                     summary += $" {result.HistoryIncompleteCount} history item{(result.HistoryIncompleteCount == 1 ? "" : "s")} waiting for their PDF.";

@@ -1,7 +1,7 @@
 # Finalized History: keeping other versions and their PDFs
 
-Status: **Stage 1 (storage and upgrade) implemented on the local branch `fix/finalized-history-preservation`; not pushed, not released, not run on Windows.** Approved scope: owner decisions of 2026-12-26 on the
-finalized History audit. Baseline: `main` `6514c69`. Nothing on screen changes yet: these versions are kept, but can't be seen in the app before Stage 2.
+Status: **Stage 1 (storage and upgrade) is on `main` since pull request 30 (2026-12-26, `a1c53af`). Stage 2 (count, list, "Reviewed", section 11) is implemented on the local branch `fix/finalized-history-review`, baseline `a1c53af`; not pushed.** Neither is released or was run on
+Windows. Approved scope: owner decisions of 2026-12-26 on the finalized History audit and on the Stage 2 proposal. Sections 1 to 9 describe Stage 1.
 
 ## 1. Problem
 
@@ -19,9 +19,9 @@ missing or damaged, not even the text is kept. `sync_conflicts` holds one row pe
 | `first_seen_at_utc` | |
 | `pdf_state` | `Kept`, `Missing` (not there or not readable yet) or `Unverified` (there, but not the declared one, or too large) |
 | `pdf_bytes`, `pdf_kept_at_utc` | Only with `Kept`; a CHECK ties state, bytes and size together |
-| `reviewed_at_utc` | Always empty in Stage 1; reserved for Stage 2 so that no further upgrade is needed |
+| `reviewed_at_utc` | When the version was marked as reviewed on this computer (Stage 2); empty while it isn't |
 
-The identity has no file name and no single ID in it, so any number of versions per ID and per date fit. A row is never deleted. Only two things in it change: `Missing` and `Unverified` may change into each other or
+The identity isn't decided by a file name or an ID alone, so any number of versions per ID and per date fit. A row is never deleted. Only the mark (section 11) and two other things in it change: `Missing` and `Unverified` may change into each other or
 into `Kept`, and an unknown computer may become known. A `Kept` PDF and the text never change.
 
 **Division of work.** `sync_conflicts` and `sync_entity_state` stay the only authority on whether a record may be exported, exactly as today (`RepairConflictStatesAsync`, `ReconcileSyncSpaceAsync`, `HistoryFileProtection` except for section 4, and `SyncTransferGate` are not
@@ -91,8 +91,8 @@ one other version each that is about 16 MB a year. Nothing is deleted automatica
 - Both need a change of the shared folder and belong to later stages.
 - A PDF that isn't the declared one is not stored, only noted. It stays in the folder; if the folder is lost, so is that file.
 - A stored PDF that is damaged inside the database later is no longer handed out, but not read from the folder again either.
-- Any difference in the declared data makes a version of its own, also one only in the time it was made. Telling such versions apart from real ones is Stage 2.
-- The number of conflicts shown in Settings is still what the last sync found. Text kept without its PDF adds nothing to it.
+- Any difference in the declared data makes a version of its own, also one only in the time it was made. Stage 2 tells such versions apart from real ones.
+- The number of conflicts shown in Settings was what the last sync found. Corrected in Stage 2.
 
 ## 9. Tests
 
@@ -101,24 +101,103 @@ restoring), `FinalizedVersionCompositionTests` (the app really passes the store)
 was not tried again soon beside a waiting conflict. Both are corrected. A second
 review found that the first correction let one file without a PDF checksum stop every sync; that is corrected and tested too (`FolderChoiceAndHistoryTests`).
 
-Older tests adapted, not loosened: the lists of upgrades and the current number (also in the test that the appearance setting has no upgrade of its own); `Rc11MigrationSafetyTests` no longer demands that the app has no upgrade 19, but still the first 18 in order; one case of `FolderChoiceAndHistoryTests` that stands for a computer that
+Older tests adapted, not loosened: the lists of upgrades and the current number (also in the test that the appearance setting has no upgrade of its own); `Rc11MigrationSafetyTests` no longer demands that the app has no upgrade 19, but still that the first 18 are registered; one case of `FolderChoiceAndHistoryTests` that stands for a computer that
 remembers nothing also empties the new table, and what happens when it doesn't is a test of its own; another now expects the PDF that was lost before.
 
 ## 10. Plan
 
 | Stage | Content | Status |
 |---|---|---|
-| 1 | Storage, upgrade, keeping versions | This document |
-| 2 | Honest count, list of versions with their PDFs, "Reviewed" (`reviewed_at_utc` is there), differences only in the creation time apart from real ones | Needs its own authorization |
-| 3 | Notice when a file in the folder was damaged, deleted or belongs to a newer version; explicit repair and resend. To keep the unexpected PDFs too, it needs a further table: number 20, or an addition to 19 as long as 19 hasn't been released | Same |
+| 1 | Storage, upgrade, keeping versions | On `main` |
+| 2 | Honest count, list of versions with their PDFs, "Reviewed" (`reviewed_at_utc`), differences only in the creation time apart from real ones | Implemented locally, section 11 |
+| 3 | Notice when a file in the folder was damaged, deleted or belongs to a newer version; explicit repair and resend. To keep the unexpected PDFs too, it needs a further table: number 20, or an addition to 19 as long as 19 hasn't been released. **Open question, below** | Needs its own authorization |
 | 4 | Recovery after a lost database, with the recovered version beside an existing one | Same |
 | 5 | Validation on Windows and with a real OneDrive | Same |
+
+**Open question for Stage 3 (recorded, not decided):** PDFs in the folder that match no version's declared checksum. First find out whether they belong to another version, are damaged or unrelated, can be tied to a version for certain, and are needed at all; then whether repair
+or setting them aside is better. No further schema change is authorized for it.
 
 **OPERATIONAL DATA BACKUP WINS (high priority, separate task, owner decision of 2026-12-26; not started):** before RC.18 is installed on the owner's computers there must be a checked backup of the operational data, database and finalized PDFs included, on another
 disk, and a restoration that was tried. The upgrade can't be undone without losing later work, and its own backup lies on the same disk. No backup screen is part of Stage 1.
 
-## 11. Maintenance
+## 11. Stage 2: count, list and "Reviewed"
 
-**Product specification:** Updated — §16.4, §16.7 (owner decisions of 2026-12-26).
+**Parts.** `IFinalizedVersionReviewRepository` (the same SQLite class) lists the rows without texts and PDFs, reads the texts to compare, and writes the mark. `FinalizedVersionComparison` compares, `FinalizedVersionReviewService` groups, counts, and gives the text and PDF of one version. `PassdownHistoryViewModel` and
+`PersonalSyncSettingsViewModel` show it. The import, the coordinator, the shared files and the schema are unchanged.
 
-**Architecture documentation:** Updated — `docs/architecture.md`, `data-and-persistence.md`, `personal-sync.md`; superseded statements marked in `docs/personal-sync-conflict-preservation.md`. No new dependency, no change of the shared files.
+### 11.1 Groups and count
+
+Every version is compared only with this computer's record of its date.
+
+| Group | When | Counted |
+|---|---|---|
+| To review | Content differs, or can't be compared, and there is no mark | **Yes**, each version by itself; the number of dates stands beside it |
+| Reviewed | The same with a mark | No |
+| Same content | Other record, equal content | No |
+| Waiting | This computer has no record of the date | No |
+| (own record) | `IsPrimaryRecord` | Not listed as another version |
+
+The count is always read from the database, never from a sync result, so it is the same after a restart, a folder change and with sync off. The same version again makes no new row, so it changes nothing. **A count that can't be read is shown as unknown, never as zero**, and rows read before stay.
+
+### 11.2 What is compared, and what is left out
+
+The two stored JSON texts are compared part by part, not what this version of the app understands of them; an unknown part or field therefore counts as a difference ("Other details"). Spaces, order and capital letters in texts count.
+
+| Left out | Why |
+|---|---|
+| `GeneratedAtText` | The printed creation time. The only part of the content that is left out |
+| Record number, finalized time, origin (Scheduled, Recovery, Manual), publishing computer | Not content: how and where the record was made. Finalized time, origin and computer are shown for each version |
+| PDF checksum, size and state | Each computer chooses its own PDF style, so equal content gives different PDFs. The state is shown, but doesn't decide the group |
+
+The note about unverified prices is content and counts. **In doubt it counts:** a text that can't be read, a stored text that isn't the declared one, a newer or contradictory format number, a part that is there twice. The same record number with any other data is never "same content".
+
+Texts and records never change, so a result is kept in memory while the app runs and is made again only for new versions, or if the date's record is another one.
+
+### 11.3 "Reviewed"
+
+The mark says "I have seen this". It chooses no winner. It writes `reviewed_at_utc` of one row and nothing else, can be taken back, stays through restarts and repeated deliveries, and is never sent. A new version is never marked by an earlier one's mark. If the PDF of a marked version arrives, the mark stays and the version says when the PDF came.
+After every attempt the app shows what is stored: a failed save leaves "To review" and says so; if reading fails too, it says that the result is not certain.
+
+### 11.4 Finding, text and PDF
+
+- History lists a date once, with its other versions in a third line. A date without a record has a row of its own ("Not in History yet"). The count above the list can narrow it to what is to review. The filter "Other versions" shows every date with one, whatever its group, and is there whenever any is kept, so **nothing to review never means nothing to find**. Search finds the groups, the computer and the PDF state.
+- "Versions of this date" stands above the record, the record in History first. Everything below belongs to the chosen entry. With no other version, History looks as before.
+- Open and Save take the PDF by the number of the chosen version, checked again by the repository; the record in History uses the existing way. While another entry loads, both are off, and an action already started keeps its own version. Without the declared PDF there is no button and no substitute. A copy of another version gets a file name of its own.
+- Settings has a line "Finalized History" with the count and "Open History", apart from the sync status. "Sync Now" no longer reports what one pass found in History as something to review. The unused status `HistoryConflictAttention` stays unused: setting it would hide other conflicts and stop "Last synced".
+
+### 11.5 Speed
+
+Measured on a Mac with made-up data, a real database, a PDF of 180,000 bytes for every record, and the real History view (`tools/perf-benchmarks versions`; median of 5 to 15 runs; the times for screens include drawing without a real display and vary by about half):
+
+| | 200 records, 40 versions | 1,000 records, 200 versions | 1,000 records, 1,200 versions |
+|---|---|---|---|
+| Count, first after a start | 12 ms | 34 ms | 208 ms |
+| Count again: what opening Settings and the end of a sync add | 0.3 ms | 1.9 ms | 13 ms |
+| Open History, first after a start (without this function) | 61 ms (55) | 114 ms (96) | 299 ms (99) |
+| Open History again | 57 ms | 109 ms | 110 ms |
+| Choose a date (without this function) | 171 ms (146) | 170 ms (143) | 189 ms (160) |
+| Choose a version | 132 ms | 148 ms | 163 ms |
+| Mark, until shown | 50 ms | 88 ms | 111 ms |
+| After a sync, nothing new / one new version | 7 / 45 ms | 37 / 82 ms | 48 / 109 ms |
+
+Reading and comparing happen off the screen's thread. Neither the count nor the list reads a PDF.
+
+### 11.6 Tests
+
+`FinalizedVersionReviewTests` (database, real sync, local folders), `FinalizedVersionReviewViewTests` (History and Settings), and a case in `Phase15ERealWindowLayoutTests` (real lists, keyboard, focus, both window sizes). All Stage 1 tests are unchanged. Adapted: three tests of the History markup and seams, whose texts moved into the chosen entry and which now also fix the
+four operations the new service may have; and the test that wanted "requires manual review" after a sync.
+
+### 11.7 Limits
+
+- Someone who opens neither History nor Settings isn't told. A mark in the sidebar is left for UI/UX WINS.
+- Two computers with differently fresh prices really differ, and count.
+- With several versions in the smallest window, the buttons are below the list of versions and need scrolling.
+- "PDF not verified" can't say whether the file is damaged or belongs to another version.
+- The mark is not shared: each computer is reviewed by itself.
+- Repair of the shared folder and recovery after a lost database are **not** implemented (Stages 3 and 4). Not run on Windows or with a real OneDrive (Stage 5).
+
+## 12. Maintenance
+
+**Product specification:** Updated — §14.4, §16.4, §16.7, §22.7 (owner decisions of 2026-12-26 on Stages 1 and 2).
+
+**Architecture documentation:** Updated — `docs/architecture.md`, `data-and-persistence.md`, `personal-sync.md`, `desktop-ui.md` (Stage 2); superseded statements marked in `docs/personal-sync-conflict-preservation.md`. No new dependency, no change of the shared files.
