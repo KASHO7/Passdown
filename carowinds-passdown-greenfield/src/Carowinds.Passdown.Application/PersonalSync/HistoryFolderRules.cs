@@ -98,7 +98,7 @@ public static class HistoryFolderRules
             }
             else if (record.Unchecked is not null || record.IsNewerVersion)
             {
-                seen = seen is not null && IsRefuted(seen, byName) ? counted : seen;
+                seen = seen is not null && IsRefuted(seen, byName) ? counted : seen is null ? null : seen with { Before = Counted(seen.Before) };
                 Note(record.Stem, seen);
                 if (counted is not null)
                 {
@@ -108,9 +108,9 @@ public static class HistoryFolderRules
                 {
                     findings.Add(new HistoryFolderFinding(record.Date, null, HistoryFolderFindingStatus.Unavailable, record.UncheckedSinceUtc ?? now, record.Unchecked, IsAboutPdf: record.IsAboutPdf));
                 }
-                else if (seen is not null)
+                else if (seen is not null && record.Unchecked is (HistoryFileUnchecked.NotReached or HistoryFileUnchecked.Changing))
                 {
-                    findings.Add(seen.Finding with { Reason = record.Unchecked });
+                    findings.Add(seen.Finding with { Reason = record.Unchecked }); // for the other reasons no second look can be promised
                 }
             }
             else
@@ -238,7 +238,7 @@ public static class HistoryFolderRules
                     return null;
                 }
 
-                var declared = wasUsable ? remembered!.Record : null;
+                var declared = wasUsable && remembered!.Record?.Identity is not null ? remembered.Record : null;
                 return state with
                 {
                     Problem = wasUsable ? HistoryFolderProblem.RecordMissing : HistoryFolderProblem.PdfWithoutRecord,

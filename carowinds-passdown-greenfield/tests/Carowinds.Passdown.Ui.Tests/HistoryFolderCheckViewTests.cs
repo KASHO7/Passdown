@@ -91,7 +91,7 @@ public class HistoryFolderCheckViewTests
     public void Problems_AreCountedByDate_AndNoneIsCalledDeletedOrRepaired()
     {
         var shown = Build(Report(
-            Finding(0, HistoryFolderProblem.RecordMissing), Finding(0, HistoryFolderProblem.PdfUnknown), Finding(1, HistoryFolderProblem.PdfIncomplete, HistoryFolderFindingStatus.ConfirmedNotCheckable),
+            Finding(0, HistoryFolderProblem.RecordMissing), Finding(0, HistoryFolderProblem.PdfUnknown), Finding(1, HistoryFolderProblem.PdfIncomplete, HistoryFolderFindingStatus.ConfirmedNotCheckable) with { Reason = HistoryFileUnchecked.Unavailable },
             Finding(2, HistoryFolderProblem.PdfUnknown, HistoryFolderFindingStatus.Waiting), Finding(3, null, HistoryFolderFindingStatus.Unavailable)));
 
         Assert.Equal(("2 dates with a problem", true, 5), (shown.Text, shown.NeedsAttention, shown.Entries.Count));
@@ -102,6 +102,15 @@ public class HistoryFolderCheckViewTests
         Assert.Contains("Nothing in History was changed, and nothing is repaired automatically.", shown.ExplanationText, StringComparison.Ordinal);
         Assert.DoesNotContain(shown.Entries, entry => entry.Text.Contains("deleted", StringComparison.OrdinalIgnoreCase));
         Assert.StartsWith("Friday, October 16, 2026, PDF doesn't match.", shown.Entries[1].AccessibleSummary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TwoProblemsOfOneRecord_DoNotContradictEachOther()
+    {
+        var shown = Build(Report(Finding(0, HistoryFolderProblem.PdfMissing, HistoryFolderFindingStatus.ConfirmedNotCheckable), Finding(0, HistoryFolderProblem.RecordMissing, HistoryFolderFindingStatus.Waiting)));
+        Assert.StartsWith("The PDF isn't in the sync folder.", shown.Entries[0].Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("can't be checked", shown.Entries[0].Text, StringComparison.Ordinal);
+        Assert.Equal("1 date with a problem", shown.Text);
     }
 
     [Theory]

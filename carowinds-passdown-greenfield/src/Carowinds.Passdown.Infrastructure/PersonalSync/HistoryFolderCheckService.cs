@@ -153,7 +153,7 @@ public sealed class HistoryFolderCheckService(
                 var now = _uptime();
                 var isKnown = _memory?.Report is not null && _memory.FolderPath == configuration.SyncRootPath && _memory.SyncSpaceId == configuration.LastKnownSyncSpaceId;
                 isDue = _failure is not null && _failedFolder == configuration.SyncRootPath ? HasWaited(_lastTriedMs) : !isKnown || HasWaited(_memory!.CheckedUptimeMs);
-                isSecondLookDue = isKnown && !isDue && _failure is null && _memory!.Suspicions.Values.Any(seen => !seen.IsConfirmed && HistoryFolderRules.HasPassed(HistoryFolderRules.SecondLookAfter, seen.FirstUptimeMs, now))
+                isSecondLookDue = isKnown && !isDue && _failure is null && _memory!.Report!.WaitingDateCount > 0 && _memory.Suspicions.Values.Any(seen => !seen.IsConfirmed && HistoryFolderRules.HasPassed(HistoryFolderRules.SecondLookAfter, seen.FirstUptimeMs, now))
                     && (_lastSecondLookMs is not { } last || now - last >= HistoryFolderRules.SecondLookAfter.TotalMilliseconds);
             }
         }

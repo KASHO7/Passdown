@@ -139,7 +139,7 @@ public sealed record HistoryFolderCheckPresentation(string Text, bool NeedsAtten
                     + $", since {EasternTimestampFormat.DateAndTime(finding.SinceUtc)}. That doesn't mean it is damaged."
                     + (finding.Reason == HistoryFileUnchecked.Unavailable && now - finding.SinceUtc > TimeSpan.FromDays(1) ? " Is OneDrive running and signed in?" : string.Empty)),
             HistoryFolderFindingStatus.Waiting => ("Being checked again", What(finding) + " Seen once so far."),
-            HistoryFolderFindingStatus.ConfirmedNotCheckable => (Tag(finding), $"{What(finding)} First seen {Day(finding.SinceUtc)}; it can't be checked right now."),
+            HistoryFolderFindingStatus.ConfirmedNotCheckable when finding.Reason is not null => (Tag(finding), $"{What(finding)} First seen {Day(finding.SinceUtc)}; it can't be checked right now."),
             _ => (Tag(finding), $"{What(finding)} First seen {Day(finding.SinceUtc)}."),
         };
         return new HistoryFolderEntryPresentation(isFirst ? date : null, tag, text, isCounted, $"{date}, {tag}. {text}");
@@ -166,7 +166,7 @@ public sealed record HistoryFolderCheckPresentation(string Text, bool NeedsAtten
         var text = finding.Problem switch
         {
             HistoryFolderProblem.RecordMissing => "The record file was in the sync folder and isn't there any more." + (finding.IsPdfHere ? " This computer has the record." : string.Empty),
-            HistoryFolderProblem.PdfMissing => "The text is in the sync folder, its PDF isn't.",
+            HistoryFolderProblem.PdfMissing => "The PDF isn't in the sync folder.",
             HistoryFolderProblem.RecordUnusable => "The record file in the sync folder can be read, but its content isn't valid.",
             HistoryFolderProblem.PdfIncomplete => "Only the first part of the PDF is in the sync folder.",
             HistoryFolderProblem.PdfOfOtherVersion => $"The file in the sync folder is the PDF of {owners}.",

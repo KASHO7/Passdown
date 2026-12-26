@@ -319,7 +319,7 @@ public sealed class HistoryFolderCheckTests : IDisposable
 
         Assert.False((await CheckAsync(pc)).IsComplete);
         var finding = Assert.Single((await LaterAsync(pc)).Findings);
-        Assert.Equal((HistoryFolderProblem.RecordMissing, HistoryFolderFindingStatus.Confirmed, Day), (finding.Problem, finding.Status, finding.Date));
+        Assert.Equal((HistoryFolderProblem.RecordMissing, HistoryFolderFindingStatus.Confirmed, Day, (Guid?)null), (finding.Problem, finding.Status, finding.Date, finding.Computer));
     }
 
     [Fact]
@@ -393,6 +393,63 @@ public sealed class HistoryFolderCheckTests : IDisposable
         var finding = Assert.Single((await CheckAsync(pc)).Findings);
         Assert.Equal((first == "pdf missing" ? HistoryFolderProblem.PdfMissing : HistoryFolderProblem.PdfUnknown, HistoryFolderFindingStatus.Confirmed), (finding.Problem, finding.Status));
         pc.Reader.Unreadable.Clear();
+    }
+
+    [Fact]
+    public async Task AJoinedProblemThatWasRefutedMeanwhile_NeedsTwoLooksAgain()
+    {
+        var pc = await SentAsync(days: 2);
+        await CheckAsync(pc);
+        var (json, pdf, record, right) = (Json(pc, 0), Pdf(pc, 0), File.ReadAllText(Json(pc, 0)), File.ReadAllBytes(Pdf(pc, 0)));
+        File.Delete(pdf);
+        await CheckAsync(pc);
+        await LaterAsync(pc);
+        File.WriteAllText(json, "{ damaged");
+        await CheckAsync(pc);
+        await LaterAsync(pc);
+        File.WriteAllBytes(pdf, right); // back, while the record file can't be looked at
+        pc.Reader.CloudOnly.Add(Path.GetFileName(json));
+        await LaterAsync(pc);
+        File.Delete(pdf);
+        File.WriteAllText(json, record);
+        pc.Reader.CloudOnly.Clear();
+
+        Assert.Equal((0, 1), Counts(await CheckAsync(pc)));
+        Assert.Equal((1, 0), Counts(await LaterAsync(pc)));
+    }
+
+    [Theory]
+    [InlineData("pdf in the cloud")]
+    [InlineData("record newer")]
+    public async Task ASecondLookThatCannotCome_IsNotPromised(string why)
+    {
+        var pc = await SentAsync(days: 2);
+        await CheckAsync(pc);
+        var (json, record, time) = (Json(pc, 0), File.ReadAllText(Json(pc, 0)), File.GetLastWriteTimeUtc(Json(pc, 0)));
+        File.WriteAllText(Pdf(pc, 0), "wrong");
+        Assert.Equal((0, 1), Counts(await CheckAsync(pc)));
+        if (why == "record newer")
+        {
+            File.WriteAllText(json, record.Replace("\"SyncSchemaVersion\": 1", "\"SyncSchemaVersion\": 99", StringComparison.Ordinal));
+        }
+        else
+        {
+            pc.Reader.CloudOnly.Add(Path.GetFileName(Pdf(pc, 0)));
+        }
+
+        var report = await LaterAsync(pc);
+        Assert.Equal((0, 0, false), (report.ProblemDateCount, report.WaitingDateCount, report.IsComplete));
+        var lists = pc.Reader.Lists;
+        Pass(pc, TimeSpan.FromMinutes(20));
+        pc.Service.SyncStarting();
+        pc.Service.SyncEnded(PersonalSyncOutcome.Completed);
+        await pc.Service.Running;
+        Assert.Equal(lists, pc.Reader.Lists); // the hour isn't over, and there is nothing to look at again
+
+        pc.Reader.CloudOnly.Clear();
+        File.WriteAllText(json, record);
+        File.SetLastWriteTimeUtc(json, time);
+        Assert.Equal((1, 0), Counts(await CheckAsync(pc))); // the same wrong file, seen and read a second time
     }
 
     [Fact]

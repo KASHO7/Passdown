@@ -66,7 +66,7 @@ public sealed class HistoryFolderCheckStore(string filePath)
                 CheckedUptimeMs = read.CheckedUptimeMs,
                 Report = read.Report,
                 Files = new Dictionary<string, HistoryFileMemory>(read.Files.Where(IsWhole), StringComparer.OrdinalIgnoreCase),
-                Suspicions = new Dictionary<string, HistoryFolderSuspicion>(read.Suspicions.Where(seen => seen.Value is { Finding: not null, File: not null }), StringComparer.OrdinalIgnoreCase),
+                Suspicions = new Dictionary<string, HistoryFolderSuspicion>(read.Suspicions.Where(seen => seen.Value is { Finding: not null, File: not null } and ({ Before: null } or { Before: { Finding: not null, File: not null } })), StringComparer.OrdinalIgnoreCase),
             };
             problem = HistoryFolderMemoryProblem.None;
             return memory;

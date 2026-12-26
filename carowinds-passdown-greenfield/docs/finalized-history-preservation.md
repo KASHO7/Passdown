@@ -241,6 +241,7 @@ The count is of dates, apart from versions to review, sync conflicts, the sync s
 - Two looks at the same thing at least 15 minutes apart. For a wrong file each look reads it completely, and it must be the same content; for a missing one each look is a complete listing. "Check Again" doesn't shorten the wait.
 - The interval is measured in time since the computer started, not with the clock. After a restart the new running time must itself reach 15 minutes.
 - A look that fails is none. A file that changes while it is read says nothing.
+- While a second look isn't possible (only in OneDrive, too large, a newer format), none is promised.
 - One look that finds the file in order ends the problem. So does a changed file: it is judged anew.
 - A counted problem that can't be checked at present stays counted and says "it can't be checked right now". If something else goes wrong with the same record, the first one goes on counting until the new one counts.
 
@@ -282,6 +283,7 @@ On the Mac, local disk, synthetic 180 KB PDFs (`tools/perf-benchmarks folder-che
 | Again, nothing changed | 0.03 s, 0 bytes | 0.07 s, 0 bytes | 0.15 s, 0 bytes |
 | After 5 changed files | 5 files read | 5 files read | 5 files read |
 | Local file | 178 KB | 587 KB | 1.8 MB |
+| Memory kept while the app runs | 2 MB | not measured | 22 MB |
 | Sync with nothing to do, alone / beside a check | 48 / 90 ms | 117 / 200 ms | 340 / 565 ms |
 
 Opening Settings takes about 10 ms longer with a result to show, and showing 100 dates 0.2 s.
