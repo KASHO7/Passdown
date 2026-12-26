@@ -89,6 +89,11 @@ public class SyncSettingsChoiceTests
         else
         {
             Assert.Contains("not certain", settings.SyncResultSummary, StringComparison.Ordinal);
+            service.LoadFails = false;
+            settings.ShowCurrentConflicts(); // Settings is opened again
+            await settings.PendingConflictRefresh;
+            Assert.False(settings.PersonalSyncEnabled);
+            Assert.Null(settings.SyncResultSummary);
         }
     }
 

@@ -1084,7 +1084,7 @@ Conflict preservation (owner authorization of 2026-12-26):
 - Closing warns once about text that could not be saved, and again only if that text has changed. Two closes in a row always end the app.
 - The user's latest choice of sync folder and on/off always counts, in every window and after a restart; a running sync never changes it back. The choice is stored at once. Only the one record being transferred at that moment may still end in the earlier folder; nothing further goes there (owner authorization of 2026-12-26).
 - A choice that can't be stored is reported, and Settings shows what is stored. When that can't be read, the message says it is uncertain.
-- The file of a different finalized record in a sync folder is never overwritten, also when its PDF is missing or its JSON file is missing or unreadable.
+- The file of a different finalized record in a sync folder is never overwritten, also when its PDF is missing or its JSON file is missing or unreadable. The one exception is a PDF beside this computer's own JSON file: it can't be told from a damaged one and is put right.
 - Choosing another sync folder keeps the versions that wait for a decision, since 2026-12-26 also those of finalized History. Of a waiting finalized version the app holds the text, not the PDF: that stays in the old folder and on the computer that made it. A decision that has to be sent waits for the first sync with the new folder, and the message says so.
 - A decision that is interrupted never ends with computers that differ and report agreement.
 - The conflict review shows every kind of difference between two versions of a Passdown, says what each choice does, and decides only the version on screen.

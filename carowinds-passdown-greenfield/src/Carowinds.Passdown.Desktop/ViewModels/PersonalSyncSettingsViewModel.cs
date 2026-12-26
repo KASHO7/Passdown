@@ -147,6 +147,10 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         {
             await RefreshConflictsAsync().ConfigureAwait(true);
             await ShowStoredSettingsAsync().ConfigureAwait(true); // another window may have changed them
+            if (_changeFailure == NotCertain)
+            {
+                ShowChangeFailure(null); // now it is: the screen shows what is stored
+            }
         }
         catch (Exception ex)
         {
@@ -171,6 +175,8 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
 
     /// <summary>The message about the last choice that failed. It goes away with the next choice that is stored.</summary>
     private string? _changeFailure;
+
+    private const string NotCertain = "It is not certain whether the Personal Sync setting was stored. Open Settings again to check it.";
 
     /// <summary>
     /// Stores one choice of the user. The screen then shows what is stored, also after a failure, and the message goes by that: a choice can
@@ -201,7 +207,7 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
             catch (Exception again)
             {
                 _logger?.LogWarning(again, "Failed to read the Personal Sync settings.");
-                message = "It is not certain whether the Personal Sync setting was stored. Open Settings again to check it.";
+                message = NotCertain;
             }
 
             if (change == _latestChange)
