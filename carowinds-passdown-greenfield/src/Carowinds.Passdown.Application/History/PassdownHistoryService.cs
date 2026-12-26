@@ -36,8 +36,9 @@ public interface IPassdownHistoryService
 /// <inheritdoc cref="IPassdownHistoryService"/>
 public sealed class PassdownHistoryService(IFinalizedPassdownRepository repository) : IPassdownHistoryService
 {
+    // SQLite works on the calling thread, which is the one of the screen. History reads the list again after every sync.
     public Task<IReadOnlyList<FinalizedPassdownSummary>> ListAsync(CancellationToken cancellationToken = default) =>
-        repository.ListAsync(cancellationToken);
+        Task.Run(() => repository.ListAsync(cancellationToken), cancellationToken);
 
     public async Task<PassdownHistoryDetail?> GetAsync(DateOnly passdownDate, CancellationToken cancellationToken = default)
     {

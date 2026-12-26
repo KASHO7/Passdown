@@ -623,8 +623,10 @@ public class MainViewModelNavigationTests
     // as Finalized — proving MainViewModel wires OpenHistoryRequested's carried date into
     // PassdownHistoryViewModel.SelectByDateAsync, never constructing/searching a presentation object
     // itself and never reaching into History's internals.
-    [Fact]
-    public async Task CalendarOpenHistoryCommand_WhenFinalized_RoutesAndSelectsMatchingHistoryRecord()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // finalized, or received from another computer, since History was last read
+    public async Task CalendarOpenHistoryCommand_WhenFinalized_RoutesAndSelectsMatchingHistoryRecord(bool sinceLastRead)
     {
         var calendarService = new FakeOperationsCalendarService
         {
@@ -640,15 +642,14 @@ public class MainViewModelNavigationTests
         var dashboard = new OperationsDashboardViewModel(new FakeOperationsDashboardService());
         var associate = new AssociateViewModel(new FakeAssociatePassdownService(), new FakeClock(new DateTimeOffset(AssociateDate.ToDateTime(new TimeOnly(15, 0)), TimeSpan.Zero)));
         var notes = new OperationalNotesViewModel(new FakeOperationalNotesService(), new SystemClock());
-        var historyService = new FakePassdownHistoryService
-        {
-            Summaries = [new FinalizedPassdownSummary(HistoryDate, DateTimeOffset.UtcNow, FinalizationOrigin.Scheduled, true, 100)],
-        };
+        List<FinalizedPassdownSummary> records = [new FinalizedPassdownSummary(HistoryDate, DateTimeOffset.UtcNow, FinalizationOrigin.Scheduled, true, 100)];
+        var historyService = new FakePassdownHistoryService { Summaries = sinceLastRead ? [] : records };
         var history = new PassdownHistoryViewModel(historyService, new FakeFinalizedPassdownPdfRetrievalService());
         var settings = new PersonalSyncSettingsViewModel(new FakePersonalSyncSettingsService(), new FakeSyncFolderPicker(), new FakePersonalSyncConflictResolutionService(), new FakePersonalSyncCoordinator());
         var main = new MainViewModel(dashboard, calendar, associate, notes, history, settings);
         await calendar.PendingLoad;
         await history.PendingLoad;
+        historyService.Summaries = records;
 
         calendar.SelectDateCommand.Execute(HistoryDate);
         await calendar.PendingLoad;

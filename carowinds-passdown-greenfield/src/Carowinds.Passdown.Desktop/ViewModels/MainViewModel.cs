@@ -137,6 +137,7 @@ public partial class MainViewModel : ViewModelBase
             ShowAssociateSection();
         };
         Dashboard.OpenHistoryRequested += (_, _) => ShowHistorySection();
+        Settings.OpenHistoryRequested += (_, _) => ShowHistorySection();
 
         // Phase 22C: "View Pricing" on the Dashboard's Daily Admission tile opens the existing detailed
         // pricing reference — Associate → Products — for today's Eastern date (the Dashboard is today's
@@ -221,8 +222,8 @@ public partial class MainViewModel : ViewModelBase
         // await it deterministically.
         Calendar.OpenHistoryRequested += (_, date) =>
         {
+            ShowHistorySection(); // reads History again; the date is looked for after that
             _ = History.SelectByDateAsync(date);
-            ShowHistorySection();
         };
         Calendar.OpenOperationalNotesRequested += (_, _) => ShowOperationalNotesSection();
 
@@ -275,6 +276,11 @@ public partial class MainViewModel : ViewModelBase
         if (newValue == AppSection.Settings)
         {
             Settings.ShowCurrentConflicts();
+        }
+
+        if (newValue == AppSection.History)
+        {
+            History.Refresh();
         }
 
         if (Placement is null)

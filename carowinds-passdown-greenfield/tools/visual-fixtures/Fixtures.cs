@@ -306,6 +306,55 @@ internal static partial class Fixtures
     }
 }
 
+// Finalized versions of other computers (docs/finalized-history-preservation.md), one date for each case.
+internal static partial class Fixtures
+{
+    private static readonly Guid ComputerA = new("7c41e0b2-0000-4000-8000-000000000001");
+    private static readonly Guid ComputerB = new("a90d3f55-0000-4000-8000-000000000002");
+
+    /// <summary>The same, but the date without a record and one with a record also have a version whose record number belongs to another date.</summary>
+    public static FakeFinalizedVersionReviewService VersionsWithTakenNumber()
+    {
+        var service = Versions(waiting: false);
+        service.Add(Snapshot(Today.AddDays(-10)) with { OperationalNotes = ["Synthetic: finalized on the other computer only."] }, computer: ComputerA,
+            finalizedAtUtc: new(Today.AddDays(-9).ToDateTime(T(10, 3)), TimeSpan.Zero), numberUsedOn: Today.AddDays(-6));
+        service.Add(service.Own[Today.AddDays(-4)], computer: ComputerB, finalizedAtUtc: new(Today.AddDays(-3).ToDateTime(T(10, 4)), TimeSpan.Zero), numberUsedOn: Today.AddDays(-7));
+        return service;
+    }
+
+    public static FakeFinalizedVersionReviewService Versions(bool reviewed = false, bool waiting = true)
+    {
+        var service = new FakeFinalizedVersionReviewService();
+        for (var i = 1; i <= 9; i++)
+        {
+            service.Own[Today.AddDays(-i)] = i == 2 ? Snapshot(Today.AddDays(-i)) with { OperationalNotes = [] } : Snapshot(Today.AddDays(-i));
+        }
+
+        DateTimeOffset At(int daysBefore, int hour, int minute) => new(Today.AddDays(1 - daysBefore).ToDateTime(T(hour, minute)), TimeSpan.Zero);
+        DateTimeOffset? Mark() => reviewed ? Now.AddHours(-1) : null;
+        var yesterday = service.Own[Today.AddDays(-1)];
+        // Yesterday: several versions. 1 to review, 2 to review without its PDF, 3 the same content, 4 reviewed.
+        service.Add(yesterday with { Attendance = yesterday.Attendance with { ProjectedAttendance = 41000 }, OperationalNotes = ["Synthetic: South Gate scanner #3 works again.", "Synthetic: extra cart at gate 1."] },
+            computer: ComputerA, finalizedAtUtc: At(1, 10, 5), reviewedAtUtc: Mark());
+        service.Add(yesterday with { HasUnverifiedProductPricing = true }, FinalizedVersionPdfState.Missing, ComputerB, FinalizationOrigin.Recovery, At(1, 13, 40), reviewedAtUtc: Mark());
+        service.Add(yesterday with { GeneratedAtText = "later" }, computer: ComputerB, finalizedAtUtc: At(1, 10, 9));
+        service.Add(yesterday with { DailyFeature = yesterday.DailyFeature with { Text = "Synthetic: another question." } }, computer: ComputerA, origin: FinalizationOrigin.Manual,
+            finalizedAtUtc: At(1, 15, 0), reviewedAtUtc: Now.AddHours(-1));
+        // Two days ago: one with the same content. Three: a PDF that isn't the declared one. Five: reviewed, and its PDF came a day later.
+        service.Add(service.Own[Today.AddDays(-2)] with { GeneratedAtText = "later" }, computer: ComputerA, finalizedAtUtc: At(2, 10, 7));
+        service.Add(service.Own[Today.AddDays(-3)] with { Shows = [] }, FinalizedVersionPdfState.Unverified, ComputerB, finalizedAtUtc: At(3, 10, 4), reviewedAtUtc: Mark());
+        service.Add(service.Own[Today.AddDays(-5)] with { OperationalNotes = ["Synthetic: gate 2 opened late."] }, computer: ComputerA, finalizedAtUtc: At(5, 10, 6), pdfArrivedUtc: Now.AddHours(1), reviewedAtUtc: Now.AddHours(-1));
+        if (!waiting)
+        {
+            return service;
+        }
+
+        // A date this computer has no record of.
+        service.Add(Snapshot(Today.AddDays(-10)) with { OperationalNotes = ["Synthetic: finalized on the other computer only."] }, FinalizedVersionPdfState.Missing, ComputerA, finalizedAtUtc: At(10, 10, 3));
+        return service;
+    }
+}
+
 // Phase 22F: Settings (Personal Sync) and Season Price History fixtures.
 internal static partial class Fixtures
 {

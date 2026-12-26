@@ -49,6 +49,24 @@ public class CompositionRootTests
         Assert.Equal(15, registrations.Select(r => r.SourceId).Distinct().Count());
     }
 
+    /// <summary>
+    /// The review of other finalized versions is an optional parameter of both screens, so a lost registration would silently show no count. The
+    /// screens themselves aren't made here: that would read the real database.
+    /// </summary>
+    [Fact]
+    public void BuildServiceProvider_GivesHistoryAndSettingsTheReviewOfFinalizedVersions()
+    {
+        var provider = App.BuildServiceProvider();
+        Assert.IsType<FinalizedVersionReviewService>(provider.GetRequiredService<IFinalizedVersionReviewService>());
+        Assert.Same(provider.GetRequiredService<IFinalizedVersionReviewService>(), provider.GetRequiredService<IFinalizedVersionReviewService>());
+        foreach (var screen in new[] { typeof(PassdownHistoryViewModel), typeof(PersonalSyncSettingsViewModel) })
+        {
+            Assert.Contains(Assert.Single(screen.GetConstructors()).GetParameters(), parameter => parameter.ParameterType == typeof(IFinalizedVersionReviewService));
+        }
+
+        Assert.NotNull(provider.GetRequiredService<Carowinds.Passdown.Application.PersonalSync.IPersonalSyncCoordinator>());
+    }
+
     /// <summary>Phase 31: the season and deals read services resolve, and the Associate screen receives the deals service.</summary>
     [Fact]
     public void BuildServiceProvider_ResolvesPhase31SeasonAndDealsServices()

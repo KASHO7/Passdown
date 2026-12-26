@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using Carowinds.Passdown.Application.Finalization;
 using Carowinds.Passdown.Application.History;
+using Carowinds.Passdown.Application.Persistence;
+using Carowinds.Passdown.Application.PersonalSync;
 using Carowinds.Passdown.Desktop.Presentation;
 using Carowinds.Passdown.Desktop.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -15,7 +17,8 @@ namespace Carowinds.Passdown.Desktop.ViewModels;
 /// <see cref="AssociateViewModel"/>, and every value shown comes from <see cref="IPassdownHistoryService"/>
 /// resolving <see cref="Persistence.FinalizedPassdown.SnapshotJson"/>, never the current Associate draft
 /// or catalog tables (spec Part D). There is deliberately no edit/save/delete/finalize/refresh command
-/// anywhere on this type (spec Part E).
+/// anywhere on this type (spec Part E). Finalized versions of other computers stand beside the record of their date
+/// (docs/finalized-history-preservation.md); the only thing that can be written here is their "Reviewed" mark.
 /// </summary>
 public partial class PassdownHistoryViewModel : ViewModelBase
 {
@@ -23,10 +26,20 @@ public partial class PassdownHistoryViewModel : ViewModelBase
     private readonly IFinalizedPassdownPdfRetrievalService _pdfRetrievalService;
     private readonly IPdfSaveFilePicker _pdfSavePicker;
     private readonly IFinalizedPdfLauncher _pdfLauncher;
+    private readonly IFinalizedVersionReviewService? _versionReviews;
     private readonly ILogger<PassdownHistoryViewModel>? _logger;
 
     private IReadOnlyList<PassdownHistorySummaryPresentation> _allItems = [];
+    private IReadOnlyList<FinalizedPassdownSummary> _records = [];
+    private FinalizedVersionOverview? _overview;
+    private bool _isReplacingItems;
+
+    /// <summary>What the page shows while its rows are replaced and nothing is selected for a moment. Hiding it, even for that moment, would take the keyboard focus from its buttons.</summary>
+    private (bool HasSelection, string? MarkText)? _held;
     private int _detailLoadVersion;
+
+    /// <summary>Whose text <see cref="SelectedDetail"/> is, null for the record in History. The PDF actions go by this.</summary>
+    private FinalizedVersionReview? _shownReview;
     private Task _pendingLoad = Task.CompletedTask;
     private Task _pendingDetailLoad = Task.CompletedTask;
     private Task _pendingSelectByDate = Task.CompletedTask;
@@ -68,8 +81,44 @@ public partial class PassdownHistoryViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(HasSelection))]
     public partial PassdownHistorySummaryPresentation? SelectedItem { get; set; }
 
+    /// <summary>What can be chosen for the selected date, the record in History first.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowVersions))]
+    [NotifyPropertyChangedFor(nameof(VersionsTitle))]
+    public partial IReadOnlyList<FinalizedVersionPresentation> Versions { get; set; } = [];
+
+    /// <summary>The version of the selected date whose text and PDF the page shows; the record in History unless another one was chosen.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PdfStatusText))]
+    [NotifyPropertyChangedFor(nameof(MarkText))]
+    public partial FinalizedVersionPresentation? SelectedVersion { get; set; }
+
+    /// <summary>How many versions need a look; null when no version of another computer is kept.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowReviewCount))]
+    [NotifyPropertyChangedFor(nameof(ShowOnlyToReviewText))]
+    public partial FinalizedReviewCountPresentation? ReviewCount { get; set; }
+
+    /// <summary>Narrows the list to the dates with other versions, or to those with versions to review.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    [NotifyPropertyChangedFor(nameof(IsAllOriginsSelected))]
+    [NotifyPropertyChangedFor(nameof(IsOtherVersionsSelected))]
+    [NotifyPropertyChangedFor(nameof(ShowReviewCount))]
+    [NotifyPropertyChangedFor(nameof(ShowOnlyToReviewText))]
+    public partial HistoryVersionFilter VersionFilter { get; set; }
+
+    /// <summary>A second press while the first is being stored does nothing.</summary>
+    [ObservableProperty]
+    public partial bool IsMarking { get; set; }
+
+    /// <summary>The result of the last mark, when it is not simply visible.</summary>
+    [ObservableProperty]
+    public partial string? ReviewMessage { get; set; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSnapshot))]
+    [NotifyPropertyChangedFor(nameof(PdfStatusText))]
     [NotifyCanExecuteChangedFor(nameof(OpenFinalPdfCommand))]
     [NotifyCanExecuteChangedFor(nameof(SavePdfCopyCommand))]
     public partial PassdownHistoryDetail? SelectedDetail { get; set; }
@@ -79,7 +128,10 @@ public partial class PassdownHistoryViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(ShowFilteredEmptyState))]
     public partial bool IsLoadingList { get; set; }
 
+    /// <summary>Until the chosen version is loaded, <see cref="SelectedDetail"/> is still the one before: no PDF can be opened or saved then.</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(OpenFinalPdfCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SavePdfCopyCommand))]
     public partial bool IsLoadingDetail { get; set; }
 
     [ObservableProperty]
@@ -107,7 +159,10 @@ public partial class PassdownHistoryViewModel : ViewModelBase
         IFinalizedPassdownPdfRetrievalService pdfRetrievalService,
         ILogger<PassdownHistoryViewModel>? logger = null,
         IPdfSaveFilePicker? pdfSavePicker = null,
-        IFinalizedPdfLauncher? pdfLauncher = null)
+        IFinalizedPdfLauncher? pdfLauncher = null,
+        IFinalizedVersionReviewService? versionReviews = null,
+        IPersonalSyncCoordinator? syncCoordinator = null,
+        IUiDispatcher? uiDispatcher = null)
     {
         ArgumentNullException.ThrowIfNull(historyService);
         ArgumentNullException.ThrowIfNull(pdfRetrievalService);
@@ -118,7 +173,34 @@ public partial class PassdownHistoryViewModel : ViewModelBase
         _pdfSavePicker = pdfSavePicker ?? new UnavailablePdfSaveFilePicker();
         _pdfLauncher = pdfLauncher ?? new UnavailableFinalizedPdfLauncher();
 
+        _versionReviews = versionReviews;
+
+        // Like Settings: this view model lives as long as the coordinator, and a pass can end on another thread.
+        if (syncCoordinator is not null)
+        {
+            var dispatcher = uiDispatcher ?? new AvaloniaUiDispatcher();
+            syncCoordinator.StatusChanged += (_, status) =>
+            {
+                if (!status.IsSyncRunning)
+                {
+                    dispatcher.Post(Refresh);
+                }
+            };
+        }
+
         _pendingLoad = LoadHistoryAsync();
+    }
+
+    /// <summary>
+    /// Reads the records and the other versions again: when History is shown, after every sync and after a mark. What is selected, searched and
+    /// filtered stays, and without a change the rows aren't replaced.
+    /// </summary>
+    public void Refresh() => _pendingLoad = RefreshAfterAsync(_pendingLoad);
+
+    private async Task RefreshAfterAsync(Task earlier)
+    {
+        await earlier.ConfigureAwait(true); // it never throws, see LoadHistoryAsync
+        await LoadHistoryAsync().ConfigureAwait(true);
     }
 
     /// <summary>Whether any finalized record exists at all (whatever the search and filters show).</summary>
@@ -128,12 +210,41 @@ public partial class PassdownHistoryViewModel : ViewModelBase
     public bool ShowFilteredEmptyState => !IsLoadingList && HasHistory && HistoryItems.Count == 0;
 
     /// <summary>Phase 35F: whether the search, record type or year narrows the list (drives Clear filters).</summary>
-    public bool HasActiveFilters => !string.IsNullOrWhiteSpace(SearchText) || OriginFilter is not null || YearFilter.Year is not null;
+    public bool HasActiveFilters => !string.IsNullOrWhiteSpace(SearchText) || OriginFilter is not null || YearFilter?.Year is not null || VersionFilter != HistoryVersionFilter.None;
 
     /// <summary>Phase 35F: "1 record" / "17 records" — how many records the list shows.</summary>
-    public string RecordCountText => HistoryItems.Count == 1 ? "1 record" : $"{HistoryItems.Count} records";
+    public string RecordCountText
+    {
+        get
+        {
+            var waiting = HistoryItems.Count(item => item.IsWaiting);
+            var records = HistoryItems.Count(item => item.HasRecord);
+            var neither = HistoryItems.Count - records - waiting; // the record number of its versions is taken
+            return (records == 1 ? "1 record" : $"{records} records") + (waiting == 0 ? string.Empty : $" · {waiting} waiting") + (neither == 0 ? string.Empty : $" · {neither} not in History");
+        }
+    }
 
-    public bool IsAllOriginsSelected => OriginFilter is null;
+    public bool IsAllOriginsSelected => OriginFilter is null && VersionFilter == HistoryVersionFilter.None;
+
+    public bool IsOtherVersionsSelected => VersionFilter != HistoryVersionFilter.None;
+
+    /// <summary>Offered only when there is something to find, also when nothing of it is to be reviewed.</summary>
+    public bool HasOtherVersions => _allItems.Any(item => item.HasOtherVersions);
+
+    public bool ShowReviewCount => ReviewCount?.NeedsAttention == true || VersionFilter == HistoryVersionFilter.ToReview;
+
+    /// <summary>Null when the count isn't known: there is nothing to narrow the list to.</summary>
+    public string? ShowOnlyToReviewText =>
+        VersionFilter == HistoryVersionFilter.ToReview ? "Show all" : ReviewCount == FinalizedReviewCountPresentation.Unknown ? null : "Show only these";
+
+    public bool ShowVersions => Versions.Any(version => !version.IsRecordInHistory);
+
+    public string VersionsTitle => Versions.Count == 1 ? "Version from another computer" : $"Versions of this date · {Versions.Count}";
+
+    /// <summary>What is known of the shown version's PDF. A stored PDF that turns out not to be the declared one when it is read is not "available".</summary>
+    public string? PdfStatusText => SelectedVersion is { IsRecordInHistory: false, HasPdf: true } && SelectedDetail is { Summary.HasFrozenPdf: false } && !IsLoadingDetail
+        ? "PDF not verified"
+        : SelectedVersion?.PdfStatusText;
 
     public bool IsScheduledSelected => OriginFilter == FinalizationOrigin.Scheduled;
 
@@ -144,7 +255,7 @@ public partial class PassdownHistoryViewModel : ViewModelBase
     /// <summary>Phase 35F: Manual finalizations are rare; their segment is offered only when such a record exists.</summary>
     public bool HasManualRecords => _allItems.Any(item => item.OriginText == nameof(FinalizationOrigin.Manual));
 
-    public bool HasSelection => SelectedItem is not null;
+    public bool HasSelection => _held?.HasSelection ?? SelectedItem is not null;
 
     public bool HasSnapshot => SelectedDetail?.Snapshot is not null;
 
@@ -193,8 +304,31 @@ public partial class PassdownHistoryViewModel : ViewModelBase
 
     partial void OnYearFilterChanged(HistoryYearOption value) => ApplyFilters();
 
+    partial void OnVersionFilterChanged(HistoryVersionFilter value) => ApplyFilters();
+
+    /// <summary>The segments exclude each other, "Other versions" included.</summary>
     [RelayCommand]
-    private void SetOriginFilter(FinalizationOrigin? origin) => OriginFilter = origin;
+    private void SetOriginFilter(FinalizationOrigin? origin)
+    {
+        VersionFilter = HistoryVersionFilter.None;
+        OriginFilter = origin;
+    }
+
+    [RelayCommand]
+    private void ShowOtherVersions()
+    {
+        OriginFilter = null;
+        VersionFilter = HistoryVersionFilter.All;
+    }
+
+    /// <summary>The count is about all dates, so the other filters are taken away: they could hide what it counts.</summary>
+    [RelayCommand]
+    private void ToggleOnlyToReview()
+    {
+        var next = VersionFilter == HistoryVersionFilter.ToReview ? HistoryVersionFilter.None : HistoryVersionFilter.ToReview;
+        ClearFilters();
+        VersionFilter = next;
+    }
 
     /// <summary>Phase 35F: clears the search, record type and year at once.</summary>
     [RelayCommand]
@@ -203,6 +337,7 @@ public partial class PassdownHistoryViewModel : ViewModelBase
         SearchText = string.Empty;
         OriginFilter = null;
         YearFilter = HistoryYearOption.AllYears;
+        VersionFilter = HistoryVersionFilter.None;
     }
 
     /// <summary>
@@ -212,11 +347,27 @@ public partial class PassdownHistoryViewModel : ViewModelBase
     /// </summary>
     private void ApplyFilters()
     {
+        if (!_isReplacingItems) // otherwise the year list just let go of its choice; the filters are applied after it
+        {
+            ReplaceItems(_allItems);
+        }
+    }
+
+    private void SetFilteredItems(DateOnly? selectedDate)
+    {
         IEnumerable<PassdownHistorySummaryPresentation> filtered = _allItems;
         if (OriginFilter is { } origin)
         {
             filtered = filtered.Where(item => item.OriginText == origin.ToString());
         }
+
+        // The selected date stays: marking its last version must not take the page, and with it the way back, away.
+        filtered = VersionFilter switch
+        {
+            HistoryVersionFilter.All => filtered.Where(item => item.HasOtherVersions),
+            HistoryVersionFilter.ToReview => filtered.Where(item => item.ToReviewCount > 0 || (item.HasOtherVersions && item.PassdownDate == selectedDate)),
+            _ => filtered,
+        };
 
         if (YearFilter.Year is { } year)
         {
@@ -230,26 +381,54 @@ public partial class PassdownHistoryViewModel : ViewModelBase
         }
 
         HistoryItems = filtered.ToList();
-        if (SelectedItem is { } selected && !HistoryItems.Contains(selected))
-        {
-            SelectedItem = null;
-        }
     }
 
+    /// <summary>Never throws. The first load shows progress and, if it fails, an empty list; a later one that fails leaves what is shown.</summary>
     private async Task LoadHistoryAsync()
     {
-        IsLoadingList = true;
-        ListErrorMessage = null;
+        var isFirst = !_isLoaded;
+        IsLoadingList = isFirst;
         try
         {
-            var summaries = await _historyService.ListAsync().ConfigureAwait(true);
-            SetAllItems(summaries.Select(PassdownHistorySummaryPresentation.Build).ToList());
+            var records = await _historyService.ListAsync().ConfigureAwait(true);
+            var isKnown = true;
+            var overview = _overview;
+            if (_versionReviews is not null)
+            {
+                try
+                {
+                    overview = await _versionReviews.GetOverviewAsync().ConfigureAwait(true);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogError(ex, "Failed to read the finalized versions of other computers.");
+                    isKnown = false; // the versions read before stay in the list, but no number is given
+                }
+            }
+
+            ListErrorMessage = null;
+            if (isFirst || !records.SequenceEqual(_records) || !Rows(overview).SequenceEqual(Rows(_overview)))
+            {
+                (_records, _overview) = (records, overview);
+                ReplaceItems(PassdownHistorySummaryPresentation.BuildAll(records, overview));
+            }
+
+            _isLoaded = true;
+            ReviewCount = !isKnown ? FinalizedReviewCountPresentation.Unknown : overview is null ? null : FinalizedReviewCountPresentation.Build(overview);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
             _logger?.LogError(ex, "Failed to load finalized-passdown history.");
-            ListErrorMessage = "History could not be loaded right now. Try again later.";
-            SetAllItems([]);
+            if (isFirst)
+            {
+                ListErrorMessage = "History could not be loaded right now. Try again later.";
+                ReplaceItems([]);
+            }
+
+            if (_versionReviews is not null)
+            {
+                ReviewCount = FinalizedReviewCountPresentation.Unknown;
+            }
         }
         finally
         {
@@ -257,19 +436,59 @@ public partial class PassdownHistoryViewModel : ViewModelBase
         }
     }
 
-    private void SetAllItems(IReadOnlyList<PassdownHistorySummaryPresentation> items)
+    private bool _isLoaded;
+
+    /// <summary>A row names its version, mark, PDF state and the record it is compared with, so equal rows have equal differences.</summary>
+    private static IEnumerable<FinalizedVersionReviewRow> Rows(FinalizedVersionOverview? overview) => (overview?.Versions ?? []).Select(version => version.Row);
+
+    /// <summary>Puts new or otherwise filtered rows in place of the old ones and keeps the selected date and version while the date is among them. Its page is loaded again only if that version changed.</summary>
+    private void ReplaceItems(IReadOnlyList<PassdownHistorySummaryPresentation> items)
+    {
+        var (date, version) = (SelectedItem?.PassdownDate, SelectedVersion);
+        _held = (HasSelection, MarkText);
+        _isReplacingItems = true;
+        try
+        {
+            SetAllItems(items, date);
+            SelectedItem = HistoryItems.FirstOrDefault(item => item.PassdownDate == date); // the list lets go of its selection when its rows are replaced
+            ShowVersionsOf(SelectedItem, version?.Review?.VersionId);
+        }
+        finally
+        {
+            _isReplacingItems = false;
+            _held = null;
+            OnPropertyChanged(nameof(HasSelection));
+            OnPropertyChanged(nameof(MarkText));
+        }
+
+        if (!IsSamePage(version, SelectedVersion))
+        {
+            _pendingDetailLoad = LoadDetailAsync(SelectedVersion);
+        }
+    }
+
+    /// <summary>A mark changes nothing of a version's text and PDF.</summary>
+    private static bool IsSamePage(FinalizedVersionPresentation? before, FinalizedVersionPresentation? after) =>
+        before is null || after is null
+            ? before is null && after is null
+            : before.Review?.VersionId == after.Review?.VersionId && before.HeaderText == after.HeaderText && before.PdfStatusText == after.PdfStatusText;
+
+    private void SetAllItems(IReadOnlyList<PassdownHistorySummaryPresentation> items, DateOnly? selectedDate)
     {
         _allItems = items;
-        YearOptions = [HistoryYearOption.AllYears, .. items.Select(item => item.PassdownDate.Year).Distinct().OrderDescending().Select(HistoryYearOption.For)];
-        if (YearFilter.Year is { } year && !items.Any(item => item.PassdownDate.Year == year))
+        List<HistoryYearOption> years = [HistoryYearOption.AllYears, .. items.Select(item => item.PassdownDate.Year).Distinct().OrderDescending().Select(HistoryYearOption.For)];
+        if (!years.SequenceEqual(YearOptions))
         {
-            YearFilter = HistoryYearOption.AllYears;
+            var chosen = YearFilter;
+            YearOptions = years;
+            YearFilter = years.Contains(chosen) ? chosen : HistoryYearOption.AllYears;
         }
 
         OnPropertyChanged(nameof(HasHistory));
         OnPropertyChanged(nameof(ShowEmptyState));
         OnPropertyChanged(nameof(HasManualRecords));
-        ApplyFilters();
+        OnPropertyChanged(nameof(HasOtherVersions));
+        SetFilteredItems(selectedDate);
     }
 
     /// <summary>
@@ -277,15 +496,46 @@ public partial class PassdownHistoryViewModel : ViewModelBase
     /// reads or writes <see cref="AssociateViewModel.SelectedDate"/> and never triggers any load on
     /// that type.
     /// </summary>
-    partial void OnSelectedItemChanged(PassdownHistorySummaryPresentation? value) => _pendingDetailLoad = LoadDetailAsync(value);
+    partial void OnSelectedItemChanged(PassdownHistorySummaryPresentation? value)
+    {
+        if (_isReplacingItems)
+        {
+            return;
+        }
 
-    private async Task LoadDetailAsync(PassdownHistorySummaryPresentation? item)
+        _isReplacingItems = true;
+        ShowVersionsOf(value, versionId: null);
+        _isReplacingItems = false;
+        _pendingDetailLoad = LoadDetailAsync(SelectedVersion);
+    }
+
+    /// <summary>First the rows, then the choice: the list of versions gives up a choice that isn't among its rows.</summary>
+    private void ShowVersionsOf(PassdownHistorySummaryPresentation? item, long? versionId)
+    {
+        SelectedVersion = null;
+        Versions = item?.Versions ?? [];
+        SelectedVersion = Versions.FirstOrDefault(version => version.Review?.VersionId == versionId) ?? Versions.FirstOrDefault();
+    }
+
+    /// <summary>Another version of the same date was chosen. Null comes only from the list while its rows are replaced.</summary>
+    partial void OnSelectedVersionChanged(FinalizedVersionPresentation? value)
+    {
+        if (!_isReplacingItems && value is not null)
+        {
+            _pendingDetailLoad = LoadDetailAsync(value);
+        }
+    }
+
+    private async Task LoadDetailAsync(FinalizedVersionPresentation? shown)
     {
         var version = ++_detailLoadVersion;
         PdfActionMessage = null;
+        ReviewMessage = null;
+        _shownReview = shown?.Review;
 
-        if (item is null)
+        if (shown is null || SelectedItem is not { } item)
         {
+            IsLoadingDetail = false;
             SelectedDetail = null;
             DetailErrorMessage = null;
             return;
@@ -295,7 +545,9 @@ public partial class PassdownHistoryViewModel : ViewModelBase
         DetailErrorMessage = null;
         try
         {
-            var detail = await _historyService.GetAsync(item.PassdownDate).ConfigureAwait(true);
+            var detail = shown.Review is { } review && _versionReviews is not null
+                ? await _versionReviews.GetAsync(review.VersionId).ConfigureAwait(true)
+                : await _historyService.GetAsync(item.PassdownDate).ConfigureAwait(true);
             if (version != _detailLoadVersion)
             {
                 return; // a newer selection was made before this one finished loading.
@@ -306,7 +558,7 @@ public partial class PassdownHistoryViewModel : ViewModelBase
                 ? "This finalized passdown could not be found."
                 : detail.UnavailableReason;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
             _logger?.LogError(ex, "Failed to load finalized-passdown detail for {PassdownDate}.", item.PassdownDate);
             if (version == _detailLoadVersion)
@@ -320,7 +572,75 @@ public partial class PassdownHistoryViewModel : ViewModelBase
             if (version == _detailLoadVersion)
             {
                 IsLoadingDetail = false;
+                OnPropertyChanged(nameof(PdfStatusText));
             }
+        }
+    }
+
+    /// <summary>Null when the shown version isn't one that can be marked. One button for both ways, so that it keeps the keyboard focus.</summary>
+    public string? MarkText => _held is { } held ? held.MarkText : SelectedVersion switch
+    {
+        { IsToReview: true } => "Mark as Reviewed",
+        { IsReviewed: true } => "Mark as Not Reviewed",
+        _ => null,
+    };
+
+    /// <summary>
+    /// Stores the mark of the shown version and then shows what is stored, also after a failure: never a mark that isn't there. Only this
+    /// version is marked, whatever is chosen meanwhile.
+    /// </summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task ToggleReviewedAsync()
+    {
+        if (IsMarking || _versionReviews is null || MarkText is null || SelectedVersion?.Review is not { VersionId: var versionId, IsReviewed: var wasReviewed })
+        {
+            return;
+        }
+
+        var reviewed = !wasReviewed;
+        IsMarking = true;
+        ReviewMessage = null;
+        string? failure = null;
+        try
+        {
+            await _versionReviews.SetReviewedAsync(versionId, reviewed).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Failed to store the review mark of a finalized version.");
+            failure = "The mark could not be saved. Try again.";
+        }
+
+        Refresh();
+        await PendingLoad.ConfigureAwait(true);
+        if (ReviewCount == FinalizedReviewCountPresentation.Unknown)
+        {
+            failure = failure is null
+                ? "The mark was saved, but History could not be read again. Open it again to see the mark."
+                : "It is not certain whether the mark was saved. Open History again to check it.";
+        }
+        else if (failure is not null && _overview?.Versions.Any(version => version.VersionId == versionId && version.IsReviewed == reviewed) == true)
+        {
+            failure = null; // it was stored although a later step failed
+        }
+
+        IsMarking = false;
+        if (SelectedVersion?.Review?.VersionId == versionId)
+        {
+            ReviewMessage = failure ?? (reviewed ? "Marked as reviewed on this computer." : "Marked as not reviewed.");
+        }
+    }
+
+    /// <summary>The PDF of exactly what the page shows: of the record of the date, or of the one other version.</summary>
+    private Task<FinalizedPassdownPdfRetrievalResult?> GetPdfAsync(DateOnly date, FinalizedVersionReview? review) =>
+        review is not null && _versionReviews is not null ? _versionReviews.GetPdfAsync(review.VersionId) : _pdfRetrievalService.GetPdfAsync(date);
+
+    /// <summary>Says something about a PDF only on the page it belongs to.</summary>
+    private void ShowPdfMessage(int page, string? message)
+    {
+        if (page == _detailLoadVersion)
+        {
+            PdfActionMessage = message;
         }
     }
 
@@ -328,29 +648,31 @@ public partial class PassdownHistoryViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanOpenFinalPdf))]
     private async Task OpenFinalPdfAsync()
     {
-        if (SelectedDetail is not { Summary.HasFrozenPdf: true } detail)
+        if (IsLoadingDetail || SelectedDetail is not { Summary.HasFrozenPdf: true } detail)
         {
             return;
         }
+
+        var (page, review) = (_detailLoadVersion, _shownReview);
 
         IsOpeningPdf = true;
         PdfActionMessage = null;
         try
         {
-            var pdf = await _pdfRetrievalService.GetPdfAsync(detail.Summary.PassdownDate).ConfigureAwait(true);
+            var pdf = await GetPdfAsync(detail.Summary.PassdownDate, review).ConfigureAwait(true);
             if (!TryValidate(pdf, out var validationError))
             {
-                PdfActionMessage = validationError;
+                ShowPdfMessage(page, validationError);
                 return;
             }
 
             var result = await _pdfLauncher.OpenAsync(pdf!.PdfBytes, pdf.SuggestedFileName).ConfigureAwait(true);
-            PdfActionMessage = result.Outcome == PdfOpenOutcome.Opened ? null : (result.ErrorMessage ?? "The PDF could not be opened. Try again.");
+            ShowPdfMessage(page, result.Outcome == PdfOpenOutcome.Opened ? null : (result.ErrorMessage ?? "The PDF could not be opened. Try again."));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger?.LogError(ex, "Open Final PDF failed unexpectedly for {PassdownDate}.", detail.Summary.PassdownDate);
-            PdfActionMessage = "The PDF could not be opened. Try again.";
+            ShowPdfMessage(page, "The PDF could not be opened. Try again.");
         }
         finally
         {
@@ -358,40 +680,42 @@ public partial class PassdownHistoryViewModel : ViewModelBase
         }
     }
 
-    private bool CanOpenFinalPdf() => SelectedDetail?.Summary.HasFrozenPdf == true && !IsOpeningPdf && !IsSavingPdf;
+    private bool CanOpenFinalPdf() => SelectedDetail?.Summary.HasFrozenPdf == true && !IsLoadingDetail && !IsOpeningPdf && !IsSavingPdf;
 
     /// <summary>Spec Part J: saves the exact stored PDF via the same native save-file picker the Associate screen's Create PDF action already uses — never regenerates it.</summary>
     [RelayCommand(CanExecute = nameof(CanSavePdfCopy))]
     private async Task SavePdfCopyAsync()
     {
-        if (SelectedDetail is not { Summary.HasFrozenPdf: true } detail)
+        if (IsLoadingDetail || SelectedDetail is not { Summary.HasFrozenPdf: true } detail)
         {
             return;
         }
+
+        var (page, review) = (_detailLoadVersion, _shownReview);
 
         IsSavingPdf = true;
         PdfActionMessage = null;
         try
         {
-            var pdf = await _pdfRetrievalService.GetPdfAsync(detail.Summary.PassdownDate).ConfigureAwait(true);
+            var pdf = await GetPdfAsync(detail.Summary.PassdownDate, review).ConfigureAwait(true);
             if (!TryValidate(pdf, out var validationError))
             {
-                PdfActionMessage = validationError;
+                ShowPdfMessage(page, validationError);
                 return;
             }
 
             var saveResult = await _pdfSavePicker.SaveAsync(pdf!.PdfBytes, pdf.SuggestedFileName).ConfigureAwait(true);
-            PdfActionMessage = saveResult.Outcome switch
+            ShowPdfMessage(page, saveResult.Outcome switch
             {
                 PdfSaveOutcome.Saved => "PDF saved.",
                 PdfSaveOutcome.Cancelled => null,
                 _ => saveResult.ErrorMessage ?? "The PDF could not be saved. Try again.",
-            };
+            });
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger?.LogError(ex, "Save PDF Copy failed unexpectedly for {PassdownDate}.", detail.Summary.PassdownDate);
-            PdfActionMessage = "The PDF could not be saved. Try again.";
+            ShowPdfMessage(page, "The PDF could not be saved. Try again.");
         }
         finally
         {
@@ -399,7 +723,7 @@ public partial class PassdownHistoryViewModel : ViewModelBase
         }
     }
 
-    private bool CanSavePdfCopy() => SelectedDetail?.Summary.HasFrozenPdf == true && !IsOpeningPdf && !IsSavingPdf;
+    private bool CanSavePdfCopy() => SelectedDetail?.Summary.HasFrozenPdf == true && !IsLoadingDetail && !IsOpeningPdf && !IsSavingPdf;
 
     /// <summary>
     /// Spec Part U: never hands a caller PDF bytes that don't match the stored size/hash metadata — a
@@ -448,6 +772,17 @@ public partial class PassdownHistoryViewModel : ViewModelBase
         public Task<PdfOpenResult> OpenAsync(byte[] pdfBytes, string suggestedFileName, CancellationToken cancellationToken = default) =>
             Task.FromResult(PdfOpenResult.Failed("Opening PDFs is not available."));
     }
+}
+
+/// <summary>What the History list is narrowed to because of finalized versions of other computers.</summary>
+public enum HistoryVersionFilter
+{
+    None,
+
+    /// <summary>Every date with another version, whatever its state, and every date that waits for its first record.</summary>
+    All,
+
+    ToReview,
 }
 
 /// <summary>Phase 35F: one choice in the History Year filter — "All years" (<see cref="Year"/> null) or a single year.</summary>

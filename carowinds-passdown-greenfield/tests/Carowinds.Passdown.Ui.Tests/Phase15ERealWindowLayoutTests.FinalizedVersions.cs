@@ -1,0 +1,93 @@
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.VisualTree;
+using Carowinds.Passdown.Application.PersonalSync;
+using Carowinds.Passdown.Desktop.Presentation;
+using Carowinds.Passdown.Desktop.Views;
+
+namespace Carowinds.Passdown.Ui.Tests;
+
+/// <summary>Finalized versions of other computers in the real History lists: a list answers to new rows by giving up its selection.</summary>
+public partial class Phase15ERealWindowLayoutTests
+{
+    [Theory]
+    [InlineData(1280d, 860d)]
+    [InlineData(960d, 640d)]
+    public async Task HistoryVersions_KeyboardChoiceMarkAndNewRows_KeepTheChoice(double width, double height)
+    {
+        var day = new DateOnly(2026, 10, 16);
+        var screen = new FinalizedVersionReviewViewTests.Screen();
+        screen.AddOwn();
+        screen.AddOwn(1);
+        screen.Versions.Add(FinalizedVersionReviewViewTests.Text(0, "One"), computer: Guid.NewGuid());
+        screen.Versions.Add(FinalizedVersionReviewViewTests.Text(0, "Two") with { HasUnverifiedProductPricing = true }, computer: Guid.NewGuid(), pdfArrivedUtc: DateTimeOffset.MaxValue.AddDays(-2));
+        var vm = await screen.OpenAsync(day);
+        var window = RealizeInWindow(new HistoryView { DataContext = vm }, width, height);
+        void Settle() => Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        ListBox List(string name) => window.GetVisualDescendants().OfType<ListBox>().Single(list => AutomationProperties.GetName(list) == name);
+        AssertNoControlClipsHorizontally(window);
+
+        var versions = List("Versions of this date");
+        Assert.Equal(3, versions.GetVisualDescendants().OfType<ListBoxItem>().Count());
+        Assert.True(versions.ContainerFromIndex(0)!.Focus());
+        window.KeyPressQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None);
+        window.KeyPressQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None);
+        Settle();
+        Assert.Equal(2, vm.SelectedVersion?.Review?.VersionId);
+        Assert.Equal(["Two"], vm.SelectedDetail!.Snapshot!.OperationalNotes);
+        AssertNoControlClipsHorizontally(window);
+
+        // The mark and a sync both replace the rows. The same version stays chosen, in the lists too, and the button keeps the focus.
+        var mark = window.GetVisualDescendants().OfType<Button>().Single(button => (button.Content as string) == "Mark as Reviewed");
+        Assert.True(mark.Focus());
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Settle();
+        Assert.True(screen.Versions.IsMarked(2));
+        Assert.Equal(("Mark as Not Reviewed", true), (mark.Content as string, mark.IsFocused));
+        screen.Versions.Add(FinalizedVersionReviewViewTests.Text(0, "Three"));
+        screen.Coordinator.RaiseStatusChanged(PersonalSyncAutomationSnapshot.Initial with { State = PersonalSyncAutomationState.UpToDate });
+        Settle();
+        Assert.Equal((2, 2, day), ((int?)vm.SelectedVersion?.Review?.VersionId, versions.SelectedIndex, vm.SelectedItem?.PassdownDate));
+        Assert.Equal(day, (List("Finalized passdown history").SelectedItem as PassdownHistorySummaryPresentation)?.PassdownDate);
+
+        // So do a search and a filter that keep the date in the list.
+        vm.SearchText = "october 16";
+        Settle();
+        Assert.Equal((2, 2), ((int?)vm.SelectedVersion?.Review?.VersionId, versions.SelectedIndex));
+        vm.ToggleOnlyToReviewCommand.Execute(null);
+        Settle();
+        vm.ToggleOnlyToReviewCommand.Execute(null);
+        Settle();
+        Assert.Equal((2, 2), ((int?)vm.SelectedVersion?.Review?.VersionId, versions.SelectedIndex));
+
+        // A year that a sync adds to the choices doesn't take the chosen one away.
+        vm.SearchText = string.Empty;
+        vm.YearFilter = vm.YearOptions.Single(option => option.Year == 2026);
+        screen.Versions.Add(FinalizedVersionReviewViewTests.Text(400), Application.Persistence.FinalizedVersionPdfState.Missing);
+        screen.Coordinator.RaiseStatusChanged(PersonalSyncAutomationSnapshot.Initial with { State = PersonalSyncAutomationState.UpToDate });
+        Settle();
+        Assert.Equal((3, 2026, 2, 2), (vm.YearOptions.Count, vm.YearFilter.Year, vm.HistoryItems.Count, versions.SelectedIndex));
+        vm.ClearFiltersCommand.Execute(null);
+        Settle();
+        Assert.Equal((3, 2), (vm.HistoryItems.Count, versions.SelectedIndex));
+
+        // Another date starts with its own record, and coming back does so too.
+        vm.SelectedItem = vm.HistoryItems[1];
+        Settle();
+        Assert.True(vm.SelectedVersion?.IsRecordInHistory);
+        vm.SelectedItem = vm.HistoryItems[0];
+        Settle();
+        Assert.True(vm.SelectedVersion?.IsRecordInHistory);
+        Assert.Equal(["Synthetic own note"], vm.SelectedDetail!.Snapshot!.OperationalNotes);
+        vm.ShowOtherVersionsCommand.Execute(null);
+        Settle();
+        Assert.Equal(day, vm.SelectedItem?.PassdownDate);
+        vm.SearchText = "no such date";
+        Settle();
+        Assert.Equal((null, null, false), (vm.SelectedItem, vm.SelectedDetail, vm.HasSelection));
+        window.Close();
+    }
+}

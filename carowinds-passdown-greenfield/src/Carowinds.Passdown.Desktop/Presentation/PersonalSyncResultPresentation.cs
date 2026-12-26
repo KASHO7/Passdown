@@ -23,9 +23,11 @@ public static class PersonalSyncResultPresentation
                 return result.Message is { Length: > 0 } configDetail ? $"Sync configuration error: {configDetail}" : "Sync configuration error.";
             case PersonalSyncOutcome.Completed:
                 var summary = $"Synced: {result.ImportedCount} imported, {result.ExportedCount} exported, {result.UnchangedCount} unchanged.";
-                if (result.ConflictCount > 0)
+                // Finalized items are part of ConflictCount, but nothing to resolve: see below.
+                var conflicts = result.ConflictCount - result.HistoryConflictCount;
+                if (conflicts > 0)
                 {
-                    summary += $" {result.ConflictCount} conflict{(result.ConflictCount == 1 ? "" : "s")} detected — not resolved automatically.";
+                    summary += $" {conflicts} conflict{(conflicts == 1 ? "" : "s")} detected — not resolved automatically.";
                 }
                 if (result.MalformedCount > 0)
                 {
@@ -44,9 +46,11 @@ public static class PersonalSyncResultPresentation
                 {
                     summary += $" {historySynced} history item{(historySynced == 1 ? "" : "s")} synced.";
                 }
+                // What this pass found in the folder: versions with other or the same content, reviewed or not, and PDFs that aren't the declared
+                // ones, also of this computer's own records. What waits for a review is counted from the database (Settings, "Finalized History").
                 if (result.HistoryConflictCount > 0)
                 {
-                    summary += $" {result.HistoryConflictCount} history conflict{(result.HistoryConflictCount == 1 ? "" : "s")} — requires manual review.";
+                    summary += $" {result.HistoryConflictCount} finalized item{(result.HistoryConflictCount == 1 ? "" : "s")} in the folder not the same as on this computer.";
                 }
                 if (result.HistoryIncompleteCount > 0)
                 {

@@ -38,7 +38,7 @@ Windows verification harnesses outside the solution: `tools/updater-offline-stag
 
 After editing the runner, run `tools/run-tests.selftest.sh` (about 15 seconds, no builds).
 
-**Known open problem.** On 2026-12-24 `Phase34B1PreviewResponsivenessTests.Print_WhenTheDateChangesMidGeneration_PrintsNothing` was the test in progress when the mixed Ui partition stopped making progress and was ended after 60 seconds. Later runs of the same build passed. The cause is unknown and that test may not be the source, so passing retries do not close it. Keep `last-failure-ui-mixed.log` if it happens again.
+**Known open problem.** On 2026-12-24 `Phase34B1PreviewResponsivenessTests.Print_WhenTheDateChangesMidGeneration_PrintsNothing` was the test in progress when the mixed Ui partition stopped making progress and was ended after 60 seconds. Later runs of the same build passed. The cause is unknown and that test may not be the source, so passing retries do not close it. Keep `last-failure-ui-mixed.log` if it happens again. It happened again on 2026-12-26 (`bdc4774`), and the next complete runs passed. Still unresolved; to be settled before RC.18 is validated.
 
 ## Storage and backup
 

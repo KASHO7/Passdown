@@ -916,6 +916,14 @@ History search must not introduce unintended searches through PDF content or unr
 
 Saving a PDF copy must not modify the original finalized record.
 
+Finalized versions of other computers (§16.4) stand beside the record of their date (owner decision of 2026-12-26; not in RC.17 or earlier):
+
+- History shows how many differ and are not reviewed, and on how many dates. Counted are single versions. Not counted are reviewed ones, ones that differ only in their creation time, PDF style, or Scheduled or Recovery, and ones waiting because this computer has no record of the date. What can't be compared counts. A version whose record number already belongs to another date on this computer counts until it is reviewed, whatever its content, and History names that date.
+- Every kept version can be found, also when nothing is to review: its text, in which sections it differs, its computer, and whether its original PDF is there. A date without a record of this computer has its own row.
+- Text and PDF on screen always belong to the chosen version. A missing or unverified PDF is never replaced by another.
+- "Reviewed" marks one version as seen on this computer and can be taken back. It decides nothing, changes no record, text or PDF, and is not sent. Later versions are not covered by it.
+- A count that can't be read is shown as unknown, not as zero.
+
 ---
 
 ## 15. PDF generation and document output
@@ -1094,8 +1102,9 @@ Finalized versions of other computers (owner decisions of 2026-12-26; not in RC.
 - This computer's record of a date stays its record. Every other version that arrives is kept beside it with its PDF, any number per date or record number, each once. None replaces another, and none is deleted automatically.
 - A PDF is kept with a version only if it is exactly the one that version declares. A good text is kept also when its PDF is missing or not the right one, and completed when the right one arrives. The app never makes up a missing original PDF; one made later must be recognizable as such.
 - Kept versions don't depend on the folder: they stay when it is changed or lost and when sync is off.
-- Versions that differ in content are never treated as differing only in the time they were made. Those that do are kept as well, and are not to count as something to decide (the count is not implemented yet).
-- Records deleted from the sync folder are not sent again by themselves; repairing the folder is an explicit action. (Not implemented yet, like the list of versions, the correct count and recovery after a lost database.)
+- Versions that differ in content are never treated as differing only in the time they were made. Those that do are kept as well, and don't count as something to review (§14.4).
+- Records deleted from the sync folder are not sent again by themselves; repairing the folder is an explicit action. (Not implemented yet, like recovery after a lost database.)
+- Settings shows the count of finalized versions to review on a line of its own, with sync on or off. It is no part of the sync status and hides neither other conflicts nor "Last synced".
 
 ### 16.5 Local database protection
 
@@ -1541,6 +1550,7 @@ Distinguish development-host measurements from actual Windows performance result
 - Finalized records remain immutable.
 - Historical metadata can be searched and filtered.
 - Stored final PDFs can be opened.
+- Other versions of a date are listed with their own text and PDF; marking one as reviewed changes only its mark.
 - PDF copies can be saved without modifying the original.
 - Current official data does not change historical records.
 - No unauthorized reopen or edit functionality is introduced.

@@ -371,8 +371,10 @@ public sealed class Phase22ENotesHistoryTests
     {
         Assert.Equal(["GetAsync", "ListAsync"], typeof(IPassdownHistoryService).GetMethods().Select(m => m.Name).Order());
         Assert.Equal(["GetPdfAsync"], typeof(IFinalizedPassdownPdfRetrievalService).GetMethods().Select(m => m.Name));
+        // The one thing that can be written is the "Reviewed" mark of a version another computer sent.
+        Assert.Equal(["GetAsync", "GetOverviewAsync", "GetPdfAsync", "SetReviewedAsync"], typeof(IFinalizedVersionReviewService).GetMethods().Select(m => m.Name).Order());
         Assert.DoesNotContain(typeof(PassdownHistoryViewModel).GetConstructors().Single().GetParameters(),
-            p => p.ParameterType.Name.Contains("Finaliz", StringComparison.Ordinal) && !p.ParameterType.Name.Contains("Retrieval", StringComparison.Ordinal)
+            p => p.ParameterType != typeof(IFinalizedVersionReviewService) && p.ParameterType.Name.Contains("Finaliz", StringComparison.Ordinal) && !p.ParameterType.Name.Contains("Retrieval", StringComparison.Ordinal)
                  && !p.ParameterType.Name.Contains("Launcher", StringComparison.Ordinal));
     }
 
@@ -398,7 +400,7 @@ public sealed class Phase22ENotesHistoryTests
 
         foreach (var binding in new[]
         {
-            "SelectedItem.PassdownDateText", "SelectedItem.FinalizedText", "SelectedItem.OriginText", "SelectedItem.PdfAvailabilityText",
+            "SelectedItem.PassdownDateText", "SelectedVersion.HeaderText", "SelectedVersion.OriginText", "{Binding PdfStatusText}", // their texts: FinalizedVersionReviewViewTests
             "SelectedDetail.Snapshot.ParkHours.HeadlineText", "SelectedDetail.Snapshot.ParkHours.BadgeText", "SelectedDetail.Snapshot.ParkHours.NorthGateText",
             "SelectedDetail.Snapshot.ParkHours.AvenueText", "SelectedDetail.Snapshot.ParkHours.VerificationText", "SelectedDetail.Snapshot.ParkHours.PrivateBuyoutDetails",
             "SelectedDetail.Snapshot.Attendance.ProjectedAttendance", "SelectedDetail.Snapshot.Attendance.PreSolds",

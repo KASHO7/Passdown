@@ -395,6 +395,25 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     ("P35F-History-Manual", () => new Fixture(), f => { Go(f, AppSection.History); f.Vm.History.SetOriginFilterCommand.Execute(Carowinds.Passdown.Application.Finalization.FinalizationOrigin.Manual); Pump(6); f.Vm.History.SelectedItem = f.Vm.History.HistoryItems.FirstOrDefault(); Pump(10); }),
     ("P35F-History-Search", () => new Fixture(), f => { Go(f, AppSection.History); f.Vm.History.SearchText = "pdf unavailable"; Pump(6); }),
     ("P35F-History-SearchEmpty", () => new Fixture(), f => { Go(f, AppSection.History); f.Vm.History.SearchText = "no such date"; Pump(6); }),
+    // Finalized versions of other computers: History with each case, and the count in Settings.
+    ("FH-List", () => new Fixture(versions: Fixtures.Versions()), f => Go(f, AppSection.History)),
+    ("FH-Record", () => new Fixture(versions: Fixtures.Versions()), f => Version(f, 1, 0)),
+    ("FH-ToReview", () => new Fixture(versions: Fixtures.Versions()), f => Version(f, 1, 1)),
+    ("FH-ToReview-Text", () => new Fixture(versions: Fixtures.Versions()), f => { Version(f, 1, 1); ScrollBy(f.Window, 600); }),
+    ("FH-MissingPdf", () => new Fixture(versions: Fixtures.Versions()), f => Version(f, 1, 2)),
+    ("FH-SameContent", () => new Fixture(versions: Fixtures.Versions()), f => Version(f, 2, 1)),
+    ("FH-UnverifiedPdf", () => new Fixture(versions: Fixtures.Versions()), f => Version(f, 3, 1)),
+    ("FH-Reviewed-PdfLater", () => new Fixture(versions: Fixtures.Versions()), f => Version(f, 5, 1)),
+    ("FH-Marked", () => new Fixture(versions: Fixtures.Versions()), f => { Version(f, 3, 1); f.Vm.History.ToggleReviewedCommand.Execute(null); Pump(10); }),
+    ("FH-Waiting", () => new Fixture(versions: Fixtures.Versions()), f => Version(f, 10, 0)),
+    ("FH-NumberTaken", () => new Fixture(versions: Fixtures.VersionsWithTakenNumber()), f => Version(f, 10, 0)),
+    ("FH-NumberTaken-Record", () => new Fixture(versions: Fixtures.VersionsWithTakenNumber()), f => Version(f, 4, 1)),
+    ("FH-OnlyToReview", () => new Fixture(versions: Fixtures.Versions()), f => { Go(f, AppSection.History); f.Vm.History.ToggleOnlyToReviewCommand.Execute(null); Pump(10); }),
+    ("FH-NothingToReview", () => new Fixture(versions: Fixtures.Versions(reviewed: true)), f => { Go(f, AppSection.History); f.Vm.History.ShowOtherVersionsCommand.Execute(null); Pump(10); }),
+    ("FH-CountUnknown", () => new Fixture(versions: Failing()), f => Go(f, AppSection.History)),
+    ("FH-Settings", () => new Fixture(sync: SyncFixture.UpToDate, versions: Fixtures.Versions()), f => { Go(f, AppSection.Settings); ShowNamed(f.Window, "FinalizedReviewRow"); }),
+    ("FH-Settings-Zero", () => new Fixture(sync: SyncFixture.UpToDate, versions: Fixtures.Versions(reviewed: true)), f => { Go(f, AppSection.Settings); ShowNamed(f.Window, "FinalizedReviewRow"); }),
+    ("FH-Settings-Unknown", () => new Fixture(sync: SyncFixture.UpToDate, versions: Failing()), f => { Go(f, AppSection.Settings); ShowNamed(f.Window, "FinalizedReviewRow"); }),
     ("P35F-History-Empty", () => new Fixture(emptyHistory: true), f => Go(f, AppSection.History)),
     // Phase 35F: Settings section list — each entry scrolls the page to its group.
     // Phase 40D: Settings → Admissions Roster (synthetic names).
@@ -664,6 +683,20 @@ static void FocusNamed(Window window, string automationName)
 static object? Call(object target, string method) =>
     target.GetType().GetMethod(method, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)!.Invoke(target, null);
 
+static FakeFinalizedVersionReviewService Failing() => new() { OverviewException = new InvalidOperationException("Synthetic") };
+
+static void ShowNamed(Window window, string name)
+{
+    window.GetVisualDescendants().OfType<Control>().First(control => control.Name == name).BringIntoView(new Rect(0, -260, 10, 520)); Pump(12);
+}
+
+static void Version(Fixture f, int daysBefore, int index)
+{
+    Go(f, AppSection.History);
+    f.Vm.History.SelectedItem = f.Vm.History.HistoryItems.Single(item => item.PassdownDate == Fixtures.Today.AddDays(-daysBefore)); Pump(10);
+    f.Vm.History.SelectedVersion = f.Vm.History.Versions[index]; Pump(10);
+}
+
 static void Go(Fixture f, AppSection section)
 {
     f.Vm.SelectedSection = section;
@@ -901,7 +934,8 @@ internal sealed class Fixture
         string? weatherState = null, bool weatherExpanded = false, string? calendarWeatherState = null,
         Carowinds.Passdown.Application.Placement.IPlacementStore? placement = null,
         Carowinds.Passdown.Application.Placement.AdmissionsRoster? roster = null,
-        Func<DateOnly, Carowinds.Passdown.Application.Shows.ShowScheduleView>? associateShows = null)
+        Func<DateOnly, Carowinds.Passdown.Application.Shows.ShowScheduleView>? associateShows = null,
+        FakeFinalizedVersionReviewService? versions = null)
     {
         var clock = new FakeClock(Fixtures.Now);
         var rosterState = new Carowinds.Passdown.Desktop.Services.AdmissionsRosterState(new Phase40Fixtures.MemoryRosterStore(roster ?? Phase40Fixtures.Roster()));
@@ -984,11 +1018,11 @@ internal sealed class Fixture
                 placementStore: placement,
                 calendarService: placement is null ? null : CalendarService),
             new OperationalNotesViewModel(notes, clock),
-            new PassdownHistoryViewModel(history, new FakeFinalizedPassdownPdfRetrievalService()),
+            new PassdownHistoryViewModel(history, new FakeFinalizedPassdownPdfRetrievalService(), versionReviews: versions),
             new PersonalSyncSettingsViewModel(settingsService, new FakeSyncFolderPicker(), conflicts, coordinator, buildIdentity: build, diagnostics: diagnostics,
                 appearance: new AppearanceSettingsViewModel(Appearance, motion), calendarDisplay: calendarDisplay,
                 // Phase 40D: an in-memory synthetic roster (never the real profile's file).
-                admissionsRoster: new AdmissionsRosterSettingsViewModel(rosterState)),
+                admissionsRoster: new AdmissionsRosterSettingsViewModel(rosterState), versionReviews: versions),
             new PriceHistoryViewModel(priceHistory),
             whatsNew: null,
             // Phase 40: the Placement section over an in-memory synthetic store (never the real profile's file).

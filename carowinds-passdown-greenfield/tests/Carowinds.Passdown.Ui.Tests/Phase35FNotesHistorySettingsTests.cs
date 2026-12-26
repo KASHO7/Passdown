@@ -314,7 +314,7 @@ public class Phase35FNotesHistorySettingsTests
         Assert.Contains("Text=\"{Binding SearchText}\"", markup);
         Assert.Contains("AutomationProperties.Name=\"Search finalized passdowns\"", markup);
         Assert.Contains("ItemsSource=\"{Binding YearOptions}\" SelectedItem=\"{Binding YearFilter}\"", markup);
-        Assert.Contains("Read-only historical snapshot.", markup);
+        Assert.Contains("{Binding SelectedVersion.NoticeTitle", markup); // "Read-only historical snapshot.": FinalizedVersionReviewViewTests
     }
 
     // ---------------------------------------------------------------- Settings
