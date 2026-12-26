@@ -127,8 +127,8 @@ The checklist covered, among others:
 
 ## Defect 9: operational notes (after RC.17)
 
-Authorized by the product owner on 2026-12-25. Branch `fix/operational-note-text-loss`, from `main` at `b1e9415`. **Not versioned, not released, not checked on
-Windows.** RC.17 and every earlier version with included notes have the defect; the RC.17 release notes name it as a known issue.
+Authorized by the product owner on 2026-12-25. Branch `fix/operational-note-text-loss`, from `main` at `b1e9415`. Merged into `main` on 2026-12-25
+(PR #26, `be150e4`), **not released.** Windows: the owner reported "all fine" on 2026-12-25 for the five everyday checks as a whole, with a local package built from `c6dc4ff`; rare failure paths are covered by automated tests only. RC.17 and every earlier version with included notes have the defect; the RC.17 release notes name it as a known issue.
 
 | What the associate did | What happened |
 |---|---|
@@ -176,7 +176,7 @@ database.** Whether its sync folder still holds it was not examined.
 
 ## Defect 10: note changes that fail
 
-Approved by the product owner on 2026-12-25 (corrections A, B and C of the assessment above); same branch, on top of `8874059`. **Not merged, not released, not checked on Windows.**
+Approved by the product owner on 2026-12-25 (corrections A, B and C of the assessment above); same branch, on top of `8874059`. Merged with defect 9 on 2026-12-25 (PR #26, `be150e4`), **not released;** Windows as stated there.
 
 **Correction.**
 
@@ -200,7 +200,7 @@ Update settled this way, a still newer source note is offered again only after t
 
 ### Separate: one conflict per date (Personal Sync)
 
-> **Corrected locally 2026-12-26, unreleased:** [personal-sync-conflict-preservation.md](personal-sync-conflict-preservation.md). The text below describes RC.17 and `main` at `a03a96f`.
+> **Corrected on `main` 2026-12-26 (pull request #28), unreleased:** [personal-sync-conflict-preservation.md](personal-sync-conflict-preservation.md). The text below describes RC.17 and `main` at `a03a96f`.
 
 Found during this work, on `main` as well, **not corrected**; probes with synthetic records on one computer:
 
