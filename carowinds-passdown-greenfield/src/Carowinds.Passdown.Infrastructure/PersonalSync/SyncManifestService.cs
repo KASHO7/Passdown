@@ -38,8 +38,27 @@ public sealed record SyncManifestEnsureResult(SyncManifestEnsureOutcome Outcome,
 /// </summary>
 public static class SyncManifestService
 {
+    /// <summary>
+    /// Phase 43S3: Personal Sync and Placement Sync can both be the first to use a folder. One at a time, so that the second takes over
+    /// the first one's identity; replacing it would make the folder look like a different one to whoever had read it.
+    /// </summary>
+    private static readonly SemaphoreSlim Turn = new(1, 1);
+
     public static async Task<SyncManifestEnsureResult> EnsureManifestAsync(
         string selectedRootPath, DateTimeOffset nowUtc, CancellationToken cancellationToken = default)
+    {
+        await Turn.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await EnsureInTurnAsync(selectedRootPath, nowUtc, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            Turn.Release();
+        }
+    }
+
+    private static async Task<SyncManifestEnsureResult> EnsureInTurnAsync(string selectedRootPath, DateTimeOffset nowUtc, CancellationToken cancellationToken)
     {
         var manifestPath = SyncPathService.GetManifestFilePath(selectedRootPath);
 

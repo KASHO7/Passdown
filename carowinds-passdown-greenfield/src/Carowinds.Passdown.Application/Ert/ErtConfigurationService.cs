@@ -98,8 +98,9 @@ public sealed class ErtConfigurationService(
             NormalizeNote(draft.Note),
             clock.UtcNow);
 
-        await monthlyRepository.UpsertAsync(configuration, cancellationToken: cancellationToken).ConfigureAwait(false);
-        await MarkChangedAsync(SyncEntityType.MonthlyErt, SyncEntityIdentity.ForMonthlyErt(draft.Year, draft.Month), cancellationToken).ConfigureAwait(false);
+        await StoreAsync(
+            SyncEntityType.MonthlyErt, SyncEntityIdentity.ForMonthlyErt(draft.Year, draft.Month),
+            unitOfWork => monthlyRepository.UpsertAsync(configuration, unitOfWork, cancellationToken), cancellationToken).ConfigureAwait(false);
         return configuration;
     }
 
@@ -119,8 +120,9 @@ public sealed class ErtConfigurationService(
             NormalizeNote(draft.Reason),
             clock.UtcNow);
 
-        await overrideRepository.UpsertAsync(dateOverride, cancellationToken: cancellationToken).ConfigureAwait(false);
-        await MarkChangedAsync(SyncEntityType.ErtDateOverride, SyncEntityIdentity.ForErtDateOverride(draft.OperatingDate), cancellationToken).ConfigureAwait(false);
+        await StoreAsync(
+            SyncEntityType.ErtDateOverride, SyncEntityIdentity.ForErtDateOverride(draft.OperatingDate),
+            unitOfWork => overrideRepository.UpsertAsync(dateOverride, unitOfWork, cancellationToken), cancellationToken).ConfigureAwait(false);
         return dateOverride;
     }
 
@@ -132,8 +134,9 @@ public sealed class ErtConfigurationService(
             return;
         }
 
-        await overrideRepository.DeleteAsync(operatingDate, cancellationToken: cancellationToken).ConfigureAwait(false);
-        await MarkChangedAsync(SyncEntityType.ErtDateOverride, SyncEntityIdentity.ForErtDateOverride(operatingDate), cancellationToken).ConfigureAwait(false);
+        await StoreAsync(
+            SyncEntityType.ErtDateOverride, SyncEntityIdentity.ForErtDateOverride(operatingDate),
+            unitOfWork => overrideRepository.DeleteAsync(operatingDate, unitOfWork, cancellationToken), cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<ErtEditorSaveResult> SaveMonthlyFromEditorAsync(MonthlyErtDraft draft, string? expectedContentHash, CancellationToken cancellationToken = default)
@@ -232,8 +235,7 @@ public sealed class ErtConfigurationService(
         if (unitOfWorkFactory is null || openEditorConflictRecorder is null)
         {
             // Composition without persistence-transaction support (unit tests of unrelated behavior).
-            await write(null!).ConfigureAwait(false);
-            await MarkChangedAsync(entityType, entityId, cancellationToken).ConfigureAwait(false);
+            await StoreAsync(entityType, entityId, unitOfWork => write(unitOfWork!), cancellationToken).ConfigureAwait(false);
             return false;
         }
 
@@ -262,27 +264,43 @@ public sealed class ErtConfigurationService(
                 conflict = true;
             }
 
-            await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await CountAndCommitAsync(entityType, entityId, unitOfWork, cancellationToken).ConfigureAwait(false);
         }
 
-        await MarkChangedAsync(entityType, entityId, cancellationToken).ConfigureAwait(false);
+        AnnounceChange();
         return conflict;
     }
 
-    /// <summary>Runs after every committed save/remove. Phase 19A: also the one place an ERT change is announced to local projections (the Dashboard's Early Ride Time) — never a network trigger.</summary>
-    private async Task MarkChangedAsync(SyncEntityType entityType, string entityId, CancellationToken cancellationToken)
+    private async Task StoreAsync(SyncEntityType entityType, string entityId, Func<IUnitOfWork?, Task> write, CancellationToken cancellationToken)
     {
-        try
+        await using (var unitOfWork = unitOfWorkFactory is null ? null : await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false))
         {
-            if (syncChangeTracker is not null)
-            {
-                await syncChangeTracker.MarkLocalChangeAsync(entityType, entityId, cancellationToken).ConfigureAwait(false);
-            }
+            await write(unitOfWork).ConfigureAwait(false);
+            await CountAndCommitAsync(entityType, entityId, unitOfWork, cancellationToken).ConfigureAwait(false);
         }
-        finally
+
+        AnnounceChange();
+    }
+
+    /// <summary>The record and its count for Personal Sync are stored together or not at all (<see cref="ISyncChangeTracker"/>).</summary>
+    private async Task CountAndCommitAsync(SyncEntityType entityType, string entityId, IUnitOfWork? unitOfWork, CancellationToken cancellationToken)
+    {
+        if (syncChangeTracker is not null)
         {
-            dataChangeNotifier?.Publish(new DataChange(DataChangeKind.EarlyRideTime));
+            await syncChangeTracker.MarkLocalChangeAsync(entityType, entityId, unitOfWork, cancellationToken).ConfigureAwait(false);
         }
+
+        if (unitOfWork is not null)
+        {
+            await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>After the commit: asks for a sync pass and lets local projections (the Dashboard's Early Ride Time, Phase 19A) read it again.</summary>
+    private void AnnounceChange()
+    {
+        syncChangeTracker?.RequestSync();
+        dataChangeNotifier?.Publish(new DataChange(DataChangeKind.EarlyRideTime));
     }
 
     private static void ValidateMonth(int month)

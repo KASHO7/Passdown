@@ -15,7 +15,9 @@ public class AppPathsTests
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Carowinds Passdown");
 
-        Assert.Equal(expected, AppPaths.LocalApplicationDataDirectory);
+        Assert.Equal(expected, AppPaths.DataDirectoryIn(AppPaths.RealLocalApplicationDataRoot()));
+        // The tests' own folder takes the place of the special folder, and only of that (TestStorage).
+        Assert.Equal(AppPaths.DataDirectoryIn(Path.Combine(TestSupport.TestStorage.Root, "local")), AppPaths.LocalApplicationDataDirectory);
     }
 
     [Fact]

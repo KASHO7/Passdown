@@ -186,21 +186,18 @@ public sealed class OperationalNoteFailurePathTests : IDisposable
 
     // ---- B: a stored note change is never undone ------------------------------------------------------
 
-    /// <summary>Prices cannot be read, or the sync state cannot be written, after the note was stored.</summary>
+    /// <summary>Prices cannot be read after the note was stored.</summary>
     [Theory]
-    [InlineData(Add, "prices", false)]
-    [InlineData(Add, "prices", true)]
-    [InlineData(Remove, "prices", false)]
-    [InlineData(Remove, "prices", true)]
-    [InlineData(Replace, "prices", false)]
-    [InlineData(Replace, "prices", true)]
-    [InlineData(Add, "sync", true)]
-    [InlineData(Remove, "sync", true)]
-    [InlineData(Replace, "sync", true)]
-    public Task ANoteStoredBeforeALaterStepFails_IsShownAndKept(string change, string fault, bool typedMeanwhile) => UiThreadPump.RunAsync(async () =>
+    [InlineData(Add, false)]
+    [InlineData(Add, true)]
+    [InlineData(Remove, false)]
+    [InlineData(Remove, true)]
+    [InlineData(Replace, false)]
+    [InlineData(Replace, true)]
+    public Task ANoteStoredBeforeALaterStepFails_IsShownAndKept(string change, bool typedMeanwhile) => UiThreadPump.RunAsync(async () =>
     {
         var app = await StartAsync(change);
-        _lab.Sql(fault == "prices" ? HidePrices : RefuseSyncState);
+        _lab.Sql(HidePrices);
         var (pressed, release) = await PressAndHoldAsync(app, change);
         if (typedMeanwhile)
         {
@@ -211,13 +208,37 @@ public sealed class OperationalNoteFailurePathTests : IDisposable
         await pressed;
         AssertScreenNotes(app, After(change)); // while prices still cannot be read.
         Assert.Null(app.ViewModel.NoteChangeMessage);
-        _lab.Sql(fault == "prices" ? ShowPrices : AcceptSyncState);
+        _lab.Sql(ShowPrices);
 
         app.ViewModel.PreSoldsText = "77";
         Assert.True(await app.ViewModel.FlushPendingAutosaveAsync());
         await AssertStoredAsync(app, Day1, 1111, 77, After(change));
         Assert.Empty(await app.Conflicts.ListAsync());
         await AssertAfterRestartAsync(1111, 77, After(change));
+    });
+
+    /// <summary>The note and its sync state are stored together: when the state cannot be written, the change did not happen, and the associate is told.</summary>
+    [Theory]
+    [InlineData(Add)]
+    [InlineData(Remove)]
+    [InlineData(Replace)]
+    public Task ANoteWhoseSyncStateCannotBeWritten_IsNotStored_AndTheTextTypedMeanwhileIsKept(string change) => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await StartAsync(change);
+        _lab.Sql(RefuseSyncState);
+        var (pressed, release) = await PressAndHoldAsync(app, change);
+        app.ViewModel.PreSoldsText = "70";
+        release.SetResult();
+        await pressed;
+        AssertScreenNotes(app, Before(change));
+        Assert.Equal(AssociateViewModel.NoteChangeFailedMessage, app.ViewModel.NoteChangeMessage);
+        _lab.Sql(AcceptSyncState);
+
+        Assert.True(await app.ViewModel.FlushPendingAutosaveAsync());
+        await Press(app, change);
+        await AssertStoredAsync(app, Day1, 1111, 70, After(change));
+        Assert.Empty(await app.Conflicts.ListAsync());
+        await AssertAfterRestartAsync(1111, 70, After(change));
     });
 
     /// <summary>

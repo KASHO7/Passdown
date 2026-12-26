@@ -31,12 +31,14 @@ public enum SyncConflictState
 /// save of this entity (via <see cref="ISyncChangeTracker"/>) or once per applied remote update. This
 /// is the value written into an exported <see cref="SyncEnvelope.Revision"/> — it is never a
 /// timestamp and never resets.</item>
-/// <item><see cref="SyncedRevision"/>/<see cref="SyncedContentHash"/>: the <see cref="LocalRevision"/>
-/// and canonical content hash as of the last point this device confirmed its local content matched
-/// what the sync folder holds — either because it just exported that exact content, or because it
-/// just imported and applied a remote update. <see cref="SyncedRevision"/> of 0 with a null
-/// <see cref="SyncedContentHash"/> means this entity has never been synced (a fresh bootstrap
-/// candidate).</item>
+/// <item><see cref="SyncedContentHash"/>: the canonical content hash as of the last point this device
+/// confirmed its local content matched what the sync folder holds — either because it just exported
+/// that exact content, or because it just imported and applied a remote update; null when this entity
+/// has never been synced (a fresh bootstrap candidate).</item>
+/// <item><see cref="SyncedRevision"/> (Phase 43S2): the revision this device published that version
+/// under, or 0 when it received the version (then <see cref="LastRemoteDeviceId"/>/<see cref="LastRemoteRevision"/>
+/// name it). RC.16 and earlier also wrote a number after receiving; that is corrected when the same
+/// file is seen again, and until then it can only cause a question, never a silent replacement.</item>
 /// <item><see cref="LastRemoteDeviceId"/>/<see cref="LastRemoteRevision"/>: the envelope identity of
 /// the last remote change this device successfully incorporated (applied or found identical) — lets a
 /// later scan of the same unchanged file recognize it as already-seen without re-comparing content.</item>
@@ -90,6 +92,12 @@ public interface ISyncEntityStateRepository
     Task UpsertAsync(SyncEntityState state, IUnitOfWork? unitOfWork = null, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Phase 43S2: counts one local change, on <paramref name="unitOfWork"/> when there is one. One statement in the database, never a read followed by
+    /// a write: a sync pass recording something at the same moment, or a conflict recorded in the same transaction, is never undone.
+    /// </summary>
+    Task CountLocalChangeAsync(SyncEntityType entityType, string entityId, DateTimeOffset now, IUnitOfWork? unitOfWork = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Deletes every row, across every entity type (Phase 16F §19/§20) — used only when a sync pass
     /// discovers the configured folder's <see cref="SyncManifest.SyncSpaceId"/> no longer matches the
     /// one this device last reconciled against (a folder switch to a different sync universe), so no
@@ -97,5 +105,5 @@ public interface ISyncEntityStateRepository
     /// be silently skipped as "already synced" against the new one. Never called for an ordinary sync
     /// pass against the same, unchanged folder.
     /// </summary>
-    Task ClearAllAsync(CancellationToken cancellationToken = default);
+    Task ClearAllAsync(IUnitOfWork? unitOfWork = null, CancellationToken cancellationToken = default);
 }

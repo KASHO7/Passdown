@@ -28,6 +28,7 @@ internal static class HeadlessTestSetup
     [ModuleInitializer]
     public static void Initialize()
     {
+        TestStorage.Use(); // before any code of the app: nothing here may reach the user's own data
         AppBuilder.Configure<App>()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions())
             .SetupWithoutStarting();

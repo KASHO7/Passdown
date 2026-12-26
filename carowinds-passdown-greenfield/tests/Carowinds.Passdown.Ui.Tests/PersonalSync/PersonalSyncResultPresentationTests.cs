@@ -34,6 +34,17 @@ public class PersonalSyncResultPresentationTests
     }
 
     [Fact]
+    public void Format_ChangesHeldBack_NamesTheFilesAndWhatToDo()
+    {
+        var result = new PersonalSyncResult(PersonalSyncOutcome.Completed, 0, 0, 1, 0, 1, 0, null) { HeldBackFiles = ["drafts/2026-09-09.json"] };
+
+        var text = PersonalSyncResultPresentation.Format(result);
+
+        Assert.Contains("Waiting to be sent: drafts/2026-09-09.json.", text);
+        Assert.Contains("restore an earlier version", text);
+    }
+
+    [Fact]
     public void Format_HistoryIncomplete_AppendsWaitingForPdfCallout()
     {
         var result = new PersonalSyncResult(PersonalSyncOutcome.Completed, 0, 0, 0, 0, 0, 0, null,

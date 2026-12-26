@@ -60,6 +60,25 @@ public sealed class SqliteSyncEntityStateRepository(SqliteConnectionFactory conn
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task CountLocalChangeAsync(SyncEntityType entityType, string entityId, DateTimeOffset now, IUnitOfWork? unitOfWork = null, CancellationToken cancellationToken = default)
+    {
+        var shared = unitOfWork as SqliteUnitOfWork;
+        await using var own = shared is null ? await connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false) : null;
+        using var command = (shared?.Connection ?? own!).CreateCommand();
+        command.Transaction = shared?.Transaction;
+        command.CommandText =
+            """
+            INSERT INTO sync_entity_state (entity_type, entity_id, local_revision, synced_revision, conflict_state, updated_at_utc)
+            VALUES ($entityType, $entityId, 1, 0, $none, $now)
+            ON CONFLICT(entity_type, entity_id) DO UPDATE SET local_revision = local_revision + 1, updated_at_utc = excluded.updated_at_utc;
+            """;
+        command.Parameters.AddWithValue("$entityType", entityType.ToString());
+        command.Parameters.AddWithValue("$entityId", entityId);
+        command.Parameters.AddWithValue("$none", SyncConflictState.None.ToString());
+        command.Parameters.AddWithValue("$now", SqliteConvert.ToText(now));
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     private static void ConfigureUpsertCommand(SqliteCommand command, SyncEntityState state)
     {
         command.CommandText =
@@ -101,10 +120,12 @@ public sealed class SqliteSyncEntityStateRepository(SqliteConnectionFactory conn
         command.Parameters.AddWithValue("$updatedAtUtc", SqliteConvert.ToText(state.UpdatedAtUtc));
     }
 
-    public async Task ClearAllAsync(CancellationToken cancellationToken = default)
+    public async Task ClearAllAsync(IUnitOfWork? unitOfWork = null, CancellationToken cancellationToken = default)
     {
-        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        using var command = connection.CreateCommand();
+        var shared = unitOfWork as SqliteUnitOfWork;
+        await using var own = shared is null ? await connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false) : null;
+        using var command = (shared?.Connection ?? own!).CreateCommand();
+        command.Transaction = shared?.Transaction;
         command.CommandText = "DELETE FROM sync_entity_state;";
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }

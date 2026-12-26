@@ -31,7 +31,7 @@ namespace Carowinds.Passdown.Infrastructure.Tests.PersonalSync;
 /// </summary>
 public class PersonalSyncCoordinatorEndToEndTests : IDisposable
 {
-    private readonly string _sharedRoot = Path.Combine(Path.GetTempPath(), $"carowinds-passdown-sync-e2e-shared-{Guid.NewGuid():N}");
+    private readonly string _sharedRoot = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"carowinds-passdown-sync-e2e-shared-{Guid.NewGuid():N}")).FullName;
     private readonly string _tempDataRoot = Path.Combine(Path.GetTempPath(), $"carowinds-passdown-sync-e2e-devices-{Guid.NewGuid():N}");
     private static readonly Guid DeviceAId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private static readonly Guid DeviceBId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
@@ -166,7 +166,7 @@ public class PersonalSyncCoordinatorEndToEndTests : IDisposable
         var payload = AssociateDraftPayload.CreateDefault() with { ProjectedAttendance = 14500 };
         var record = new AssociateDraft(OperatingDate, AssociateDraftPayload.CurrentSchemaVersion, JsonSerializer.Serialize(payload), a.Clock.UtcNow);
         await a.Drafts.SaveAsync(record);
-        await a.Tracker.MarkLocalChangeAsync(SyncEntityType.AssociateDraft, SyncEntityIdentity.ForDraft(OperatingDate));
+        await a.Tracker.MarkLocalChangeAsync(SyncEntityType.AssociateDraft, SyncEntityIdentity.ForDraft(OperatingDate), unitOfWork: null);
 
         a.Coordinator.RequestSync(SyncTriggerReason.LocalChange); // debounced, per §4 — not an immediate call.
         Assert.True(a.Scheduler.Elapse(Debounce));

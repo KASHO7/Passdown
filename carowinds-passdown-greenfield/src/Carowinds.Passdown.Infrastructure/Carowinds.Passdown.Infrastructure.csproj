@@ -7,6 +7,8 @@
     <!-- ProductCardHtmlParser (Phase 3F1) has no adapter yet to exercise it indirectly through,
          unlike the JSON DTOs other sources keep internal — tests need direct access. -->
     <InternalsVisibleTo Include="Carowinds.Passdown.Infrastructure.Tests" />
+    <!-- For AppPaths.UseForTests: both test projects that can reach the storage locations replace them. -->
+    <InternalsVisibleTo Include="Carowinds.Passdown.Ui.Tests" />
   </ItemGroup>
   <!--
     Phase 7B: Microsoft.Playwright was removed (docs/release-strategy.md "Playwright dependency

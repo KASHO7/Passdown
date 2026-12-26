@@ -28,4 +28,17 @@ public interface ISyncConfigurationStore
     Task<SyncConfiguration> LoadAsync(CancellationToken cancellationToken = default);
 
     Task SaveAsync(SyncConfiguration configuration, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Changes only what <paramref name="change"/> changes in the configuration stored at that moment. The user's choices and the sync pass's own
+    /// note of the last folder share one file, so neither may write back a copy it read earlier. The app's store lets nobody in between, other
+    /// windows included; this plain version is for stores held in memory.
+    /// </summary>
+    async Task<SyncConfiguration> UpdateAsync(Func<SyncConfiguration, SyncConfiguration> change, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        var updated = change(await LoadAsync(cancellationToken).ConfigureAwait(false));
+        await SaveAsync(updated, cancellationToken).ConfigureAwait(false);
+        return updated;
+    }
 }

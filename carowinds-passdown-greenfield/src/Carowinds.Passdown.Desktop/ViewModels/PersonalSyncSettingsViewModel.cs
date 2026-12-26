@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Carowinds.Passdown.Application.Diagnostics;
 using Carowinds.Passdown.Application.PersonalSync;
 using Carowinds.Passdown.Desktop.Presentation;
@@ -129,6 +130,107 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
     [ObservableProperty]
     public partial string? ConflictActionMessage { get; set; }
 
+    /// <summary>The conflict on screen: when it was found, and both versions as they were shown.</summary>
+    private (DateTimeOffset DetectedAtUtc, string Versions) _openedConflict;
+
+    /// <summary>
+    /// Reads the waiting conflicts again when Settings is shown and after every sync: a refused save sends the user to
+    /// "Review Conflicts", which is only there while a conflict is counted.
+    /// </summary>
+    internal void ShowCurrentConflicts() => PendingConflictRefresh = RefreshAsync();
+
+    internal Task PendingConflictRefresh { get; private set; } = Task.CompletedTask;
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            await RefreshConflictsAsync().ConfigureAwait(true);
+            await ShowStoredSettingsAsync().ConfigureAwait(true); // another window may have changed them
+            if (_changeFailure == NotCertain)
+            {
+                ShowChangeFailure(null); // now it is: the screen shows what is stored
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to read the Personal Sync settings or conflicts.");
+        }
+    }
+
+    /// <summary>Counts the user's own changes: what was read before the latest one says nothing about it and is not shown.</summary>
+    private int _latestChange;
+
+    private async Task<PersonalSyncSettingsSnapshot> ShowStoredSettingsAsync()
+    {
+        var change = _latestChange;
+        var stored = await _service.LoadAsync().ConfigureAwait(true);
+        if (change == _latestChange)
+        {
+            Apply(stored);
+        }
+
+        return stored;
+    }
+
+    /// <summary>The message about the last choice that failed. It goes away with the next choice that is stored.</summary>
+    private string? _changeFailure;
+
+    private const string NotCertain = "It is not certain whether the Personal Sync setting was stored. Open Settings again to check it.";
+
+    /// <summary>
+    /// Stores one choice of the user. The screen then shows what is stored, also after a failure, and the message goes by that: a choice can
+    /// have been stored although a later step failed.
+    /// </summary>
+    private async Task ChangeAsync(Func<Task<PersonalSyncSettingsSnapshot>> store, Func<PersonalSyncSettingsSnapshot, bool> isStored, string failure)
+    {
+        var change = ++_latestChange;
+        IsBusy = true;
+        try
+        {
+            var stored = await store().ConfigureAwait(true);
+            if (change == _latestChange)
+            {
+                _latestChange++; // whatever was read while this was being stored is older
+                Apply(stored);
+                ShowChangeFailure(null);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to store a Personal Sync setting.");
+            string? message;
+            try
+            {
+                message = isStored(await ShowStoredSettingsAsync().ConfigureAwait(true)) ? null : failure;
+            }
+            catch (Exception again)
+            {
+                _logger?.LogWarning(again, "Failed to read the Personal Sync settings.");
+                message = NotCertain;
+            }
+
+            if (change == _latestChange)
+            {
+                ShowChangeFailure(message);
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private void ShowChangeFailure(string? message)
+    {
+        if (message is not null || SyncResultSummary == _changeFailure)
+        {
+            SyncResultSummary = message; // the result of a sync stays
+        }
+
+        _changeFailure = message;
+    }
+
     public bool HasConflicts => ConflictCount > 0;
 
     public string ConflictStatusText => PersonalSyncConflictStatusPresentation.Format(ConflictCount);
@@ -187,7 +289,14 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         // marshalled onto the UI thread rather than assumed to already be there.
         // Phase 36C: through the injected seam (AvaloniaUiDispatcher in the app, the same Dispatcher.UIThread.Post).
         var dispatcher = uiDispatcher ?? new AvaloniaUiDispatcher();
-        coordinator.StatusChanged += (_, snapshot) => dispatcher.Post(() => AutomationStatus = snapshot);
+        coordinator.StatusChanged += (_, snapshot) => dispatcher.Post(() =>
+        {
+            AutomationStatus = snapshot;
+            if (!snapshot.IsSyncRunning)
+            {
+                ShowCurrentConflicts();
+            }
+        });
 
         _pendingLoad = LoadAsync();
     }
@@ -206,7 +315,7 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         IsBusy = true;
         try
         {
-            Apply(await _service.LoadAsync().ConfigureAwait(true));
+            await ShowStoredSettingsAsync().ConfigureAwait(true);
             await RefreshConflictsAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
@@ -230,21 +339,13 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         _pendingLoad = SetEnabledAsync(value);
     }
 
-    private async Task SetEnabledAsync(bool enabled)
+    private Task SetEnabledAsync(bool enabled)
     {
-        IsBusy = true;
-        try
-        {
-            Apply(await _service.SetEnabledAsync(enabled).ConfigureAwait(true));
-        }
-        catch (Exception ex)
-        {
-            _logger?.LogWarning(ex, "Failed to update Personal Sync enabled state.");
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        var folder = SyncRootPath; // a settings file that can't be read looks like "off, no folder"; that is not a stored choice
+        return ChangeAsync(
+            () => _service.SetEnabledAsync(enabled),
+            stored => stored.PersonalSyncEnabled == enabled && stored.SyncRootPath == folder,
+            enabled ? "Personal Sync could not be switched on. Please try again." : "Personal Sync could not be switched off, so it may still be on. Please try again.");
     }
 
     [RelayCommand(CanExecute = nameof(CanChooseFolder))]
@@ -256,19 +357,7 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
             return;
         }
 
-        IsBusy = true;
-        try
-        {
-            Apply(await _service.SetSyncRootAsync(picked).ConfigureAwait(true));
-        }
-        catch (Exception ex)
-        {
-            _logger?.LogWarning(ex, "Failed to set Personal Sync folder.");
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        await ChangeAsync(() => _service.SetSyncRootAsync(picked), stored => stored.SyncRootPath == picked, "The folder could not be changed. Please try again.").ConfigureAwait(true);
     }
 
     private bool CanChooseFolder() => !IsBusy;
@@ -290,7 +379,7 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         {
             var result = await _coordinator.SyncNowAsync().ConfigureAwait(true);
             SyncResultSummary = PersonalSyncResultPresentation.Format(result);
-            Apply(await _service.LoadAsync().ConfigureAwait(true));
+            await ShowStoredSettingsAsync().ConfigureAwait(true);
             // Sync Now must never block on, or be blocked by, unrelated records (§26) — an unresolved
             // conflict from a prior pass simply keeps showing here, alongside this pass's own results.
             await RefreshConflictsAsync().ConfigureAwait(true);
@@ -333,26 +422,14 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
 
         try
         {
-            if (summary.EntityType == SyncEntityType.AssociateDraft)
-            {
-                if (SyncEntityIdentity.TryParseDraftId(summary.EntityId, out var operatingDate))
-                {
-                    var detail = await _conflictService.GetDraftConflictDetailAsync(operatingDate).ConfigureAwait(true);
-                    SelectedConflictDetail = detail is null ? null : ConflictDetailPresentation.ForDraft(summary, detail);
-                }
-            }
-            else if (summary.EntityType is SyncEntityType.MonthlyErt or SyncEntityType.ErtDateOverride)
+            var (detail, versions) = await LoadConflictAsync(summary).ConfigureAwait(true);
+            _openedConflict = (summary.DetectedAtUtc, versions);
+            SelectedConflictDetail = detail;
+            if (summary.EntityType is SyncEntityType.MonthlyErt or SyncEntityType.ErtDateOverride)
             {
                 // Phase 31B: ERT conflicts open with a side-by-side comparison and an editable ride list.
-                var detail = await _conflictService.GetErtConflictDetailAsync(summary.EntityType, summary.EntityId).ConfigureAwait(true);
-                SelectedConflictDetail = detail is null ? null : ConflictDetailPresentation.ForErt(summary, detail);
-                EditedErtRidesText = detail is null ? null : string.Join(Environment.NewLine, detail.SuggestedMergedRides);
-                ErtBaseIsThisDevice = detail?.Local is not null;
-            }
-            else if (SyncEntityIdentity.TryParseNoteId(summary.EntityId, out var noteId))
-            {
-                var detail = await _conflictService.GetNoteConflictDetailAsync(noteId).ConfigureAwait(true);
-                SelectedConflictDetail = detail is null ? null : ConflictDetailPresentation.ForNote(summary, detail);
+                EditedErtRidesText = detail?.Ert is { } ert ? string.Join(Environment.NewLine, ert.SuggestedMergedRides) : null;
+                ErtBaseIsThisDevice = detail?.Ert?.Local is not null;
             }
         }
         catch (Exception ex)
@@ -360,6 +437,29 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
             _logger?.LogWarning(ex, "Failed to load a Personal Sync conflict's detail.");
             ConflictActionMessage = "Could not load this conflict's details. See the log for details.";
         }
+    }
+
+    private async Task<(ConflictDetailPresentation? Detail, string Versions)> LoadConflictAsync(SyncConflictSummary summary)
+    {
+        if (summary.EntityType == SyncEntityType.AssociateDraft)
+        {
+            return SyncEntityIdentity.TryParseDraftId(summary.EntityId, out var operatingDate)
+                && await _conflictService.GetDraftConflictDetailAsync(operatingDate).ConfigureAwait(true) is { } draft
+                ? (ConflictDetailPresentation.ForDraft(summary, draft), JsonSerializer.Serialize(new { draft.Local, draft.Remote }))
+                : (null, string.Empty);
+        }
+
+        if (summary.EntityType is SyncEntityType.MonthlyErt or SyncEntityType.ErtDateOverride)
+        {
+            return await _conflictService.GetErtConflictDetailAsync(summary.EntityType, summary.EntityId).ConfigureAwait(true) is { } ert
+                ? (ConflictDetailPresentation.ForErt(summary, ert), JsonSerializer.Serialize(new { ert.Local, ert.Remote }))
+                : (null, string.Empty);
+        }
+
+        return SyncEntityIdentity.TryParseNoteId(summary.EntityId, out var noteId)
+            && await _conflictService.GetNoteConflictDetailAsync(noteId).ConfigureAwait(true) is { } note
+            ? (ConflictDetailPresentation.ForNote(summary, note), JsonSerializer.Serialize(new { note.Local, note.Remote }))
+            : (null, string.Empty);
     }
 
     [RelayCommand]
@@ -437,6 +537,24 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         IsBusy = true;
         try
         {
+            // A decision is about the two versions on screen. A pass may have found another one since, or the item was saved again here.
+            var waiting = (await _conflictService.GetConflictsAsync().ConfigureAwait(true))
+                .FirstOrDefault(conflict => conflict.EntityType == selected.EntityType && conflict.EntityId == selected.EntityId);
+            if (waiting is not null && _openedConflict != (waiting.DetectedAtUtc, (await LoadConflictAsync(waiting).ConfigureAwait(true)).Versions))
+            {
+                var typedRides = selected.Ert is { } shown && EditedErtRidesText != string.Join(Environment.NewLine, shown.SuggestedMergedRides) ? EditedErtRidesText : null;
+                var basedOnThisDevice = ErtBaseIsThisDevice;
+                await OpenConflictAsync(waiting).ConfigureAwait(true);
+                if (typedRides is not null)
+                {
+                    (EditedErtRidesText, ErtBaseIsThisDevice) = (typedRides, basedOnThisDevice);
+                }
+
+                ConflictActionMessage = "One of the versions changed while this was open. Nothing was decided. The current versions are shown now; please choose again."
+                    + (typedRides is null ? string.Empty : " The ride list you edited is kept.");
+                return;
+            }
+
             var result = await resolve(selected.EntityType, selected.EntityId, default).ConfigureAwait(true);
             if (result.Outcome is ConflictResolutionOutcome.Resolved or ConflictResolutionOutcome.NoConflictFound)
             {
@@ -463,7 +581,11 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
     private async Task RefreshConflictsAsync()
     {
         var conflicts = await _conflictService.GetConflictsAsync().ConfigureAwait(true);
-        Conflicts = conflicts;
+        if (!conflicts.SequenceEqual(Conflicts))
+        {
+            Conflicts = conflicts; // only then: replacing the rows takes the keyboard focus away from them.
+        }
+
         ConflictCount = conflicts.Count;
     }
 

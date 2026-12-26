@@ -1067,6 +1067,28 @@ Preserve:
 - Finalized-record immutability.
 - Existing compatibility guarantees.
 
+For drafts, notes, monthly ERT and ERT date overrides, including their deletions (owner-approved 2026-12-21, Phase 43S2; brought to `main` with the owner's correction authorization of 2026-12-26):
+
+- Another computer's version replaces the one held here without asking only if it was made from it. Otherwise the user is asked in the existing conflict review. Having no unsent change here is not enough.
+- A file in the sync folder that can't be read, comes from a newer version of the app, or hasn't been taken in yet is never overwritten. The change waits, Settings names the file, and it is tried again.
+- A decision applies to the version that was reviewed. If a still newer one has arrived, its author is asked.
+- While another computer still uses an older version (RC.17 or earlier), the updated one asks when it can't tell. Edits made on the older computer stay at risk, so release notes must say to update all computers together.
+- If the chosen sync folder is missing, it is reported as unavailable and never created anew; edits stay on the computer and go out when it is back.
+- Closing the app or installing an update waits at most 2 seconds for Personal Sync. Edits are saved on the computer first; unsent ones go out at the next start.
+
+Conflict preservation (owner authorization of 2026-12-26):
+
+- An item and its sync status are stored together or not at all. A save that can't store both reports a failure, and the text stays in its editor.
+- One other version of an item can wait for a decision. No save, import or folder change replaces it with a different one. A save that would need its place is refused: nothing is stored, the text stays, and the message says where to decide.
+- While a refused note is open, Settings can be opened to decide the conflict. A refused Early Ride Time change holds the date.
+- Closing warns once about text that could not be saved, and again only if that text has changed. Two closes in a row always end the app.
+- The user's latest choice of sync folder and on/off always counts, in every window and after a restart; a running sync never changes it back. The choice is stored at once. Only the one record being transferred at that moment may still end in the earlier folder; nothing further goes there (owner authorization of 2026-12-26).
+- A choice that can't be stored is reported, and Settings shows what is stored. When that can't be read, the message says it is uncertain.
+- The file of a different finalized record in a sync folder is never overwritten, also when its PDF is missing or its JSON file is missing or unreadable. The one exception is a PDF beside this computer's own JSON file: it can't be told from a damaged one and is put right.
+- Choosing another sync folder keeps the versions that wait for a decision, since 2026-12-26 also those of finalized History. Of a waiting finalized version the app holds the text, not the PDF: that stays in the old folder and on the computer that made it. A decision that has to be sent waits for the first sync with the new folder, and the message says so.
+- A decision that is interrupted never ends with computers that differ and report agreement.
+- The conflict review shows every kind of difference between two versions of a Passdown, says what each choice does, and decides only the version on screen.
+
 ### 16.5 Local database protection
 
 The live SQLite database and its associated WAL or SHM files must never reside in a cloud-sync folder.
@@ -1082,6 +1104,8 @@ Device-local presentation and configuration preferences must remain local unless
 Do not introduce mandatory cloud services, external accounts, or telemetry.
 
 Do not change established Personal Sync formats without appropriate compatibility review and explicit authorization.
+
+Approved 2026-12-21 (Phase 43S2) and for `main` 2026-12-26: the optional envelope field `Includes`, which lists the versions a file was made from. The envelope version stays 1, older versions can read these files, and the database schema and folder layout are unchanged. That they can be read doesn't make mixed versions safe (§16.4).
 
 Do not reactivate the retired Morning Message synchronization channel.
 

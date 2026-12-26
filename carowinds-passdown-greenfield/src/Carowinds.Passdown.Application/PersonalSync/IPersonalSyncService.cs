@@ -54,6 +54,15 @@ public sealed record PersonalSyncResult(
     int PriceObservationsSkippedCount = 0,
     bool IncludesOfficialPriceHistory = false)
 {
+    /// <summary>Phase 43S2: local changes not sent, because the file they would replace can't be read, is from a newer version, or arrived during the pass. They stay pending.</summary>
+    public IReadOnlyList<string> HeldBackFiles { get; init; } = [];
+
+    public int HeldBackCount => HeldBackFiles.Count;
+
+    public string HeldBackText =>
+        $"Waiting to be sent: {string.Join(", ", HeldBackFiles)}. The file in the sync folder has just changed, can't be read, is from a newer version of the app, or belongs to another finalized version, so it was left as it is. "
+        + "This will be tried again. If it stays, update the app, or restore an earlier version of the file in the sync folder.";
+
     public static PersonalSyncResult AlreadyRunning() =>
         new(PersonalSyncOutcome.AlreadyRunning, 0, 0, 0, 0, 0, 0, "A Personal Sync pass is already running.");
 

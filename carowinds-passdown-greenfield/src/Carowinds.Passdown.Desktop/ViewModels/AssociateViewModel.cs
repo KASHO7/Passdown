@@ -128,6 +128,8 @@ public partial class AssociateViewModel : ViewModelBase
     /// <summary>Counts every edit and every workspace put on screen, so an operation that read or composed a workspace earlier can tell that it is out of date (docs/passdown-text-loss-fix.md).</summary>
     private int _editorVersion;
 
+    internal int EditorVersion => _editorVersion;
+
     // The latest Early Ride Time refresh: an older one finishing later never shows its older value.
     private int _ertRefreshVersion;
 
@@ -144,6 +146,9 @@ public partial class AssociateViewModel : ViewModelBase
 
     internal const string DateSwitchBlockedMessage =
         "Your changes could not be saved on this computer, so the date was not changed. Select Retry Save, then try again.";
+
+    internal const string DateSwitchBlockedByErtMessage =
+        "Your Early Ride Time changes are not saved yet, so the date was not changed. Save them, or select Close in the Early Ride Time panel to discard them, then try again.";
 
     internal const string CheckOnlineBlockedMessage =
         "Not checked online: your changes could not be saved on this computer. Select Retry Save, then check again.";
@@ -166,6 +171,9 @@ public partial class AssociateViewModel : ViewModelBase
     internal const string PdfBlockedMessage =
         "The PDF was not created because your changes could not be saved on this computer. Select Retry Save, then try again.";
 
+    internal const string CloseBlockedByErtMessage =
+        "Your Early Ride Time changes are not saved yet. Save them, or close the app again to exit without them.";
+
     internal const string CloseBlockedMessage =
         "Your latest changes could not be saved on this computer. Select Retry Save, or close the app again to exit without them.";
 
@@ -175,6 +183,9 @@ public partial class AssociateViewModel : ViewModelBase
     private string? _draftBaseHash;
     // A failed note change whose result could not be read yet. The editor must not save this date before it is settled.
     private UnsettledNoteChange? _unsettledNoteChange;
+
+    // SyncConflictMessage says that a save was refused; the next successful save withdraws it.
+    private bool _conflictBlocksSaving;
 
     // The date and note NoteChangeMessage is about: a change that succeeded withdraws only the message about itself.
     private (DateOnly Date, Guid NoteId)? _noteChangeMessageSubject;
@@ -1964,6 +1975,12 @@ public partial class AssociateViewModel : ViewModelBase
 
     private async Task SwitchDateAsync(DateOnly newDate)
     {
+        if (EarlyRideTimeEditor.HoldsRefusedText && _draftDateInEdit is { } shown && shown != newDate)
+        {
+            BlockDateSwitch(newDate, DateSwitchBlockedByErtMessage);
+            return;
+        }
+
         if (!await FlushPendingAutosaveAsync().ConfigureAwait(true))
         {
             BlockDateSwitch(newDate);
@@ -1984,7 +2001,7 @@ public partial class AssociateViewModel : ViewModelBase
     /// every edit intact, until a save succeeds. Only restored when no newer switch superseded
     /// this one meanwhile.
     /// </summary>
-    private void BlockDateSwitch(DateOnly newDate)
+    private void BlockDateSwitch(DateOnly newDate, string message = DateSwitchBlockedMessage)
     {
         if (_draftDateInEdit is { } previous && SelectedDate == newDate && previous != newDate)
         {
@@ -2004,7 +2021,7 @@ public partial class AssociateViewModel : ViewModelBase
             }
         }
 
-        SaveBlockedMessage = DateSwitchBlockedMessage;
+        SaveBlockedMessage = message;
         _officialDataReloadDeferred = true; // whatever changed for the restored date meanwhile is read after its next save.
     }
 
@@ -2822,6 +2839,11 @@ public partial class AssociateViewModel : ViewModelBase
     /// </summary>
     private void ShowWaitingOfficialData()
     {
+        if (SaveBlockedMessage is DateSwitchBlockedByErtMessage or CloseBlockedByErtMessage && !EarlyRideTimeEditor.HoldsRefusedText)
+        {
+            SaveBlockedMessage = null; // that text has been saved or discarded.
+        }
+
         if (_officialDataReloadDeferred)
         {
             _pendingOfficialDataReload = HandleOfficialDataChangedAsync(new DataChange(DataChangeKind.OfficialData, SelectedDate));
@@ -3383,6 +3405,11 @@ public partial class AssociateViewModel : ViewModelBase
                 _draftBaseHash = saveResult.ContentHash;
             }
 
+            if (_conflictBlocksSaving)
+            {
+                (SyncConflictMessage, _conflictBlocksSaving) = (null, false);
+            }
+
             if (saveResult.ConflictDetected)
             {
                 SyncConflictMessage = DraftSyncConflictMessage;
@@ -3409,6 +3436,10 @@ public partial class AssociateViewModel : ViewModelBase
             _isDirty = true; // the edit is still only local; a later edit, Retry Save, or flush tries again (once).
             saveFailed = true;
             SaveFailureReason = ex.Message;
+            if (ex is UndecidedConflictException)
+            {
+                (SyncConflictMessage, _conflictBlocksSaving) = (ex.Message, true);
+            }
         }
         finally
         {
@@ -3544,7 +3575,8 @@ public partial class AssociateViewModel : ViewModelBase
     private bool CanRetrySave() => AutosaveState == AssociateAutosaveState.SaveFailed;
 
     /// <summary>Phase 23A: shown once when closing could not save the edits on screen (see <c>App.AttachShutdownFlush</c>).</summary>
-    internal void ShowCloseBlockedBySaveFailure() => SaveBlockedMessage = CloseBlockedMessage;
+    internal void ShowCloseBlockedBySaveFailure() =>
+        SaveBlockedMessage = !IsSaveFailed && EarlyRideTimeEditor.HoldsRefusedText ? CloseBlockedByErtMessage : CloseBlockedMessage;
 
     /// <summary>
     /// Phase 22D: when a count field loses focus, shows its valid value with thousands separators

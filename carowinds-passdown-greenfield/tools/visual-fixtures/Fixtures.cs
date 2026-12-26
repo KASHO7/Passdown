@@ -333,6 +333,8 @@ internal static partial class Fixtures
                     new SyncConflictSummary(SyncEntityType.AssociateDraft, "2026-10-17", "Passdown draft — Saturday, October 17, 2026", false, false, Guid.NewGuid(), 4, Now.AddMinutes(-30), Now.AddMinutes(-12), false),
                     new SyncConflictSummary(SyncEntityType.OperationalNote, Guid.NewGuid().ToString(), "Operational note — Synthetic: South Gate scanner #3 out of service", false, false, Guid.NewGuid(), 2, Now.AddHours(-2), Now.AddMinutes(-12), false),
                 ];
+                var draft = AssociateDraftPayload.CreateDefault() with { ProjectedAttendance = 38_500, OperationalNotes = ["Synthetic: open gate 2 at 5:30 PM"] };
+                conflicts.NextDraftDetail = new DraftConflictDetail(Today, draft, draft with { ProjectedAttendance = 41_000, PreSolds = 12_400, OperationalNotes = ["Synthetic: open gate 2 at 6:00 PM", "Synthetic: extra cart at gate 1"] }, false, false, conflicts.NextConflicts[0].RemoteDeviceId, Now.AddMinutes(-30), HasNewerRemoteActivity: true);
                 break;
             case SyncFixture.LongPath:
                 // Phase 35G: a deep synthetic folder path, to check that Settings wraps or trims it without overflow.

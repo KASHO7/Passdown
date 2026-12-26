@@ -27,6 +27,59 @@ public class SyncReconciliationTests
         Payload = EmptyPayload,
     };
 
+    private static Dictionary<Guid, int> Versions(params (Guid Device, int Revision)[] versions) => versions.ToDictionary(v => v.Device, v => v.Revision);
+
+    /// <summary>Phase 43S2: the held version, published here as 4 or received as the other computer's 4, against what the file includes. Unchanged content alone is no longer enough.</summary>
+    [Theory]
+    [InlineData(4, null, false)] // RC.16 wrote it: nobody knows what it was made from
+    [InlineData(4, 3, false)]
+    [InlineData(4, 4, true)]
+    [InlineData(4, 9, true)]
+    [InlineData(0, null, true)] // received from the same computer, which has moved on
+    public void Decide_Unchanged_IsReplacedOnlyByAFileThatIncludesTheHeldVersion(int publishedAs, int? included, bool isReplaced)
+    {
+        var state = SyncEntityState.CreateNew(SyncEntityType.AssociateDraft, "2026-09-09", Now) with
+        {
+            LocalRevision = 6, SyncedRevision = publishedAs, SyncedContentHash = "held", LastRemoteDeviceId = RemoteDeviceId, LastRemoteRevision = 4,
+        };
+        var includes = included is { } revision ? Versions((LocalDeviceId, revision)) : null;
+
+        var update = SyncReconciliation.Decide(LocalDeviceId, Envelope(RemoteDeviceId, 5) with { Includes = includes }, true, "held", state, "new");
+        var deletion = SyncReconciliation.Decide(LocalDeviceId, Envelope(RemoteDeviceId, 5, isDeleted: true) with { Includes = includes }, true, "held", state, "");
+
+        Assert.Equal(isReplaced ? SyncImportDecision.SafeRemoteUpdate : SyncImportDecision.Conflict, update);
+        Assert.Equal(isReplaced ? SyncImportDecision.RemoteDeletionSafeApply : SyncImportDecision.RemoteDeletionConflict, deletion);
+    }
+
+    [Fact]
+    public void Decide_WhileAConflictIsOpen_NothingIsAppliedUnderneathIt()
+    {
+        var state = SyncEntityState.CreateNew(SyncEntityType.AssociateDraft, "2026-09-09", Now) with
+        {
+            SyncedRevision = 4, SyncedContentHash = "held", ConflictState = SyncConflictState.Conflicting,
+        };
+        var envelope = Envelope(RemoteDeviceId, 5) with { Includes = Versions((LocalDeviceId, 4)) };
+
+        Assert.Equal(SyncImportDecision.Conflict, SyncReconciliation.Decide(LocalDeviceId, envelope, true, "held", state, "new"));
+    }
+
+    [Fact]
+    public void Stamp_NeverReusesANumber_AndListsEveryVersionItWasMadeFrom()
+    {
+        var third = Guid.Parse("33333333-3333-3333-3333-333333333333");
+        var state = SyncEntityState.CreateNew(SyncEntityType.AssociateDraft, "2026-09-09", Now) with
+        {
+            LocalRevision = 2, SyncedRevision = 2, LastRemoteDeviceId = RemoteDeviceId, LastRemoteRevision = 4,
+        };
+        var replaced = Envelope(RemoteDeviceId, 4) with { Includes = Versions((LocalDeviceId, 7), (third, 3)) };
+
+        var stamped = SyncVersions.Stamp(Envelope(LocalDeviceId, 0), state, replaced);
+
+        Assert.Equal(8, stamped.Revision);
+        Assert.Equal(Versions((LocalDeviceId, 8), (RemoteDeviceId, 4), (third, 3)), stamped.Includes);
+        Assert.Equal(1, SyncVersions.Stamp(Envelope(LocalDeviceId, 0), null, null).Revision);
+    }
+
     [Fact]
     public void Decide_SelfAuthoredEnvelope_IsIgnored()
     {
@@ -76,7 +129,7 @@ public class SyncReconciliationTests
         var state = SyncEntityState.CreateNew(SyncEntityType.AssociateDraft, "2026-09-09", Now) with
         {
             LocalRevision = 4,
-            SyncedRevision = 4,
+            SyncedRevision = 0, // received, not published here (Phase 43S2)
             SyncedContentHash = "baseHash",
             LastRemoteDeviceId = RemoteDeviceId,
             LastRemoteRevision = 4,
@@ -158,7 +211,7 @@ public class SyncReconciliationTests
             LastRemoteDeviceId = RemoteDeviceId,
             LastRemoteRevision = 4,
         };
-        var envelope = Envelope(otherRemoteDeviceId, revision: 1);
+        var envelope = Envelope(otherRemoteDeviceId, revision: 1) with { Includes = Versions((RemoteDeviceId, 4), (LocalDeviceId, 4)) }; // Phase 43S2: made from what is held here
 
         var decision = SyncReconciliation.Decide(LocalDeviceId, envelope, localEntityExists: true, "baseHash", state, remoteContentHash: "thirdDeviceHash");
 
@@ -205,7 +258,7 @@ public class SyncReconciliationTests
         var state = SyncEntityState.CreateNew(SyncEntityType.AssociateDraft, "2026-09-09", Now) with
         {
             LocalRevision = 4,
-            SyncedRevision = 4,
+            SyncedRevision = 0, // received, not published here (Phase 43S2)
             SyncedContentHash = "baseHash",
             LastRemoteDeviceId = RemoteDeviceId,
             LastRemoteRevision = 4,

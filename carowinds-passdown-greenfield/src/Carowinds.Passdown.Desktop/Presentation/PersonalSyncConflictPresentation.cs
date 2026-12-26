@@ -37,12 +37,24 @@ public sealed record ConflictDetailPresentation(
     IReadOnlyList<ConflictFieldComparison> Fields)
 {
     /// <summary>"This item was deleted on another device, but changed on this device." (spec §15) for a delete-vs-edit conflict; a neutral description otherwise.</summary>
-    public string Explanation => (IsRemoteDeletion, IsLocalDeletion) switch
+    public string Explanation => HasNoKnownDevice
+        ? "Another version of this item is waiting for your decision. It was saved or deleted in another window, or was already waiting when the sync folder was changed."
+        : (IsRemoteDeletion, IsLocalDeletion) switch
     {
         (true, _) => "This item was deleted on another device, but changed on this device.",
         (_, true) => "This item was deleted on this device, but changed on another device.",
         _ => "This item was changed on another device at the same time it was changed here.",
     };
+
+    /// <summary>The waiting version has no number of another computer: it was saved here, or waited there since another sync folder was used.</summary>
+    public bool HasNoKnownDevice { get; init; }
+
+    /// <summary>What each button does, above all to text that isn't part of the choice because it could not be saved.</summary>
+    public string ChoiceExplanation => (IsLocalDeletion ? "Keep This Device keeps it deleted and tells your other devices. " : "Keep This Device keeps the version saved on this computer and sends it to your other devices. ")
+        + (IsRemoteDeletion ? "Accept Deletion removes it on this computer too. "
+            : IsLocalDeletion ? "Use Other Device brings the other version to this computer. "
+            : "Use Other Device replaces the version saved on this computer. ")
+        + "Text that is not saved yet stays in its editor and is not part of either version.";
 
     public static ConflictDetailPresentation ForDraft(SyncConflictSummary summary, DraftConflictDetail detail) => new(
         SyncEntityType.AssociateDraft,
@@ -50,9 +62,12 @@ public sealed record ConflictDetailPresentation(
         summary.DisplayLabel,
         detail.IsRemoteDeletion,
         detail.IsLocalDeletion,
-        BuildRemoteActivityLabel(detail.RemoteModifiedUtc),
+        BuildRemoteActivityLabel(detail.RemoteModifiedUtc, detail.RemoteDeviceId),
         BuildNewerActivityNote(detail.HasNewerRemoteActivity),
-        detail.BuildFieldComparisons());
+        detail.BuildFieldComparisons())
+    {
+        HasNoKnownDevice = detail.RemoteDeviceId == Guid.Empty,
+    };
 
     public static ConflictDetailPresentation ForNote(SyncConflictSummary summary, NoteConflictDetail detail) => new(
         SyncEntityType.OperationalNote,
@@ -60,9 +75,12 @@ public sealed record ConflictDetailPresentation(
         summary.DisplayLabel,
         detail.IsRemoteDeletion,
         detail.IsLocalDeletion,
-        BuildRemoteActivityLabel(detail.RemoteModifiedUtc),
+        BuildRemoteActivityLabel(detail.RemoteModifiedUtc, detail.RemoteDeviceId),
         BuildNewerActivityNote(detail.HasNewerRemoteActivity),
-        detail.BuildFieldComparisons());
+        detail.BuildFieldComparisons())
+    {
+        HasNoKnownDevice = detail.RemoteDeviceId == Guid.Empty,
+    };
 
     /// <summary>Phase 31B: an Early Ride Time conflict — the rides compare order-independently and can be edited.</summary>
     public static ConflictDetailPresentation ForErt(SyncConflictSummary summary, ErtConflictDetail detail) => new(
@@ -71,11 +89,12 @@ public sealed record ConflictDetailPresentation(
         summary.DisplayLabel,
         detail.IsRemoteDeletion,
         detail.IsLocalDeletion,
-        BuildRemoteActivityLabel(detail.RemoteModifiedUtc),
+        BuildRemoteActivityLabel(detail.RemoteModifiedUtc, detail.RemoteDeviceId),
         BuildNewerActivityNote(detail.HasNewerRemoteActivity),
         detail.BuildFieldComparisons())
     {
         Ert = detail,
+        HasNoKnownDevice = detail.RemoteDeviceId == Guid.Empty,
     };
 
     /// <summary>Phase 31B: set for an Early Ride Time conflict, which offers "Merge or edit rides".</summary>
@@ -91,9 +110,9 @@ public sealed record ConflictDetailPresentation(
 
     public const string ErtEditHelpText = "Edit the final ride list (one ride per line). It starts as this device's rides followed by any rides only the other device has. Saving makes this the Early Ride Time on every device.";
 
-    private static string BuildRemoteActivityLabel(DateTimeOffset remoteModifiedUtc) =>
-        $"Changed on another device on {EasternTimestampFormat.DateAndTime(remoteModifiedUtc)}.";
+    private static string BuildRemoteActivityLabel(DateTimeOffset remoteModifiedUtc, Guid deviceId) =>
+        $"Changed {(deviceId == Guid.Empty ? string.Empty : "on another device ")}on {EasternTimestampFormat.DateAndTime(remoteModifiedUtc)}.";
 
     private static string? BuildNewerActivityNote(bool hasNewerRemoteActivity) =>
-        hasNewerRemoteActivity ? "The other device has changed this again since this conflict was detected. Resolve this conflict first; the newer change will be picked up on a later sync." : null;
+        hasNewerRemoteActivity ? "The other device has changed this again since. If you use its version, the newer change follows with the next sync. If you keep this device's version, the other device is asked which of the two to keep." : null;
 }

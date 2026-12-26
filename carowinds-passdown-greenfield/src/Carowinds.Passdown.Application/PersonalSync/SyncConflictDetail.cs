@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Carowinds.Passdown.Application.Associate;
 using Carowinds.Passdown.Application.OperationalNotes;
 using Carowinds.Passdown.Domain;
@@ -70,7 +71,7 @@ internal static class DraftConflictComparer
         string L(Func<AssociateDraftPayload, string> selector) => local is null ? LocalDeletedLabel : selector(local);
         string R(Func<AssociateDraftPayload, string> selector) => remote is null ? RemoteDeletedLabel : selector(remote);
 
-        return
+        List<ConflictFieldComparison> rows =
         [
             new ConflictFieldComparison("Manual Hours", L(FormatManualHours), R(FormatManualHours)),
             new ConflictFieldComparison("Private Buyout", L(FormatPrivateBuyout), R(FormatPrivateBuyout)),
@@ -79,12 +80,49 @@ internal static class DraftConflictComparer
             new ConflictFieldComparison("Projected Attendance", L(p => OperationalCount.Format(p.ProjectedAttendance, "—")), R(p => OperationalCount.Format(p.ProjectedAttendance, "—"))),
             new ConflictFieldComparison("Pre-Solds", L(p => OperationalCount.Format(p.PreSolds, "—")), R(p => OperationalCount.Format(p.PreSolds, "—"))),
             new ConflictFieldComparison("Daily Feature", L(FormatDailyFeature), R(FormatDailyFeature)),
+            new ConflictFieldComparison("Daily Notes", L(FormatDailyNotes), R(FormatDailyNotes)),
             new ConflictFieldComparison("Product Overrides", L(p => p.ProductOverrides.Count.ToString(PresentationCulture.UnitedStates)), R(p => p.ProductOverrides.Count.ToString(PresentationCulture.UnitedStates))),
             new ConflictFieldComparison("Custom Products", L(FormatCustomProducts), R(FormatCustomProducts)),
             new ConflictFieldComparison("Selected Operational Notes", L(FormatSelectedNotes), R(FormatSelectedNotes)),
             new ConflictFieldComparison("Shows", L(FormatShows), R(FormatShows)),
         ];
+
+        // The rows above only name or count these; without a word, two versions that differ nowhere else would look the same.
+        ConflictFieldComparison[] details =
+        [
+            new("Included Note Details", L(FormatNoteDetails), R(FormatNoteDetails)),
+            new("Show Details", L(FormatShowDetails), R(FormatShowDetails)),
+            new("Custom Product Notes", L(FormatCustomProductNotes), R(FormatCustomProductNotes)),
+        ];
+        rows.AddRange(details.Where(row => local is not null && remote is not null && row.Differs));
+        if (local is not null && remote is not null && (local.SectionSelection != remote.SectionSelection || !SameProducts(local, remote)))
+        {
+            rows.Add(new ConflictFieldComparison("Product and Section Choices", "As chosen here", "Different"));
+        }
+
+        if (local is not null && remote is not null && !rows.Exists(row => row.Differs) && JsonSerializer.Serialize(local) != JsonSerializer.Serialize(remote))
+        {
+            rows.Add(new ConflictFieldComparison("Other Details", "As saved here", "Only values that are switched off, or the time something was selected, are different"));
+        }
+
+        return rows;
     }
+
+    private static bool SameProducts(AssociateDraftPayload local, AssociateDraftPayload remote) =>
+        local.ProductOverrides.Count == remote.ProductOverrides.Count
+        && local.ProductOverrides.All(product => remote.ProductOverrides.TryGetValue(product.Key, out var other) && other == product.Value)
+        && local.CustomProducts.SequenceEqual(remote.CustomProducts);
+
+    private static string FormatNoteDetails(AssociateDraftPayload p) => p.SelectedOperationalNotes.Count == 0 ? "None" : string.Join("; ", p.SelectedOperationalNotes.Select(n =>
+        string.Create(PresentationCulture.UnitedStates, $"{n.Title}: {n.Body ?? "no text"} ({n.Category}, {n.Priority}, {n.EffectiveFrom:M/d/yyyy} – {(n.EffectiveThrough is { } end ? end.ToString("M/d/yyyy", PresentationCulture.UnitedStates) : "open")})")));
+
+    private static string FormatShowDetails(AssociateDraftPayload p) => p.Shows is not { SelectedShows.Count: > 0 } shows ? "None" : string.Join("; ", shows.SelectedShows.Select(s =>
+        $"{s.Name}: {string.Join(", ", s.Times.Select(t => t.ToString("h:mm tt", PresentationCulture.UnitedStates)))}{(s.Venue is null ? "" : $" ({s.Venue})")}"));
+
+    private static string FormatCustomProductNotes(AssociateDraftPayload p) => p.CustomProducts.All(c => string.IsNullOrEmpty(c.Notes)) ? "None"
+        : string.Join("; ", p.CustomProducts.Select(c => $"{c.DisplayName}: {c.Notes}"));
+
+    private static string FormatDailyNotes(AssociateDraftPayload p) => p.OperationalNotes.Count == 0 ? "None" : string.Join("; ", p.OperationalNotes);
 
     private static string FormatManualHours(AssociateDraftPayload p) => p.ManualHoursOverride.Enabled
         ? string.Create(PresentationCulture.UnitedStates, $"{p.ManualHoursOverride.OpeningTime:h\\:mm tt} – {p.ManualHoursOverride.ClosingTime:h\\:mm tt}")
@@ -177,6 +215,15 @@ public sealed record ConflictResolutionResult(ConflictResolutionOutcome Outcome,
     public static ConflictResolutionResult NoConflictFound() => new(ConflictResolutionOutcome.NoConflictFound, "No unresolved conflict was found for this item — it may already be resolved.");
 
     public static ConflictResolutionResult ExportUnavailable() => new(ConflictResolutionOutcome.ExportUnavailable, "The sync folder is unavailable right now. Nothing was lost — try again once it's reachable.");
+
+    /// <summary>Another sync folder was chosen and nothing has been compared with it yet.</summary>
+    public static ConflictResolutionResult SyncFirst() => new(ConflictResolutionOutcome.ExportUnavailable, "The sync folder was changed. Nothing was decided. Choose Sync Now first, then decide again.");
+
+    /// <summary>Sync was switched off, or another folder chosen, while the decision was on its way.</summary>
+    public static ConflictResolutionResult SettingsChanged() => new(ConflictResolutionOutcome.ExportUnavailable, "The sync settings were changed or could not be read. Nothing was decided. Check them, sync, and decide again.");
+
+    /// <summary>Phase 43S2: the folder is there, but its file must not be replaced.</summary>
+    public static ConflictResolutionResult FileNotReplaceable() => new(ConflictResolutionOutcome.ExportUnavailable, "The file in the sync folder can't be read right now, or is from a newer version of the app, so it was not replaced. Nothing was lost.");
 
     public static ConflictResolutionResult WrongActionForConflict(string message) => new(ConflictResolutionOutcome.WrongActionForConflict, message);
 }

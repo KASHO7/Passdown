@@ -35,6 +35,13 @@ public sealed class SyncFolderValidator : ISyncFolderValidator
                 "This folder can't be inside the app's local data folder — that folder holds the live database and must never be synced. Choose a different folder."));
         }
 
+        // Phase 43S3: a folder that is gone (unlinked, moved, a drive that isn't there) is never made anew. Edits would go into a folder
+        // nobody shares, and it would look like another sync folder to Placement Sync and, once the real one is back, to this computer.
+        if (!Directory.Exists(fullPath))
+        {
+            return Task.FromResult(SyncFolderValidationResult.Unavailable("This folder is not available right now."));
+        }
+
         try
         {
             var syncFolder = SyncPathService.GetSyncFolderPath(fullPath);

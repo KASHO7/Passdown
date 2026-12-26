@@ -66,6 +66,7 @@ public sealed class OpenEditorSyncProtectionTests : IDisposable
 
     private Device CreateDevice(string name, Guid deviceId)
     {
+        Directory.CreateDirectory(SharedFolder);
         var clock = new FakeClock(Now);
         var db = new SqliteConnectionFactory(Path.Combine(_root, $"{name}.db"));
         new MigrationRunner(db,
@@ -614,7 +615,7 @@ public sealed class OpenEditorSyncProtectionTests : IDisposable
         public TaskCompletionSource? Reached { get; set; }
         public TaskCompletionSource? Finish { get; set; }
 
-        public async Task<OfficialPriceHistorySyncResult> RunAsync(string selectedRootPath, Guid deviceId, DateTimeOffset nowUtc, CancellationToken cancellationToken = default)
+        public async Task<OfficialPriceHistorySyncResult> RunAsync(string selectedRootPath, Guid deviceId, DateTimeOffset nowUtc, Func<CancellationToken, Task<IDisposable>>? beforeTransfer = null, CancellationToken cancellationToken = default)
         {
             if (Reached is { } reached)
             {

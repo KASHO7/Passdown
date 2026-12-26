@@ -12,7 +12,7 @@ public enum SyncImportDecision
     /// <summary>Local content already matches the remote content byte-for-byte after canonicalization — nothing to apply, just record that both sides agree.</summary>
     Converged,
 
-    /// <summary>Local content has not diverged from the last confirmed-shared state — safe to replace it with the remote update.</summary>
+    /// <summary>Local content has not diverged from the last confirmed-shared state, and the remote version includes that state (<see cref="SyncVersions"/>) — safe to replace it with the remote update.</summary>
     SafeRemoteUpdate,
 
     /// <summary>Local content differs from both the remote content and the last confirmed-shared state — a genuine concurrent edit. Never applied automatically.</summary>
@@ -111,9 +111,10 @@ public static class SyncReconciliation
         if (envelope.IsDeleted)
         {
             var lastSyncedHashForDeletion = state?.SyncedContentHash;
-            if (lastSyncedHashForDeletion is not null && string.Equals(localContentHash, lastSyncedHashForDeletion, StringComparison.Ordinal))
+            if (lastSyncedHashForDeletion is not null && string.Equals(localContentHash, lastSyncedHashForDeletion, StringComparison.Ordinal)
+                && MayReplaceHeldVersion())
             {
-                // Local hasn't diverged since the last confirmed-shared state — safe to delete (§14 SAFE case).
+                // Local hasn't diverged since the last confirmed-shared state, and the deletion was made with it — safe to delete (§14 SAFE case).
                 return SyncImportDecision.RemoteDeletionSafeApply;
             }
 
@@ -135,15 +136,20 @@ public static class SyncReconciliation
         }
 
         var lastSyncedHash = state?.SyncedContentHash;
-        if (lastSyncedHash is not null && string.Equals(localContentHash, lastSyncedHash, StringComparison.Ordinal))
+        if (lastSyncedHash is not null && string.Equals(localContentHash, lastSyncedHash, StringComparison.Ordinal) && MayReplaceHeldVersion())
         {
-            // Local hasn't changed since the last confirmed-shared state — the remote side moved, we didn't.
+            // Local hasn't changed since the last confirmed-shared state, and the remote version was made from it.
             return SyncImportDecision.SafeRemoteUpdate;
         }
 
         // Either this is the very first contact between these two copies (no shared baseline) and they
         // differ, or local diverged from the last shared baseline while the remote also changed —
-        // either way, a genuine concurrent edit. Never resolved automatically.
+        // or both sides published their own edit without knowing the other's (Phase 43S2) — either way,
+        // a genuine concurrent edit. Never resolved automatically.
         return SyncImportDecision.Conflict;
+
+        // An open conflict waits for its decision: a further file is only noted (§10), never applied underneath it.
+        bool MayReplaceHeldVersion() =>
+            state!.ConflictState == SyncConflictState.None && SyncVersions.IncludesHeldVersion(envelope, localDeviceId, state);
     }
 }

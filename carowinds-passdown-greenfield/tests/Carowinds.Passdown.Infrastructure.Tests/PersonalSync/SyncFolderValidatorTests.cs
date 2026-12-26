@@ -33,10 +33,22 @@ public class SyncFolderValidatorTests : IDisposable
     [Fact]
     public async Task ValidateAsync_NewFolder_CreatesOwnedSubfolder_AndReturnsValid()
     {
+        Directory.CreateDirectory(_directory);
+
         var result = await _validator.ValidateAsync(_directory);
 
         Assert.Equal(SyncFolderValidationOutcome.Valid, result.Outcome);
         Assert.True(Directory.Exists(SyncPathService.GetSyncFolderPath(_directory)));
+    }
+
+    /// <summary>Phase 43S3: a folder that is gone may come back; a new one in its place would be shared with nobody.</summary>
+    [Fact]
+    public async Task ValidateAsync_MissingFolder_IsUnavailable_AndIsNotCreated()
+    {
+        var result = await _validator.ValidateAsync(_directory);
+
+        Assert.Equal(SyncFolderValidationOutcome.Unavailable, result.Outcome);
+        Assert.False(Directory.Exists(_directory));
     }
 
     [Fact]

@@ -48,6 +48,27 @@ public class SyncConflictDetailCultureTests
         Assert.Equal("Souvenir Cup ($54.99)", rows["Custom Products"]);
     }
 
+    /// <summary>Versions that differ only in typed notes, in one price or in one section must not look the same.</summary>
+    [Fact]
+    public void DraftComparison_ShowsEveryKindOfDifference()
+    {
+        var here = AssociateDraftPayload.CreateDefault() with { ProductOverrides = new Dictionary<string, ProductDraftOverride> { ["a"] = new(true, 1m) } };
+        Assert.DoesNotContain(Rows(here), row => row.Differs);
+        Assert.Equal("Gate 2 opens at 5:30", Assert.Single(Rows(here with { OperationalNotes = ["Gate 2 opens at 5:30"] }), row => row.Differs).RemoteValue);
+        Assert.Single(Rows(here with { ProductOverrides = new Dictionary<string, ProductDraftOverride> { ["a"] = new(true, 2m) } }), row => row.Differs);
+        Assert.Single(Rows(here with { SectionSelection = here.SectionSelection with { IncludeFastLane = !here.SectionSelection.IncludeFastLane } }), row => row.Differs);
+
+        var note = new AssociateOperationalNoteSelection(Guid.NewGuid(), "Gate", "one", default, default, new DateOnly(2026, 9, 19), null, default);
+        here = here with { SelectedOperationalNotes = [note], Shows = new(true, [new("s", "Show", null, [new TimeOnly(14, 0)], default)]) };
+        Assert.Contains("two", Assert.Single(Rows(here with { SelectedOperationalNotes = [note with { Body = "two" }] }), row => row.Differs).RemoteValue, StringComparison.Ordinal);
+        Assert.Contains("3:00 PM", Assert.Single(Rows(here with { Shows = new(true, [new("s", "Show", null, [new TimeOnly(15, 0)], default)]) }), row => row.Differs).RemoteValue, StringComparison.Ordinal);
+
+        Assert.Equal("Other Details", Assert.Single(Rows(here with { SelectedOperationalNotes = [note with { SelectedAtUtc = DateTimeOffset.UnixEpoch }] }), row => row.Differs).Label);
+
+        IReadOnlyList<ConflictFieldComparison> Rows(AssociateDraftPayload there) =>
+            new DraftConflictDetail(new DateOnly(2026, 9, 19), here, there, false, false, Guid.NewGuid(), DateTimeOffset.UtcNow, false).BuildFieldComparisons();
+    }
+
     [Theory]
     [MemberData(nameof(Cultures))]
     public void NoteComparison_EffectiveDates_AreEnUs(string culture)

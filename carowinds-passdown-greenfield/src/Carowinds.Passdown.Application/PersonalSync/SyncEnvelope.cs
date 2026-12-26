@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Carowinds.Passdown.Application.PersonalSync;
 
@@ -52,4 +53,11 @@ public sealed record SyncEnvelope
 
     /// <summary>Present only for <see cref="SyncEntityType.FinalizedPassdown"/> — reuses <c>FinalizedPassdownSnapshotSerializer.ComputeContentHash</c>, not a new hash scheme.</summary>
     public string? ContentHash { get; init; }
+
+    /// <summary>
+    /// Phase 43S2: for each computer, the highest <see cref="Revision"/> this version was made from (<see cref="SyncVersions"/>). Drafts, notes and
+    /// Early Ride Time only. Optional, so <see cref="SyncSchemaVersion"/> stays 1: RC.16 and earlier ignore it and write files without it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<Guid, int>? Includes { get; init; }
 }

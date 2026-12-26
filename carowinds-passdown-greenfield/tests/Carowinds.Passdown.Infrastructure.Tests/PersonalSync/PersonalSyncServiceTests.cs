@@ -26,7 +26,7 @@ namespace Carowinds.Passdown.Infrastructure.Tests.PersonalSync;
 /// </summary>
 public class PersonalSyncServiceTests : IDisposable
 {
-    private readonly string _sharedRoot = Path.Combine(Path.GetTempPath(), $"carowinds-passdown-sync-shared-{Guid.NewGuid():N}");
+    private readonly string _sharedRoot = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"carowinds-passdown-sync-shared-{Guid.NewGuid():N}")).FullName;
     private readonly string _tempDataRoot = Path.Combine(Path.GetTempPath(), $"carowinds-passdown-sync-devices-{Guid.NewGuid():N}");
     private static readonly Guid DeviceAId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private static readonly Guid DeviceBId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
@@ -126,7 +126,7 @@ public class PersonalSyncServiceTests : IDisposable
     private static async Task SaveAndMarkAsync(TestDevice device, DateOnly date, AssociateDraft record)
     {
         await device.Drafts.SaveAsync(record);
-        await device.Tracker.MarkLocalChangeAsync(SyncEntityType.AssociateDraft, SyncEntityIdentity.ForDraft(date));
+        await device.Tracker.MarkLocalChangeAsync(SyncEntityType.AssociateDraft, SyncEntityIdentity.ForDraft(date), unitOfWork: null);
     }
 
     /// <summary>
@@ -139,13 +139,13 @@ public class PersonalSyncServiceTests : IDisposable
     private static async Task DeleteDraftAsync(TestDevice device, DateOnly date)
     {
         await device.Drafts.DeleteAsync(date);
-        await device.Tracker.MarkLocalChangeAsync(SyncEntityType.AssociateDraft, SyncEntityIdentity.ForDraft(date));
+        await device.Tracker.MarkLocalChangeAsync(SyncEntityType.AssociateDraft, SyncEntityIdentity.ForDraft(date), unitOfWork: null);
     }
 
     private static async Task DeleteNoteAsync(TestDevice device, Guid noteId)
     {
         await device.NoteRepository.DeleteAsync(noteId);
-        await device.Tracker.MarkLocalChangeAsync(SyncEntityType.OperationalNote, SyncEntityIdentity.ForNote(noteId));
+        await device.Tracker.MarkLocalChangeAsync(SyncEntityType.OperationalNote, SyncEntityIdentity.ForNote(noteId), unitOfWork: null);
     }
 
     /// <summary>
@@ -414,7 +414,7 @@ public class PersonalSyncServiceTests : IDisposable
         var result = await sync.RunAsync();
 
         Assert.Equal(PersonalSyncOutcome.Disabled, result.Outcome);
-        Assert.False(Directory.Exists(_sharedRoot));
+        Assert.Empty(Directory.GetFileSystemEntries(_sharedRoot));
     }
 
     [Fact]
@@ -1467,7 +1467,7 @@ public class PersonalSyncServiceTests : IDisposable
     [Fact]
     public async Task RunAsync_SwitchingToADifferentEmptyFolder_ReExportsAlreadySyncedRecords_InsteadOfSkippingThem()
     {
-        var otherRoot = Path.Combine(_tempDataRoot, $"other-folder-{Guid.NewGuid():N}");
+        var otherRoot = Directory.CreateDirectory(Path.Combine(_tempDataRoot, $"other-folder-{Guid.NewGuid():N}")).FullName;
         var device = CreateDevice("solo", DeviceAId, new FakeClock(BaseNow));
 
         await SaveDraftAsync(device, OperatingDate, AssociateDraftPayload.CreateDefault());
@@ -1494,7 +1494,7 @@ public class PersonalSyncServiceTests : IDisposable
     [Fact]
     public async Task RunAsync_SwitchingBackToTheOriginalFolder_ReconcilesSafely_AndOriginalFolderStillHasTheRecord()
     {
-        var otherRoot = Path.Combine(_tempDataRoot, $"other-folder-{Guid.NewGuid():N}");
+        var otherRoot = Directory.CreateDirectory(Path.Combine(_tempDataRoot, $"other-folder-{Guid.NewGuid():N}")).FullName;
         var device = CreateDevice("solo", DeviceAId, new FakeClock(BaseNow));
 
         await SaveDraftAsync(device, OperatingDate, AssociateDraftPayload.CreateDefault());

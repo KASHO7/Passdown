@@ -27,7 +27,8 @@ public sealed class PersonalSyncConflictResolutionService(
     IClock clock,
     IMonthlyErtRepository monthlyErtRepository,
     IErtDateOverrideRepository ertDateOverrideRepository,
-    ISyncLocalChangeNotifier? changeNotifier = null) : IPersonalSyncConflictResolutionService
+    ISyncLocalChangeNotifier? changeNotifier = null,
+    SyncTransferGate? transferGate = null) : IPersonalSyncConflictResolutionService
 {
     private static readonly JsonSerializerOptions DraftPayloadWriteOptions = new();
 
@@ -201,11 +202,14 @@ public sealed class PersonalSyncConflictResolutionService(
             return ConflictResolutionResult.ExportUnavailable();
         }
 
+        if (snapshot.IsOtherFolderThanLastSynced)
+        {
+            return ConflictResolutionResult.SyncFirst();
+        }
+
         var root = snapshot.SyncRootPath!;
         var deviceId = deviceIdProvider.GetOrCreateDeviceId();
         var now = clock.UtcNow;
-        var state = await stateRepository.GetAsync(entityType, entityId, cancellationToken).ConfigureAwait(false);
-        var newRevision = (state?.LocalRevision ?? 1) + 1;
 
         if (entityType == SyncEntityType.AssociateDraft)
         {
@@ -224,7 +228,7 @@ public sealed class PersonalSyncConflictResolutionService(
                     EntityType = entityType,
                     EntityId = entityId,
                     DeviceId = deviceId,
-                    Revision = newRevision,
+                    Revision = 0, // numbered when it is published
                     ModifiedUtc = now,
                     IsDeleted = false,
                     PayloadSchemaVersion = local.SchemaVersion,
@@ -240,7 +244,7 @@ public sealed class PersonalSyncConflictResolutionService(
                     EntityType = entityType,
                     EntityId = entityId,
                     DeviceId = deviceId,
-                    Revision = newRevision,
+                    Revision = 0, // numbered when it is published
                     ModifiedUtc = now,
                     IsDeleted = true,
                     PayloadSchemaVersion = AssociateDraftPayload.CurrentSchemaVersion,
@@ -248,29 +252,7 @@ public sealed class PersonalSyncConflictResolutionService(
                 };
             }
 
-            if (!await TryExportAsync(SyncPathService.GetDraftFilePath(root, operatingDate), envelope, cancellationToken).ConfigureAwait(false))
-            {
-                return ConflictResolutionResult.ExportUnavailable();
-            }
-
-            await using var unitOfWork = await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false);
-            await stateRepository.UpsertAsync(
-                (state ?? SyncEntityState.CreateNew(entityType, entityId, now)) with
-                {
-                    LocalRevision = newRevision,
-                    SyncedRevision = newRevision,
-                    SyncedContentHash = newHash,
-                    ConflictState = SyncConflictState.None,
-                    ConflictRemoteDeviceId = null,
-                    ConflictRemoteRevision = null,
-                    ConflictRemoteContentHash = null,
-                    ConflictDetectedAtUtc = null,
-                    UpdatedAtUtc = now,
-                },
-                unitOfWork, cancellationToken).ConfigureAwait(false);
-            await conflictRepository.DeleteAsync(entityType, entityId, unitOfWork, cancellationToken).ConfigureAwait(false);
-            await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
-            return ConflictResolutionResult.Resolved();
+            return await PublishDecisionAsync(root, SyncPathService.GetDraftFilePath(root, operatingDate), envelope, newHash, conflict, saveLocal: null, now, cancellationToken).ConfigureAwait(false);
         }
         else if (entityType == SyncEntityType.OperationalNote)
         {
@@ -289,7 +271,7 @@ public sealed class PersonalSyncConflictResolutionService(
                     EntityType = entityType,
                     EntityId = entityId,
                     DeviceId = deviceId,
-                    Revision = newRevision,
+                    Revision = 0, // numbered when it is published
                     ModifiedUtc = now,
                     IsDeleted = false,
                     PayloadSchemaVersion = OperationalNoteSyncPayload.CurrentSchemaVersion,
@@ -305,7 +287,7 @@ public sealed class PersonalSyncConflictResolutionService(
                     EntityType = entityType,
                     EntityId = entityId,
                     DeviceId = deviceId,
-                    Revision = newRevision,
+                    Revision = 0, // numbered when it is published
                     ModifiedUtc = now,
                     IsDeleted = true,
                     PayloadSchemaVersion = OperationalNoteSyncPayload.CurrentSchemaVersion,
@@ -313,29 +295,7 @@ public sealed class PersonalSyncConflictResolutionService(
                 };
             }
 
-            if (!await TryExportAsync(SyncPathService.GetOperationalNoteFilePath(root, noteId), envelope, cancellationToken).ConfigureAwait(false))
-            {
-                return ConflictResolutionResult.ExportUnavailable();
-            }
-
-            await using var unitOfWork = await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false);
-            await stateRepository.UpsertAsync(
-                (state ?? SyncEntityState.CreateNew(entityType, entityId, now)) with
-                {
-                    LocalRevision = newRevision,
-                    SyncedRevision = newRevision,
-                    SyncedContentHash = newHash,
-                    ConflictState = SyncConflictState.None,
-                    ConflictRemoteDeviceId = null,
-                    ConflictRemoteRevision = null,
-                    ConflictRemoteContentHash = null,
-                    ConflictDetectedAtUtc = null,
-                    UpdatedAtUtc = now,
-                },
-                unitOfWork, cancellationToken).ConfigureAwait(false);
-            await conflictRepository.DeleteAsync(entityType, entityId, unitOfWork, cancellationToken).ConfigureAwait(false);
-            await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
-            return ConflictResolutionResult.Resolved();
+            return await PublishDecisionAsync(root, SyncPathService.GetOperationalNoteFilePath(root, noteId), envelope, newHash, conflict, saveLocal: null, now, cancellationToken).ConfigureAwait(false);
         }
         else if (entityType == SyncEntityType.MonthlyErt)
         {
@@ -354,7 +314,7 @@ public sealed class PersonalSyncConflictResolutionService(
                     EntityType = entityType,
                     EntityId = entityId,
                     DeviceId = deviceId,
-                    Revision = newRevision,
+                    Revision = 0, // numbered when it is published
                     ModifiedUtc = now,
                     IsDeleted = false,
                     PayloadSchemaVersion = MonthlyErtSyncPayload.CurrentSchemaVersion,
@@ -370,7 +330,7 @@ public sealed class PersonalSyncConflictResolutionService(
                     EntityType = entityType,
                     EntityId = entityId,
                     DeviceId = deviceId,
-                    Revision = newRevision,
+                    Revision = 0, // numbered when it is published
                     ModifiedUtc = now,
                     IsDeleted = true,
                     PayloadSchemaVersion = MonthlyErtSyncPayload.CurrentSchemaVersion,
@@ -378,29 +338,7 @@ public sealed class PersonalSyncConflictResolutionService(
                 };
             }
 
-            if (!await TryExportAsync(SyncPathService.GetMonthlyErtFilePath(root, year, month), envelope, cancellationToken).ConfigureAwait(false))
-            {
-                return ConflictResolutionResult.ExportUnavailable();
-            }
-
-            await using var unitOfWork = await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false);
-            await stateRepository.UpsertAsync(
-                (state ?? SyncEntityState.CreateNew(entityType, entityId, now)) with
-                {
-                    LocalRevision = newRevision,
-                    SyncedRevision = newRevision,
-                    SyncedContentHash = newHash,
-                    ConflictState = SyncConflictState.None,
-                    ConflictRemoteDeviceId = null,
-                    ConflictRemoteRevision = null,
-                    ConflictRemoteContentHash = null,
-                    ConflictDetectedAtUtc = null,
-                    UpdatedAtUtc = now,
-                },
-                unitOfWork, cancellationToken).ConfigureAwait(false);
-            await conflictRepository.DeleteAsync(entityType, entityId, unitOfWork, cancellationToken).ConfigureAwait(false);
-            await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
-            return ConflictResolutionResult.Resolved();
+            return await PublishDecisionAsync(root, SyncPathService.GetMonthlyErtFilePath(root, year, month), envelope, newHash, conflict, saveLocal: null, now, cancellationToken).ConfigureAwait(false);
         }
         else // ErtDateOverride
         {
@@ -419,7 +357,7 @@ public sealed class PersonalSyncConflictResolutionService(
                     EntityType = entityType,
                     EntityId = entityId,
                     DeviceId = deviceId,
-                    Revision = newRevision,
+                    Revision = 0, // numbered when it is published
                     ModifiedUtc = now,
                     IsDeleted = false,
                     PayloadSchemaVersion = ErtDateOverrideSyncPayload.CurrentSchemaVersion,
@@ -435,7 +373,7 @@ public sealed class PersonalSyncConflictResolutionService(
                     EntityType = entityType,
                     EntityId = entityId,
                     DeviceId = deviceId,
-                    Revision = newRevision,
+                    Revision = 0, // numbered when it is published
                     ModifiedUtc = now,
                     IsDeleted = true,
                     PayloadSchemaVersion = ErtDateOverrideSyncPayload.CurrentSchemaVersion,
@@ -443,29 +381,7 @@ public sealed class PersonalSyncConflictResolutionService(
                 };
             }
 
-            if (!await TryExportAsync(SyncPathService.GetErtDateOverrideFilePath(root, operatingDate), envelope, cancellationToken).ConfigureAwait(false))
-            {
-                return ConflictResolutionResult.ExportUnavailable();
-            }
-
-            await using var unitOfWork = await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false);
-            await stateRepository.UpsertAsync(
-                (state ?? SyncEntityState.CreateNew(entityType, entityId, now)) with
-                {
-                    LocalRevision = newRevision,
-                    SyncedRevision = newRevision,
-                    SyncedContentHash = newHash,
-                    ConflictState = SyncConflictState.None,
-                    ConflictRemoteDeviceId = null,
-                    ConflictRemoteRevision = null,
-                    ConflictRemoteContentHash = null,
-                    ConflictDetectedAtUtc = null,
-                    UpdatedAtUtc = now,
-                },
-                unitOfWork, cancellationToken).ConfigureAwait(false);
-            await conflictRepository.DeleteAsync(entityType, entityId, unitOfWork, cancellationToken).ConfigureAwait(false);
-            await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
-            return ConflictResolutionResult.Resolved();
+            return await PublishDecisionAsync(root, SyncPathService.GetErtDateOverrideFilePath(root, operatingDate), envelope, newHash, conflict, saveLocal: null, now, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -489,10 +405,13 @@ public sealed class PersonalSyncConflictResolutionService(
         }
 
         var now = clock.UtcNow;
-        var state = await stateRepository.GetAsync(entityType, entityId, cancellationToken).ConfigureAwait(false);
-        var newRevision = (state?.LocalRevision ?? 1) + 1;
-
         await using var unitOfWork = await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false);
+        if (!await IsStillWaitingAsync(conflict, cancellationToken).ConfigureAwait(false))
+        {
+            return ConflictResolutionResult.NoConflictFound(); // decided in the meantime
+        }
+
+        var state = await stateRepository.GetAsync(entityType, entityId, cancellationToken).ConfigureAwait(false);
 
         if (entityType == SyncEntityType.AssociateDraft)
         {
@@ -527,20 +446,7 @@ public sealed class PersonalSyncConflictResolutionService(
         }
 
         await stateRepository.UpsertAsync(
-            (state ?? SyncEntityState.CreateNew(entityType, entityId, now)) with
-            {
-                LocalRevision = newRevision,
-                SyncedRevision = newRevision,
-                SyncedContentHash = conflict.RemoteContentHash,
-                LastRemoteDeviceId = conflict.RemoteDeviceId,
-                LastRemoteRevision = conflict.RemoteRevision,
-                ConflictState = SyncConflictState.None,
-                ConflictRemoteDeviceId = null,
-                ConflictRemoteRevision = null,
-                ConflictRemoteContentHash = null,
-                ConflictDetectedAtUtc = null,
-                UpdatedAtUtc = now,
-            },
+            TakenOver(state, conflict, conflict.RemoteContentHash, now),
             unitOfWork, cancellationToken).ConfigureAwait(false);
         await conflictRepository.DeleteAsync(entityType, entityId, unitOfWork, cancellationToken).ConfigureAwait(false);
         await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -572,10 +478,13 @@ public sealed class PersonalSyncConflictResolutionService(
         }
 
         var now = clock.UtcNow;
-        var state = await stateRepository.GetAsync(entityType, entityId, cancellationToken).ConfigureAwait(false);
-        var newRevision = (state?.LocalRevision ?? 1) + 1;
-
         await using var unitOfWork = await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false);
+        if (!await IsStillWaitingAsync(conflict, cancellationToken).ConfigureAwait(false))
+        {
+            return ConflictResolutionResult.NoConflictFound(); // decided in the meantime
+        }
+
+        var state = await stateRepository.GetAsync(entityType, entityId, cancellationToken).ConfigureAwait(false);
 
         if (entityType == SyncEntityType.AssociateDraft)
         {
@@ -599,20 +508,7 @@ public sealed class PersonalSyncConflictResolutionService(
         }
 
         await stateRepository.UpsertAsync(
-            (state ?? SyncEntityState.CreateNew(entityType, entityId, now)) with
-            {
-                LocalRevision = newRevision,
-                SyncedRevision = newRevision,
-                SyncedContentHash = SyncContentHash.TombstoneMarker,
-                LastRemoteDeviceId = conflict.RemoteDeviceId,
-                LastRemoteRevision = conflict.RemoteRevision,
-                ConflictState = SyncConflictState.None,
-                ConflictRemoteDeviceId = null,
-                ConflictRemoteRevision = null,
-                ConflictRemoteContentHash = null,
-                ConflictDetectedAtUtc = null,
-                UpdatedAtUtc = now,
-            },
+            TakenOver(state, conflict, SyncContentHash.TombstoneMarker, now),
             unitOfWork, cancellationToken).ConfigureAwait(false);
         await conflictRepository.DeleteAsync(entityType, entityId, unitOfWork, cancellationToken).ConfigureAwait(false);
         await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -689,11 +585,14 @@ public sealed class PersonalSyncConflictResolutionService(
             return ConflictResolutionResult.ExportUnavailable();
         }
 
+        if (snapshot.IsOtherFolderThanLastSynced)
+        {
+            return ConflictResolutionResult.SyncFirst();
+        }
+
         var root = snapshot.SyncRootPath!;
         var deviceId = deviceIdProvider.GetOrCreateDeviceId();
         var now = clock.UtcNow;
-        var state = await stateRepository.GetAsync(entityType, entityId, cancellationToken).ConfigureAwait(false);
-        var newRevision = (state?.LocalRevision ?? 1) + 1;
 
         string newHash;
         SyncEnvelope envelope;
@@ -705,7 +604,7 @@ public sealed class PersonalSyncConflictResolutionService(
             var configuration = new MonthlyErtConfiguration(year, month, baseSide.State, baseSide.StartTime, rides, baseSide.Note, now);
             var payload = MonthlyErtSyncPayload.FromDomain(configuration);
             newHash = SyncContentHash.ComputeMonthlyErtHash(payload);
-            envelope = ErtEnvelope(entityType, entityId, deviceId, newRevision, now, MonthlyErtSyncPayload.CurrentSchemaVersion,
+            envelope = ErtEnvelope(entityType, entityId, deviceId, now, MonthlyErtSyncPayload.CurrentSchemaVersion,
                 JsonSerializer.SerializeToElement(payload, MonthlyErtSyncPayloadSerializer.Options));
             path = SyncPathService.GetMonthlyErtFilePath(root, year, month);
             saveLocal = unitOfWork => monthlyErtRepository.UpsertAsync(configuration, unitOfWork, cancellationToken);
@@ -716,45 +615,20 @@ public sealed class PersonalSyncConflictResolutionService(
             var dateOverride = new ErtDateOverride(operatingDate, baseSide.State, baseSide.StartTime, rides, baseSide.Note, now);
             var payload = ErtDateOverrideSyncPayload.FromDomain(dateOverride);
             newHash = SyncContentHash.ComputeErtDateOverrideHash(payload);
-            envelope = ErtEnvelope(entityType, entityId, deviceId, newRevision, now, ErtDateOverrideSyncPayload.CurrentSchemaVersion,
+            envelope = ErtEnvelope(entityType, entityId, deviceId, now, ErtDateOverrideSyncPayload.CurrentSchemaVersion,
                 JsonSerializer.SerializeToElement(payload, ErtDateOverrideSyncPayloadSerializer.Options));
             path = SyncPathService.GetErtDateOverrideFilePath(root, operatingDate);
             saveLocal = unitOfWork => ertDateOverrideRepository.UpsertAsync(dateOverride, unitOfWork, cancellationToken);
         }
 
-        // Export first: if the folder is unavailable nothing changes. If the app stops after the export but
-        // before the commit, the conflict and local data are still exactly as before and the same edit can
-        // simply be applied again (our own exported file is ignored on the next scan).
-        if (!await TryExportAsync(path, envelope, cancellationToken).ConfigureAwait(false))
+        // If the folder is unavailable nothing changes; the edit, the decision and the file belong together.
+        var result = await PublishDecisionAsync(root, path, envelope, newHash, conflict, saveLocal, now, cancellationToken).ConfigureAwait(false);
+        if (result.Outcome == ConflictResolutionOutcome.Resolved)
         {
-            return ConflictResolutionResult.ExportUnavailable();
+            changeNotifier?.Publish([new SyncEntityKey(entityType, entityId)]);
         }
 
-        await using (var unitOfWork = await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false))
-        {
-            await saveLocal(unitOfWork).ConfigureAwait(false);
-            await stateRepository.UpsertAsync(
-                (state ?? SyncEntityState.CreateNew(entityType, entityId, now)) with
-                {
-                    LocalRevision = newRevision,
-                    SyncedRevision = newRevision,
-                    SyncedContentHash = newHash,
-                    LastRemoteDeviceId = conflict.RemoteDeviceId,
-                    LastRemoteRevision = conflict.RemoteRevision,
-                    ConflictState = SyncConflictState.None,
-                    ConflictRemoteDeviceId = null,
-                    ConflictRemoteRevision = null,
-                    ConflictRemoteContentHash = null,
-                    ConflictDetectedAtUtc = null,
-                    UpdatedAtUtc = now,
-                },
-                unitOfWork, cancellationToken).ConfigureAwait(false);
-            await conflictRepository.DeleteAsync(entityType, entityId, unitOfWork, cancellationToken).ConfigureAwait(false);
-            await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        changeNotifier?.Publish([new SyncEntityKey(entityType, entityId)]);
-        return ConflictResolutionResult.Resolved();
+        return result;
     }
 
     private async Task<(ErtSelectionSnapshot? Local, ErtSelectionSnapshot? Remote)> LoadErtSidesAsync(SyncConflictRecord conflict, CancellationToken cancellationToken)
@@ -788,29 +662,97 @@ public sealed class PersonalSyncConflictResolutionService(
     }
 
     private static SyncEnvelope ErtEnvelope(
-        SyncEntityType entityType, string entityId, Guid deviceId, int revision, DateTimeOffset now, int payloadSchemaVersion, JsonElement payload) => new()
+        SyncEntityType entityType, string entityId, Guid deviceId, DateTimeOffset now, int payloadSchemaVersion, JsonElement payload) => new()
     {
         SyncSchemaVersion = SyncEnvelopeSerializer.CurrentSyncSchemaVersion,
         EntityType = entityType,
         EntityId = entityId,
         DeviceId = deviceId,
-        Revision = revision,
+        Revision = 0, // numbered when it is published
         ModifiedUtc = now,
         IsDeleted = false,
         PayloadSchemaVersion = payloadSchemaVersion,
         Payload = payload,
     };
 
-    private static async Task<bool> TryExportAsync(string path, SyncEnvelope envelope, CancellationToken cancellationToken)
+    /// <summary>Asked inside the transaction: another window or a sync may have settled this conflict and found another one since.</summary>
+    private async Task<bool> IsStillWaitingAsync(SyncConflictRecord conflict, CancellationToken cancellationToken) =>
+        await conflictRepository.GetAsync(conflict.EntityType, conflict.EntityId, cancellationToken).ConfigureAwait(false) is { } waiting
+        && (waiting.DetectedAtUtc, waiting.RemoteContentHash, waiting.RemoteDeviceId, waiting.RemoteRevision)
+            == (conflict.DetectedAtUtc, conflict.RemoteContentHash, conflict.RemoteDeviceId, conflict.RemoteRevision);
+
+    /// <summary>
+    /// Sends the version the user chose and records the decision. The file says which version was reviewed; a still newer one isn't included, so its
+    /// author is asked instead of overwritten (Phase 43S2). A file that can't be read, or that comes from a newer version of the app, is never replaced.
+    /// Everything the database can refuse is written before the file goes out, and all of it is undone when the file can't be written. If the app ends in
+    /// the moment between the file and the commit, the conflict is still open; whichever version is chosen then goes to the other computers, because
+    /// the next pass finds this computer's own file with other content than it holds (<c>PersonalSyncService.AfterKnownFileAsync</c>).
+    /// </summary>
+    private async Task<ConflictResolutionResult> PublishDecisionAsync(
+        string root, string path, SyncEnvelope envelope, string contentHash, SyncConflictRecord conflict, Func<IUnitOfWork, Task>? saveLocal,
+        DateTimeOffset now, CancellationToken cancellationToken)
     {
+        IDisposable? turn;
         try
         {
-            await AtomicFileWriter.WriteTextAsync(path, SyncEnvelopeSerializer.Serialize(envelope), cancellationToken).ConfigureAwait(false);
-            return true;
+            turn = transferGate is null ? null : await transferGate.EnterAsync(root, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (SyncSettingsChangedException)
         {
-            return false;
+            return ConflictResolutionResult.SettingsChanged();
         }
+
+        using var held = turn; // taken before the transaction, like every other transfer
+        await using var unitOfWork = await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false);
+        if (!await IsStillWaitingAsync(conflict, cancellationToken).ConfigureAwait(false))
+        {
+            return ConflictResolutionResult.NoConflictFound(); // decided in the meantime
+        }
+
+        if (saveLocal is not null)
+        {
+            await saveLocal(unitOfWork).ConfigureAwait(false);
+        }
+
+        var current = await stateRepository.GetAsync(envelope.EntityType, envelope.EntityId, cancellationToken).ConfigureAwait(false)
+            ?? SyncEntityState.CreateNew(envelope.EntityType, envelope.EntityId, now);
+        var isFromSync = conflict.RemoteDeviceId != Guid.Empty;
+        var decided = SyncVersions.WithoutConflict(current) with
+        {
+            LocalRevision = current.LocalRevision + 1, // a version of its own, after every one already counted
+            LastRemoteDeviceId = isFromSync ? conflict.RemoteDeviceId : current.LastRemoteDeviceId,
+            LastRemoteRevision = isFromSync ? conflict.RemoteRevision : current.LastRemoteRevision,
+            UpdatedAtUtc = now,
+        };
+        await stateRepository.UpsertAsync(decided, unitOfWork, cancellationToken).ConfigureAwait(false);
+        await conflictRepository.DeleteAsync(envelope.EntityType, envelope.EntityId, unitOfWork, cancellationToken).ConfigureAwait(false);
+
+        var (outcome, published) = await SyncRecordPublisher.PublishAsync(
+            path, envelope, decided, (conflict.RemoteDeviceId, conflict.RemoteRevision), cancellationToken).ConfigureAwait(false);
+        if (outcome != SyncPublishOutcome.Published)
+        {
+            return outcome == SyncPublishOutcome.HeldBack ? ConflictResolutionResult.FileNotReplaceable() : ConflictResolutionResult.ExportUnavailable();
+        }
+
+        await stateRepository.UpsertAsync(
+            decided with { LocalRevision = Math.Max(decided.LocalRevision, published.Revision), SyncedRevision = published.Revision, SyncedContentHash = contentHash },
+            unitOfWork, CancellationToken.None).ConfigureAwait(false);
+        await unitOfWork.CommitAsync(CancellationToken.None).ConfigureAwait(false);
+        return ConflictResolutionResult.Resolved();
+    }
+
+    /// <summary>
+    /// The state after the other version was taken over. One without a number from this folder (it waited there since another sync folder was used, or
+    /// didn't come from sync) isn't known to be in the folder, so it counts as a change made here and goes out.
+    /// </summary>
+    private static SyncEntityState TakenOver(SyncEntityState? state, SyncConflictRecord conflict, string? contentHash, DateTimeOffset now)
+    {
+        if (conflict.RemoteDeviceId != Guid.Empty)
+        {
+            return SyncVersions.Received(state, conflict.EntityType, conflict.EntityId, conflict.RemoteDeviceId, conflict.RemoteRevision, contentHash, now);
+        }
+
+        var current = state ?? SyncEntityState.CreateNew(conflict.EntityType, conflict.EntityId, now);
+        return SyncVersions.WithoutConflict(current) with { LocalRevision = current.LocalRevision + 1, SyncedContentHash = null, UpdatedAtUtc = now };
     }
 }

@@ -26,7 +26,9 @@ public sealed partial class HistoryPdfTempFileStore(string directory, TimeProvid
     /// <summary>24 hours: long enough that a document a person is still reading is not pulled away the same day.</summary>
     public static readonly TimeSpan StaleAfter = TimeSpan.FromHours(24);
 
-    public static string DefaultDirectory { get; } = Path.Combine(Path.GetTempPath(), "Carowinds Passdown", "History");
+    public static string DefaultDirectory { get; } = DirectoryIn(AppPaths.TemporaryRoot);
+
+    internal static string DirectoryIn(string temporaryRoot) => Path.Combine(temporaryRoot, "Carowinds Passdown", "History");
 
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
 
