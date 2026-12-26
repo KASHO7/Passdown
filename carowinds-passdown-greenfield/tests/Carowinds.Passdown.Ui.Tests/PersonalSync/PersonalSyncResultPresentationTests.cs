@@ -31,7 +31,7 @@ public class PersonalSyncResultPresentationTests
         var result = new PersonalSyncResult(PersonalSyncOutcome.Completed, 0, 0, 0, ConflictCount: 1, 0, 0, null, HistoryConflictCount: 1);
         var text = PersonalSyncResultPresentation.Format(result);
         Assert.DoesNotContain("conflict", text);
-        Assert.Contains("1 finalized item in the folder not the same as on this computer (see History).", text);
+        Assert.Contains("1 finalized item in the folder not the same as on this computer.", text);
 
         text = PersonalSyncResultPresentation.Format(result with { ConflictCount = 3, HistoryConflictCount = 2 });
         Assert.Contains("1 conflict detected — not resolved automatically.", text);

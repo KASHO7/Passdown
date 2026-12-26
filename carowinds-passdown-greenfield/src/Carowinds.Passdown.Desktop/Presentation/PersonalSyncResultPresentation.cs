@@ -50,7 +50,7 @@ public static class PersonalSyncResultPresentation
                 // ones, also of this computer's own records. What waits for a review is counted from the database (Settings, "Finalized History").
                 if (result.HistoryConflictCount > 0)
                 {
-                    summary += $" {result.HistoryConflictCount} finalized item{(result.HistoryConflictCount == 1 ? "" : "s")} in the folder not the same as on this computer (see History).";
+                    summary += $" {result.HistoryConflictCount} finalized item{(result.HistoryConflictCount == 1 ? "" : "s")} in the folder not the same as on this computer.";
                 }
                 if (result.HistoryIncompleteCount > 0)
                 {

@@ -171,16 +171,16 @@ Measured on a Mac with made-up data, a real database, a PDF of 180,000 bytes for
 
 | | 200 records, 40 versions | 1,000 records, 200 versions | 1,000 records, 1,200 versions |
 |---|---|---|---|
-| Count, first after a start | 12 ms | 34 ms | 208 ms |
-| Count again: what opening Settings and the end of a sync add | 0.3 ms | 1.9 ms | 13 ms |
-| Open History, first after a start (without this function) | 61 ms (55) | 114 ms (96) | 299 ms (99) |
-| Open History again | 57 ms | 109 ms | 110 ms |
-| Choose a date (without this function) | 171 ms (146) | 170 ms (143) | 189 ms (160) |
-| Choose a version | 132 ms | 148 ms | 163 ms |
-| Mark, until shown | 50 ms | 88 ms | 111 ms |
-| After a sync, nothing new / one new version | 7 / 45 ms | 37 / 82 ms | 48 / 109 ms |
+| Count, first after a start | 13 ms | 35 ms | 202 ms |
+| Count again: what opening Settings and the end of a sync add | 0.3 ms | 1.7 ms | 12 ms |
+| Open History, first after a start (without this function) | 59 ms (50) | 113 ms (78) | 307 ms (81) |
+| Open History again | 50 ms | 79 ms | 103 ms |
+| Choose a date (without this function) | 143 ms (148) | 159 ms (152) | 187 ms (171) |
+| Choose a version | 144 ms | 148 ms | 172 ms |
+| Mark, until shown | 48 ms | 87 ms | 116 ms |
+| After a sync, nothing new / one new version | 7 / 48 ms | 33 / 73 ms | 47 / 109 ms |
 
-Reading and comparing happen off the screen's thread. Neither the count nor the list reads a PDF.
+The lists are read, and the texts read and compared, off the screen's thread. Neither the count nor the list reads a PDF.
 
 ### 11.6 Tests
 

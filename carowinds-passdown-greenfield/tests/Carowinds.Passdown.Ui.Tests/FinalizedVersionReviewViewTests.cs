@@ -208,7 +208,7 @@ public class FinalizedVersionReviewViewTests
         var vm = await screen.OpenAsync();
         var item = Assert.Single(vm.HistoryItems);
         Assert.Equal(("Not in History yet · PDF not verified", "PDF not verified", "PDF not verified", null), (item.ListDetailText, item.PdfTagText, item.PdfAvailabilityText, item.OtherVersionsText));
-        foreach (var search in new[] { "not verified", "7c41e0b2", "other version", "not in history" })
+        foreach (var search in new[] { "not verified", "7c41e0b2", "other version", "not in history", "waiting" })
         {
             vm.SearchText = search;
             Assert.True(vm.HistoryItems.Count == 1, search);
@@ -566,6 +566,19 @@ public class FinalizedVersionReviewViewTests
         screen.Versions.OverviewException = new InvalidOperationException("Synthetic");
         vm.ShowCurrentConflicts();
         Assert.Equal(("Other versions could not be read", true), (vm.FinalizedReview!.Text, vm.FinalizedReview.NeedsAttention));
+    }
+
+    [Fact]
+    public async Task ACancelledRead_LeavesNoTextOfOneVersionWithThePdfOfAnother()
+    {
+        var screen = new Screen();
+        screen.AddOwn();
+        var id = screen.Versions.Add(Text(0, "One"));
+        var vm = await screen.OpenAsync(Day);
+        screen.Versions.GetGate = _ => throw new OperationCanceledException("Synthetic");
+        await screen.ChooseAsync(id);
+        Assert.Equal((null, false), (vm.SelectedDetail, vm.OpenFinalPdfCommand.CanExecute(null)));
+        Assert.NotNull(vm.DetailErrorMessage);
     }
 
     [Fact]

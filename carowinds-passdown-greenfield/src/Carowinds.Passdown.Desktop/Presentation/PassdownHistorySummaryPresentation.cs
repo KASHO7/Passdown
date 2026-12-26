@@ -115,7 +115,7 @@ public sealed record PassdownHistorySummaryPresentation(
             ListTitleText = title,
             ListDetailText = status,
             SearchKey = string.Join('\n', title, versions.Key.ToString("MMM d, yyyy", PresentationCulture.UnitedStates), versions.Key.ToString("M/d/yyyy", PresentationCulture.UnitedStates),
-                versions.Key.ToString("yyyy-MM-dd", PresentationCulture.UnitedStates), status),
+                versions.Key.ToString("yyyy-MM-dd", PresentationCulture.UnitedStates), status, "Waiting"),
         };
         return item.With(versions);
     }

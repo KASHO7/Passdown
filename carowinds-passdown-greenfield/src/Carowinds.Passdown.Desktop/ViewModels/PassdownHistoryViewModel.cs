@@ -557,7 +557,7 @@ public partial class PassdownHistoryViewModel : ViewModelBase
                 ? "This finalized passdown could not be found."
                 : detail.UnavailableReason;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
             _logger?.LogError(ex, "Failed to load finalized-passdown detail for {PassdownDate}.", item.PassdownDate);
             if (version == _detailLoadVersion)
