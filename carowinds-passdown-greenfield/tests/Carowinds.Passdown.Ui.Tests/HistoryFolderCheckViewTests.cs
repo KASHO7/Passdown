@@ -47,7 +47,7 @@ public class HistoryFolderCheckViewTests
     [InlineData("waiting", "Being checked again", "1 date looked wrong once.")]
     [InlineData("unavailable", "No problems in the files checked so far", "1 date can't be checked right now.")]
     [InlineData("not here", AllFine, "2 dates are in the folder but not on this computer, although this computer sent them. Nothing is taken back by itself.")]
-    [InlineData("never seen", "No problems in the files checked so far", "3 dates: recorded as sent, but no check has seen the files in this folder.")]
+    [InlineData("never seen", "No problems in the files checked so far", "3 dates: recorded as synced, but no check has seen the files in this folder.")]
     [InlineData("anew", AllFine, "The sync folder was set up anew on Oct 16. What was in it before can't be checked.")]
     [InlineData("not saved", AllFine, "This result could not be saved on this computer.")]
     [InlineData("folder", "Can't be checked right now", "Last checked Oct 17 at 10:50 AM ET: no problems counted, all 424 files checked.")]
@@ -73,9 +73,17 @@ public class HistoryFolderCheckViewTests
     }
 
     [Fact]
+    public void WhatWaited_IsSaidAlsoWhileTheFolderCannotBeRead()
+    {
+        var shown = Build(Report(Finding(0, HistoryFolderProblem.PdfUnknown, HistoryFolderFindingStatus.Waiting)) with { State = HistoryFolderCheckState.FolderUnavailable });
+        Assert.Contains("1 date looked wrong once.", shown.DetailText, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AnOldResult_IsCalledOld()
     {
         var shown = HistoryFolderCheckPresentation.Build(Report(), CheckedAt.AddHours(25));
+        Assert.Equal("No problems found when last checked", shown.Text);
         Assert.Contains("more than a day old", shown.DetailText, StringComparison.Ordinal);
     }
 

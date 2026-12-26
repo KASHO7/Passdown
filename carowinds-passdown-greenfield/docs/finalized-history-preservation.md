@@ -232,7 +232,7 @@ their own; the missing manifest is examined before Stage 3B.
 | Can't be opened, too slow | However long it lasts, it isn't called damaged | No |
 | Only in OneDrive, too large, newer format, not reached yet, changing | | No |
 | In the folder but not on this computer | Under this computer's own number. Nothing is taken back (Stage 4) | No |
-| Recorded as sent, never seen | The database says "sent", but no check has seen the file **in this folder** | No |
+| Recorded as synced, never seen | The database says so, but no check has seen the file **in this folder** | No |
 
 The count is of dates, apart from versions to review, sync conflicts, the sync status and "Last synced". A missing file is never called deleted.
 
@@ -242,7 +242,7 @@ The count is of dates, apart from versions to review, sync conflicts, the sync s
 - The interval is measured in time since the computer started, not with the clock. After a restart the new running time must itself reach 15 minutes.
 - A look that fails is none. A file that changes while it is read says nothing.
 - One look that finds the file in order ends the problem. So does a changed file: it is judged anew.
-- A counted problem that can't be checked at present stays counted and says "it can't be checked right now".
+- A counted problem that can't be checked at present stays counted and says "it can't be checked right now". If something else goes wrong with the same record, the first one goes on counting until the new one counts.
 
 ### 13.3 What is remembered
 
@@ -258,16 +258,16 @@ The count is of dates, apart from versions to review, sync conflicts, the sync s
 - At most 50 MB, and the bytes of failed tries count. The file tried longest ago comes first; second looks get at most half while others wait, so files that keep changing don't hold up the rest. A file over 50 MB (record files: the limit of the sync) is "too large to check".
 - An automatic check follows a finished sync, at most once an hour; a second look at something suspicious may come after 15 minutes.
 - An unchanged file (size and time) is read again after 76 to 90 days, and its result is no longer used after 100. **A change that keeps size and time can stay unnoticed until then.** This is no continuous supervision.
-- Each file takes the turn of one transfer and gives it back after 2 seconds at the latest; the check waits while a sync runs, and closing doesn't wait for it.
+- Each file takes the turn of one transfer and gives it back after about 2 seconds at the latest (a listing after 4); the check waits while a sync runs, and closing doesn't wait for it.
 
 ### 13.5 What is shown
 
-"No problems found" only when every file has a current result, nothing waits or can't be read, no file has a newer format and none was never seen. Otherwise "No problems in the files checked so far" with the numbers. The time shown is that of the result, not of the last try. If the folder can't be read, the last result stays with its time.
+"No problems found" only when every file has a current result, nothing waits or can't be read, no file has a newer format and none was never seen; after a day it says "when last checked". A file that is now only in OneDrive has no current result, although it was read before. Otherwise "No problems in the files checked so far" with the numbers. The time shown is that of the result, not of the last try. If the folder can't be read, the last result stays with its time.
 The list shows five dates first and at most 100. History shows a line only while a problem is counted, and a note on the page of its date.
 
 ### 13.6 OneDrive
 
-Windows marks files that are only in the cloud; those are not opened, and the mark is looked at again right before opening. Whether every program sees these marks at all times, which errors OneDrive gives, and how it behaves when stopped can only be checked on Windows (Stage 5). A OneDrive that has stopped without saying so isn't noticed.
+A folder that can't be listed within 4 seconds counts as unreadable; whether that is enough for a large OneDrive folder is to be measured on Windows. Windows marks files that are only in the cloud; those are not opened, and the mark is looked at again right before opening. Whether every program sees these marks at all times, which errors OneDrive gives, and how it behaves when stopped can only be checked on Windows (Stage 5). A OneDrive that has stopped without saying so isn't noticed.
 The sync itself still opens files as before.
 
 ### 13.7 Measurements

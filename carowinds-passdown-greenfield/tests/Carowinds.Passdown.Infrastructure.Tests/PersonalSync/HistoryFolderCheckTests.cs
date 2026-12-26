@@ -304,6 +304,110 @@ public sealed class HistoryFolderCheckTests : IDisposable
         Assert.Equal((HistoryFolderProblem.PdfOfOtherVersion, HistoryFolderFindingStatus.Confirmed, B), (finding.Problem, finding.Status, finding.Computer));
     }
 
+    [Theory]
+    [InlineData("damaged")]
+    [InlineData("newer")]
+    public async Task ARecordThatWentWrong_AndThenDisappeared_IsMissing_NotInOrder(string how)
+    {
+        var pc = await SentAsync(days: 3);
+        await CheckAsync(pc);
+        File.WriteAllText(Json(pc, 0), how == "damaged" ? "{ damaged" : File.ReadAllText(Json(pc, 0)).Replace("\"SyncSchemaVersion\": 1", "\"SyncSchemaVersion\": 99", StringComparison.Ordinal));
+        await CheckAsync(pc);
+        var before = await LaterAsync(pc);
+        Assert.Equal(how == "damaged" ? (1, 0) : (0, 1), (before.ProblemDateCount, before.NewerVersionCount));
+        Remove(pc, 0, record: true, pdf: true);
+
+        Assert.False((await CheckAsync(pc)).IsComplete);
+        var finding = Assert.Single((await LaterAsync(pc)).Findings);
+        Assert.Equal((HistoryFolderProblem.RecordMissing, HistoryFolderFindingStatus.Confirmed, Day), (finding.Problem, finding.Status, finding.Date));
+    }
+
+    [Fact]
+    public async Task MostMissing_IsSaidOnlyOfWhatCounts()
+    {
+        var pc = await SentAsync(days: 4);
+        File.WriteAllText(Pdf(pc, 3), "wrong");
+        await CheckAsync(pc);
+        await LaterAsync(pc);
+        for (var day = 0; day < 3; day++)
+        {
+            Remove(pc, day, record: true, pdf: true);
+        }
+
+        var first = await CheckAsync(pc);
+        Assert.Equal((1, 3, 0, false), (first.ProblemDateCount, first.WaitingDateCount, first.MissingRecordCount, first.AreMostMissing));
+        var second = await LaterAsync(pc);
+        Assert.Equal((4, 0, 3, true), (second.ProblemDateCount, second.WaitingDateCount, second.MissingRecordCount, second.AreMostMissing));
+    }
+
+    [Theory]
+    [InlineData("pdf missing", "record gone")]
+    [InlineData("pdf wrong", "record gone")]
+    [InlineData("pdf missing", "record damaged")]
+    [InlineData("pdf missing", "record newer")]
+    [InlineData("pdf wrong", "record in the cloud")]
+    public async Task ACountedProblem_StaysCounted_WhenAnotherJoinsIt(string first, string then)
+    {
+        var pc = await SentAsync(days: 2);
+        await CheckAsync(pc);
+        var (json, record) = (Json(pc, 0), File.ReadAllText(Json(pc, 0)));
+        var time = File.GetLastWriteTimeUtc(json);
+        if (first == "pdf missing")
+        {
+            File.Delete(Pdf(pc, 0));
+        }
+        else
+        {
+            File.WriteAllText(Pdf(pc, 0), "wrong");
+        }
+
+        await CheckAsync(pc);
+        Assert.Equal(1, (await LaterAsync(pc)).ProblemDateCount);
+        switch (then)
+        {
+            case "record gone":
+                File.Delete(json);
+                break;
+            case "record in the cloud":
+                pc.Reader.CloudOnly.Add(Path.GetFileName(json));
+                break;
+            default:
+                File.WriteAllText(json, then == "record damaged" ? "{ damaged" : record.Replace("\"SyncSchemaVersion\": 1", "\"SyncSchemaVersion\": 99", StringComparison.Ordinal));
+                break;
+        }
+
+        Assert.Equal(1, (await CheckAsync(pc)).ProblemDateCount);
+        pc = Restart(pc); // also what was stored says so
+        if (then == "record in the cloud")
+        {
+            pc.Reader.CloudOnly.Add(Path.GetFileName(json));
+        }
+
+        Assert.Equal(1, (await pc.Service.GetReportAsync()).ProblemDateCount);
+        Assert.Equal(1, (await LaterAsync(pc)).ProblemDateCount);
+
+        // With the record back, the first problem is still there and counted at once; without it, the date is in order.
+        File.WriteAllText(json, record);
+        File.SetLastWriteTimeUtc(json, time);
+        pc.Reader.CloudOnly.Clear();
+        var finding = Assert.Single((await CheckAsync(pc)).Findings);
+        Assert.Equal((first == "pdf missing" ? HistoryFolderProblem.PdfMissing : HistoryFolderProblem.PdfUnknown, HistoryFolderFindingStatus.Confirmed), (finding.Problem, finding.Status));
+        pc.Reader.Unreadable.Clear();
+    }
+
+    [Fact]
+    public async Task AnUncheckedOwner_StaysUnchecked_AcrossARestart()
+    {
+        var pc = await SentAsync(days: 2);
+        pc.Reader.Unreadable.Add(Path.GetFileName(Json(pc, 1))); // so not every record file has been read
+        File.WriteAllText(Pdf(pc, 0), "wrong");
+        await CheckAsync(pc);
+
+        var finding = (await Restart(pc).Service.GetReportAsync()).Findings.Single(some => some.Date == Day);
+
+        Assert.Equal((HistoryFolderProblem.PdfUnknown, false), (finding.Problem, finding.IsOwnerChecked));
+    }
+
     // ----- What can't be looked at -----
 
     [Fact]
@@ -379,6 +483,25 @@ public sealed class HistoryFolderCheckTests : IDisposable
 
         Assert.DoesNotContain(Path.GetFileName(Pdf(pc, 0)), pc.Reader.Opened);
         Assert.Equal((0, 1, false, 3), (report.Findings.Count, report.CloudOnlyCount, report.IsComplete, report.CheckedFileCount));
+    }
+
+    [Fact]
+    public async Task AFileReadBefore_ThatIsNowOnlyInTheCloud_IsNotCalledChecked()
+    {
+        var pc = await SentAsync(days: 2);
+        await CheckAsync(pc);
+        File.WriteAllText(Pdf(pc, 0), "wrong");
+        await CheckAsync(pc);
+        await LaterAsync(pc);
+        pc.Reader.CloudOnly.Add(Path.GetFileName(Pdf(pc, 0)));
+        pc.Reader.CloudOnly.Add(Path.GetFileName(Pdf(pc, 1)));
+
+        var report = await LaterAsync(pc);
+
+        Assert.Equal((1, 2, 2, false), (report.ProblemDateCount, report.CloudOnlyCount, report.CheckedFileCount, report.IsComplete));
+        Assert.Equal(HistoryFolderFindingStatus.ConfirmedNotCheckable, Assert.Single(report.Findings).Status);
+        pc.Reader.CloudOnly.Clear();
+        Assert.Equal(4, (await CheckAsync(pc)).CheckedFileCount);
     }
 
     [Fact]
@@ -570,6 +693,26 @@ public sealed class HistoryFolderCheckTests : IDisposable
         Assert.Equal(database, Dump(pc));
     }
 
+    [Theory]
+    [InlineData("Record")]
+    [InlineData("Identity")]
+    [InlineData("Findings")]
+    [InlineData("FolderPath")]
+    public async Task AMemoryWithAGap_DoesNotStopTheChecks(string gap)
+    {
+        var pc = await SentAsync(days: 1);
+        File.WriteAllText(Pdf(pc, 0), "wrong");
+        await CheckAsync(pc);
+        var json = JsonNode.Parse(File.ReadAllText(pc.MemoryFile))!;
+        var file = json["Files"]![Path.GetFileName(Json(pc, 0))]!;
+        (gap switch { "Record" => file, "Identity" => file["Record"]!, "Findings" => json["Report"]!, _ => json })[gap] = null;
+        File.WriteAllText(pc.MemoryFile, json.ToJsonString());
+
+        var restarted = Restart(pc);
+        Assert.NotEqual(HistoryFolderCheckState.Failed, (await restarted.Service.GetReportAsync()).State);
+        Assert.Equal((HistoryFolderCheckState.Done, 2), ((await CheckAsync(restarted)).State, (await restarted.Service.GetReportAsync()).CheckedFileCount));
+    }
+
     [Fact]
     public async Task AMemoryThatCannotBeSaved_IsSaid_AndTheEarlierFileStays()
     {
@@ -755,6 +898,36 @@ public sealed class HistoryFolderCheckTests : IDisposable
             pc.Service.SyncEnded(outcome);
             return pc.Service.Running;
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnEarlierFailure_DoesNotHoldUpTheFirstCheckOfAUsableFolder(bool isOtherFolder)
+    {
+        var pc = Start("a", A);
+        await pc.Records.AddAsync(Record(Text()));
+        if (isOtherFolder)
+        {
+            await SyncAsync(pc);
+            pc.Reader.IsFolderUnreadable = true;
+            pc.Service.SyncStarting();
+            pc.Service.SyncEnded(PersonalSyncOutcome.Completed);
+            await pc.Service.Running;
+            pc.Reader.IsFolderUnreadable = false;
+            await pc.Config.SaveAsync(new SyncConfiguration(true, Directory.CreateDirectory(Path.Combine(_root, "other")).FullName));
+        }
+        else
+        {
+            await CheckAsync(pc); // "Check Again" before the first sync: the folder has no identity yet
+        }
+
+        await SyncAsync(pc);
+        pc.Service.SyncStarting();
+        pc.Service.SyncEnded(PersonalSyncOutcome.Completed);
+        await pc.Service.Running;
+
+        Assert.Equal(HistoryFolderCheckState.Done, (await pc.Service.GetReportAsync()).State);
     }
 
     [Fact]

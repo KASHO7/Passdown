@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Carowinds.Passdown.Application.Persistence;
 
 namespace Carowinds.Passdown.Application.PersonalSync;
@@ -102,12 +103,15 @@ public sealed record HistoryPdfOwner(DateOnly Date, Guid? Computer);
 /// <param name="Computer">Whose record it is; null for this computer's or when it isn't known.</param>
 public sealed record HistoryFolderFinding(
     DateOnly Date, HistoryFolderProblem? Problem, HistoryFolderFindingStatus Status, DateTimeOffset SinceUtc, HistoryFileUnchecked? Reason = null, Guid? Computer = null,
-    bool IsAboutPdf = false, bool IsPdfHere = false, bool LooksComplete = false, bool IsOwnerChecked = true, IReadOnlyList<HistoryPdfOwner>? Owners = null);
+    bool IsAboutPdf = false, bool IsPdfHere = false, bool LooksComplete = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] bool IsOwnerChecked = true, IReadOnlyList<HistoryPdfOwner>? Owners = null);
 
 /// <summary>A problem that was seen, and what would refute it: the missing <paramref name="File"/> being there, or the wrong one being another.</summary>
+/// <param name="Before">A counted problem of the same record that nothing has refuted. It goes on counting until this one does.</param>
 /// <param name="FirstUptimeMs">Time since the computer started. The clock can be changed, so it only serves for display.</param>
 public sealed record HistoryFolderSuspicion(
-    string Key, string File, bool IsAbsence, long Size, DateTime ModifiedUtc, long FirstUptimeMs, DateTimeOffset FirstAtUtc, bool IsConfirmed, HistoryFolderFinding Finding);
+    string Key, string File, bool IsAbsence, long Size, DateTime ModifiedUtc, long FirstUptimeMs, DateTimeOffset FirstAtUtc, bool IsConfirmed, HistoryFolderFinding Finding,
+    HistoryFolderSuspicion? Before = null);
 
 public enum HistoryFolderCheckState
 {
@@ -150,7 +154,7 @@ public sealed record HistoryFolderReport(HistoryFolderCheckState State)
     /// <summary>Usable files under this computer's own number whose record it doesn't have. The folder is fine then; never a problem of it.</summary>
     public int DatesNotHereCount { get; init; }
 
-    /// <summary>Records the sync calls sent, whose file no check has seen in this folder.</summary>
+    /// <summary>Records the sync calls exchanged, whose file no check has seen in this folder.</summary>
     public int DatesNeverSeenCount { get; init; }
 
     /// <summary>The folder got another identity at this time; nothing is known about what was in it before.</summary>

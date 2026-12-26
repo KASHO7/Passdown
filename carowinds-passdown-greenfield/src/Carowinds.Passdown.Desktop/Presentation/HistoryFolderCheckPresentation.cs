@@ -71,6 +71,7 @@ public sealed record HistoryFolderCheckPresentation(string Text, bool NeedsAtten
                     report.IsRunning ? "Checking now…" : null,
                     (report.State == HistoryFolderCheckState.Failed ? "" : "The sync folder can't be read, or it isn't ready. ") + $"Last checked {time}: "
                         + (report.ProblemDateCount > 0 ? $"{Dates(report.ProblemDateCount)} with a problem." : $"no problems counted, {Coverage(report)}."),
+                    Waiting(report), report.UnavailableDateCount > 0 ? $"{Dates(report.UnavailableDateCount)} couldn't be checked then." : null,
                     report.State == HistoryFolderCheckState.Failed ? "This is tried again." : "Is OneDrive running and signed in? The check goes on by itself when the folder is back.",
                     SetUpAnew(report), Memory(report)),
             };
@@ -85,7 +86,7 @@ public sealed record HistoryFolderCheckPresentation(string Text, bool NeedsAtten
                 : problems > 0 ? $"{Dates(problems)} with a problem"
                 : report.WaitingDateCount > 0 ? "Being checked again"
                 : report.FileCount == 0 && report.IsComplete ? "No History files in the folder"
-                : report.IsComplete ? "No problems found"
+                : report.IsComplete ? now - checkedAt > TimeSpan.FromDays(1) ? "No problems found when last checked" : "No problems found"
                 : "No problems in the files checked so far",
             NeedsAttention: problems > 0, canCheck)
         {
@@ -93,12 +94,11 @@ public sealed record HistoryFolderCheckPresentation(string Text, bool NeedsAtten
                 report.IsRunning ? "Checking now…" : null,
                 (areMostMissing ? $"{report.MissingRecordCount} of {report.KnownRecordCount} known records are missing. " : null) + Sentence($"{Coverage(report)} · Checked {time}"),
                 now - checkedAt > TimeSpan.FromDays(1) ? "This result is more than a day old." : null,
-                report.WaitingDateCount > 0 ? $"{Dates(report.WaitingDateCount)} looked wrong once. A second look, at least 15 minutes later, decides whether that counts." : null,
-                report.UnavailableDateCount > 0 ? $"{Dates(report.UnavailableDateCount)} can't be checked right now." : null,
+                Waiting(report), report.UnavailableDateCount > 0 ? $"{Dates(report.UnavailableDateCount)} can't be checked right now." : null,
                 report.CloudOnlyCount > 0 ? $"{Files(report.CloudOnlyCount, "is", "are")} only in OneDrive and not opened, so that nothing is downloaded." : null,
                 report.TooLargeCount > 0 ? $"{Files(report.TooLargeCount, "is", "are")} too large to check." : null,
                 report.NewerVersionCount > 0 ? $"{Files(report.NewerVersionCount, "needs", "need")} a newer version of the app." : null,
-                report.DatesNeverSeenCount > 0 ? $"{Dates(report.DatesNeverSeenCount)}: recorded as sent, but no check has seen the files in this folder." : null,
+                report.DatesNeverSeenCount > 0 ? $"{Dates(report.DatesNeverSeenCount)}: recorded as synced, but no check has seen the files in this folder." : null,
                 report.DatesNotHereCount > 0 ? $"{Dates(report.DatesNotHereCount)} {(report.DatesNotHereCount == 1 ? "is" : "are")} in the folder but not on this computer, although this computer sent them. Nothing is taken back by itself." : null,
                 SetUpAnew(report), Memory(report)),
             ExplanationText = problems == 0 ? null
@@ -181,6 +181,9 @@ public sealed record HistoryFolderCheckPresentation(string Text, bool NeedsAtten
         return (finding.Computer is { } from ? $"From computer {Short(from)}: " : string.Empty) + text
             + (!isPdfWrong ? string.Empty : finding.IsPdfHere ? " This computer has the original PDF." : " The right PDF is not on this computer.");
     }
+
+    private static string? Waiting(HistoryFolderReport report) => report.WaitingDateCount == 0 ? null
+        : $"{Dates(report.WaitingDateCount)} looked wrong once. A second look, at least 15 minutes later, decides whether that counts.";
 
     private static string Coverage(HistoryFolderReport report) => report.FileCount == 0 ? "no files there"
         : report.CheckedFileCount == report.FileCount ? $"all {report.FileCount} files checked"

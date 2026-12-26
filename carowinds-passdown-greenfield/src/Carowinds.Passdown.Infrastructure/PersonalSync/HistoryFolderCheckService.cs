@@ -13,7 +13,7 @@ public sealed record HistoryFolderCheckLimits
 
     public TimeSpan BetweenAutomaticChecks { get; init; } = TimeSpan.FromHours(1);
 
-    /// <summary>Settings and the start of a sync wait <see cref="SyncTransferGate.WaitLimit"/> for a turn; a file that takes longer than this gives it back.</summary>
+    /// <summary>Settings and the start of a sync wait <see cref="SyncTransferGate.WaitLimit"/> for a turn; a file that takes longer than this gives it back. A listing may take twice as long.</summary>
     public TimeSpan PerFile { get; init; } = TimeSpan.FromSeconds(2);
 
     /// <summary>Slow files that end a check. The rest has its turn with the next one.</summary>
@@ -152,8 +152,8 @@ public sealed class HistoryFolderCheckService(
             {
                 var now = _uptime();
                 var isKnown = _memory?.Report is not null && _memory.FolderPath == configuration.SyncRootPath && _memory.SyncSpaceId == configuration.LastKnownSyncSpaceId;
-                isDue = _failure is not null ? HasWaited(_lastTriedMs) : !isKnown || HasWaited(_memory!.CheckedUptimeMs);
-                isSecondLookDue = isKnown && _failure is null && _memory!.Suspicions.Values.Any(seen => !seen.IsConfirmed && HistoryFolderRules.HasPassed(HistoryFolderRules.SecondLookAfter, seen.FirstUptimeMs, now))
+                isDue = _failure is not null && _failedFolder == configuration.SyncRootPath ? HasWaited(_lastTriedMs) : !isKnown || HasWaited(_memory!.CheckedUptimeMs);
+                isSecondLookDue = isKnown && !isDue && _failure is null && _memory!.Suspicions.Values.Any(seen => !seen.IsConfirmed && HistoryFolderRules.HasPassed(HistoryFolderRules.SecondLookAfter, seen.FirstUptimeMs, now))
                     && (_lastSecondLookMs is not { } last || now - last >= HistoryFolderRules.SecondLookAfter.TotalMilliseconds);
             }
         }
@@ -329,13 +329,24 @@ public sealed class HistoryFolderCheckService(
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            if ((await configurationStore.LoadAsync(_closing.Token).ConfigureAwait(false)).LastKnownSyncSpaceId is null)
+            {
+                _lastTriedMs = null; // never synced: there is no manifest yet
+            }
+
             throw new FolderNotReadableException(ex);
         }
 
         var configuration = await configurationStore.LoadAsync(_closing.Token).ConfigureAwait(false);
-        if (listing is null || listing.SyncSpaceId == Guid.Empty || listing.SyncSpaceId != configuration.LastKnownSyncSpaceId)
+        if (listing is null)
         {
-            throw new FolderNotReadableException(null); // too slow, or a folder the sync doesn't know yet
+            throw new FolderNotReadableException(null); // too slow
+        }
+
+        if (listing.SyncSpaceId == Guid.Empty || listing.SyncSpaceId != configuration.LastKnownSyncSpaceId)
+        {
+            _lastTriedMs = null; // the sync doesn't know this folder yet; once it does, the check needn't wait
+            throw new FolderNotReadableException(null);
         }
 
         return listing;
@@ -467,7 +478,7 @@ public sealed class HistoryFolderCheckService(
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
         var stop = limit.Token;
         var running = Task.Run(() => action(stop), CancellationToken.None);
-        if (await Task.WhenAny(running, Task.Delay(_limits.PerFile, _closing.Token)).ConfigureAwait(false) != running)
+        if (await Task.WhenAny(running, Task.Delay(isListing ? 2 * _limits.PerFile : _limits.PerFile, _closing.Token)).ConfigureAwait(false) != running)
         {
             await limit.CancelAsync().ConfigureAwait(false);
             if (await Task.WhenAny(running, Task.Delay(TimeSpan.FromMilliseconds(100))).ConfigureAwait(false) != running)

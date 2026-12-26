@@ -32,7 +32,7 @@ public static class HistoryFolderRules
         (uptimeMs >= sinceUptimeMs ? uptimeMs - sinceUptimeMs : uptimeMs) >= span.TotalMilliseconds;
 
     public static bool IsCurrent([NotNullWhen(true)] HistoryFileMemory? memory, HistoryFolderFile file, DateTimeOffset now) =>
-        memory is not null && memory.Sha256 is not null && memory.Unchecked is null && IsSameFile(memory, file) && Age(memory, now) < ResultIsOldAfter;
+        !file.IsCloudOnly && memory is not null && memory.Sha256 is not null && memory.Unchecked is null && IsSameFile(memory, file) && Age(memory, now) < ResultIsOldAfter;
 
     public static bool IsDueAgain(string name, HistoryFileMemory memory, DateTimeOffset now) =>
         Age(memory, now) >= ReadAgainAfter - TimeSpan.FromDays(name.Sum(character => character) % 14);
@@ -65,44 +65,52 @@ public static class HistoryFolderRules
         foreach (var record in records)
         {
             var seen = memory.Suspicions.GetValueOrDefault(record.Stem);
+            var counted = Counted(seen) ?? Counted(seen?.Before);
             if (record.Problem is { } problem)
             {
                 var finding = record.Finding! with { Problem = problem, Date = record.Date };
                 var isNewLook = record.IsAbsence || readNow.Contains(record.File!);
                 if (seen is null || seen.Key != record.Key)
                 {
-                    seen = !isNewLook ? null : new HistoryFolderSuspicion(
-                        record.Key!, record.File!, record.IsAbsence, record.IsAbsence ? 0 : byName[record.File!].Size, record.IsAbsence ? default : byName[record.File!].ModifiedUtc,
-                        uptimeMs, now, IsConfirmed: false, finding);
+                    seen = counted is not null && counted.Key == record.Key ? counted with { Before = null }
+                        : !isNewLook ? null
+                        : new HistoryFolderSuspicion(
+                            record.Key!, record.File!, record.IsAbsence, record.IsAbsence ? 0 : byName[record.File!].Size, record.IsAbsence ? default : byName[record.File!].ModifiedUtc,
+                            uptimeMs, now, IsConfirmed: false, finding, counted is null ? null : counted with { Before = null });
                 }
-                else if (!seen.IsConfirmed && isNewLook && HasPassed(SecondLookAfter, seen.FirstUptimeMs, uptimeMs))
+                else
                 {
-                    seen = seen with { IsConfirmed = true };
+                    seen = seen with
+                    {
+                        IsConfirmed = seen.IsConfirmed || (isNewLook && HasPassed(SecondLookAfter, seen.FirstUptimeMs, uptimeMs)),
+                        Before = Counted(seen.Before),
+                    };
                 }
 
                 finding = finding with { SinceUtc = seen?.FirstAtUtc ?? now, Status = seen?.IsConfirmed == true ? HistoryFolderFindingStatus.Confirmed : HistoryFolderFindingStatus.Waiting };
                 findings.Add(finding);
-                Note(record.Stem, seen is null ? null : seen with { Finding = finding });
-            }
-            else if (record.Unchecked is { } reason)
-            {
-                if (seen is not null && IsRefuted(seen, byName))
+                if (seen?.IsConfirmed != true && counted is not null)
                 {
-                    Note(record.Stem, null);
-                    seen = null;
+                    findings.Add(counted.Finding with { Status = HistoryFolderFindingStatus.ConfirmedNotCheckable }); // until the new one counts
                 }
 
-                if (seen?.IsConfirmed == true)
+                Note(record.Stem, seen is null ? counted : seen with { Finding = finding });
+            }
+            else if (record.Unchecked is not null || record.IsNewerVersion)
+            {
+                seen = seen is not null && IsRefuted(seen, byName) ? counted : seen;
+                Note(record.Stem, seen);
+                if (counted is not null)
                 {
-                    findings.Add(seen.Finding with { Status = HistoryFolderFindingStatus.ConfirmedNotCheckable, Reason = reason });
+                    findings.Add(counted.Finding with { Status = HistoryFolderFindingStatus.ConfirmedNotCheckable, Reason = record.Unchecked });
                 }
-                else if (reason is HistoryFileUnchecked.Unavailable or HistoryFileUnchecked.TooSlow)
+                else if (record.Unchecked is HistoryFileUnchecked.Unavailable or HistoryFileUnchecked.TooSlow)
                 {
-                    findings.Add(new HistoryFolderFinding(record.Date, null, HistoryFolderFindingStatus.Unavailable, record.UncheckedSinceUtc ?? now, reason, IsAboutPdf: record.IsAboutPdf));
+                    findings.Add(new HistoryFolderFinding(record.Date, null, HistoryFolderFindingStatus.Unavailable, record.UncheckedSinceUtc ?? now, record.Unchecked, IsAboutPdf: record.IsAboutPdf));
                 }
                 else if (seen is not null)
                 {
-                    findings.Add(seen.Finding with { Reason = reason });
+                    findings.Add(seen.Finding with { Reason = record.Unchecked });
                 }
             }
             else
@@ -117,7 +125,6 @@ public static class HistoryFolderRules
         }
 
         var isChecked = files.ToLookup(file => IsCurrent(memory.Files.GetValueOrDefault(file.Name), file, now));
-        var usable = memory.Files.Where(file => file.Value.WasUsable).Select(file => file.Key).ToList();
         return new HistoryFolderReport(HistoryFolderCheckState.Done)
         {
             CheckedAtUtc = now,
@@ -131,9 +138,11 @@ public static class HistoryFolderRules
             DatesNeverSeenCount = known.Records
                 .Where(record => known.SentRecordIds.Contains(record.RecordId) && RecordFile(record) is var name && !byName.ContainsKey(name) && memory.Files.GetValueOrDefault(name) is not { WasUsable: true })
                 .Select(record => record.PassdownDate).Distinct().Count(),
-            MissingRecordCount = usable.Count(name => !byName.ContainsKey(name)),
-            KnownRecordCount = usable.Count,
+            MissingRecordCount = findings.Count(finding => finding is { Problem: HistoryFolderProblem.RecordMissing, Status: HistoryFolderFindingStatus.Confirmed }),
+            KnownRecordCount = memory.Files.Count(file => file.Value.WasUsable),
         };
+
+        HistoryFolderSuspicion? Counted(HistoryFolderSuspicion? seen) => seen is { IsConfirmed: true } && !IsRefuted(seen, byName) ? seen : null;
 
         void Note(string stem, HistoryFolderSuspicion? suspicion)
         {
@@ -223,7 +232,7 @@ public static class HistoryFolderRules
 
             if (!files.TryGetValue(recordName, out var recordFile))
             {
-                var wasUsable = remembered is { WasUsable: true, Record.Identity: not null };
+                var wasUsable = remembered is { WasUsable: true }; // whatever it became before it went away
                 if (!wasUsable && !isPdfListed)
                 {
                     return null;

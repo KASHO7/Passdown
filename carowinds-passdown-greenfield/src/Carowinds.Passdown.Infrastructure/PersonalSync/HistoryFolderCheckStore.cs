@@ -52,6 +52,11 @@ public sealed class HistoryFolderCheckStore(string filePath)
             }
 
             var read = document.Deserialize<HistoryFolderMemory>(Options)!;
+            if (read.FolderPath is null || read.Report is { Findings: null })
+            {
+                return null;
+            }
+
             var memory = new HistoryFolderMemory
             {
                 FolderPath = read.FolderPath,
@@ -60,7 +65,7 @@ public sealed class HistoryFolderCheckStore(string filePath)
                 CheckNumber = read.CheckNumber,
                 CheckedUptimeMs = read.CheckedUptimeMs,
                 Report = read.Report,
-                Files = new Dictionary<string, HistoryFileMemory>(read.Files.Where(file => file.Value is not null), StringComparer.OrdinalIgnoreCase),
+                Files = new Dictionary<string, HistoryFileMemory>(read.Files.Where(IsWhole), StringComparer.OrdinalIgnoreCase),
                 Suspicions = new Dictionary<string, HistoryFolderSuspicion>(read.Suspicions.Where(seen => seen.Value is { Finding: not null, File: not null }), StringComparer.OrdinalIgnoreCase),
             };
             problem = HistoryFolderMemoryProblem.None;
@@ -82,6 +87,10 @@ public sealed class HistoryFolderCheckStore(string filePath)
             return null;
         }
     }
+
+    /// <summary>A record file that was read has what it declared; without that it is read again.</summary>
+    private static bool IsWhole(KeyValuePair<string, HistoryFileMemory> file) =>
+        file.Value is not null && (file.Value.Sha256 is null || !HistoryFolderRules.IsRecord(file.Key) || file.Value.Record is { State: not HistoryRecordFileState.Usable } or { Identity: not null });
 
     /// <summary>False if it couldn't be stored. The file is then what it was before.</summary>
     public async Task<bool> SaveAsync(HistoryFolderMemory memory)
