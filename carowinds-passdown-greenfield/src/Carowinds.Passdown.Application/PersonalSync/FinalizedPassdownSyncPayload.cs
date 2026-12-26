@@ -48,6 +48,8 @@ public sealed record FinalizedPassdownSyncPayload(
     }
 
     /// <summary><paramref name="pdfBytes"/> is the already-validated frozen PDF read from the sync folder's companion file — never regenerated (Phase 16E §11).</summary>
+    public FinalizedVersionIdentity ToIdentity() => new(Id, PassdownDate, FinalizedAtUtc, Origin, SnapshotSchemaVersion, ContentHash, PdfSha256, PdfSizeBytes);
+
     public FinalizedPassdown ToDomain(byte[] pdfBytes) => new(
         Id, PassdownDate, FinalizedAtUtc, SnapshotSchemaVersion, SnapshotJson, ContentHash, Origin,
         pdfBytes, PdfSha256, PdfSizeBytes);

@@ -7,7 +7,6 @@ using Carowinds.Passdown.Application.Persistence;
 using Carowinds.Passdown.Application.PersonalSync;
 using Carowinds.Passdown.Infrastructure.PersonalSync;
 using Carowinds.Passdown.Infrastructure.Storage;
-using Carowinds.Passdown.Infrastructure.Storage.Migrations;
 using Carowinds.Passdown.Infrastructure.Storage.Repositories;
 using Carowinds.Passdown.Infrastructure.Tests.TestSupport;
 using Microsoft.Data.Sqlite;
@@ -306,9 +305,9 @@ public sealed class FolderChoiceAndHistoryTests : IDisposable
         Assert.Equal(fromA.ContentHash, (await a.History.GetByIdAsync(fromA.Id))!.ContentHash);
     }
 
-    /// <summary>What is left when the old folder is gone: the other text. Its PDF was only there and on the other computer.</summary>
+    /// <summary>What is left when the old folder is gone: the other version with its PDF, in the database only.</summary>
     [Fact]
-    public async Task WhenTheOldFolderIsGone_TheOtherTextRemains_ButNotItsPdf()
+    public async Task WhenTheOldFolderIsGone_TheOtherVersionRemains_WithItsPdf()
     {
         var (_, b, fromA, fromB) = await TwoFinalizedAsync(sameId: false);
         Directory.Delete(Folder("shared"), recursive: true);
@@ -320,6 +319,8 @@ public sealed class FolderChoiceAndHistoryTests : IDisposable
         var payload = FinalizedPassdownSyncPayloadSerializer.Deserialize(waiting.RemotePayloadJson!)!;
         Assert.Equal((fromA.SnapshotJson, fromA.PdfSha256), (payload.SnapshotJson, payload.PdfSha256));
         Assert.DoesNotContain(HistoryFiles("second").Values, bytes => bytes.AsSpan().SequenceEqual(fromA.PdfBytes));
+        var versions = new SqliteFinalizedPassdownVersionRepository(new SqliteConnectionFactory(b.Db));
+        Assert.Equal(fromA.PdfBytes, (await versions.GetAsync((await versions.ListAsync()).Single().VersionId))!.PdfBytes);
     }
 
     [Theory]
@@ -365,7 +366,7 @@ public sealed class FolderChoiceAndHistoryTests : IDisposable
     public async Task WithoutAnythingRemembered_AnotherRecordWithTheSameId_IsNeverOverwritten(string inTheFolder)
     {
         var (_, b, fromA, _) = await TwoFinalizedAsync(sameId: true);
-        Sql(b, "DELETE FROM sync_conflicts; DELETE FROM sync_entity_state;");
+        Sql(b, "DELETE FROM sync_conflicts; DELETE FROM sync_entity_state; DELETE FROM finalized_passdown_versions;");
         var json = SyncPathService.GetHistoryJsonFilePath(Folder("shared"), Date, fromA.Id);
         var pdf = SyncPathService.GetHistoryPdfFilePath(Folder("shared"), Date, fromA.Id);
         switch (inTheFolder)
@@ -499,14 +500,7 @@ public sealed class FolderChoiceAndHistoryTests : IDisposable
         var path = Path.Combine(_root, $"computer{number}.db");
         var configPath = Path.Combine(_root, $"settings{number}.json");
         var db = new SqliteConnectionFactory(path);
-        new MigrationRunner(db,
-        [
-            new Migration0001CreateSchemaVersionTable(), new Migration0002CreateSourceStateTable(), new Migration0003CreateDatedResultsTable(),
-            new Migration0004CreateCatalogProductsTable(), new Migration0005CreateProductHistoryTable(), new Migration0006CreateAssociateDraftsTable(),
-            new Migration0007CreateManagerDraftsTable(), new Migration0008CreateFinalizedPassdownsTable(), new Migration0009AddFinalizedPassdownPdfColumns(),
-            new Migration0010CreateOperationalNotesTable(), new Migration0011CreateDeepRefreshStatusTable(), new Migration0012CreateSyncEntityStateTable(),
-            new Migration0013CreateSyncConflictsTable(), new Migration0014CreateMonthlyErtConfigurationsTable(), new Migration0015CreateErtDateOverridesTable(),
-        ], NullLogger<MigrationRunner>.Instance).Run();
+        new MigrationRunner(db, FinalizedVersionPreservationTests.AllMigrations(), NullLogger<MigrationRunner>.Instance).Run();
         var clock = new FakeClock(Now.AddMinutes(number));
         var config = new ObservedStore(new FileSyncConfigurationStore(configPath));
         if (!File.Exists(configPath))
@@ -528,7 +522,8 @@ public sealed class FolderChoiceAndHistoryTests : IDisposable
         var settings = new PersonalSyncSettingsService(config, new SyncFolderValidator(), new NoSuggestions(), ids, clock, transferGate: gate);
         return new Device(
             number, path, configPath, config, steps, drafts, new SyncChangeTracker(states, clock), history, conflicts, states, settings,
-            new PersonalSyncService(settings, config, ids, drafts, notes, history, states, conflicts, clock, monthly, overrides, unitOfWork, officialPriceHistorySync: prices, transferGate: gate),
+            new PersonalSyncService(settings, config, ids, drafts, notes, history, states, conflicts, clock, monthly, overrides, unitOfWork, officialPriceHistorySync: prices, transferGate: gate,
+                finalizedVersionRepository: new SqliteFinalizedPassdownVersionRepository(db)),
             new PersonalSyncConflictResolutionService(settings, ids, drafts, notes, states, conflicts, unitOfWork, clock, monthly, overrides, transferGate: gate));
     }
 

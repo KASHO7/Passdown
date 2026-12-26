@@ -1085,9 +1085,17 @@ Conflict preservation (owner authorization of 2026-12-26):
 - The user's latest choice of sync folder and on/off always counts, in every window and after a restart; a running sync never changes it back. The choice is stored at once. Only the one record being transferred at that moment may still end in the earlier folder; nothing further goes there (owner authorization of 2026-12-26).
 - A choice that can't be stored is reported, and Settings shows what is stored. When that can't be read, the message says it is uncertain.
 - The file of a different finalized record in a sync folder is never overwritten, also when its PDF is missing or its JSON file is missing or unreadable. The one exception is a PDF beside this computer's own JSON file: it can't be told from a damaged one and is put right.
-- Choosing another sync folder keeps the versions that wait for a decision, since 2026-12-26 also those of finalized History. Of a waiting finalized version the app holds the text, not the PDF: that stays in the old folder and on the computer that made it. A decision that has to be sent waits for the first sync with the new folder, and the message says so.
+- Choosing another sync folder keeps the versions that wait for a decision, since 2026-12-26 also those of finalized History. A decision that has to be sent waits for the first sync with the new folder, and the message says so.
 - A decision that is interrupted never ends with computers that differ and report agreement.
 - The conflict review shows every kind of difference between two versions of a Passdown, says what each choice does, and decides only the version on screen.
+
+Finalized versions of other computers (owner decisions of 2026-12-26; not in RC.17 or earlier):
+
+- This computer's record of a date stays its record. Every other version that arrives is kept beside it with its PDF, any number per date or record number, each once. None replaces another, and none is deleted automatically.
+- A PDF is kept with a version only if it is exactly the one that version declares. A good text is kept also when its PDF is missing or not the right one, and completed when the right one arrives. The app never makes up a missing original PDF; one made later must be recognizable as such.
+- Kept versions don't depend on the folder: they stay when it is changed or lost and when sync is off.
+- Versions that differ in content are never treated as differing only in the time they were made. Those that do are kept as well, but don't count as something to decide.
+- Records deleted from the sync folder are not sent again by themselves; repairing the folder is an explicit action. (Not implemented yet, like the list of versions, the correct count and recovery after a lost database.)
 
 ### 16.5 Local database protection
 
@@ -1105,7 +1113,9 @@ Do not introduce mandatory cloud services, external accounts, or telemetry.
 
 Do not change established Personal Sync formats without appropriate compatibility review and explicit authorization.
 
-Approved 2026-12-21 (Phase 43S2) and for `main` 2026-12-26: the optional envelope field `Includes`, which lists the versions a file was made from. The envelope version stays 1, older versions can read these files, and the database schema and folder layout are unchanged. That they can be read doesn't make mixed versions safe (§16.4).
+Approved 2026-12-21 (Phase 43S2) and for `main` 2026-12-26: the optional envelope field `Includes`, which lists the versions a file was made from. The envelope version stays 1, older versions can read these files, and the database schema and folder layout are unchanged by it. That they can be read doesn't make mixed versions safe (§16.4).
+
+Approved 2026-12-26: database version 19, which keeps the finalized versions above. The shared files don't change. The upgrade happens only after a checked backup. RC.17 and earlier can't open the upgraded database; restoring the backup loses what was made after the upgrade, and the release notes must say so.
 
 Do not reactivate the retired Morning Message synchronization channel.
 

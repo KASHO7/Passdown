@@ -123,7 +123,7 @@ public sealed class SqliteFinalizedPassdownRepository(SqliteConnectionFactory co
     {
         await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT id, passdown_date, content_hash, pdf_sha256, pdf_size_bytes FROM finalized_passdowns;";
+        command.CommandText = "SELECT id, passdown_date, finalized_at_utc, origin, snapshot_schema_version, content_hash, pdf_sha256, pdf_size_bytes FROM finalized_passdowns;";
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         var results = new List<FinalizedPassdownSyncMetadata>();
@@ -132,9 +132,12 @@ public sealed class SqliteFinalizedPassdownRepository(SqliteConnectionFactory co
             results.Add(new FinalizedPassdownSyncMetadata(
                 Guid.Parse(reader.GetString(0)),
                 SqliteConvert.ReadDateOnly(reader, 1),
-                reader.GetString(2),
-                reader.IsDBNull(3) ? null : reader.GetString(3),
-                reader.IsDBNull(4) ? null : reader.GetInt64(4)));
+                SqliteConvert.ReadDateTimeOffset(reader, 2),
+                Enum.Parse<FinalizationOrigin>(reader.GetString(3)),
+                reader.GetInt32(4),
+                reader.GetString(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6),
+                reader.IsDBNull(7) ? null : reader.GetInt64(7)));
         }
 
         return results;

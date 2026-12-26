@@ -59,7 +59,7 @@ sections; before, two versions that differed only there looked the same.
 
 ## 3. Compatibility
 
-- SQLite schema 18, envelope version 1, draft payload 4 and the folder layout are unchanged. The only format change is the optional field `Includes`.
+- (This correction only; schema 19 came after it.) SQLite schema 18, envelope version 1, draft payload 4 and the folder layout are unchanged. The only format change is the optional field `Includes`.
 - **All computers that use Personal Sync must be updated together.** Older versions can read the new files, but reading them does not make mixed use safe: an older computer can still lose its own
   edits, and an updated one asks when it can't tell. Release notes must say so.
 - Upgrade: databases with open conflicts or leftovers of RC.17 are repaired by the first pass. A version RC.17 has already deleted can't be brought back.
@@ -96,6 +96,8 @@ Found by the last check before pushing, reproduced on `afbffce`, corrected with 
 Now the waiting version stays through folder changes, restarts and the way back, and `HistoryFileProtection` lets a file be written only if it is exactly this record, or nothing of another one is there.
 A folder that has nothing of the other version still gets this computer's own record; that settles nothing, and the other version goes on waiting.
 One mix can't be told apart: this computer's own JSON with a PDF that isn't its own. The PDF is then taken as damaged and put right.
+
+> **Superseded on 2026-12-26 by schema 19 (local branch, unreleased):** its PDF is now kept too, see [finalized-history-preservation.md](finalized-history-preservation.md). The list and the count are still open.
 
 *What is kept of the other finalized version:* its text (the complete snapshot, with the checksum of its PDF) in this computer's database. **Its PDF is not kept here.** It is only in the old folder and on the computer that made
 it; if both are gone, it can't be recovered. The app does not list waiting finalized versions and offers no choice for them: Settings gives only the number a sync has just found, which is 0 in a new folder
@@ -152,8 +154,10 @@ the folder goes missing. Synchronization between two physical computers through 
 Not part of this correction. RC.18 is planned as one combined release of reliability and Placement. The owner keeps all of these as requirements before it; none has been started, and each needs its own authorization.
 
 - **Finalized History (section 6):** count waiting versions correctly, keep the PDF of a conflicting version, never replace a PDF unintentionally, give access to waiting versions, and recover when the original folder is gone.
+  Stage 1 of this, keeping the versions and PDFs, is implemented on a local branch: [finalized-history-preservation.md](finalized-history-preservation.md).
 - **High priority, data preservation: installing an update can discard unsaved text.** Text typed in the last moment that can't be saved is lost when the app closes for an update; ordinary closing warns. The updater must
   make sure that installing an update cannot silently discard unsaved changes.
+- **Operational data backup (high priority):** a checked backup and a tried restoration before RC.18 is installed on the owner's computers.
 - **Placement:** integration, with the same reliability corrections.
 - **Database library:** its integration.
 - **Validation:** the results of checks 9 and 10 on Windows, the five OneDrive checks, and Windows checks of the work above.

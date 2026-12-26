@@ -144,6 +144,7 @@ internal static class DatabaseBenchmark
         new Migration0010CreateOperationalNotesTable(), new Migration0011CreateDeepRefreshStatusTable(), new Migration0012CreateSyncEntityStateTable(),
         new Migration0013CreateSyncConflictsTable(), new Migration0014CreateMonthlyErtConfigurationsTable(), new Migration0015CreateErtDateOverridesTable(),
         new Migration0016CreateSeasonPriceHistoryTable(), new Migration0017CreateSyncedPriceObservationsTable(), new Migration0018CreateOfficialReferenceDocumentsTable(),
+        new Migration0019CreateFinalizedPassdownVersionsTable(),
     ];
 
     private static SourceEvidence Evidence(RetrievalStatus status, DateTimeOffset checkedAt, DateOnly? date = null) =>
