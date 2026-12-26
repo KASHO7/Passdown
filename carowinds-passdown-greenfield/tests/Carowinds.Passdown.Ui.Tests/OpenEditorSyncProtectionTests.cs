@@ -615,7 +615,7 @@ public sealed class OpenEditorSyncProtectionTests : IDisposable
         public TaskCompletionSource? Reached { get; set; }
         public TaskCompletionSource? Finish { get; set; }
 
-        public async Task<OfficialPriceHistorySyncResult> RunAsync(string selectedRootPath, Guid deviceId, DateTimeOffset nowUtc, CancellationToken cancellationToken = default)
+        public async Task<OfficialPriceHistorySyncResult> RunAsync(string selectedRootPath, Guid deviceId, DateTimeOffset nowUtc, Func<CancellationToken, Task<IDisposable>>? beforeTransfer = null, CancellationToken cancellationToken = default)
         {
             if (Reached is { } reached)
             {

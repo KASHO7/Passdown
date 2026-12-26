@@ -15,7 +15,8 @@ public sealed class PersonalSyncSettingsService(
     ISyncFolderValidator folderValidator,
     IOneDriveLocationSuggestionProvider suggestionProvider,
     IDeviceIdProvider deviceIdProvider,
-    IClock clock) : IPersonalSyncSettingsService
+    IClock clock,
+    SyncTransferGate? transferGate = null) : IPersonalSyncSettingsService
 {
     public async Task<PersonalSyncSettingsSnapshot> LoadAsync(CancellationToken cancellationToken = default)
     {
@@ -25,19 +26,25 @@ public sealed class PersonalSyncSettingsService(
 
     public async Task<PersonalSyncSettingsSnapshot> SetEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
     {
-        var current = await configurationStore.LoadAsync(cancellationToken).ConfigureAwait(false);
-        var updated = current with { PersonalSyncEnabled = enabled };
-        await configurationStore.SaveAsync(updated, cancellationToken).ConfigureAwait(false);
-        return await BuildSnapshotAsync(updated, cancellationToken).ConfigureAwait(false);
+        return await ChangeAsync(current => current with { PersonalSyncEnabled = enabled }, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<PersonalSyncSettingsSnapshot> SetSyncRootAsync(string syncRootPath, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(syncRootPath);
 
-        var current = await configurationStore.LoadAsync(cancellationToken).ConfigureAwait(false);
-        var updated = current with { SyncRootPath = syncRootPath };
-        await configurationStore.SaveAsync(updated, cancellationToken).ConfigureAwait(false);
+        return await ChangeAsync(current => current with { SyncRootPath = syncRootPath }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Stored first, so that a running sync starts no further transfer; then waits for the one that is under way.</summary>
+    private async Task<PersonalSyncSettingsSnapshot> ChangeAsync(Func<SyncConfiguration, SyncConfiguration> change, CancellationToken cancellationToken)
+    {
+        var updated = await configurationStore.UpdateAsync(change, cancellationToken).ConfigureAwait(false);
+        if (transferGate is not null)
+        {
+            await transferGate.WaitForRunningTransferAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         return await BuildSnapshotAsync(updated, cancellationToken).ConfigureAwait(false);
     }
 

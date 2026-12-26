@@ -41,8 +41,11 @@ public sealed class PersonalSyncService(
     IErtDateOverrideRepository ertDateOverrideRepository,
     IUnitOfWorkFactory? unitOfWorkFactory = null,
     ISyncLocalChangeNotifier? changeNotifier = null,
-    IOfficialPriceHistorySync? officialPriceHistorySync = null) : IPersonalSyncService
+    IOfficialPriceHistorySync? officialPriceHistorySync = null,
+    SyncTransferGate? transferGate = null) : IPersonalSyncService
 {
+    private readonly SyncTransferGate _gateToFolder = transferGate ?? new SyncTransferGate(configurationStore);
+
     private static readonly JsonSerializerOptions DraftPayloadWriteOptions = new();
 
     /// <summary>
@@ -82,10 +85,37 @@ public sealed class PersonalSyncService(
             return PersonalSyncResult.AlreadyRunning();
         }
 
+        try
+        {
+            while (true)
+            {
+                try
+                {
+                    return await RunPassAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (SyncSettingsChangedException)
+                {
+                    // The user's latest choice counts: nothing more goes to or comes from the earlier folder. Start again with what is stored now.
+                }
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task<PersonalSyncResult> RunPassAsync(CancellationToken cancellationToken)
+    {
         Counters? counters = null;
         try
         {
-            var snapshot = await settingsService.LoadAsync(cancellationToken).ConfigureAwait(false);
+            PersonalSyncSettingsSnapshot snapshot;
+            using (await _gateToFolder.EnterAsync(root: null, cancellationToken).ConfigureAwait(false)) // may write the folder's manifest
+            {
+                snapshot = await settingsService.LoadAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             if (!snapshot.PersonalSyncEnabled)
             {
                 return PersonalSyncResult.Disabled();
@@ -102,10 +132,12 @@ public sealed class PersonalSyncService(
             counters = new Counters();
 
             // Phase 18B REL-007: best-effort, never throws; only this app's own stale temp names.
-            SyncTempFileCleaner.CleanStaleTempFiles(root);
-
-            await ReconcileSyncSpaceAsync(snapshot.SyncSpaceId, cancellationToken).ConfigureAwait(false);
-            await RepairConflictStatesAsync(now, cancellationToken).ConfigureAwait(false);
+            using (await _gateToFolder.EnterAsync(root, cancellationToken).ConfigureAwait(false))
+            {
+                SyncTempFileCleaner.CleanStaleTempFiles(root);
+                await ReconcileSyncSpaceAsync(snapshot.SyncSpaceId, cancellationToken).ConfigureAwait(false);
+                await RepairConflictStatesAsync(now, cancellationToken).ConfigureAwait(false);
+            }
 
             await ImportDraftsAsync(root, deviceId, now, counters, cancellationToken).ConfigureAwait(false);
             await ImportNotesAsync(root, deviceId, now, counters, cancellationToken).ConfigureAwait(false);
@@ -122,14 +154,17 @@ public sealed class PersonalSyncService(
             // existing entity so a price-history problem can never block drafts, notes or History.
             await SyncOfficialPriceHistoryAsync(root, deviceId, now, counters, cancellationToken).ConfigureAwait(false);
 
+            using (await _gateToFolder.EnterAsync(root, cancellationToken).ConfigureAwait(false))
+            {
+                // A change during the last record: this result would describe the wrong folder.
+            }
+
             LastPassHistoryPdfBytesRead = counters.HistoryPdfBytesRead;
             LastPassHistoryPdfRevalidationsSkipped = counters.HistoryPdfRevalidationsSkipped;
             return counters.ToResult();
         }
         finally
         {
-            _gate.Release();
-
             // Published even when the pass ended early with an exception: every change listed here
             // was already committed, and a clean open editor showing it must still reload.
             if (counters is { ChangedLocally.Count: > 0 })
@@ -173,17 +208,10 @@ public sealed class PersonalSyncService(
         {
             // A real mismatch, not just "never synced before" — rebase local sync metadata so nothing
             // from the old folder is mistaken for already being shared with the new one. A version still waiting for a decision may exist
-            // nowhere else and stays. Its number doesn't: the computers count from the start again in the new folder.
+            // nowhere else and stays, a finalized one too (its text; the PDF was never stored here and remains in the old folder). Its number doesn't: the computers count from the start again in the new folder.
             await using var unitOfWork = unitOfWorkFactory is null ? null : await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false);
             foreach (var waiting in await conflictRepository.ListAsync(cancellationToken).ConfigureAwait(false))
             {
-                if (waiting.EntityType == SyncEntityType.FinalizedPassdown)
-                {
-                    // As before: History is immutable and its files stay in the old folder. The new folder is compared afresh, which finds the conflict again if it is there.
-                    await conflictRepository.DeleteAsync(waiting.EntityType, waiting.EntityId, unitOfWork, cancellationToken).ConfigureAwait(false);
-                    continue;
-                }
-
                 await conflictRepository.UpsertAsync(
                     waiting with { RemoteDeviceId = Guid.Empty, RemoteRevision = 0, NewerRemoteDeviceId = null, NewerRemoteRevision = null, NewerRemoteDetectedAtUtc = null },
                     unitOfWork, cancellationToken).ConfigureAwait(false);
@@ -206,7 +234,8 @@ public sealed class PersonalSyncService(
             }
         }
 
-        await configurationStore.SaveAsync(configuration with { LastKnownSyncSpaceId = spaceId }, cancellationToken).ConfigureAwait(false);
+        // Only this field, whatever the user has chosen since: it says which folder the records above were numbered for.
+        await configurationStore.UpdateAsync(current => current with { LastKnownSyncSpaceId = spaceId }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The drafts, notes and Early Ride Time records that exist here. A deleted one isn't among them: its deletion is not announced to another folder.</summary>
@@ -241,13 +270,12 @@ public sealed class PersonalSyncService(
     /// <summary>
     /// Before anything is imported: a waiting version and the state that protects it belong together, but RC.17 and earlier could leave one
     /// without the other. A version without its state gets it back. A state without its version would hold the record back for ever, so the
-    /// record is compared with the folder again as if for the first time. Finalized records keep their own rules.
+    /// record is compared with the folder again as if for the first time (not for finalized records, which are always compared).
     /// </summary>
     private async Task RepairConflictStatesAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var unitOfWork = unitOfWorkFactory is null ? null : await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false);
         var waiting = (await conflictRepository.ListAsync(cancellationToken).ConfigureAwait(false))
-            .Where(conflict => conflict.EntityType != SyncEntityType.FinalizedPassdown)
             .ToDictionary(conflict => new SyncEntityKey(conflict.EntityType, conflict.EntityId));
 
         foreach (var conflict in waiting.Values)
@@ -305,7 +333,7 @@ public sealed class PersonalSyncService(
         OfficialPriceHistorySyncResult result;
         try
         {
-            result = await officialPriceHistorySync.RunAsync(root, deviceId, now, cancellationToken).ConfigureAwait(false);
+            result = await officialPriceHistorySync.RunAsync(root, deviceId, now, token => _gateToFolder.EnterAsync(root, token), cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (OfficialPriceHistorySync.IsRecoverable(ex))
         {
@@ -329,7 +357,7 @@ public sealed class PersonalSyncService(
 
         foreach (var file in Directory.GetFiles(directory, "*.json"))
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            using var turn = await _gateToFolder.EnterAsync(root, cancellationToken).ConfigureAwait(false);
 
             // Only an exact yyyy-MM-dd.json filename is a canonical draft file — an OneDrive
             // conflict copy or any other stray file is left untouched and silently ignored (§28).
@@ -506,7 +534,7 @@ public sealed class PersonalSyncService(
 
         foreach (var date in dates)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            using var turn = await _gateToFolder.EnterAsync(root, cancellationToken).ConfigureAwait(false);
 
             var entityId = SyncEntityIdentity.ForDraft(date);
             liveEntityIds.Add(entityId);
@@ -562,7 +590,7 @@ public sealed class PersonalSyncService(
 
         foreach (var file in Directory.GetFiles(directory, "*.json"))
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            using var turn = await _gateToFolder.EnterAsync(root, cancellationToken).ConfigureAwait(false);
 
             if (!SyncEntityIdentity.TryParseNoteId(Path.GetFileNameWithoutExtension(file), out var noteId))
             {
@@ -729,7 +757,7 @@ public sealed class PersonalSyncService(
 
         foreach (var note in notes)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            using var turn = await _gateToFolder.EnterAsync(root, cancellationToken).ConfigureAwait(false);
 
             var entityId = SyncEntityIdentity.ForNote(note.Id);
             liveEntityIds.Add(entityId);
@@ -778,7 +806,7 @@ public sealed class PersonalSyncService(
 
         foreach (var file in Directory.GetFiles(directory, "*.json"))
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            using var turn = await _gateToFolder.EnterAsync(root, cancellationToken).ConfigureAwait(false);
 
             if (!SyncEntityIdentity.TryParseMonthlyErtId(Path.GetFileNameWithoutExtension(file), out var year, out var month))
             {
@@ -951,7 +979,7 @@ public sealed class PersonalSyncService(
 
         foreach (var configuration in configurations)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            using var turn = await _gateToFolder.EnterAsync(root, cancellationToken).ConfigureAwait(false);
 
             var entityId = SyncEntityIdentity.ForMonthlyErt(configuration.Year, configuration.Month);
             liveEntityIds.Add(entityId);
@@ -1000,7 +1028,7 @@ public sealed class PersonalSyncService(
 
         foreach (var file in Directory.GetFiles(directory, "*.json"))
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            using var turn = await _gateToFolder.EnterAsync(root, cancellationToken).ConfigureAwait(false);
 
             if (!SyncEntityIdentity.TryParseErtDateOverrideId(Path.GetFileNameWithoutExtension(file), out var operatingDate))
             {
@@ -1173,7 +1201,7 @@ public sealed class PersonalSyncService(
 
         foreach (var dateOverride in overrides)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            using var turn = await _gateToFolder.EnterAsync(root, cancellationToken).ConfigureAwait(false);
 
             var entityId = SyncEntityIdentity.ForErtDateOverride(dateOverride.OperatingDate);
             liveEntityIds.Add(entityId);
@@ -1234,7 +1262,7 @@ public sealed class PersonalSyncService(
 
         foreach (var file in Directory.GetFiles(directory, "*.json"))
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            using var turn = await _gateToFolder.EnterAsync(root, cancellationToken).ConfigureAwait(false);
 
             if (!SyncPathService.TryParseHistoryFileName(Path.GetFileNameWithoutExtension(file), out var fileDate, out var fileId))
             {
@@ -1566,7 +1594,7 @@ public sealed class PersonalSyncService(
 
         foreach (var item in metadata)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            using var turn = await _gateToFolder.EnterAsync(root, cancellationToken).ConfigureAwait(false);
 
             var entityId = SyncEntityIdentity.ForFinalizedPassdown(item.Id);
             var state = await stateRepository.GetAsync(SyncEntityType.FinalizedPassdown, entityId, cancellationToken).ConfigureAwait(false);
@@ -1606,6 +1634,13 @@ public sealed class PersonalSyncService(
 
             var jsonPath = SyncPathService.GetHistoryJsonFilePath(root, record.PassdownDate, record.Id);
             var pdfPath = SyncPathService.GetHistoryPdfFilePath(root, record.PassdownDate, record.Id);
+
+            if (!await HistoryFileProtection.MayWriteAsync(jsonPath, pdfPath, payload, cancellationToken).ConfigureAwait(false))
+            {
+                // Another version, or one that can't be judged (its PDF missing, unreadable, newer format). It is never replaced.
+                counters.HeldBackFiles.Add($"{Path.GetFileName(Path.GetDirectoryName(jsonPath))}/{Path.GetFileName(jsonPath)}");
+                continue;
+            }
 
             try
             {
@@ -1651,7 +1686,7 @@ public sealed class PersonalSyncService(
 
         foreach (var state in states)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            using var turn = await _gateToFolder.EnterAsync(root, cancellationToken).ConfigureAwait(false);
 
             if (liveEntityIds.Contains(state.EntityId))
             {
@@ -1908,11 +1943,7 @@ public sealed class PersonalSyncService(
             // The waiting version itself, now with the number it has in this folder.
             var identified = existingConflict with { RemoteDeviceId = envelope.DeviceId, RemoteRevision = envelope.Revision };
             await conflictRepository.UpsertAsync(identified, unitOfWork, cancellationToken).ConfigureAwait(false);
-            if (entityType != SyncEntityType.FinalizedPassdown)
-            {
-                await stateRepository.UpsertAsync(Conflicting(state, identified, now), unitOfWork, cancellationToken).ConfigureAwait(false);
-            }
-
+            await stateRepository.UpsertAsync(Conflicting(state, identified, now), unitOfWork, cancellationToken).ConfigureAwait(false);
             return;
         }
 

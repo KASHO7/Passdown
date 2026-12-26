@@ -825,6 +825,7 @@ public partial class App : global::Avalonia.Application
         services.AddSingleton<ISyncConfigurationStore>(_ => new FileSyncConfigurationStore(FileSyncConfigurationStore.DefaultPath));
         services.AddSingleton<IOneDriveLocationSuggestionProvider, EnvironmentOneDriveLocationSuggestionProvider>();
         services.AddSingleton<ISyncFolderValidator, SyncFolderValidator>();
+        services.AddSingleton<SyncTransferGate>(); // one for the whole app: a change of the settings waits for the transfer that is running
         services.AddSingleton<IPersonalSyncSettingsService, PersonalSyncSettingsService>();
         services.AddSingleton<ISyncFolderPicker, AvaloniaSyncFolderPicker>();
 

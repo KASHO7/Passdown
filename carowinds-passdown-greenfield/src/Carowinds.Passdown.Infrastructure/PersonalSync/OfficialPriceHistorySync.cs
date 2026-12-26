@@ -32,7 +32,9 @@ public sealed record OfficialPriceHistorySyncResult(
 /// <summary>Phase 26: one official price-history exchange over the configured Personal Sync folder.</summary>
 public interface IOfficialPriceHistorySync
 {
-    Task<OfficialPriceHistorySyncResult> RunAsync(string selectedRootPath, Guid deviceId, DateTimeOffset nowUtc, CancellationToken cancellationToken = default);
+    /// <param name="beforeTransfer">Taken before anything is stored from the folder and before the file is written; throws when the folder no longer counts.</param>
+    Task<OfficialPriceHistorySyncResult> RunAsync(
+        string selectedRootPath, Guid deviceId, DateTimeOffset nowUtc, Func<CancellationToken, Task<IDisposable>>? beforeTransfer = null, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -59,7 +61,8 @@ public sealed class OfficialPriceHistorySync(
 {
     private readonly ILogger _logger = logger ?? (ILogger)NullLogger.Instance;
 
-    public async Task<OfficialPriceHistorySyncResult> RunAsync(string selectedRootPath, Guid deviceId, DateTimeOffset nowUtc, CancellationToken cancellationToken = default)
+    public async Task<OfficialPriceHistorySyncResult> RunAsync(
+        string selectedRootPath, Guid deviceId, DateTimeOffset nowUtc, Func<CancellationToken, Task<IDisposable>>? beforeTransfer = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(selectedRootPath);
 
@@ -73,7 +76,11 @@ public sealed class OfficialPriceHistorySync(
         var merge = SyncedPriceObservationMergeResult.Empty;
         if (incoming.Count > 0)
         {
-            merge = await syncedRepository.MergeAsync(incoming, nowUtc, cancellationToken).ConfigureAwait(false);
+            using (beforeTransfer is null ? null : await beforeTransfer(cancellationToken).ConfigureAwait(false))
+            {
+                merge = await syncedRepository.MergeAsync(incoming, nowUtc, cancellationToken).ConfigureAwait(false);
+            }
+
             if (merge.Conflicts > 0)
             {
                 _logger.LogWarning(
@@ -89,7 +96,11 @@ public sealed class OfficialPriceHistorySync(
             }
         }
 
-        var exported = await ExportAsync(selectedRootPath, deviceId, local, counters, cancellationToken).ConfigureAwait(false);
+        bool exported;
+        using (beforeTransfer is null ? null : await beforeTransfer(cancellationToken).ConfigureAwait(false))
+        {
+            exported = await ExportAsync(selectedRootPath, deviceId, local, counters, cancellationToken).ConfigureAwait(false);
+        }
 
         return new OfficialPriceHistorySyncResult(
             merge.Added, merge.Extended, counters.Rejected, merge.Conflicts, counters.UnreadableFiles, counters.IoFailures, exported);

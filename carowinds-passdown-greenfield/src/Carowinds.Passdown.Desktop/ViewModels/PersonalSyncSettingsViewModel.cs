@@ -146,10 +146,57 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         try
         {
             await RefreshConflictsAsync().ConfigureAwait(true);
+            await ShowStoredSettingsAsync().ConfigureAwait(true); // another window may have changed them
         }
         catch (Exception ex)
         {
-            _logger?.LogWarning(ex, "Failed to read the Personal Sync conflicts.");
+            _logger?.LogWarning(ex, "Failed to read the Personal Sync settings or conflicts.");
+        }
+    }
+
+    /// <summary>Counts the user's own changes: what was read before the latest one says nothing about it and is not shown.</summary>
+    private int _latestChange;
+
+    private async Task ShowStoredSettingsAsync()
+    {
+        var change = _latestChange;
+        var stored = await _service.LoadAsync().ConfigureAwait(true);
+        if (change == _latestChange)
+        {
+            Apply(stored);
+        }
+    }
+
+    /// <summary>Stores one choice of the user. The screen then shows what is stored, also when storing failed.</summary>
+    private async Task ChangeAsync(Func<Task<PersonalSyncSettingsSnapshot>> store, string failure)
+    {
+        var change = ++_latestChange;
+        IsBusy = true;
+        try
+        {
+            var stored = await store().ConfigureAwait(true);
+            if (change == _latestChange)
+            {
+                _latestChange++; // whatever was read while this was being stored is older
+                Apply(stored);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to store a Personal Sync setting.");
+            SyncResultSummary = failure;
+            try
+            {
+                await ShowStoredSettingsAsync().ConfigureAwait(true);
+            }
+            catch (Exception again)
+            {
+                _logger?.LogWarning(again, "Failed to read the Personal Sync settings.");
+            }
+        }
+        finally
+        {
+            IsBusy = false;
         }
     }
 
@@ -237,7 +284,7 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         IsBusy = true;
         try
         {
-            Apply(await _service.LoadAsync().ConfigureAwait(true));
+            await ShowStoredSettingsAsync().ConfigureAwait(true);
             await RefreshConflictsAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
@@ -261,22 +308,9 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         _pendingLoad = SetEnabledAsync(value);
     }
 
-    private async Task SetEnabledAsync(bool enabled)
-    {
-        IsBusy = true;
-        try
-        {
-            Apply(await _service.SetEnabledAsync(enabled).ConfigureAwait(true));
-        }
-        catch (Exception ex)
-        {
-            _logger?.LogWarning(ex, "Failed to update Personal Sync enabled state.");
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
+    private Task SetEnabledAsync(bool enabled) => ChangeAsync(
+        () => _service.SetEnabledAsync(enabled),
+        enabled ? "Personal Sync could not be switched on. Please try again." : "Personal Sync could not be switched off. It is still on. Please try again.");
 
     [RelayCommand(CanExecute = nameof(CanChooseFolder))]
     private async Task ChooseFolderAsync()
@@ -287,19 +321,7 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
             return;
         }
 
-        IsBusy = true;
-        try
-        {
-            Apply(await _service.SetSyncRootAsync(picked).ConfigureAwait(true));
-        }
-        catch (Exception ex)
-        {
-            _logger?.LogWarning(ex, "Failed to set Personal Sync folder.");
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        await ChangeAsync(() => _service.SetSyncRootAsync(picked), "The folder could not be changed. The earlier choice still applies. Please try again.").ConfigureAwait(true);
     }
 
     private bool CanChooseFolder() => !IsBusy;
@@ -321,7 +343,7 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         {
             var result = await _coordinator.SyncNowAsync().ConfigureAwait(true);
             SyncResultSummary = PersonalSyncResultPresentation.Format(result);
-            Apply(await _service.LoadAsync().ConfigureAwait(true));
+            await ShowStoredSettingsAsync().ConfigureAwait(true);
             // Sync Now must never block on, or be blocked by, unrelated records (§26) — an unresolved
             // conflict from a prior pass simply keeps showing here, alongside this pass's own results.
             await RefreshConflictsAsync().ConfigureAwait(true);

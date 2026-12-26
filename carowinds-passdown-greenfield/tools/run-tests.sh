@@ -229,6 +229,13 @@ main() {
   run_id="$(date +%s)-$$"; kind=targeted; source=-; nested=no; child=""; step=""; step_start=0; failed=""; repeats=""
   # No build server may outlive its command: it would keep the lock and about 4 GB of memory.
   export MSBUILDDISABLENODEREUSE=1 UseSharedCompilation=false DOTNET_CLI_USE_MSBUILD_SERVER=0
+  # Nothing started here finds the app's real data folder (.NET asks for it through this). The test projects also replace
+  # it themselves, which counts when they are started another way and on Windows.
+  mkdir -p "artifacts/test-user-home/Library/Application Support"
+  case "$(uname -s)" in
+    Darwin) export CFFIXED_USER_HOME="$PWD/artifacts/test-user-home" ;;
+    *) export XDG_DATA_HOME="$PWD/artifacts/test-user-home" ;;
+  esac
 
   local dry_run=no wanted selected="" p c files f
   if [ "${1:-}" = --dry-run ]; then dry_run=yes; shift; fi

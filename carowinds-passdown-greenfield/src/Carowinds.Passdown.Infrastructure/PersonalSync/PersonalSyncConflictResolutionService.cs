@@ -27,7 +27,8 @@ public sealed class PersonalSyncConflictResolutionService(
     IClock clock,
     IMonthlyErtRepository monthlyErtRepository,
     IErtDateOverrideRepository ertDateOverrideRepository,
-    ISyncLocalChangeNotifier? changeNotifier = null) : IPersonalSyncConflictResolutionService
+    ISyncLocalChangeNotifier? changeNotifier = null,
+    SyncTransferGate? transferGate = null) : IPersonalSyncConflictResolutionService
 {
     private static readonly JsonSerializerOptions DraftPayloadWriteOptions = new();
 
@@ -251,7 +252,7 @@ public sealed class PersonalSyncConflictResolutionService(
                 };
             }
 
-            return await PublishDecisionAsync(SyncPathService.GetDraftFilePath(root, operatingDate), envelope, newHash, conflict, saveLocal: null, now, cancellationToken).ConfigureAwait(false);
+            return await PublishDecisionAsync(root, SyncPathService.GetDraftFilePath(root, operatingDate), envelope, newHash, conflict, saveLocal: null, now, cancellationToken).ConfigureAwait(false);
         }
         else if (entityType == SyncEntityType.OperationalNote)
         {
@@ -294,7 +295,7 @@ public sealed class PersonalSyncConflictResolutionService(
                 };
             }
 
-            return await PublishDecisionAsync(SyncPathService.GetOperationalNoteFilePath(root, noteId), envelope, newHash, conflict, saveLocal: null, now, cancellationToken).ConfigureAwait(false);
+            return await PublishDecisionAsync(root, SyncPathService.GetOperationalNoteFilePath(root, noteId), envelope, newHash, conflict, saveLocal: null, now, cancellationToken).ConfigureAwait(false);
         }
         else if (entityType == SyncEntityType.MonthlyErt)
         {
@@ -337,7 +338,7 @@ public sealed class PersonalSyncConflictResolutionService(
                 };
             }
 
-            return await PublishDecisionAsync(SyncPathService.GetMonthlyErtFilePath(root, year, month), envelope, newHash, conflict, saveLocal: null, now, cancellationToken).ConfigureAwait(false);
+            return await PublishDecisionAsync(root, SyncPathService.GetMonthlyErtFilePath(root, year, month), envelope, newHash, conflict, saveLocal: null, now, cancellationToken).ConfigureAwait(false);
         }
         else // ErtDateOverride
         {
@@ -380,7 +381,7 @@ public sealed class PersonalSyncConflictResolutionService(
                 };
             }
 
-            return await PublishDecisionAsync(SyncPathService.GetErtDateOverrideFilePath(root, operatingDate), envelope, newHash, conflict, saveLocal: null, now, cancellationToken).ConfigureAwait(false);
+            return await PublishDecisionAsync(root, SyncPathService.GetErtDateOverrideFilePath(root, operatingDate), envelope, newHash, conflict, saveLocal: null, now, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -621,7 +622,7 @@ public sealed class PersonalSyncConflictResolutionService(
         }
 
         // If the folder is unavailable nothing changes; the edit, the decision and the file belong together.
-        var result = await PublishDecisionAsync(path, envelope, newHash, conflict, saveLocal, now, cancellationToken).ConfigureAwait(false);
+        var result = await PublishDecisionAsync(root, path, envelope, newHash, conflict, saveLocal, now, cancellationToken).ConfigureAwait(false);
         if (result.Outcome == ConflictResolutionOutcome.Resolved)
         {
             changeNotifier?.Publish([new SyncEntityKey(entityType, entityId)]);
@@ -688,9 +689,20 @@ public sealed class PersonalSyncConflictResolutionService(
     /// the next pass finds this computer's own file with other content than it holds (<c>PersonalSyncService.AfterKnownFileAsync</c>).
     /// </summary>
     private async Task<ConflictResolutionResult> PublishDecisionAsync(
-        string path, SyncEnvelope envelope, string contentHash, SyncConflictRecord conflict, Func<IUnitOfWork, Task>? saveLocal,
+        string root, string path, SyncEnvelope envelope, string contentHash, SyncConflictRecord conflict, Func<IUnitOfWork, Task>? saveLocal,
         DateTimeOffset now, CancellationToken cancellationToken)
     {
+        IDisposable? turn;
+        try
+        {
+            turn = transferGate is null ? null : await transferGate.EnterAsync(root, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SyncSettingsChangedException)
+        {
+            return ConflictResolutionResult.SettingsChanged();
+        }
+
+        using var held = turn; // taken before the transaction, like every other transfer
         await using var unitOfWork = await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false);
         if (!await IsStillWaitingAsync(conflict, cancellationToken).ConfigureAwait(false))
         {

@@ -13,7 +13,7 @@ public sealed class UpdatePaths(string root)
     public const string InstallWorkDirectoryName = ".carowinds-update";
 
     public static string DefaultRoot { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        AppPaths.LocalApplicationDataRoot,
         "Carowinds Operations Updates");
 
     public static UpdatePaths Default { get; } = new(DefaultRoot);
