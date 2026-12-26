@@ -234,12 +234,12 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger?.LogError(ex, "Failed to save monthly Early Ride Time for {Year}-{Month}.", date.Year, date.Month);
-            MonthlyErtSaveError = SaveErrorFor(ex, "Could not save. Try again.");
+            MonthlyErtSaveError = SaveErrorFor(ex, date, "Could not save. Try again.");
             _monthlySaveFailed |= HoldsValuesOf(date);
             return;
         }
 
-        _monthlySaveFailed = false;
+        _monthlySaveFailed &= !HoldsValuesOf(date);
         if (TargetDate is { } other && other != date && (other.Year, other.Month) == (date.Year, date.Month) && !IsDirty)
         {
             await LoadErtEditorFieldsAsync(other).ConfigureAwait(true); // opened for another day of this month before the save was stored.
@@ -274,12 +274,12 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger?.LogError(ex, "Failed to save Early Ride Time override for {OperatingDate}.", date);
-            OverrideSaveError = SaveErrorFor(ex, "Could not save. Try again.");
+            OverrideSaveError = SaveErrorFor(ex, date, "Could not save. Try again.");
             _overrideSaveFailed |= HoldsValuesOf(date);
             return;
         }
 
-        _overrideSaveFailed = false;
+        _overrideSaveFailed &= !HoldsValuesOf(date);
 
         if (HoldsValuesOf(date))
         {
@@ -311,11 +311,11 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger?.LogError(ex, "Failed to remove Early Ride Time override for {OperatingDate}.", date);
-            OverrideSaveError = SaveErrorFor(ex, "Could not remove. Try again.");
+            OverrideSaveError = SaveErrorFor(ex, date, "Could not remove. Try again.");
             return;
         }
 
-        _overrideSaveFailed = false;
+        _overrideSaveFailed &= !HoldsValuesOf(date);
 
         if (HoldsValuesOf(date))
         {
@@ -328,7 +328,9 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
         await ShowSavedAsync(date, loaded => loaded with { UseOverride = false, OverrideNoErt = false, OverrideRides = null, OverrideReason = null }).ConfigureAwait(true);
     }
 
-    private static string SaveErrorFor(Exception ex, string otherwise) => ex is UndecidedConflictException ? ex.Message : otherwise;
+    /// <summary>A failure that arrives when the panel shows another date names its own.</summary>
+    private string SaveErrorFor(Exception ex, DateOnly date, string otherwise) =>
+        (HoldsValuesOf(date) ? string.Empty : $"{date.ToString("MMM d", PresentationCulture.UnitedStates)}: ") + (ex is UndecidedConflictException ? ex.Message : otherwise);
 
     /// <summary>Whether the panel still holds <paramref name="date"/>'s values; one opened for another date meanwhile is left alone.</summary>
     private bool HoldsValuesOf(DateOnly date) => TargetDate is null || TargetDate == date;

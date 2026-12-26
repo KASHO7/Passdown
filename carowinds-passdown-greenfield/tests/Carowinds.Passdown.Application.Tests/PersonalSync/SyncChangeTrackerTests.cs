@@ -88,7 +88,7 @@ public class SyncChangeTrackerTests
             await UpsertAsync(state is null ? SyncEntityState.CreateNew(entityType, entityId, now) : state with { LocalRevision = state.LocalRevision + 1, UpdatedAtUtc = now }, unitOfWork, cancellationToken);
         }
 
-        public Task ClearAllAsync(CancellationToken cancellationToken = default)
+        public Task ClearAllAsync(IUnitOfWork? unitOfWork = null, CancellationToken cancellationToken = default)
         {
             _states.Clear();
             return Task.CompletedTask;

@@ -148,7 +148,7 @@ public sealed class PersonalSyncService(
     /// stale hash still matches — the exact release-critical bug this phase's design doc calls out.
     /// A first-ever sync (no <see cref="SyncConfiguration.LastKnownSyncSpaceId"/> yet) simply adopts the
     /// current folder's identity with no reset (nothing has been synced to anything yet). A genuine
-    /// mismatch wipes every entity's sync bookkeeping (Phase 16D's tombstone/conflict state included) so
+    /// mismatch wipes every entity's sync bookkeeping (Phase 16D's tombstone/conflict state included, but not this computer's own count) so
     /// every record above is re-evaluated fresh against the new folder's actual contents through the
     /// normal reconciliation rules — never a blind re-export, since the new folder may already hold
     /// equivalent content from another device that used it first.
@@ -174,24 +174,68 @@ public sealed class PersonalSyncService(
             // A real mismatch, not just "never synced before" — rebase local sync metadata so nothing
             // from the old folder is mistaken for already being shared with the new one. A version still waiting for a decision may exist
             // nowhere else and stays. Its number doesn't: the computers count from the start again in the new folder.
+            await using var unitOfWork = unitOfWorkFactory is null ? null : await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false);
             foreach (var waiting in await conflictRepository.ListAsync(cancellationToken).ConfigureAwait(false))
             {
                 if (waiting.EntityType == SyncEntityType.FinalizedPassdown)
                 {
                     // As before: History is immutable and its files stay in the old folder. The new folder is compared afresh, which finds the conflict again if it is there.
-                    await conflictRepository.DeleteAsync(waiting.EntityType, waiting.EntityId, cancellationToken: cancellationToken).ConfigureAwait(false);
+                    await conflictRepository.DeleteAsync(waiting.EntityType, waiting.EntityId, unitOfWork, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
                 await conflictRepository.UpsertAsync(
                     waiting with { RemoteDeviceId = Guid.Empty, RemoteRevision = 0, NewerRemoteDeviceId = null, NewerRemoteRevision = null, NewerRemoteDetectedAtUtc = null },
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                    unitOfWork, cancellationToken).ConfigureAwait(false);
             }
 
-            await stateRepository.ClearAllAsync(cancellationToken).ConfigureAwait(false);
+            // This computer's own count goes on for everything it still has: back in a folder it has used before, a number starting from the
+            // beginning would be one the other computers have already seen, and they would ignore the edit as old.
+            var held = await ListHeldStatesAsync(cancellationToken).ConfigureAwait(false);
+            await stateRepository.ClearAllAsync(unitOfWork, cancellationToken).ConfigureAwait(false);
+            foreach (var state in held)
+            {
+                await stateRepository.UpsertAsync(
+                    SyncEntityState.CreateNew(state.EntityType, state.EntityId, state.UpdatedAtUtc) with { LocalRevision = Math.Max(state.LocalRevision, state.SyncedRevision) + 1 },
+                    unitOfWork, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (unitOfWork is not null)
+            {
+                await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
 
         await configurationStore.SaveAsync(configuration with { LastKnownSyncSpaceId = spaceId }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The drafts, notes and Early Ride Time records that exist here. A deleted one isn't among them: its deletion is not announced to another folder.</summary>
+    private async Task<List<SyncEntityState>> ListHeldStatesAsync(CancellationToken cancellationToken)
+    {
+        var held = new List<SyncEntityState>();
+        foreach (var entityType in new[] { SyncEntityType.AssociateDraft, SyncEntityType.OperationalNote, SyncEntityType.MonthlyErt, SyncEntityType.ErtDateOverride })
+        {
+            foreach (var state in await stateRepository.ListByTypeAsync(entityType, cancellationToken).ConfigureAwait(false))
+            {
+                var exists = entityType switch
+                {
+                    SyncEntityType.AssociateDraft => SyncEntityIdentity.TryParseDraftId(state.EntityId, out var date)
+                        && await draftRepository.GetAsync(date, cancellationToken).ConfigureAwait(false) is not null,
+                    SyncEntityType.OperationalNote => SyncEntityIdentity.TryParseNoteId(state.EntityId, out var noteId)
+                        && await noteRepository.GetByIdAsync(noteId, cancellationToken).ConfigureAwait(false) is not null,
+                    SyncEntityType.MonthlyErt => SyncEntityIdentity.TryParseMonthlyErtId(state.EntityId, out var year, out var month)
+                        && await monthlyErtRepository.GetAsync(year, month, cancellationToken).ConfigureAwait(false) is not null,
+                    _ => SyncEntityIdentity.TryParseErtDateOverrideId(state.EntityId, out var day)
+                        && await ertDateOverrideRepository.GetAsync(day, cancellationToken).ConfigureAwait(false) is not null,
+                };
+                if (exists)
+                {
+                    held.Add(state);
+                }
+            }
+        }
+
+        return held;
     }
 
     /// <summary>
@@ -1789,7 +1833,7 @@ public sealed class PersonalSyncService(
     {
         var conflict = await conflictRepository.GetAsync(entityType, entityId, cancellationToken).ConfigureAwait(false);
         var agreed = SyncVersions.Received(state, entityType, entityId, envelope.DeviceId, envelope.Revision, agreedHash, now);
-        if (conflict is not null && conflict.RemoteDeviceId != envelope.DeviceId && !recordedConflictMeansTheSame(conflict))
+        if (conflict is not null && conflict.RemoteDeviceId != envelope.DeviceId && conflict.RemoteContentHash != agreedHash && !recordedConflictMeansTheSame(conflict))
         {
             agreed = agreed with
             {

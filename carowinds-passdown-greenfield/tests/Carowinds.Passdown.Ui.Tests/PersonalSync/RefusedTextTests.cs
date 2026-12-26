@@ -166,6 +166,12 @@ public sealed class RefusedTextTests : IDisposable
         main.ShowSettingsSectionCommand.Execute(null);
         await main.Settings.PendingConflictRefresh;
         Assert.True(main.Settings.HasConflicts);
+
+        var shown = main.Settings.Conflicts;
+        conflicts.NextConflicts = [.. conflicts.NextConflicts];
+        main.Settings.ShowCurrentConflicts();
+        await main.Settings.PendingConflictRefresh;
+        Assert.Same(shown, main.Settings.Conflicts); // the same conflicts keep their rows, and with them the focus
     });
 
     /// <summary>The system returns from no file operation: closing and updating wait for the one limit only.</summary>

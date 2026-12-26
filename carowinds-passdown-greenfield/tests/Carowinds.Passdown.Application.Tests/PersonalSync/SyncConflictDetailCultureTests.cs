@@ -63,6 +63,8 @@ public class SyncConflictDetailCultureTests
         Assert.Contains("two", Assert.Single(Rows(here with { SelectedOperationalNotes = [note with { Body = "two" }] }), row => row.Differs).RemoteValue, StringComparison.Ordinal);
         Assert.Contains("3:00 PM", Assert.Single(Rows(here with { Shows = new(true, [new("s", "Show", null, [new TimeOnly(15, 0)], default)]) }), row => row.Differs).RemoteValue, StringComparison.Ordinal);
 
+        Assert.Equal("Other Details", Assert.Single(Rows(here with { SelectedOperationalNotes = [note with { SelectedAtUtc = DateTimeOffset.UnixEpoch }] }), row => row.Differs).Label);
+
         IReadOnlyList<ConflictFieldComparison> Rows(AssociateDraftPayload there) =>
             new DraftConflictDetail(new DateOnly(2026, 9, 19), here, there, false, false, Guid.NewGuid(), DateTimeOffset.UtcNow, false).BuildFieldComparisons();
     }

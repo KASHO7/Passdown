@@ -677,7 +677,8 @@ public sealed class PersonalSyncConflictResolutionService(
     /// <summary>Asked inside the transaction: another window or a sync may have settled this conflict and found another one since.</summary>
     private async Task<bool> IsStillWaitingAsync(SyncConflictRecord conflict, CancellationToken cancellationToken) =>
         await conflictRepository.GetAsync(conflict.EntityType, conflict.EntityId, cancellationToken).ConfigureAwait(false) is { } waiting
-        && waiting.DetectedAtUtc == conflict.DetectedAtUtc && waiting.RemoteContentHash == conflict.RemoteContentHash;
+        && (waiting.DetectedAtUtc, waiting.RemoteContentHash, waiting.RemoteDeviceId, waiting.RemoteRevision)
+            == (conflict.DetectedAtUtc, conflict.RemoteContentHash, conflict.RemoteDeviceId, conflict.RemoteRevision);
 
     /// <summary>
     /// Sends the version the user chose and records the decision. The file says which version was reviewed; a still newer one isn't included, so its

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Carowinds.Passdown.Application.Associate;
 using Carowinds.Passdown.Application.OperationalNotes;
 using Carowinds.Passdown.Domain;
@@ -97,6 +98,11 @@ internal static class DraftConflictComparer
         if (local is not null && remote is not null && (local.SectionSelection != remote.SectionSelection || !SameProducts(local, remote)))
         {
             rows.Add(new ConflictFieldComparison("Product and Section Choices", "As chosen here", "Different"));
+        }
+
+        if (local is not null && remote is not null && !rows.Exists(row => row.Differs) && JsonSerializer.Serialize(local) != JsonSerializer.Serialize(remote))
+        {
+            rows.Add(new ConflictFieldComparison("Other Details", "As saved here", "Only values that are switched off, or the time something was selected, are different"));
         }
 
         return rows;

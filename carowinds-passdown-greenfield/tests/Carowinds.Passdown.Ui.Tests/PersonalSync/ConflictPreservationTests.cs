@@ -539,6 +539,40 @@ public sealed class ConflictPreservationTests : IDisposable
         Assert.Equal(("Y-from-B", "L-from-A"), await VersionsAsync(b));
     });
 
+    /// <summary>The file of RC.17 doesn't say which numbers this computer has used, so it has to remember them itself.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task P5_AnOrdinaryEditAfterReturningToAnEarlierFolder_ReachesTheOtherComputer(bool fileFromRC17) => UiThreadPump.RunAsync(async () =>
+    {
+        var (a, b) = await AgreeingAsync();
+        foreach (var text in new[] { "E1", "E2", "E3", "E4" })
+        {
+            await EditAsync(a, text);
+            await SyncAsync(a, b);
+        }
+
+        await EditAsync(b, "Y-from-B");
+        await SyncAsync(b, a, b);
+        if (fileFromRC17)
+        {
+            var path = Directory.GetFiles(SharedFolder, $"{DraftId}.json", SearchOption.AllDirectories).Single();
+            var file = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(path))!.AsObject();
+            Assert.True(file.Remove(file.Single(field => field.Key.Equals("includes", StringComparison.OrdinalIgnoreCase)).Key));
+            await File.WriteAllTextAsync(path, file.ToJsonString());
+        }
+
+        await UseFolderAsync("other", a);
+        await SyncAsync(a);
+        await UseFolderAsync("shared", a);
+        await SyncAsync(a, b, a);
+        await EditAsync(a, "E5");
+        await SyncAsync(a, b, a, b);
+        Assert.Equal("E5", (await VersionsAsync(a)).Stored);
+        var onB = await VersionsAsync(b);
+        Assert.True(onB is ("E5", null) or ("Y-from-B", "E5"), onB.ToString()); // B has it, or is asked about it
+    });
+
     /// <summary>B wrote last. On A one window saves W2, then another that was open before saves W1, so W2 waits.</summary>
     private async Task<(Device A, Device B)> TwoWindowsAsync()
     {

@@ -40,7 +40,7 @@ in its editor, and saving again stores it.
 committed. If the app ends in between, the conflict is still open, and whichever version is then chosen reaches the other computers, because a pass that finds this computer's own file with other
 content than it holds sends the held version again. This also settles false agreements RC.17 has already recorded.
 
-**Found by the independent review of the first version of this correction, reproduced and corrected (cases P1–P4).**
+**Found by the independent review of the first version of this correction, reproduced and corrected (cases P1–P5).**
 
 - *P1.* A version saved here, for example in a second window, waited under the other computer's number. Chosen, it was never sent; or it went away when the other computer agreed with the stored one. It now has no
   number and counts as a change made here. Present in RC.17.
@@ -48,6 +48,9 @@ content than it holds sends the held version again. This also settles false agre
   higher than any the file in the folder was made from.
 - *P4.* Right after choosing another folder, before the first sync there, "Keep This Device" used the numbers of the old folder. It is now refused with "Choose Sync Now first". Present in RC.17.
 - "Review Conflicts" is shown as soon as a conflict exists; before, Settings counted conflicts only at the start and after Sync Now. A decision is also held back when this computer's version was saved again meanwhile.
+
+- *P5, found by the second review.* After returning to an earlier folder this computer counted from the beginning, so the other one could ignore an ordinary edit as old and its older version came back.
+  The count now goes on for every record that exists here. Both cases also fail on `a03a96f`; by reading, the computers silently stay different there.
 
 **What the user sees.** Refused text is never dropped without a word. A refused note stays open while Settings is opened to decide its conflict. A refused ERT change holds the date until it is saved or its
 panel is closed. Closing warns once per text; two closes in a row always end the app. The conflict review says what each choice does, and now also shows the daily notes and differences in included notes, shows, products and
@@ -63,7 +66,7 @@ sections; before, two versions that differed only there looked the same.
 
 ## 4. Tests
 
-- `ConflictPreservationTests` (42 cases): the audit's cases on the real services, with a database per simulated computer and a shared local folder. **On `a03a96f` 35 of them fail**; the 7 others guard behavior
+- `ConflictPreservationTests` (44 cases): the audit's cases on the real services, with a database per simulated computer and a shared local folder. **On `a03a96f` 37 of them fail**; the 7 others guard behavior
   that was already right.
 - `RefusedTextTests`: refused notes and ERT, date change, closing, deciding in Settings meanwhile, a changed conflict, a stuck pass. `Phase43S1LostEditTests` came with Part 1.
 - **Changed expectations, with reason.** Three cases of `OperationalNoteFailurePathTests` expected a note to be stored although its sync status could not be written. That was the defect. They are replaced by a test that
@@ -82,6 +85,7 @@ sections; before, two versions that differed only there looked the same.
 - Text typed but never saved in the ERT panel is still discarded by a date change, as always (Phase 36C); only text whose save failed holds the date. The same applies to a note that was never saved when the app closes.
 - The conflict count of finalized History records in the status line is a separate, open finding. Conflicts of finalized records are not kept when the folder changes, as before: those records never change, and their
   files stay in the old folder.
+- A record deleted here loses its count when the folder changes, and its deletion is not announced to the new folder, as before.
 - Two versions with exactly the same text count as one, also when they were written on different computers.
 
 ## 6. Windows checks still to be done

@@ -485,8 +485,13 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
             if (waiting is not null && _openedConflict != (waiting.DetectedAtUtc, (await LoadConflictAsync(waiting).ConfigureAwait(true)).Versions))
             {
                 var typedRides = selected.Ert is { } shown && EditedErtRidesText != string.Join(Environment.NewLine, shown.SuggestedMergedRides) ? EditedErtRidesText : null;
+                var basedOnThisDevice = ErtBaseIsThisDevice;
                 await OpenConflictAsync(waiting).ConfigureAwait(true);
-                EditedErtRidesText = typedRides ?? EditedErtRidesText;
+                if (typedRides is not null)
+                {
+                    (EditedErtRidesText, ErtBaseIsThisDevice) = (typedRides, basedOnThisDevice);
+                }
+
                 ConflictActionMessage = "One of the versions changed while this was open. Nothing was decided. The current versions are shown now; please choose again."
                     + (typedRides is null ? string.Empty : " The ride list you edited is kept.");
                 return;
@@ -518,7 +523,11 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
     private async Task RefreshConflictsAsync()
     {
         var conflicts = await _conflictService.GetConflictsAsync().ConfigureAwait(true);
-        Conflicts = conflicts;
+        if (!conflicts.SequenceEqual(Conflicts))
+        {
+            Conflicts = conflicts; // only then: replacing the rows takes the keyboard focus away from them.
+        }
+
         ConflictCount = conflicts.Count;
     }
 

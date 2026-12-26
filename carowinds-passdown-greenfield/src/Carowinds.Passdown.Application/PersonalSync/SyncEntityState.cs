@@ -105,5 +105,5 @@ public interface ISyncEntityStateRepository
     /// be silently skipped as "already synced" against the new one. Never called for an ordinary sync
     /// pass against the same, unchanged folder.
     /// </summary>
-    Task ClearAllAsync(CancellationToken cancellationToken = default);
+    Task ClearAllAsync(IUnitOfWork? unitOfWork = null, CancellationToken cancellationToken = default);
 }
