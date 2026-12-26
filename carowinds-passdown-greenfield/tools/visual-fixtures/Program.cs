@@ -414,6 +414,21 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     ("FH-Settings", () => new Fixture(sync: SyncFixture.UpToDate, versions: Fixtures.Versions()), f => { Go(f, AppSection.Settings); ShowNamed(f.Window, "FinalizedReviewRow"); }),
     ("FH-Settings-Zero", () => new Fixture(sync: SyncFixture.UpToDate, versions: Fixtures.Versions(reviewed: true)), f => { Go(f, AppSection.Settings); ShowNamed(f.Window, "FinalizedReviewRow"); }),
     ("FH-Settings-Unknown", () => new Fixture(sync: SyncFixture.UpToDate, versions: Failing()), f => { Go(f, AppSection.Settings); ShowNamed(f.Window, "FinalizedReviewRow"); }),
+    // The finalized files in the sync folder (Stage 3A): the row in Settings and the quiet line in History.
+    ("FC-Settings-Fine", () => Folder(Fixtures.FolderFine()), FolderRow),
+    ("FC-Settings-Missing", () => Folder(Fixtures.FolderMissing()), FolderRow),
+    ("FC-Settings-Mismatch", () => Folder(Fixtures.FolderMismatch()), FolderRow),
+    ("FC-Settings-Unavailable", () => Folder(Fixtures.FolderUnavailable()), FolderRow),
+    ("FC-Settings-FolderGone", () => Folder(Fixtures.FolderMissing() with { State = HistoryFolderCheckState.FolderUnavailable }), FolderRow),
+    ("FC-Settings-Waiting", () => Folder(Fixtures.FolderWaiting()), FolderRow),
+    ("FC-Settings-Partial", () => Folder(Fixtures.FolderPartial()), FolderRow),
+    ("FC-Settings-NotHere", () => Folder(Fixtures.FolderFine() with { DatesNotHereCount = 4 }), FolderRow),
+    ("FC-Settings-MostMissing", () => Folder(Fixtures.FolderMostMissing()), FolderRow),
+    ("FC-Settings-Anew", () => Folder(Fixtures.FolderFine() with { SetUpAnewAtUtc = Fixtures.Now.AddDays(-3) }), FolderRow),
+    ("FC-Settings-Cleared", () => Folder(Fixtures.FolderMismatch(), next: Fixtures.FolderFine()), f => { FolderRow(f); f.Vm.Settings.CheckFolderAgainCommand.Execute(null); Pump(10); }),
+    ("FC-Settings-ShowAll", () => Folder(Fixtures.FolderMostMissing()), f => { f.Vm.Settings.ToggleAllFolderDatesCommand.Execute(null); FolderRow(f); }),
+    ("FC-History", () => Folder(Fixtures.FolderMismatch()), f => Version(f, 1, 0)),
+    ("FC-History-Fine", () => Folder(Fixtures.FolderFine()), f => Version(f, 1, 0)),
     ("P35F-History-Empty", () => new Fixture(emptyHistory: true), f => Go(f, AppSection.History)),
     // Phase 35F: Settings section list — each entry scrolls the page to its group.
     // Phase 40D: Settings → Admissions Roster (synthetic names).
@@ -690,6 +705,14 @@ static void ShowNamed(Window window, string name)
     window.GetVisualDescendants().OfType<Control>().First(control => control.Name == name).BringIntoView(new Rect(0, -260, 10, 520)); Pump(12);
 }
 
+static Fixture Folder(HistoryFolderReport report, HistoryFolderReport? next = null) =>
+    new(sync: SyncFixture.UpToDate, versions: Fixtures.Versions(), folderCheck: new FakeHistoryFolderCheckService(report) { Next = next });
+
+static void FolderRow(Fixture f)
+{
+    Go(f, AppSection.Settings); ShowNamed(f.Window, "HistoryFolderRow");
+}
+
 static void Version(Fixture f, int daysBefore, int index)
 {
     Go(f, AppSection.History);
@@ -935,7 +958,8 @@ internal sealed class Fixture
         Carowinds.Passdown.Application.Placement.IPlacementStore? placement = null,
         Carowinds.Passdown.Application.Placement.AdmissionsRoster? roster = null,
         Func<DateOnly, Carowinds.Passdown.Application.Shows.ShowScheduleView>? associateShows = null,
-        FakeFinalizedVersionReviewService? versions = null)
+        FakeFinalizedVersionReviewService? versions = null,
+        FakeHistoryFolderCheckService? folderCheck = null)
     {
         var clock = new FakeClock(Fixtures.Now);
         var rosterState = new Carowinds.Passdown.Desktop.Services.AdmissionsRosterState(new Phase40Fixtures.MemoryRosterStore(roster ?? Phase40Fixtures.Roster()));
@@ -1018,11 +1042,11 @@ internal sealed class Fixture
                 placementStore: placement,
                 calendarService: placement is null ? null : CalendarService),
             new OperationalNotesViewModel(notes, clock),
-            new PassdownHistoryViewModel(history, new FakeFinalizedPassdownPdfRetrievalService(), versionReviews: versions),
+            new PassdownHistoryViewModel(history, new FakeFinalizedPassdownPdfRetrievalService(), versionReviews: versions, folderCheck: folderCheck),
             new PersonalSyncSettingsViewModel(settingsService, new FakeSyncFolderPicker(), conflicts, coordinator, buildIdentity: build, diagnostics: diagnostics,
                 appearance: new AppearanceSettingsViewModel(Appearance, motion), calendarDisplay: calendarDisplay,
                 // Phase 40D: an in-memory synthetic roster (never the real profile's file).
-                admissionsRoster: new AdmissionsRosterSettingsViewModel(rosterState), versionReviews: versions),
+                admissionsRoster: new AdmissionsRosterSettingsViewModel(rosterState), versionReviews: versions, folderCheck: folderCheck, clock: clock),
             new PriceHistoryViewModel(priceHistory),
             whatsNew: null,
             // Phase 40: the Placement section over an in-memory synthetic store (never the real profile's file).

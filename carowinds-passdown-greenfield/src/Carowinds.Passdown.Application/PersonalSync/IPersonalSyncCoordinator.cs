@@ -85,6 +85,7 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
     private readonly TimeSpan _periodicInterval;
     private readonly IReadOnlyList<TimeSpan> _backoffSchedule;
     private readonly Func<TimeSpan, CancellationToken, Task> _delayAsync;
+    private readonly IHistoryFolderCheckService? _historyFolderCheck;
 
     private readonly SemaphoreSlim _runGate = new(1, 1);
     private readonly Lock _lock = new();
@@ -109,7 +110,8 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
         TimeSpan? periodicInterval = null,
         IReadOnlyList<TimeSpan>? backoffSchedule = null,
         Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
-        TimeSpan? closingLimit = null)
+        TimeSpan? closingLimit = null,
+        IHistoryFolderCheckService? historyFolderCheck = null)
     {
         ArgumentNullException.ThrowIfNull(syncService);
         ArgumentNullException.ThrowIfNull(conflictService);
@@ -124,6 +126,7 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
         _backoffSchedule = backoffSchedule is { Count: > 0 } ? backoffSchedule : DefaultBackoffSchedule;
         _delayAsync = delayAsync ?? Task.Delay;
         _closingLimit = closingLimit ?? ClosingLimit;
+        _historyFolderCheck = historyFolderCheck;
     }
 
     public PersonalSyncAutomationSnapshot CurrentStatus
@@ -172,6 +175,7 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
             _retryCts?.Cancel();
         }
 
+        _historyFolderCheck?.Stop(); // it only reads; nobody waits for it
         lifetimeCts?.Cancel();
         await Task.WhenAny(WaitForEverythingAsync(), Task.Delay(_closingLimit)).ConfigureAwait(false);
 
@@ -220,10 +224,12 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
         }
 
         await _runGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        PersonalSyncResult? result = null;
+        _historyFolderCheck?.SyncStarting();
         try
         {
             using var either = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, StopToken);
-            return await ExecutePassAsync(SyncTriggerReason.Manual, either.Token).ConfigureAwait(false);
+            return result = await ExecutePassAsync(SyncTriggerReason.Manual, either.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -239,6 +245,7 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
             }
 
             _runGate.Release();
+            _historyFolderCheck?.SyncEnded(result?.Outcome);
 
             if (again)
             {
@@ -297,13 +304,15 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
             return;
         }
 
+        PersonalSyncResult? result = null;
+        _historyFolderCheck?.SyncStarting();
         try
         {
             var currentReason = reason;
             var stop = StopToken;
             while (!stop.IsCancellationRequested)
             {
-                await ExecutePassAsync(currentReason, stop).ConfigureAwait(false);
+                result = await ExecutePassAsync(currentReason, stop).ConfigureAwait(false);
 
                 bool again;
                 lock (_lock)
@@ -327,6 +336,7 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
         finally
         {
             _runGate.Release();
+            _historyFolderCheck?.SyncEnded(result?.Outcome); // after everything is let go, so that no sync and no closing waits for the check
         }
     }
 

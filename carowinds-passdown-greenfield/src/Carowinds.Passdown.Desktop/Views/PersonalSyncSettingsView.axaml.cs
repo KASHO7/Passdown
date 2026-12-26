@@ -38,6 +38,10 @@ public partial class PersonalSyncSettingsView : UserControl
                 {
                     ScrollTo(entry);
                 }
+                else
+                {
+                    this.FindControl<Control>(sectionName)?.BringIntoView();
+                }
             },
             Avalonia.Threading.DispatcherPriority.Loaded);
 

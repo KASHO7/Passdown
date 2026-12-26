@@ -64,6 +64,9 @@ switch (args[0])
     case "versions":
         InitializeHeadlessSkia();
         return FinalizedVersionBenchmark.Run(RequireScratch(args), args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : 7);
+    case "folder-check":
+        InitializeHeadlessSkia();
+        return HistoryFolderCheckBenchmark.Run(RequireScratch(args), args.Length > 2 ? args[2] : "season");
     case "all":
         var scratch = RequireScratch(args);
         var status = PdfStartupBenchmark.RunSuite(7);

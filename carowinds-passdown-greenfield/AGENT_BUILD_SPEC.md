@@ -1106,6 +1106,16 @@ Finalized versions of other computers (owner decisions of 2026-12-26; not in RC.
 - Records deleted from the sync folder are not sent again by themselves; repairing the folder is an explicit action. (Not implemented yet, like recovery after a lost database.)
 - Settings shows the count of finalized versions to review on a line of its own, with sync on or off. It is no part of the sync status and hides neither other conflicts nor "Last synced".
 
+Finalized files in the sync folder (Stage 3A, owner decisions of 2026-12-26; not in RC.17 or earlier):
+
+- The app checks the finalized files in the sync folder and reports missing, empty, damaged and mismatching ones. It only reads: it repairs, sends, moves, deletes and takes back nothing, and makes no manifest.
+- A problem counts only after two looks at the same thing at least 15 minutes apart. One look that finds the file in order ends it. A file that can't be read is never called damaged, and a missing one never deleted.
+- Whose a PDF is, is said only when its checksum shows it.
+- "No problems found" is shown only when every file was checked. Otherwise Settings says how many were, when, and why others weren't.
+- Affected dates are counted by themselves, apart from versions to review, conflicts and the sync status. History names them in one quiet line and on the page of the date. Records of this computer that are only in the folder are named apart and not counted.
+- Files that are only in OneDrive are not opened for this, not even by "Check Again". Starting values: one automatic check an hour, 50 MB per check, files read again after 90 days.
+- What the checks remember stays on this computer and holds no texts or PDFs. Losing it changes nothing else.
+
 ### 16.5 Local database protection
 
 The live SQLite database and its associated WAL or SHM files must never reside in a cloud-sync folder.

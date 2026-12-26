@@ -109,13 +109,13 @@ remembers nothing also empties the new table, and what happens when it doesn't i
 | Stage | Content | Status |
 |---|---|---|
 | 1 | Storage, upgrade, keeping versions | On `main` |
-| 2 | Honest count, list of versions with their PDFs, "Reviewed" (`reviewed_at_utc`), differences only in the creation time apart from real ones | Implemented locally, section 11 |
-| 3 | Notice when a file in the folder was damaged, deleted or belongs to a newer version; explicit repair and resend. To keep the unexpected PDFs too, it needs a further table: number 20, or an addition to 19 as long as 19 hasn't been released. **Open question, below** | Needs its own authorization |
+| 2 | Honest count, list of versions with their PDFs, "Reviewed" (`reviewed_at_utc`), differences only in the creation time apart from real ones | On `main` (pull request 31), section 11 |
+| 3A | Notice and report what is wrong with the finalized files in the folder. Reads only | Implemented locally, section 13 |
+| 3B | Explicit repair and "Send again" | Not started. Needs its own authorization, a decision on the missing manifest (13.8) and one on PDFs that match nothing (13.9) |
 | 4 | Recovery after a lost database, with the recovered version beside an existing one | Same |
 | 5 | Validation on Windows and with a real OneDrive | Same |
 
-**Open question for Stage 3 (recorded, not decided):** PDFs in the folder that match no version's declared checksum. First find out whether they belong to another version, are damaged or unrelated, can be tied to a version for certain, and are needed at all; then whether repair
-or setting them aside is better. No further schema change is authorized for it.
+**Open question for Stage 3B:** what happens to PDFs in the folder that match no version's declared checksum (13.9). No further schema change is authorized for it.
 
 **OPERATIONAL DATA BACKUP WINS (high priority, separate task, owner decision of 2026-12-26; not started):** before RC.18 is installed on the owner's computers there must be a checked backup of the operational data, database and finalized PDFs included, on another
 disk, and a restoration that was tried. The upgrade can't be undone without losing later work, and its own backup lies on the same disk. No backup screen is part of Stage 1.
@@ -198,12 +198,108 @@ four operations the new service may have; and the test that wanted "requires man
 - Two computers with differently fresh prices really differ, and count.
 - With several versions in the smallest window, the buttons are below the list of versions and need scrolling.
 - "PDF not verified" can't say whether the file is damaged or belongs to another version.
-- The mark belongs to the version, not to the reason. If the reason changes later, the mark stays: a version marked for its text isn't counted again when another date takes its record number, and one marked for its number isn't when its date gets a record with other text. History shows the new reason beside "Reviewed", but nothing calls attention to it. **Open for the owner**; remembering the reason would need a schema change.
+- The mark belongs to the version, not to the reason. If a new reason appears later, the mark stays and the version isn't counted again; History shows the new reason beside "Reviewed". **Accepted by the owner for RC.18 (2026-12-26);** drawing attention to it is a possible later consideration for UI/UX WINS. Remembering the reason would need a schema change.
 - The mark is not shared: each computer is reviewed by itself.
-- Repair of the shared folder and recovery after a lost database are **not** implemented (Stages 3 and 4). Not run on Windows or with a real OneDrive (Stage 5).
+- Repair of the shared folder and recovery after a lost database are **not** implemented (Stages 3B and 4). Not run on Windows or with a real OneDrive (Stage 5).
 
 ## 12. Maintenance
 
-**Product specification:** Updated — §14.4, §16.4, §16.7, §22.7 (owner decisions of 2026-12-26 on Stages 1 and 2).
+**Product specification:** Updated — §14.4, §16.4, §16.7, §22.7 (owner decisions of 2026-12-26 on Stages 1, 2 and 3A).
 
-**Architecture documentation:** Updated — `docs/architecture.md`, `data-and-persistence.md`, `personal-sync.md`, `desktop-ui.md` (Stage 2); superseded statements marked in `docs/personal-sync-conflict-preservation.md`. No new dependency, no change of the shared files.
+**Architecture documentation:** Updated — `docs/architecture.md`, `data-and-persistence.md`, `personal-sync.md`, `desktop-ui.md` (Stages 2 and 3A), `testing-and-performance.md` (3A); superseded statements marked in `docs/personal-sync-conflict-preservation.md`. No new dependency, no change of the shared files.
+
+## 13. Stage 3A: checking the finalized files in the sync folder
+
+Owner decisions of 2026-12-26: report only; a small local file remembers what was seen; files that are only in OneDrive are never downloaded for this; starting values 15 minutes, one automatic check an hour, 50 MB, 90 days; records of this computer that are only in the folder are a line of
+their own; the missing manifest is examined before Stage 3B.
+
+**Parts.** `HistoryFolderReader` is the only part that touches the folder; it can list and read, nothing else. `HistoryFolderCheckService` decides what to read and when. `HistoryFolderRules` works out the result from what is remembered, without file access. `HistoryFolderCheckStore` keeps the local file.
+`HistoryFolderCheckPresentation` words the row in Settings and the line in History. The check never uses the services for the settings or the manifest, because those write a test file and can make a manifest, and never starts a sync.
+
+### 13.1 What is told apart
+
+| Found | When | Counted |
+|---|---|---|
+| Record file missing | A check has seen it usable in this folder, and it isn't listed | Yes |
+| PDF missing | Its record file is there | Yes |
+| Record file can't be used | Read completely; not valid, or not matching its own checksum or name | Yes |
+| File empty | 0 bytes | Yes |
+| PDF incomplete | Exactly the beginning of the original, which this computer has | Yes |
+| PDF of another version | Checksum and size are those another known version declares. Its date and computer are named | Yes |
+| PDF doesn't match | None of these. "Belongs to no version known here" only when all record files have been read | Yes |
+| PDF without its record | An owner is named only by checksum, never by the file name | Yes |
+| Another version of this computer's record | Valid, under its number, but not its record and not kept here | Yes |
+| Can't be opened, too slow | However long it lasts, it isn't called damaged | No |
+| Only in OneDrive, too large, newer format, not reached yet, changing | | No |
+| In the folder but not on this computer | Under this computer's own number. Nothing is taken back (Stage 4) | No |
+| Recorded as sent, never seen | The database says "sent", but no check has seen the file **in this folder** | No |
+
+The count is of dates, apart from versions to review, sync conflicts, the sync status and "Last synced". A missing file is never called deleted.
+
+### 13.2 When a problem counts, and when it ends
+
+- Two looks at the same thing at least 15 minutes apart. For a wrong file each look reads it completely, and it must be the same content; for a missing one each look is a complete listing. "Check Again" doesn't shorten the wait.
+- The interval is measured in time since the computer started, not with the clock. After a restart the new running time must itself reach 15 minutes.
+- A look that fails is none. A file that changes while it is read says nothing.
+- One look that finds the file in order ends the problem. So does a changed file: it is judged anew.
+- A counted problem that can't be checked at present stays counted and says "it can't be checked right now".
+
+### 13.3 What is remembered
+
+`history-folder-check.json` in the local application data: the folder's path and identity, and for each file name its size, time, checksum, when it was read and, for record files, the declared identity; problems seen; the last result. No texts, no PDFs. It is never synced and written by replacing it whole.
+
+- It is valid for one path **and** one identity. With another folder or a new identity it starts empty; sync off hides it.
+- If it is lost, damaged or can't be read, everything is checked again, and Settings says so. If it can't be saved, Settings says so. A file of a newer app version is left alone. History, "Reviewed" and the sync don't depend on it.
+- It remembers what a file was, never that it is right. That is worked out each time.
+- After lost settings the folder is usually the same one again, and so is what is remembered. If the folder was set up anew, Settings says for 30 days that what was in it before can't be checked.
+
+### 13.4 Limits of a check
+
+- At most 50 MB, and the bytes of failed tries count. The file tried longest ago comes first; second looks get at most half while others wait, so files that keep changing don't hold up the rest. A file over 50 MB (record files: the limit of the sync) is "too large to check".
+- An automatic check follows a finished sync, at most once an hour; a second look at something suspicious may come after 15 minutes.
+- An unchanged file (size and time) is read again after 76 to 90 days, and its result is no longer used after 100. **A change that keeps size and time can stay unnoticed until then.** This is no continuous supervision.
+- Each file takes the turn of one transfer and gives it back after 2 seconds at the latest; the check waits while a sync runs, and closing doesn't wait for it.
+
+### 13.5 What is shown
+
+"No problems found" only when every file has a current result, nothing waits or can't be read, no file has a newer format and none was never seen. Otherwise "No problems in the files checked so far" with the numbers. The time shown is that of the result, not of the last try. If the folder can't be read, the last result stays with its time.
+The list shows five dates first and at most 100. History shows a line only while a problem is counted, and a note on the page of its date.
+
+### 13.6 OneDrive
+
+Windows marks files that are only in the cloud; those are not opened, and the mark is looked at again right before opening. Whether every program sees these marks at all times, which errors OneDrive gives, and how it behaves when stopped can only be checked on Windows (Stage 5). A OneDrive that has stopped without saying so isn't noticed.
+The sync itself still opens files as before.
+
+### 13.7 Measurements
+
+On the Mac, local disk, synthetic 180 KB PDFs (`tools/perf-benchmarks folder-check`). Nothing here was measured on Windows or with OneDrive.
+
+| | 200 records | 600 records, 60 versions | 1000 records, 1000 versions |
+|---|---|---|---|
+| Files in the folder | 400 | 1320 | 4000 |
+| Checks until all was read | 1 (35 MB) | 3 (115 MB) | 7 (347 MB) |
+| Longest check | 0.15 s | 0.23 s | 0.40 s |
+| Again, nothing changed | 0.03 s, 0 bytes | 0.07 s, 0 bytes | 0.15 s, 0 bytes |
+| After 5 changed files | 5 files read | 5 files read | 5 files read |
+| Local file | 178 KB | 587 KB | 1.8 MB |
+| Sync with nothing to do, alone / beside a check | 48 / 90 ms | 117 / 200 ms | 340 / 565 ms |
+
+Opening Settings takes about 10 ms longer with a result to show, and showing 100 dates 0.2 s.
+
+### 13.8 The missing `manifest.json` (examined, not changed)
+
+With synthetic folders and today's sync (existing behavior, older than Stage 3A):
+
+- If the manifest is missing once, the next sync writes one with a new identity, forgets what was sent, and sends everything again. **This replaces a PDF in the folder that doesn't match, without asking**, and a deletion that wasn't sent yet is lost, so the item comes back.
+- An empty or damaged manifest is not replaced; the sync reports a configuration error.
+- When the old manifest comes back, everything is sent once more.
+
+The check makes no manifest and doesn't change any of this. **Stage 3B can't begin before this is decided.** Not tried: the other kinds of data, Placement Sync, and two manifests under OneDrive.
+
+### 13.9 Open: PDFs that don't match
+
+Listing such a PDF doesn't preserve it. Whether and where to keep it before a repair may replace it is to be decided before Stage 3B.
+
+### 13.10 Not part of 3A
+
+Nothing is repaired, sent, taken back or set aside. Stage 3B, Stage 4 (recovery after a lost database) and Stage 5 (Windows, OneDrive) are open, and so is the hanging print preview, a requirement for the validation of RC.18. The finalized History work is not complete.

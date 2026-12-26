@@ -1,0 +1,109 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Carowinds.Passdown.Application.PersonalSync;
+
+namespace Carowinds.Passdown.Infrastructure.PersonalSync;
+
+/// <summary>
+/// The local file with what the checks of the sync folder remember. It holds the folder's path, file names, sizes, times and checksums, no texts
+/// and no PDFs; it is never synced, and losing it only means that everything is checked again.
+/// </summary>
+public sealed class HistoryFolderCheckStore(string filePath)
+{
+    public static string DefaultPath { get; } = Path.Combine(AppPaths.LocalApplicationDataDirectory, "history-folder-check.json");
+
+    /// <summary>More than sixty thousand files; one that is larger wasn't written by this.</summary>
+    internal const long MaxFileBytes = 64L * 1024 * 1024;
+
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault,
+        IgnoreReadOnlyProperties = true,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    /// <summary>A file of a newer app is left alone, and so is one that can't be read at the moment.</summary>
+    private bool _mayWrite = true;
+
+    /// <summary>Null when there is nothing usable; <paramref name="problem"/> says whether something was there.</summary>
+    public HistoryFolderMemory? Load(out HistoryFolderMemoryProblem problem)
+    {
+        problem = HistoryFolderMemoryProblem.None;
+        _mayWrite = true;
+        try
+        {
+            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            problem = HistoryFolderMemoryProblem.NotReadable; // unless it turns out to be usable
+            if (stream.Length > MaxFileBytes)
+            {
+                return null;
+            }
+
+            using var document = JsonDocument.Parse(stream);
+            if (!document.RootElement.TryGetProperty(nameof(HistoryFolderMemory.Version), out var version) || !version.TryGetInt32(out var number))
+            {
+                return null;
+            }
+
+            if (number > HistoryFolderMemory.CurrentVersion)
+            {
+                _mayWrite = false;
+                return null;
+            }
+
+            var read = document.Deserialize<HistoryFolderMemory>(Options)!;
+            var memory = new HistoryFolderMemory
+            {
+                FolderPath = read.FolderPath,
+                SyncSpaceId = read.SyncSpaceId,
+                SetUpAnewAtUtc = read.SetUpAnewAtUtc,
+                CheckNumber = read.CheckNumber,
+                CheckedUptimeMs = read.CheckedUptimeMs,
+                Report = read.Report,
+                Files = new Dictionary<string, HistoryFileMemory>(read.Files.Where(file => file.Value is not null), StringComparer.OrdinalIgnoreCase),
+                Suspicions = new Dictionary<string, HistoryFolderSuspicion>(read.Suspicions.Where(seen => seen.Value is { Finding: not null, File: not null }), StringComparer.OrdinalIgnoreCase),
+            };
+            problem = HistoryFolderMemoryProblem.None;
+            return memory;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            problem = HistoryFolderMemoryProblem.NotReadable;
+            _mayWrite = false;
+            return null;
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException or NotSupportedException or NullReferenceException)
+        {
+            problem = HistoryFolderMemoryProblem.NotReadable;
+            return null;
+        }
+    }
+
+    /// <summary>False if it couldn't be stored. The file is then what it was before.</summary>
+    public async Task<bool> SaveAsync(HistoryFolderMemory memory)
+    {
+        if (!_mayWrite)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (Path.GetDirectoryName(filePath) is { Length: > 0 } directory)
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            await AtomicFileWriter.WriteTextAsync(filePath, JsonSerializer.Serialize(memory, Options)).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+}

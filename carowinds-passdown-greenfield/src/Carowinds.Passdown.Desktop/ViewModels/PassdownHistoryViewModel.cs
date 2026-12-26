@@ -27,6 +27,8 @@ public partial class PassdownHistoryViewModel : ViewModelBase
     private readonly IPdfSaveFilePicker _pdfSavePicker;
     private readonly IFinalizedPdfLauncher _pdfLauncher;
     private readonly IFinalizedVersionReviewService? _versionReviews;
+    private readonly IHistoryFolderCheckService? _folderCheck;
+    private HistoryFolderReport? _folderReport;
     private readonly ILogger<PassdownHistoryViewModel>? _logger;
 
     private IReadOnlyList<PassdownHistorySummaryPresentation> _allItems = [];
@@ -162,7 +164,8 @@ public partial class PassdownHistoryViewModel : ViewModelBase
         IFinalizedPdfLauncher? pdfLauncher = null,
         IFinalizedVersionReviewService? versionReviews = null,
         IPersonalSyncCoordinator? syncCoordinator = null,
-        IUiDispatcher? uiDispatcher = null)
+        IUiDispatcher? uiDispatcher = null,
+        IHistoryFolderCheckService? folderCheck = null)
     {
         ArgumentNullException.ThrowIfNull(historyService);
         ArgumentNullException.ThrowIfNull(pdfRetrievalService);
@@ -188,14 +191,56 @@ public partial class PassdownHistoryViewModel : ViewModelBase
             };
         }
 
+        _folderCheck = folderCheck;
+        if (folderCheck is not null)
+        {
+            var dispatcher = uiDispatcher ?? new AvaloniaUiDispatcher();
+            folderCheck.Changed += (_, _) => dispatcher.Post(() => PendingFolderRefresh = RefreshFolderCheckAsync());
+        }
+
         _pendingLoad = LoadHistoryAsync();
+        PendingFolderRefresh = RefreshFolderCheckAsync();
     }
+
+    /// <summary>One quiet line about the finalized files in the sync folder; null unless a problem there is counted.</summary>
+    [ObservableProperty]
+    public partial string? FolderProblemText { get; set; }
+
+    /// <summary>What is wrong with the files of the selected date in the sync folder. It says nothing against the record shown here.</summary>
+    [ObservableProperty]
+    public partial string? SelectedFolderProblemText { get; set; }
+
+    /// <summary>The shell shows Settings at the list of these problems.</summary>
+    public event EventHandler? FolderDetailsRequested;
+
+    internal Task PendingFolderRefresh { get; private set; } = Task.CompletedTask;
+
+    [RelayCommand]
+    private void OpenFolderDetails() => FolderDetailsRequested?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>On its own: neither the records nor their versions wait for it.</summary>
+    private async Task RefreshFolderCheckAsync()
+    {
+        if (_folderCheck is not null)
+        {
+            _folderReport = await _folderCheck.GetReportAsync().ConfigureAwait(true); // never throws
+            FolderProblemText = HistoryFolderCheckPresentation.HistoryLine(_folderReport);
+            ShowFolderProblemOfSelection();
+        }
+    }
+
+    private void ShowFolderProblemOfSelection() =>
+        SelectedFolderProblemText = _folderReport is { } report && SelectedItem?.PassdownDate is { } date ? HistoryFolderCheckPresentation.DateNote(report, date) : null;
 
     /// <summary>
     /// Reads the records and the other versions again: when History is shown, after every sync and after a mark. What is selected, searched and
     /// filtered stays, and without a change the rows aren't replaced.
     /// </summary>
-    public void Refresh() => _pendingLoad = RefreshAfterAsync(_pendingLoad);
+    public void Refresh()
+    {
+        _pendingLoad = RefreshAfterAsync(_pendingLoad);
+        PendingFolderRefresh = RefreshFolderCheckAsync();
+    }
 
     private async Task RefreshAfterAsync(Task earlier)
     {
@@ -515,6 +560,7 @@ public partial class PassdownHistoryViewModel : ViewModelBase
         SelectedVersion = null;
         Versions = item?.Versions ?? [];
         SelectedVersion = Versions.FirstOrDefault(version => version.Review?.VersionId == versionId) ?? Versions.FirstOrDefault();
+        ShowFolderProblemOfSelection();
     }
 
     /// <summary>Another version of the same date was chosen. Null comes only from the list while its rows are replaced.</summary>
