@@ -131,7 +131,7 @@ public sealed record FinalizedVersionPresentation(FinalizedVersionReview? Review
     {
         { Relation: FinalizedVersionRelation.Waiting } => null,
         { Relation: FinalizedVersionRelation.SameContent } when review.Row.DiffersOnlyInOrigin => "Same text, record number and PDF. Only Scheduled or Recovery differs.",
-        { Relation: FinalizedVersionRelation.SameContent } => "Same text. Only the creation time and the PDF's style can differ.",
+        { Relation: FinalizedVersionRelation.SameContent } => "Same text. Only the creation time, Scheduled or Recovery, and the PDF's style can differ.",
         { IsComparable: false } => "The texts can't be compared.",
         { Sections.Count: 0 } => "Same text and record number, but other record or PDF data.",
         { Sections: var sections } => $"Different in: {string.Join(", ", sections.Select(Name))}",

@@ -198,6 +198,7 @@ four operations the new service may have; and the test that wanted "requires man
 - Two computers with differently fresh prices really differ, and count.
 - With several versions in the smallest window, the buttons are below the list of versions and need scrolling.
 - "PDF not verified" can't say whether the file is damaged or belongs to another version.
+- The mark belongs to the version, not to the reason. If the reason changes later, the mark stays: a version marked for its text isn't counted again when another date takes its record number, and one marked for its number isn't when its date gets a record with other text. History shows the new reason beside "Reviewed", but nothing calls attention to it. **Open for the owner**; remembering the reason would need a schema change.
 - The mark is not shared: each computer is reviewed by itself.
 - Repair of the shared folder and recovery after a lost database are **not** implemented (Stages 3 and 4). Not run on Windows or with a real OneDrive (Stage 5).
 

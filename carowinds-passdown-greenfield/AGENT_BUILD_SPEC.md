@@ -918,7 +918,7 @@ Saving a PDF copy must not modify the original finalized record.
 
 Finalized versions of other computers (§16.4) stand beside the record of their date (owner decision of 2026-12-26; not in RC.17 or earlier):
 
-- History shows how many differ and are not reviewed, and on how many dates. Counted are single versions. Not counted are reviewed ones, ones that differ only in their creation time, PDF style, or Scheduled or Recovery, and ones waiting because this computer has no record of the date. What can't be compared counts. A version whose record number already belongs to another date on this computer always counts, whatever its content, and History names that date.
+- History shows how many differ and are not reviewed, and on how many dates. Counted are single versions. Not counted are reviewed ones, ones that differ only in their creation time, PDF style, or Scheduled or Recovery, and ones waiting because this computer has no record of the date. What can't be compared counts. A version whose record number already belongs to another date on this computer counts until it is reviewed, whatever its content, and History names that date.
 - Every kept version can be found, also when nothing is to review: its text, in which sections it differs, its computer, and whether its original PDF is there. A date without a record of this computer has its own row.
 - Text and PDF on screen always belong to the chosen version. A missing or unverified PDF is never replaced by another.
 - "Reviewed" marks one version as seen on this computer and can be taken back. It decides nothing, changes no record, text or PDF, and is not sent. Later versions are not covered by it.

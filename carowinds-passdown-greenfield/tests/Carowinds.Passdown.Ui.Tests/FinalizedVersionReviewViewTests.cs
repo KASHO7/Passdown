@@ -288,6 +288,16 @@ public class FinalizedVersionReviewViewTests
         Assert.EndsWith("Recovery", vm.SelectedVersion.FinalizedText, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task ScheduledAgainstRecoveryOfTwoRecords_IsNotSaidToBeOnlyTheTimeOrTheStyle()
+    {
+        var screen = new Screen();
+        var id = screen.Versions.Add(screen.AddOwn(), origin: FinalizationOrigin.Recovery);
+        var vm = await screen.OpenAsync(Day);
+        await screen.ChooseAsync(id);
+        Assert.Equal(("Same content", "Same text. Only the creation time, Scheduled or Recovery, and the PDF's style can differ."), (vm.SelectedVersion!.StateText, vm.SelectedVersion.DifferenceText));
+    }
+
     // ------------------------------------------------------------------ PDF of the choice
 
     private static void AssertPdf(long versionId, (byte[] Bytes, string Name) file)
