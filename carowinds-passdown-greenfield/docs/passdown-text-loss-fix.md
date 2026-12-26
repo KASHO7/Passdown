@@ -200,7 +200,7 @@ Update settled this way, a still newer source note is offered again only after t
 
 ### Separate: one conflict per date (Personal Sync)
 
-> **Corrected locally 2026-12-26, unreleased:** [personal-sync-conflict-preservation.md](personal-sync-conflict-preservation.md). The text below describes RC.17 and `main` at `a03a96f`.
+> **Corrected on `main` 2026-12-26 (pull request #28), unreleased:** [personal-sync-conflict-preservation.md](personal-sync-conflict-preservation.md). The text below describes RC.17 and `main` at `a03a96f`.
 
 Found during this work, on `main` as well, **not corrected**; probes with synthetic records on one computer:
 

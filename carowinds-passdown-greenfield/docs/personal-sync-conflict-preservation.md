@@ -1,7 +1,8 @@
 # Personal Sync: conflict preservation
 
-Status: **implemented and tested automatically on a Mac, on the local branch `fix/personal-sync-conflict-preservation` from `main` at `a03a96f`. Not pushed, not merged, not released,
-not checked on Windows or on a real OneDrive.** Authorized by the owner on 2026-12-26 (all three parts of the audit's proposal, then the corrections of section 6). RC.17 has the defects described here.
+Status: **merged to `main` on 2026-12-26 as pull request #28 (merge commit `5ec4e42`; same content as the reviewed and tested `c5ed5eb`). Not released; RC.17 has the defects described here.** Tested automatically on a Mac.
+On Windows the owner reported "All fine" for the ten checks as a whole on 2026-12-26; the results of checks 9 and 10 are unconfirmed (section 7). **Not checked on a real OneDrive.** Authorized by the owner on 2026-12-26 (all three
+parts of the audit's proposal, then the corrections of section 6, then the merge).
 
 Records concerned: Passdown drafts, Operational Notes, monthly Early Ride Time (ERT), ERT date overrides, and their deletions. Section 6 adds finalized History, the choice of folder, and test isolation.
 
@@ -116,35 +117,52 @@ are started, and asking too late is an error instead of a silent return. The sha
 Three older tests were adapted, not loosened: two compared a default folder that is now isolated and check the rule for it instead, and one lists the files beside the settings file, where an empty lock file now stays.
 Two real processes on a Mac sharing one settings file: 0 of 300 choices undone. Switched off from a second process during a sync of 400 records, 3 times: at most the one record under way still arrived.
 
-## 7. Windows checks still to be done
+## 7. Windows validation
 
-Nothing here has run on Windows. Use a test account with made-up records, two computers or two accounts, and local shared folders, never the work folder. A and B are the two computers. When a package is authorized:
+**Package (2026-12-26):** `RC17-PR28-LOCALTEST`, built from exactly `c5ed5eb`, shown as `0.1.0-rc.17-LOCALTEST.pr28`, SHA-256 `dadcdd1d90044ddb7084da66c216667433e50c4e732ffc49cc419faf9c38823c`; unsigned, local, never published.
+Two new Windows accounts on one PC stood in for two computers A and B, with a plain local folder and made-up records.
 
-| # | Do | You should see |
+**Result: the owner reported "All fine" for the whole list on 2026-12-26.** That is overall acceptance; no results per check, Windows version or notes were given.
+
+| # | Check | Expected |
 |---|---|---|
-| 1 | Edit the same Passdown differently on A and B, sync both. Choose Keep This Device. Repeat with another date and Use Other Device. Sync both | One computer asks and shows both versions. Afterwards both show the chosen one |
-| 2 | With a conflict waiting, keep typing in that Passdown, then restart the app | The text is saved and the conflict is still there |
-| 3 | With a conflict waiting, open the app in two windows. Change that Passdown in one, then in the other. Decide in Settings, then Retry Save | The second window says "Not saved yet" and keeps its text. Retry Save works |
-| 4 | Do the same with an Operational Note | Settings can be opened, and the note is still in its editor afterwards |
-| 5 | Close the app while "Not saved yet" is shown | It stays open once and says why. Closing again ends it |
-| 6 | Finalize the same date on A and B with different text, sync both. On B choose a second, empty folder and sync, then the first folder again and sync | B's finalized Passdown is unchanged. In the first folder A's JSON and PDF are still there, with the same date and size |
-| 7 | Copy the prepared set of many Passdowns to A. Choose Sync Now and at once another folder. Edit a Passdown and sync | Settings shows the new folder, also after a restart. The earlier folder gets no more files, and the edit is only in the new one |
-| 8 | As 7, but switch Personal Sync off instead, then restart and edit | It stays off. No folder gets another file |
-| 9 | End the app in Task Manager right after choosing Keep This Device. Start it and sync both | Both agree, or the conflict is asked again |
-| 10 | During Check Online type in the Passdown, change the date and come back. Then close the app during a sync | All text is there and on its own date. The app ends within a few seconds, and the next start continues |
+| 1 | A conflict made with RC.17 and left open; then this version on the same data | Conflict and both texts are still there, also after typing and a restart; the choice reaches both |
+| 2 | Conflicts on two Passdowns and a note at once; a newer version of one arrives while it waits | Three conflicts, nothing replaced without asking; both agree afterwards |
+| 3 | The app open twice, a conflict waiting, the same Passdown changed in both | The second save is refused and the text stays; closing asks once; Retry Save works after the decision |
+| 4 | The same with an Operational Note | The same, also after a visit to Settings |
+| 5 | Early Ride Time of a month and of a day, changed on both | Each choice counts for its own month or day |
+| 6 | The app ended in Task Manager right after Keep This Device | Both agree, or the conflict is asked again |
+| 7 | Two finalized versions of one date; another folder and back | This computer's record and the other's files are unchanged |
+| 8 | Typing and changing the date during Check Online; closing at once | All text is there, on its own date |
+| 9 | Another folder chosen while an automatic sync is writing 3,000 made-up Passdowns | At most one more record in the first folder; later edits only in the second, also after a restart |
+| 10 | Personal Sync switched off during such a sync | At most one more record; it stays off |
 
-The set for 7 and 8 has to be made with the package; by hand a sync is too short to hit. Covered by automated tests only: the exact moments inside a sync, damaged files, the same record id twice, leftovers of RC.17.
+**Unconfirmed: checks 9 and 10.** Their helper prints pass, fail or inconclusive (the sync had ended before the change). Those lines were not reported, so it is not on record that the change fell into a running sync on Windows.
 
-Specialist check, later and separately: the five checks with two computers on a real OneDrive prepared for Phase 43E (one folder with one ID; everyday use both ways; both change the same thing while apart; closing early and
-files kept online only; the folder goes missing). They need a package of this correction; Placement steps are left out where the package has no Placement. None has been run.
+**Correction of the first list.** Before the merge this section told the owner to press **Sync Now** and at once choose another folder or switch sync off. That is impossible: Settings disables both controls during **Sync Now**. The checks use
+the automatic sync instead, which leaves them usable.
 
-## 8. Open findings, not part of this correction
+**Outstanding: OneDrive.** Five separate checks with two computers and a new, empty test folder; none has been run: one folder with one ID; everyday use both ways; both change the same thing while apart; closing early and files kept online only;
+the folder goes missing. Synchronization between two physical computers through a real OneDrive is untested. Two accounts on one PC don't replace it.
 
+**Automated tests only:** storage faults, ends at exact moments inside a sync or a decision, damaged files, the same record id twice, unusual leftovers of RC.17.
+
+## 8. Open findings and what RC.18 still needs
+
+Not part of this correction. The owner keeps all of these as requirements before RC.18; none has been started, and each needs its own authorization.
+
+- **Finalized History (section 6):** count waiting versions correctly, keep the PDF of a conflicting version, never replace a PDF unintentionally, give access to waiting versions, and recover when the original folder is gone.
 - **High priority, data preservation: installing an update can discard unsaved text.** Text typed in the last moment that can't be saved is lost when the app closes for an update; ordinary closing warns. The updater must
   make sure that installing an update cannot silently discard unsaved changes.
-- The number and the review of waiting finalized versions, and keeping their PDF (section 6).
-- For the later UI work: the closing warning still counts hours later, so a second close then ends the app at once; Early Ride Time text that was typed but never saved is discarded by a date change; three wordings the
-  owner accepted for now; how easily a waiting conflict is found and understood.
+- **Placement:** integration, with the same reliability corrections.
+- **Database library:** its integration.
+- **Validation:** the results of checks 9 and 10 on Windows, the five OneDrive checks, and Windows checks of the work above.
+
+Known limits that stay: a transfer already under way when the folder is changed or sync is switched off can finish; all computers sharing a folder must be updated together, because an older version can still lose its own edits; one version
+waits per item, a further one stays in the shared folder.
+
+For the later UI work: the closing warning still counts hours later, so a second close then ends the app at once; Early Ride Time text that was typed but never saved is discarded by a date change; three wordings the
+owner accepted for now; how easily a waiting conflict is found and understood.
 
 ## 9. Maintenance
 
