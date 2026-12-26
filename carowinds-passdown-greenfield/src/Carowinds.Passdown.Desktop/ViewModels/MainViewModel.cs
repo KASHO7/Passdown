@@ -272,6 +272,11 @@ public partial class MainViewModel : ViewModelBase
     /// </summary>
     partial void OnSelectedSectionChanged(AppSection oldValue, AppSection newValue)
     {
+        if (newValue == AppSection.Settings)
+        {
+            Settings.ShowCurrentConflicts();
+        }
+
         if (Placement is null)
         {
             return;

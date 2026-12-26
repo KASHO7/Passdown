@@ -26,7 +26,7 @@ public static class ApplicationUpdatePresentation
         "Carowinds Operations will close, update, and open again. Your drafts, notes, prices, History and settings are kept.";
 
     public const string SavePostponedText =
-        "The update was postponed because your Passdown changes could not be saved. Your edits are still on screen. Use Retry Save on the Passdown screen, then choose Restart and Install again.";
+        "The update was postponed because text you typed could not be saved. It is still where you typed it: on the Passdown screen, in its Early Ride Time panel or in Operational Notes. Save or discard it there, then choose Restart and Install again.";
 
     public const string RemindLaterText = "You won't see the update reminder again for this version for 7 days.";
 

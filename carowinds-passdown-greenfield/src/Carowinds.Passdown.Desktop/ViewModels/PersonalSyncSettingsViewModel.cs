@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Carowinds.Passdown.Application.Diagnostics;
 using Carowinds.Passdown.Application.PersonalSync;
 using Carowinds.Passdown.Desktop.Presentation;
@@ -129,7 +130,28 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
     [ObservableProperty]
     public partial string? ConflictActionMessage { get; set; }
 
-    private SyncConflictSummary? _openedConflict;
+    /// <summary>The conflict on screen: when it was found, and both versions as they were shown.</summary>
+    private (DateTimeOffset DetectedAtUtc, string Versions) _openedConflict;
+
+    /// <summary>
+    /// Reads the waiting conflicts again when Settings is shown and after every sync: a refused save sends the user to
+    /// "Review Conflicts", which is only there while a conflict is counted.
+    /// </summary>
+    internal void ShowCurrentConflicts() => PendingConflictRefresh = RefreshAsync();
+
+    internal Task PendingConflictRefresh { get; private set; } = Task.CompletedTask;
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            await RefreshConflictsAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to read the Personal Sync conflicts.");
+        }
+    }
 
     public bool HasConflicts => ConflictCount > 0;
 
@@ -189,7 +211,14 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         // marshalled onto the UI thread rather than assumed to already be there.
         // Phase 36C: through the injected seam (AvaloniaUiDispatcher in the app, the same Dispatcher.UIThread.Post).
         var dispatcher = uiDispatcher ?? new AvaloniaUiDispatcher();
-        coordinator.StatusChanged += (_, snapshot) => dispatcher.Post(() => AutomationStatus = snapshot);
+        coordinator.StatusChanged += (_, snapshot) => dispatcher.Post(() =>
+        {
+            AutomationStatus = snapshot;
+            if (!snapshot.IsSyncRunning)
+            {
+                ShowCurrentConflicts();
+            }
+        });
 
         _pendingLoad = LoadAsync();
     }
@@ -332,30 +361,17 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
     {
         ArgumentNullException.ThrowIfNull(summary);
         ConflictActionMessage = null;
-        _openedConflict = summary;
 
         try
         {
-            if (summary.EntityType == SyncEntityType.AssociateDraft)
-            {
-                if (SyncEntityIdentity.TryParseDraftId(summary.EntityId, out var operatingDate))
-                {
-                    var detail = await _conflictService.GetDraftConflictDetailAsync(operatingDate).ConfigureAwait(true);
-                    SelectedConflictDetail = detail is null ? null : ConflictDetailPresentation.ForDraft(summary, detail);
-                }
-            }
-            else if (summary.EntityType is SyncEntityType.MonthlyErt or SyncEntityType.ErtDateOverride)
+            var (detail, versions) = await LoadConflictAsync(summary).ConfigureAwait(true);
+            _openedConflict = (summary.DetectedAtUtc, versions);
+            SelectedConflictDetail = detail;
+            if (summary.EntityType is SyncEntityType.MonthlyErt or SyncEntityType.ErtDateOverride)
             {
                 // Phase 31B: ERT conflicts open with a side-by-side comparison and an editable ride list.
-                var detail = await _conflictService.GetErtConflictDetailAsync(summary.EntityType, summary.EntityId).ConfigureAwait(true);
-                SelectedConflictDetail = detail is null ? null : ConflictDetailPresentation.ForErt(summary, detail);
-                EditedErtRidesText = detail is null ? null : string.Join(Environment.NewLine, detail.SuggestedMergedRides);
-                ErtBaseIsThisDevice = detail?.Local is not null;
-            }
-            else if (SyncEntityIdentity.TryParseNoteId(summary.EntityId, out var noteId))
-            {
-                var detail = await _conflictService.GetNoteConflictDetailAsync(noteId).ConfigureAwait(true);
-                SelectedConflictDetail = detail is null ? null : ConflictDetailPresentation.ForNote(summary, detail);
+                EditedErtRidesText = detail?.Ert is { } ert ? string.Join(Environment.NewLine, ert.SuggestedMergedRides) : null;
+                ErtBaseIsThisDevice = detail?.Ert?.Local is not null;
             }
         }
         catch (Exception ex)
@@ -363,6 +379,29 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
             _logger?.LogWarning(ex, "Failed to load a Personal Sync conflict's detail.");
             ConflictActionMessage = "Could not load this conflict's details. See the log for details.";
         }
+    }
+
+    private async Task<(ConflictDetailPresentation? Detail, string Versions)> LoadConflictAsync(SyncConflictSummary summary)
+    {
+        if (summary.EntityType == SyncEntityType.AssociateDraft)
+        {
+            return SyncEntityIdentity.TryParseDraftId(summary.EntityId, out var operatingDate)
+                && await _conflictService.GetDraftConflictDetailAsync(operatingDate).ConfigureAwait(true) is { } draft
+                ? (ConflictDetailPresentation.ForDraft(summary, draft), JsonSerializer.Serialize(new { draft.Local, draft.Remote }))
+                : (null, string.Empty);
+        }
+
+        if (summary.EntityType is SyncEntityType.MonthlyErt or SyncEntityType.ErtDateOverride)
+        {
+            return await _conflictService.GetErtConflictDetailAsync(summary.EntityType, summary.EntityId).ConfigureAwait(true) is { } ert
+                ? (ConflictDetailPresentation.ForErt(summary, ert), JsonSerializer.Serialize(new { ert.Local, ert.Remote }))
+                : (null, string.Empty);
+        }
+
+        return SyncEntityIdentity.TryParseNoteId(summary.EntityId, out var noteId)
+            && await _conflictService.GetNoteConflictDetailAsync(noteId).ConfigureAwait(true) is { } note
+            ? (ConflictDetailPresentation.ForNote(summary, note), JsonSerializer.Serialize(new { note.Local, note.Remote }))
+            : (null, string.Empty);
     }
 
     [RelayCommand]
@@ -440,13 +479,16 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         IsBusy = true;
         try
         {
-            // A decision is about the version on screen. A pass may have settled that conflict and found another one since.
+            // A decision is about the two versions on screen. A pass may have found another one since, or the item was saved again here.
             var waiting = (await _conflictService.GetConflictsAsync().ConfigureAwait(true))
                 .FirstOrDefault(conflict => conflict.EntityType == selected.EntityType && conflict.EntityId == selected.EntityId);
-            if (waiting is not null && _openedConflict is { } opened && waiting.DetectedAtUtc != opened.DetectedAtUtc)
+            if (waiting is not null && _openedConflict != (waiting.DetectedAtUtc, (await LoadConflictAsync(waiting).ConfigureAwait(true)).Versions))
             {
+                var typedRides = selected.Ert is { } shown && EditedErtRidesText != string.Join(Environment.NewLine, shown.SuggestedMergedRides) ? EditedErtRidesText : null;
                 await OpenConflictAsync(waiting).ConfigureAwait(true);
-                ConflictActionMessage = "The other version changed while this was open. Nothing was decided. The current versions are shown now; please choose again.";
+                EditedErtRidesText = typedRides ?? EditedErtRidesText;
+                ConflictActionMessage = "One of the versions changed while this was open. Nothing was decided. The current versions are shown now; please choose again."
+                    + (typedRides is null ? string.Empty : " The ride list you edited is kept.");
                 return;
             }
 

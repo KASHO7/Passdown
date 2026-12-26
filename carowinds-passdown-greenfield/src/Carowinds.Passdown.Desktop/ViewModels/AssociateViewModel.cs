@@ -2839,6 +2839,11 @@ public partial class AssociateViewModel : ViewModelBase
     /// </summary>
     private void ShowWaitingOfficialData()
     {
+        if (SaveBlockedMessage is DateSwitchBlockedByErtMessage or CloseBlockedByErtMessage && !EarlyRideTimeEditor.HoldsRefusedText)
+        {
+            SaveBlockedMessage = null; // that text has been saved or discarded.
+        }
+
         if (_officialDataReloadDeferred)
         {
             _pendingOfficialDataReload = HandleOfficialDataChangedAsync(new DataChange(DataChangeKind.OfficialData, SelectedDate));

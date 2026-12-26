@@ -58,6 +58,11 @@ public class SyncConflictDetailCultureTests
         Assert.Single(Rows(here with { ProductOverrides = new Dictionary<string, ProductDraftOverride> { ["a"] = new(true, 2m) } }), row => row.Differs);
         Assert.Single(Rows(here with { SectionSelection = here.SectionSelection with { IncludeFastLane = !here.SectionSelection.IncludeFastLane } }), row => row.Differs);
 
+        var note = new AssociateOperationalNoteSelection(Guid.NewGuid(), "Gate", "one", default, default, new DateOnly(2026, 9, 19), null, default);
+        here = here with { SelectedOperationalNotes = [note], Shows = new(true, [new("s", "Show", null, [new TimeOnly(14, 0)], default)]) };
+        Assert.Contains("two", Assert.Single(Rows(here with { SelectedOperationalNotes = [note with { Body = "two" }] }), row => row.Differs).RemoteValue, StringComparison.Ordinal);
+        Assert.Contains("3:00 PM", Assert.Single(Rows(here with { Shows = new(true, [new("s", "Show", null, [new TimeOnly(15, 0)], default)]) }), row => row.Differs).RemoteValue, StringComparison.Ordinal);
+
         IReadOnlyList<ConflictFieldComparison> Rows(AssociateDraftPayload there) =>
             new DraftConflictDetail(new DateOnly(2026, 9, 19), here, there, false, false, Guid.NewGuid(), DateTimeOffset.UtcNow, false).BuildFieldComparisons();
     }

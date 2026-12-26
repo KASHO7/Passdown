@@ -235,7 +235,7 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
         {
             _logger?.LogError(ex, "Failed to save monthly Early Ride Time for {Year}-{Month}.", date.Year, date.Month);
             MonthlyErtSaveError = SaveErrorFor(ex, "Could not save. Try again.");
-            _monthlySaveFailed = true;
+            _monthlySaveFailed |= HoldsValuesOf(date);
             return;
         }
 
@@ -275,7 +275,7 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
         {
             _logger?.LogError(ex, "Failed to save Early Ride Time override for {OperatingDate}.", date);
             OverrideSaveError = SaveErrorFor(ex, "Could not save. Try again.");
-            _overrideSaveFailed = true;
+            _overrideSaveFailed |= HoldsValuesOf(date);
             return;
         }
 

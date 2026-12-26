@@ -176,6 +176,13 @@ public sealed class PersonalSyncService(
             // nowhere else and stays. Its number doesn't: the computers count from the start again in the new folder.
             foreach (var waiting in await conflictRepository.ListAsync(cancellationToken).ConfigureAwait(false))
             {
+                if (waiting.EntityType == SyncEntityType.FinalizedPassdown)
+                {
+                    // As before: History is immutable and its files stay in the old folder. The new folder is compared afresh, which finds the conflict again if it is there.
+                    await conflictRepository.DeleteAsync(waiting.EntityType, waiting.EntityId, cancellationToken: cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+
                 await conflictRepository.UpsertAsync(
                     waiting with { RemoteDeviceId = Guid.Empty, RemoteRevision = 0, NewerRemoteDeviceId = null, NewerRemoteRevision = null, NewerRemoteDetectedAtUtc = null },
                     cancellationToken: cancellationToken).ConfigureAwait(false);

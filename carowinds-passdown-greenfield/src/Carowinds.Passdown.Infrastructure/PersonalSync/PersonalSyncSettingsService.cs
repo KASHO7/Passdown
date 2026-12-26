@@ -73,7 +73,8 @@ public sealed class PersonalSyncSettingsService(
         return manifestResult.Outcome switch
         {
             SyncManifestEnsureOutcome.Ready =>
-                new PersonalSyncSettingsSnapshot(true, configuration.SyncRootPath, PersonalSyncStatus.Ready, null, suggestions, deviceId, manifestResult.SyncSpaceId),
+                new PersonalSyncSettingsSnapshot(true, configuration.SyncRootPath, PersonalSyncStatus.Ready, null, suggestions, deviceId, manifestResult.SyncSpaceId,
+                    configuration.LastKnownSyncSpaceId is { } last && manifestResult.SyncSpaceId is { } current && current != Guid.Empty && last != current),
             SyncManifestEnsureOutcome.Unavailable =>
                 new PersonalSyncSettingsSnapshot(true, configuration.SyncRootPath, PersonalSyncStatus.FolderUnavailable, manifestResult.Message, suggestions, deviceId),
             _ =>

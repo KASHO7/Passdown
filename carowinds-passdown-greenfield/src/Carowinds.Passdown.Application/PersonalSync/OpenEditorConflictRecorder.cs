@@ -47,12 +47,14 @@ public sealed class OpenEditorConflictRecorder(
         var now = clock.UtcNow;
         var state = await stateRepository.GetAsync(entityType, entityId, cancellationToken).ConfigureAwait(false);
 
-        // Provenance of the version that changed underneath the editor: the remote device/revision the
-        // last import recorded. Guid.Empty/0 only if the change did not come from sync at all, which no
-        // current code path does — still preserved and still requires an explicit decision.
-        var remoteDeviceId = state?.LastRemoteDeviceId ?? Guid.Empty;
-        var remoteRevision = state?.LastRemoteRevision ?? 0;
+        // The version that changed underneath the editor has another computer's number only if it is exactly what the last import stored.
+        // One saved here, for example in a second window, gets none (Guid.Empty): under the other computer's number it would count as already
+        // shared, never be sent when chosen, and go away without a decision when that computer agrees with the version on screen.
         var isDeleted = storedVersion.PayloadJson is null;
+        var isReceived = state is { SyncedRevision: 0, SyncedContentHash: { } receivedHash }
+            && string.Equals(receivedHash, isDeleted ? SyncContentHash.TombstoneMarker : storedVersion.ContentHash, StringComparison.Ordinal);
+        var remoteDeviceId = isReceived ? state!.LastRemoteDeviceId ?? Guid.Empty : Guid.Empty;
+        var remoteRevision = remoteDeviceId == Guid.Empty ? 0 : state!.LastRemoteRevision ?? 0;
 
         // There is room for one waiting version. A different one is never replaced by a save: the save is refused, the caller's transaction
         // rolls back, and the editor keeps its text until the user has decided.

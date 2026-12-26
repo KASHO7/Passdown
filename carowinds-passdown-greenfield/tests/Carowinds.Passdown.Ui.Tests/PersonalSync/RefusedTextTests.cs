@@ -102,6 +102,7 @@ public sealed class RefusedTextTests : IDisposable
         Assert.Equal((true, "Typed", true), (panel.IsErtEditorOpen, panel.OverrideRidesText, panel.HoldsRefusedText));
         await panel.SaveOverrideCommand.ExecuteAsync(null);
         Assert.Null(panel.OverrideSaveError);
+        Assert.Null(app.ViewModel.SaveBlockedMessage);
         Assert.Equal(["Typed"], (await app.Overrides.GetAsync(Day1))!.Rides);
         Assert.Contains("Stored Two", Assert.Single(await app.Conflicts.ListAsync()).RemotePayloadJson, StringComparison.Ordinal);
         Assert.True(await main.FlushPendingEditsAsync());
@@ -142,8 +143,29 @@ public sealed class RefusedTextTests : IDisposable
         Assert.Null(conflicts.LastResolutionKind);
         Assert.Contains("Nothing was decided", settings.ConflictActionMessage, StringComparison.Ordinal);
 
+        // The item was saved again on this computer: the shown version is no longer the one that would be replaced.
+        conflicts.NextDraftDetail = detail with { Local = detail.Local! with { ProjectedAttendance = 2 } };
+        await settings.UseRemoteCommand.ExecuteAsync(null);
+        Assert.Null(conflicts.LastResolutionKind);
+        Assert.Contains(settings.SelectedConflictDetail!.Fields, row => row.LocalValue == "2");
+
         await settings.KeepLocalCommand.ExecuteAsync(null);
         Assert.Equal("KeepLocal", conflicts.LastResolutionKind);
+    });
+
+    /// <summary>The refusal sends the user to "Review Conflicts", so it has to be there without a restart.</summary>
+    [Fact]
+    public Task OpeningSettings_ShowsConflictsFoundSinceTheStart() => UiThreadPump.RunAsync(async () =>
+    {
+        var conflicts = new FakePersonalSyncConflictResolutionService();
+        var main = Shell((await _lab.StartAsync()).ViewModel, new OperationalNotesViewModel(new FakeOperationalNotesService(), new FakeClock(Now)), conflicts);
+        await main.Settings.PendingLoad;
+        Assert.False(main.Settings.HasConflicts);
+        conflicts.NextConflicts = [new(SyncEntityType.AssociateDraft, SyncEntityIdentity.ForDraft(Day1), "Sep 9 Draft", false, false, Guid.NewGuid(), 1, Now, Now, false)];
+
+        main.ShowSettingsSectionCommand.Execute(null);
+        await main.Settings.PendingConflictRefresh;
+        Assert.True(main.Settings.HasConflicts);
     });
 
     /// <summary>The system returns from no file operation: closing and updating wait for the one limit only.</summary>
@@ -152,7 +174,7 @@ public sealed class RefusedTextTests : IDisposable
     {
         using var stuck = new ManualResetEventSlim();
         var coordinator = new PersonalSyncCoordinator(new StuckSync(stuck), new FakePersonalSyncConflictResolutionService(), new FakeClock(Now));
-        var pass = Task.Run(() => coordinator.SyncNowAsync());
+        var pass = Task.Run(coordinator.Start); // its first pass doesn't come back
         while (!coordinator.CurrentStatus.IsSyncRunning)
         {
             await Task.Delay(5);
@@ -160,7 +182,7 @@ public sealed class RefusedTextTests : IDisposable
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
         await Desktop.App.StopPersonalSyncAsync(coordinator, NullLogger.Instance);
-        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 6);
+        Assert.InRange(watch.Elapsed.TotalSeconds, 1.5, 6);
         stuck.Set();
         await pass;
     }
@@ -182,9 +204,9 @@ public sealed class RefusedTextTests : IDisposable
         await app.ViewModel.PendingLoad;
     }
 
-    private static MainViewModel Shell(AssociateViewModel associate, OperationalNotesViewModel notes) => new(
+    private static MainViewModel Shell(AssociateViewModel associate, OperationalNotesViewModel notes, FakePersonalSyncConflictResolutionService? conflicts = null) => new(
         new OperationsDashboardViewModel(new FakeOperationsDashboardService()),
         new OperationsCalendarViewModel(new FakeOperationsCalendarService(), new FakeClock(Now)), associate, notes,
         new PassdownHistoryViewModel(new FakePassdownHistoryService { Summaries = [new FinalizedPassdownSummary(Day1, Now, FinalizationOrigin.Scheduled, true, 100)] }, new FakeFinalizedPassdownPdfRetrievalService()),
-        new PersonalSyncSettingsViewModel(new FakePersonalSyncSettingsService(), new FakeSyncFolderPicker(), new FakePersonalSyncConflictResolutionService(), new FakePersonalSyncCoordinator()));
+        new PersonalSyncSettingsViewModel(new FakePersonalSyncSettingsService(), new FakeSyncFolderPicker(), conflicts ?? new FakePersonalSyncConflictResolutionService(), new FakePersonalSyncCoordinator()));
 }

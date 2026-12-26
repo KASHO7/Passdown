@@ -201,6 +201,11 @@ public sealed class PersonalSyncConflictResolutionService(
             return ConflictResolutionResult.ExportUnavailable();
         }
 
+        if (snapshot.IsOtherFolderThanLastSynced)
+        {
+            return ConflictResolutionResult.SyncFirst();
+        }
+
         var root = snapshot.SyncRootPath!;
         var deviceId = deviceIdProvider.GetOrCreateDeviceId();
         var now = clock.UtcNow;
@@ -400,6 +405,11 @@ public sealed class PersonalSyncConflictResolutionService(
 
         var now = clock.UtcNow;
         await using var unitOfWork = await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false);
+        if (!await IsStillWaitingAsync(conflict, cancellationToken).ConfigureAwait(false))
+        {
+            return ConflictResolutionResult.NoConflictFound(); // decided in the meantime
+        }
+
         var state = await stateRepository.GetAsync(entityType, entityId, cancellationToken).ConfigureAwait(false);
 
         if (entityType == SyncEntityType.AssociateDraft)
@@ -468,6 +478,11 @@ public sealed class PersonalSyncConflictResolutionService(
 
         var now = clock.UtcNow;
         await using var unitOfWork = await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false);
+        if (!await IsStillWaitingAsync(conflict, cancellationToken).ConfigureAwait(false))
+        {
+            return ConflictResolutionResult.NoConflictFound(); // decided in the meantime
+        }
+
         var state = await stateRepository.GetAsync(entityType, entityId, cancellationToken).ConfigureAwait(false);
 
         if (entityType == SyncEntityType.AssociateDraft)
@@ -569,6 +584,11 @@ public sealed class PersonalSyncConflictResolutionService(
             return ConflictResolutionResult.ExportUnavailable();
         }
 
+        if (snapshot.IsOtherFolderThanLastSynced)
+        {
+            return ConflictResolutionResult.SyncFirst();
+        }
+
         var root = snapshot.SyncRootPath!;
         var deviceId = deviceIdProvider.GetOrCreateDeviceId();
         var now = clock.UtcNow;
@@ -654,6 +674,11 @@ public sealed class PersonalSyncConflictResolutionService(
         Payload = payload,
     };
 
+    /// <summary>Asked inside the transaction: another window or a sync may have settled this conflict and found another one since.</summary>
+    private async Task<bool> IsStillWaitingAsync(SyncConflictRecord conflict, CancellationToken cancellationToken) =>
+        await conflictRepository.GetAsync(conflict.EntityType, conflict.EntityId, cancellationToken).ConfigureAwait(false) is { } waiting
+        && waiting.DetectedAtUtc == conflict.DetectedAtUtc && waiting.RemoteContentHash == conflict.RemoteContentHash;
+
     /// <summary>
     /// Sends the version the user chose and records the decision. The file says which version was reviewed; a still newer one isn't included, so its
     /// author is asked instead of overwritten (Phase 43S2). A file that can't be read, or that comes from a newer version of the app, is never replaced.
@@ -666,8 +691,7 @@ public sealed class PersonalSyncConflictResolutionService(
         DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var unitOfWork = await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false);
-        var waiting = await conflictRepository.GetAsync(envelope.EntityType, envelope.EntityId, cancellationToken).ConfigureAwait(false);
-        if (waiting?.DetectedAtUtc != conflict.DetectedAtUtc)
+        if (!await IsStillWaitingAsync(conflict, cancellationToken).ConfigureAwait(false))
         {
             return ConflictResolutionResult.NoConflictFound(); // decided in the meantime
         }

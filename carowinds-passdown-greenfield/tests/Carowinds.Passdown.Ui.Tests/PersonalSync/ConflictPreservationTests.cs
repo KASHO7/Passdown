@@ -433,6 +433,137 @@ public sealed class ConflictPreservationTests : IDisposable
         await AssertAgreedAsync("X-from-B", a, b);
     });
 
+    // ------------------------------------------------------------------ found by the independent review of this correction
+
+    /// <summary>A version saved here in a second window waits. It never had a number of the other computer, so it is sent when chosen.</summary>
+    [Fact]
+    public Task P1_AnOwnVersionThatWaited_IsSentWhenChosen() => UiThreadPump.RunAsync(async () =>
+    {
+        var (a, b) = await TwoWindowsAsync();
+        await UseOtherAsync(a);
+        await SyncAsync(a, b, a, b);
+        await AssertAgreedAsync("W2", a, b);
+    });
+
+    [Fact]
+    public Task P1_AnOwnVersionThatWaits_StaysWhenTheOtherComputerAgreesWithTheStoredOne() => UiThreadPump.RunAsync(async () =>
+    {
+        var (a, b) = await TwoWindowsAsync();
+        await EditAsync(b, "W1");
+        await SyncAsync(b, a, b);
+        Assert.Equal(("W1", "W2"), await VersionsAsync(a));
+    });
+
+    [Fact]
+    public Task P1_ADayRemovedInAnotherWindow_IsRemovedEverywhereWhenAccepted() => UiThreadPump.RunAsync(async () =>
+    {
+        var (a, b) = (Start(0), Start(1));
+        await b.Ert.SaveOverrideAsync(Day("BASE"));
+        await SyncAsync(b, a);
+        var hash = SyncContentHash.ComputeErtDateOverrideHash(ErtDateOverrideSyncPayload.FromDomain((await a.Ert.GetOverrideAsync(Date))!));
+        await a.Ert.RemoveOverrideFromEditorAsync(Date, hash);
+        await a.Ert.SaveOverrideFromEditorAsync(Day("W1"), hash);
+        Assert.Equal(ConflictResolutionOutcome.Resolved, (await a.Resolution.ResolveAcceptDeletionAsync(SyncEntityType.ErtDateOverride, SyncEntityIdentity.ForErtDateOverride(Date))).Outcome);
+        await SyncAsync(a, b, a, b);
+        Assert.Null(await a.Ert.GetOverrideAsync(Date));
+        Assert.Null(await b.Ert.GetOverrideAsync(Date));
+    });
+
+    /// <summary>The folder's file was made from a higher number of this computer than it remembers after changing folders twice.</summary>
+    [Fact]
+    public Task P2_KeepAfterReturningToAnEarlierFolder_IsNeverTakenForAnOldVersion() => UiThreadPump.RunAsync(async () =>
+    {
+        var (a, b) = await AgreeingAsync();
+        foreach (var text in new[] { "E1", "E2", "E3", "E4" })
+        {
+            await EditAsync(a, text);
+            await SyncAsync(a, b);
+        }
+
+        await EditAsync(a, "L-from-A");
+        await EditAsync(b, "X-from-B");
+        await SyncAsync(b, a);
+        await EditAsync(b, "Y-from-B");
+        await SyncAsync(b, a);
+        await UseFolderAsync("other", a);
+        await SyncAsync(a);
+        await UseFolderAsync("shared", a);
+        await SyncAsync(a);
+        await KeepAsync(a);
+        await SyncAsync(b, a, b);
+        Assert.Equal(("L-from-A", null), await VersionsAsync(a));
+        Assert.Equal(("Y-from-B", "L-from-A"), await VersionsAsync(b));
+    });
+
+    [Fact]
+    public Task P3_AnInterruptedRideEdit_ThenAnotherOne_IsNeverTakenForAnOldVersion() => UiThreadPump.RunAsync(async () =>
+    {
+        var (a, b) = (Start(0), Start(1));
+        await a.Ert.SaveMonthlyAsync(Month("BASE"));
+        await SyncAsync(a, b);
+        await a.Ert.SaveMonthlyAsync(Month("L-from-A"));
+        await b.Ert.SaveMonthlyAsync(Month("X-from-B"));
+        await SyncAsync(b, a);
+        Task<ConflictResolutionResult> ChooseAsync(string ride) => a.Resolution.ResolveWithEditedErtRidesAsync(
+            SyncEntityType.MonthlyErt, SyncEntityIdentity.ForMonthlyErt(2026, 9), new ErtConflictEditedResolution(ErtResolutionBase.ThisDevice, [ride]));
+        Sql(a, "CREATE TRIGGER g BEFORE UPDATE ON sync_entity_state WHEN NEW.synced_revision <> OLD.synced_revision BEGIN SELECT RAISE(FAIL,'synthetic'); END;");
+        await Assert.ThrowsAsync<SqliteException>(() => ChooseAsync("Ride One"));
+        Sql(a, "DROP TRIGGER g;");
+        await SyncAsync(b);
+        await b.Ert.SaveMonthlyAsync(Month("Y-from-B"));
+        await SyncAsync(b);
+        Assert.Equal(ConflictResolutionOutcome.Resolved, (await ChooseAsync("Ride Two")).Outcome);
+        await SyncAsync(b, a, b);
+        Assert.Equal(["Ride Two"], (await a.Ert.GetMonthlyAsync(2026, 9))!.Rides);
+        Assert.Equal("Y-from-B", (await b.Ert.GetMonthlyAsync(2026, 9))!.Note);
+        Assert.Contains("Ride Two", Assert.Single(await b.Conflicts.ListAsync()).RemotePayloadJson, StringComparison.Ordinal);
+    });
+
+    /// <summary>Until the first sync with another folder, what this computer has recorded says nothing about the files there.</summary>
+    [Fact]
+    public Task P4_NoDecisionIsSentToAnotherFolderBeforeTheFirstSync() => UiThreadPump.RunAsync(async () =>
+    {
+        var (a, b) = await ConflictAsync();
+        await UseFolderAsync("other", a, b);
+        await EditAsync(b, "Y-from-B");
+        await SyncAsync(b);
+        var result = await a.Resolution.ResolveKeepLocalAsync(SyncEntityType.AssociateDraft, DraftId);
+        Assert.Equal(ConflictResolutionOutcome.ExportUnavailable, result.Outcome);
+        Assert.Contains("Sync Now", result.Message, StringComparison.Ordinal);
+        Assert.Equal(("L-from-A", "X-from-B"), await VersionsAsync(a));
+
+        await SyncAsync(a);
+        await KeepAsync(a);
+        await SyncAsync(b, a, b);
+        Assert.Equal(("L-from-A", null), await VersionsAsync(a));
+        Assert.Equal(("Y-from-B", "L-from-A"), await VersionsAsync(b));
+    });
+
+    /// <summary>B wrote last. On A one window saves W2, then another that was open before saves W1, so W2 waits.</summary>
+    private async Task<(Device A, Device B)> TwoWindowsAsync()
+    {
+        var (a, b) = (Start(0), Start(1));
+        await EditAsync(b, "BASE");
+        await SyncAsync(b, a);
+        var (one, two) = (await OpenAsync(a), await OpenAsync(a));
+        two.OperationalNotesText = "W2";
+        Assert.True(await two.FlushPendingAutosaveAsync());
+        one.OperationalNotesText = "W1";
+        Assert.True(await one.FlushPendingAutosaveAsync());
+        Assert.Equal(("W1", "W2"), await VersionsAsync(a));
+        return (a, b);
+    }
+
+    private async Task UseFolderAsync(string name, params Device[] devices)
+    {
+        var folder = Path.Combine(_root, name);
+        Directory.CreateDirectory(folder);
+        foreach (var device in devices)
+        {
+            await device.Config.SaveAsync((await device.Config.LoadAsync()) with { SyncRootPath = folder });
+        }
+    }
+
     // ------------------------------------------------------------------ the simulated computers
 
     private sealed class Device

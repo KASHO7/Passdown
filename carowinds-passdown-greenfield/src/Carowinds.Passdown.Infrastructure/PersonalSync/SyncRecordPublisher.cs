@@ -33,6 +33,7 @@ internal static class SyncRecordPublisher
         }
 
         var replaced = current.Value;
+        var alreadySeen = 0;
         if (replaced is not null && !SyncVersions.IsTakenIn(replaced, envelope.DeviceId, state) && (replaced.DeviceId, replaced.Revision) != reviewed)
         {
             if (reviewed is null)
@@ -40,10 +41,11 @@ internal static class SyncRecordPublisher
                 return (SyncPublishOutcome.HeldBack, envelope);
             }
 
+            alreadySeen = replaced.Includes?.GetValueOrDefault(envelope.DeviceId) ?? 0;
             replaced = null;
         }
 
-        envelope = SyncVersions.Stamp(envelope, state, replaced, reviewed);
+        envelope = SyncVersions.Stamp(envelope, state, replaced, reviewed, alreadySeen);
         cancellationToken.ThrowIfCancellationRequested();
         try
         {

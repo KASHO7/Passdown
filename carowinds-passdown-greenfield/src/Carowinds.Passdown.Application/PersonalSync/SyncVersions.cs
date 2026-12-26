@@ -37,7 +37,9 @@ public static class SyncVersions
     /// <summary>Gives a file about to be published its number, never one already used, and the versions it was made from.</summary>
     /// <param name="replaced">The file it replaces, when this computer has taken it in or the user has just decided about it.</param>
     /// <param name="reviewed">The version the user has just decided about.</param>
-    public static SyncEnvelope Stamp(SyncEnvelope envelope, SyncEntityState? state, SyncEnvelope? replaced, (Guid DeviceId, int Revision)? reviewed = null)
+    /// <param name="alreadySeen">This computer's highest number that a file it has not taken in was made from. The new one must be higher, or the others ignore it as old.</param>
+    public static SyncEnvelope Stamp(
+        SyncEnvelope envelope, SyncEntityState? state, SyncEnvelope? replaced, (Guid DeviceId, int Revision)? reviewed = null, int alreadySeen = 0)
     {
         ArgumentNullException.ThrowIfNull(envelope);
         var includes = replaced?.Includes is { } earlier ? new Dictionary<Guid, int>(earlier) : [];
@@ -45,7 +47,7 @@ public static class SyncVersions
         Add(state?.LastRemoteDeviceId, state?.LastRemoteRevision);
         Add(reviewed?.DeviceId, reviewed?.Revision);
 
-        var used = Math.Max(state?.SyncedRevision ?? 0, includes.GetValueOrDefault(envelope.DeviceId));
+        var used = Math.Max(alreadySeen, Math.Max(state?.SyncedRevision ?? 0, includes.GetValueOrDefault(envelope.DeviceId)));
         var revision = Math.Max(state?.LocalRevision ?? 1, used + 1);
         includes[envelope.DeviceId] = revision;
         return envelope with { Revision = revision, Includes = includes };

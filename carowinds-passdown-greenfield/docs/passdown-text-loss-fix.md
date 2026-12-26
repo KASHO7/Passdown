@@ -74,7 +74,7 @@ Unless noted, they existed before; they are outside the authorized defects:
 - **Operational notes** were a separate finding here. They are corrected after RC.17: defect 9, below.
 - If a refused date change is followed by a failing read of an older one, the restored date shows a load error with empty
   fields. Its text is already saved.
-- Unsaved Early Ride Time text is discarded by a date change, as always (Phase 36C); it is never autosaved.
+- Unsaved Early Ride Time text is discarded by a date change, as always (Phase 36C); it is never autosaved. Since the correction of 2026-12-26 text whose save failed holds the date.
 - An Early Ride Time save that fails after the date was changed shows no message, because its panel is closed.
 - If a month is saved while the panel is being opened on another day of that month, the next save of the month can ask to resolve a
   conflict that is none. New with this correction: before, the later save would have replaced the month without asking. *Corrected statement (2026-12-26):* this

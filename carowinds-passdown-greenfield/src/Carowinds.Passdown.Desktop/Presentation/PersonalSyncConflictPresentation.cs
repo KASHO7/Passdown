@@ -46,7 +46,9 @@ public sealed record ConflictDetailPresentation(
 
     /// <summary>What each button does, above all to text that isn't part of the choice because it could not be saved.</summary>
     public string ChoiceExplanation => (IsLocalDeletion ? "Keep This Device keeps it deleted and tells your other devices. " : "Keep This Device keeps the version saved on this computer and sends it to your other devices. ")
-        + (IsRemoteDeletion ? "Accept Deletion removes it on this computer too. " : "Use Other Device replaces the version saved on this computer. ")
+        + (IsRemoteDeletion ? "Accept Deletion removes it on this computer too. "
+            : IsLocalDeletion ? "Use Other Device brings the other version to this computer. "
+            : "Use Other Device replaces the version saved on this computer. ")
         + "Text that is not saved yet stays in its editor and is not part of either version.";
 
     public static ConflictDetailPresentation ForDraft(SyncConflictSummary summary, DraftConflictDetail detail) => new(
