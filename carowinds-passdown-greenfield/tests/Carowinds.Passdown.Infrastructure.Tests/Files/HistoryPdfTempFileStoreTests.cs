@@ -180,6 +180,8 @@ public class HistoryPdfTempFileStoreTests : IDisposable
     [Fact]
     public void DefaultDirectory_IsTheAppOwnedTempSubfolder()
     {
-        Assert.Equal(Path.Combine(Path.GetTempPath(), "Carowinds Passdown", "History"), HistoryPdfTempFileStore.DefaultDirectory);
+        Assert.Equal(Path.Combine(Path.GetTempPath(), "Carowinds Passdown", "History"), HistoryPdfTempFileStore.DirectoryIn(Path.GetTempPath()));
+        // The tests' own folder takes the place of the system's temporary folder, and only of that (TestStorage).
+        Assert.Equal(HistoryPdfTempFileStore.DirectoryIn(Path.Combine(TestSupport.TestStorage.Root, "temp")), HistoryPdfTempFileStore.DefaultDirectory);
     }
 }

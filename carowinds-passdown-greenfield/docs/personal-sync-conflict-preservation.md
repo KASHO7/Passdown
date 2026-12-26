@@ -113,6 +113,7 @@ window is transferring, that one record can still arrive in the earlier folder a
 are started, and asking too late is an error instead of a silent return. The shared runner adds a second barrier. The places in the application are unchanged.
 
 **Tests.** `FolderChoiceAndHistoryTests` (33 cases): of the first 29, 24 fail with the synchronization code of `afbffce`, and the 5 others guard behavior that was right; 4 came with the review. `SyncSettingsChoiceTests` (Settings screen) and `TestStorageTests`.
+Three older tests were adapted, not loosened: two compared a default folder that is now isolated and check the rule for it instead, and one lists the files beside the settings file, where an empty lock file now stays.
 Two real processes on a Mac sharing one settings file: 0 of 300 choices undone. Switched off from a second process during a sync of 400 records, 3 times: at most the one record under way still arrived.
 
 ## 7. Windows checks still to be done

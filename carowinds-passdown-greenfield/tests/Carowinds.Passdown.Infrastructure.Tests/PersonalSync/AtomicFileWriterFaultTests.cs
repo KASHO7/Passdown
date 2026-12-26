@@ -242,6 +242,8 @@ public class AtomicFileWriterFaultTests : IDisposable
         await store.SaveAsync(first with { PersonalSyncEnabled = false });
 
         Assert.False((await store.LoadAsync()).PersonalSyncEnabled);
-        Assert.Equal([path], Directory.GetFiles(_directory));
+        // The empty lock file that keeps two windows apart stays; deleting it would let a third one in.
+        Assert.Equal([path, path + ".lock"], Directory.GetFiles(_directory).Order(StringComparer.Ordinal));
+        Assert.Equal(0, new FileInfo(path + ".lock").Length);
     }
 }
