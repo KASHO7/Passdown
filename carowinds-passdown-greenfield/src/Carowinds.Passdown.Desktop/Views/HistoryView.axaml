@@ -210,7 +210,7 @@
                            Foreground="{DynamicResource PassdownWarningBrush}" AutomationProperties.LiveSetting="Polite" />
                 <TextBlock Text="{Binding ReviewCount.DetailText}" FontSize="12" TextWrapping="Wrap" />
               </StackPanel>
-              <Button Grid.Column="1" Classes="textAction" Content="{Binding ShowOnlyToReviewText}" Command="{Binding ToggleOnlyToReviewCommand}"
+              <Button Grid.Column="1" Classes="textAction" Content="{Binding ShowOnlyToReviewText}" Command="{Binding ToggleOnlyToReviewCommand}" AutomationProperties.Name="{Binding ShowOnlyToReviewText}"
                       IsVisible="{Binding ShowOnlyToReviewText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" VerticalAlignment="Center" />
             </Grid>
           </Border>
