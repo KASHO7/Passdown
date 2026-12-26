@@ -255,7 +255,7 @@ public sealed class FinalizedVersionReviewTests : IDisposable
 
         await Reviews().SetReviewedAsync(one, true);
         var marked = Dump();
-        var changed = Assert.Single(before.Zip(marked).Where(pair => pair.First != pair.Second));
+        var changed = Assert.Single(before.Zip(marked), pair => pair.First != pair.Second);
         Assert.StartsWith($"finalized_passdown_versions|{one}|reviewed_at_utc=", changed.First, StringComparison.Ordinal);
         Assert.Equal(before.Count, marked.Count);
         var version = Assert.Single((await Reviews().GetOverviewAsync()).Versions, version => version.IsReviewed); // a new start of the app
