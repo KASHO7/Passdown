@@ -99,7 +99,7 @@ public partial class Phase15ERealWindowLayoutTests
     public async Task FolderProblems_AreReachedAndReadByKeyboard(double width, double height)
     {
         var problems = Enumerable.Range(0, 7).Select(day => FakeHistoryFolderCheckService.Finding(day, HistoryFolderProblem.PdfUnknown)).ToArray();
-        var check = new FakeHistoryFolderCheckService(FakeHistoryFolderCheckService.Report(problems)) { Next = FakeHistoryFolderCheckService.Report() };
+        var check = new FakeHistoryFolderCheckService(FakeHistoryFolderCheckService.Report(problems)) { Next = FakeHistoryFolderCheckService.Report() with { CheckedAtUtc = DateTimeOffset.UtcNow } }; // an older result says "when last checked"
         var screen = new FinalizedVersionReviewViewTests.Screen { FolderCheck = check };
         screen.AddOwn();
         var history = await screen.OpenAsync(new DateOnly(2026, 10, 16));
