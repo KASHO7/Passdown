@@ -102,7 +102,7 @@ public static class HistoryFolderRules
                 Note(record.Stem, seen);
                 if (counted is not null)
                 {
-                    findings.Add(counted.Finding with { Status = HistoryFolderFindingStatus.ConfirmedNotCheckable, Reason = record.Unchecked });
+                    findings.Add(counted.Finding with { Status = HistoryFolderFindingStatus.ConfirmedNotCheckable, Reason = record.Unchecked ?? HistoryFileUnchecked.NotReached });
                 }
                 else if (record.Unchecked is HistoryFileUnchecked.Unavailable or HistoryFileUnchecked.TooSlow)
                 {

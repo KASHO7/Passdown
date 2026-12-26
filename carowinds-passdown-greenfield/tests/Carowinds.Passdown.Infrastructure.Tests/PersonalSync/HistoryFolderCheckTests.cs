@@ -376,7 +376,13 @@ public sealed class HistoryFolderCheckTests : IDisposable
                 break;
         }
 
-        Assert.Equal(1, (await CheckAsync(pc)).ProblemDateCount);
+        var joined = await CheckAsync(pc);
+        Assert.Equal(1, joined.ProblemDateCount);
+        if (then is "record newer" or "record in the cloud")
+        {
+            Assert.NotNull(Assert.Single(joined.Findings).Reason); // the screen then says that it can't be checked right now
+        }
+
         pc = Restart(pc); // also what was stored says so
         if (then == "record in the cloud")
         {
