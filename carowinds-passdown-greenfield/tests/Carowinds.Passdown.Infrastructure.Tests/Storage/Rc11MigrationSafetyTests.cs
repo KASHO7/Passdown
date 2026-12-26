@@ -34,7 +34,7 @@ public sealed class Rc11MigrationSafetyTests : IDisposable
     /// <summary>RC.9/RC.10 migrations (schema 17).</summary>
     private static IReadOnlyList<IMigration> Rc10Migrations() => Phase26OfficialPriceHistorySyncTests.AllMigrations();
 
-    /// <summary>RC.11 migrations — the same list the Desktop app registers (schema 18).</summary>
+    /// <summary>RC.11 migrations — schema 18; later ones are added after them.</summary>
     private static IReadOnlyList<IMigration> Rc11Migrations() => [.. Rc10Migrations(), new Migration0018CreateOfficialReferenceDocumentsTable()];
 
     private static MigrationRunner Runner(SqliteConnectionFactory factory, IReadOnlyList<IMigration> migrations) =>
@@ -183,7 +183,7 @@ public sealed class Rc11MigrationSafetyTests : IDisposable
     }
 
     [Fact]
-    public void DesktopApp_RegistersExactlyTheRc11MigrationList()
+    public void DesktopApp_StillRegistersTheRc11MigrationList()
     {
         var app = RepositoryFiles.ReadText("src/Carowinds.Passdown.Desktop/App.axaml.cs");
         foreach (var migration in Rc11Migrations())
@@ -192,7 +192,6 @@ public sealed class Rc11MigrationSafetyTests : IDisposable
         }
 
         Assert.Equal(18, Rc11Migrations().Max(migration => migration.Version));
-        Assert.DoesNotContain("Migration0019", app, StringComparison.Ordinal);
     }
 
     private sealed class FailingMigration18 : IMigration

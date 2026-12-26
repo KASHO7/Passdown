@@ -606,6 +606,7 @@ public partial class App : global::Avalonia.Application
             new Migration0017CreateSyncedPriceObservationsTable(),
             // Phase 31: official event schedule + deals last-known-good documents (additive).
             new Migration0018CreateOfficialReferenceDocumentsTable(),
+            new Migration0019CreateFinalizedPassdownVersionsTable(),
         ]);
         services.AddSingleton<MigrationRunner>();
 
@@ -863,6 +864,8 @@ public partial class App : global::Avalonia.Application
         // so Sync Now and automatic sync carry it with no separate setup.
         services.AddSingleton<ISyncedPriceObservationRepository, SqliteSyncedPriceObservationRepository>();
         services.AddSingleton<IOfficialPriceHistorySync, OfficialPriceHistorySync>();
+        // Finalized versions of other computers with their PDFs; resolved into PersonalSyncService's optional parameter.
+        services.AddSingleton<IFinalizedPassdownVersionRepository, SqliteFinalizedPassdownVersionRepository>();
         services.AddSingleton<IPersonalSyncService, PersonalSyncService>();
 
         // Phase 16D: explicit conflict resolution and deletion/tombstone propagation. ISyncConflictRepository

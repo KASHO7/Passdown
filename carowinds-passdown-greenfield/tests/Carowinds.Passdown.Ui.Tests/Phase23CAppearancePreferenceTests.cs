@@ -355,7 +355,9 @@ public class Phase23CAppearancePreferenceTests
         Assert.Contains("new Migration0017CreateSyncedPriceObservationsTable(),", app);
         // Phase 31 added migration 18 for official reference documents — still no appearance migration.
         Assert.Contains("new Migration0018CreateOfficialReferenceDocumentsTable(),", app);
-        Assert.DoesNotContain("Migration0019", app);
+        // 2026-12-26 added migration 19 for finalized versions of other computers — still no appearance migration.
+        Assert.Contains("new Migration0019CreateFinalizedPassdownVersionsTable(),", app);
+        Assert.DoesNotContain("Migration0020", app);
         Assert.DoesNotMatch(@"Migration\d{4}\w*Appearance", app);
     }
 

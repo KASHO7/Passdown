@@ -45,9 +45,10 @@ public class MigrationHardeningTests : IDisposable
         new Migration0016CreateSeasonPriceHistoryTable(),
         new Migration0017CreateSyncedPriceObservationsTable(),
         new Migration0018CreateOfficialReferenceDocumentsTable(),
+        new Migration0019CreateFinalizedPassdownVersionsTable(),
     ];
 
-    private const int CurrentSchemaVersion = 18;
+    private const int CurrentSchemaVersion = 19;
 
     private int RunMigrations(IReadOnlyList<IMigration> migrations) =>
         new MigrationRunner(new SqliteConnectionFactory(DatabasePath), migrations, NullLogger<MigrationRunner>.Instance).Run();

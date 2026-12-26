@@ -42,8 +42,14 @@ public sealed class PersonalSyncService(
     IUnitOfWorkFactory? unitOfWorkFactory = null,
     ISyncLocalChangeNotifier? changeNotifier = null,
     IOfficialPriceHistorySync? officialPriceHistorySync = null,
-    SyncTransferGate? transferGate = null) : IPersonalSyncService
+    SyncTransferGate? transferGate = null,
+    IFinalizedPassdownVersionRepository? finalizedVersionRepository = null) : IPersonalSyncService
 {
+    /// <summary>A version and the conflict that goes with it are stored together or not at all.</summary>
+    private readonly IUnitOfWorkFactory? _versionUnitOfWork = finalizedVersionRepository is null || unitOfWorkFactory is not null
+        ? unitOfWorkFactory
+        : throw new ArgumentNullException(nameof(unitOfWorkFactory), "Keeping finalized versions needs transactions.");
+
     private readonly SyncTransferGate _gateToFolder = transferGate ?? new SyncTransferGate(configurationStore);
 
     private static readonly JsonSerializerOptions DraftPayloadWriteOptions = new();
@@ -204,7 +210,7 @@ public sealed class PersonalSyncService(
         {
             // A real mismatch, not just "never synced before" — rebase local sync metadata so nothing
             // from the old folder is mistaken for already being shared with the new one. A version still waiting for a decision may exist
-            // nowhere else and stays, a finalized one too (its text; the PDF was never stored here and remains in the old folder). Its number doesn't: the computers count from the start again in the new folder.
+            // nowhere else and stays, a finalized one too (with its PDF in finalized_passdown_versions). Its number doesn't: the computers count from the start again in the new folder.
             await using var unitOfWork = unitOfWorkFactory is null ? null : await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false);
             foreach (var waiting in await conflictRepository.ListAsync(cancellationToken).ConfigureAwait(false))
             {
@@ -1255,6 +1261,9 @@ public sealed class PersonalSyncService(
         // decide whether an already-held record's remote PDF must be re-read.
         var localMetadataById = (await finalizedPassdownRepository.ListForSyncAsync(cancellationToken).ConfigureAwait(false))
             .ToDictionary(item => item.Id);
+        var versions = finalizedVersionRepository is null
+            ? []
+            : (await finalizedVersionRepository.ListAsync(cancellationToken).ConfigureAwait(false)).ToDictionary(version => version.Identity);
 
         foreach (var file in Directory.GetFiles(directory, "*.json"))
         {
@@ -1274,7 +1283,7 @@ public sealed class PersonalSyncService(
             switch (readResult.Status)
             {
                 case SyncFileReadStatus.Success:
-                    await ProcessHistoryEnvelopeAsync(readResult.Value!, root, fileDate, fileId, deviceId, now, localMetadataById, counters, cancellationToken).ConfigureAwait(false);
+                    await ProcessHistoryEnvelopeAsync(readResult.Value!, root, fileDate, fileId, deviceId, now, localMetadataById, versions, counters, cancellationToken).ConfigureAwait(false);
                     break;
 
                 case SyncFileReadStatus.Missing:
@@ -1294,7 +1303,8 @@ public sealed class PersonalSyncService(
 
     private async Task ProcessHistoryEnvelopeAsync(
         SyncEnvelope envelope, string root, DateOnly fileDate, Guid fileId, Guid deviceId, DateTimeOffset now,
-        IReadOnlyDictionary<Guid, FinalizedPassdownSyncMetadata> localMetadataById, Counters counters, CancellationToken cancellationToken)
+        IReadOnlyDictionary<Guid, FinalizedPassdownSyncMetadata> localMetadataById, IReadOnlyDictionary<FinalizedVersionIdentity, FinalizedVersionSummary> versions,
+        Counters counters, CancellationToken cancellationToken)
     {
         var entityId = SyncEntityIdentity.ForFinalizedPassdown(fileId);
 
@@ -1361,9 +1371,18 @@ public sealed class PersonalSyncService(
             return;
         }
 
+        // From here on the text is known to be good. Whatever is wrong with the PDF, the version is kept (docs/finalized-history-preservation.md).
+        var received = new ReceivedVersion(envelope, payload, localMetadataById.TryGetValue(fileId, out var own) && own.Identity == payload.ToIdentity(), versions.GetValueOrDefault(payload.ToIdentity()));
+
+        // Kept with its PDF, and the date or id is taken, so it can't become this computer's record: the folder has nothing more to give.
+        var needsNoPdf = received.Known is { PdfState: FinalizedVersionPdfState.Kept }
+            && (localMetadataById.ContainsKey(fileId) || localMetadataById.Values.Any(item => item.PassdownDate == fileDate));
+
         var pdfPath = SyncPathService.GetHistoryPdfFilePath(root, fileDate, fileId);
-        if (!File.Exists(pdfPath))
+        if (!needsNoPdf && !File.Exists(pdfPath))
         {
+            await KeepTextAsync(received, FinalizedVersionPdfState.Missing, now, counters, cancellationToken).ConfigureAwait(false);
+
             // JSON without its PDF companion yet — never import an incomplete pair (§16). Retried
             // automatically once the PDF appears; the JSON file itself is left untouched either way.
             counters.HistoryIncomplete++;
@@ -1378,6 +1397,7 @@ public sealed class PersonalSyncService(
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            await KeepTextAsync(received, FinalizedVersionPdfState.Missing, now, counters, cancellationToken).ConfigureAwait(false);
             counters.IoFailures++;
             return;
         }
@@ -1393,39 +1413,15 @@ public sealed class PersonalSyncService(
             return;
         }
 
-        byte[] pdfBytes;
-        try
+        byte[]? pdfBytes = null;
+        if (!needsNoPdf)
         {
-            // Phase 18A SEC-003: never buffer an arbitrarily large untrusted file into memory. A real
-            // frozen passdown PDF is far below this bound (see SyncFileReader.MaxPdfFileBytes).
-            if (payload.PdfSizeBytes > SyncFileReader.MaxPdfFileBytes || pdfInfo.Length > SyncFileReader.MaxPdfFileBytes)
+            pdfBytes = await ReadDeclaredPdfAsync(received, pdfPath, pdfInfo, now, counters, cancellationToken).ConfigureAwait(false);
+            if (pdfBytes is null)
             {
-                counters.Malformed++;
                 return;
             }
-
-            pdfBytes = await File.ReadAllBytesAsync(pdfPath, cancellationToken).ConfigureAwait(false);
-            counters.HistoryPdfBytesRead += pdfBytes.LongLength;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            counters.IoFailures++;
-            return;
-        }
-
-        var actualPdfHash = Convert.ToHexStringLower(SHA256.HashData(pdfBytes));
-        if (!string.Equals(actualPdfHash, payload.PdfSha256, StringComparison.OrdinalIgnoreCase) || pdfBytes.LongLength != payload.PdfSizeBytes)
-        {
-            // Corrupt/hash-mismatched PDF — never imported, and the local (if any) copy is never
-            // touched (§17). Counted as a conflict: this needs a human to look at it, exactly like the
-            // integrity conditions below.
-            _validatedHistoryPdfs.Remove(pdfPath);
-            counters.HistoryConflicts++;
-            counters.Conflicts++;
-            return;
-        }
-
-        _validatedHistoryPdfs[pdfPath] = (pdfInfo.Length, pdfInfo.LastWriteTimeUtc);
 
         var localById = await finalizedPassdownRepository.GetByIdAsync(fileId, cancellationToken).ConfigureAwait(false);
         var localContentHashForSameId = localById?.ContentHash;
@@ -1443,7 +1439,7 @@ public sealed class PersonalSyncService(
 
             case FinalizedPassdownSyncDecision.RemoteOnlyImport:
             {
-                var record = payload.ToDomain(pdfBytes);
+                var record = payload.ToDomain(pdfBytes!); // read above: a date that is free never skips it
                 try
                 {
                     // A dedicated immutable-import path (Phase 16E §11) — never the normal finalization
@@ -1476,8 +1472,9 @@ public sealed class PersonalSyncService(
 
             case FinalizedPassdownSyncDecision.Converged:
             {
+                // The same id and text. If anything else differs, the PDF above all, it is a version of its own and kept; the own record stays as it is.
                 var state = await stateRepository.GetAsync(SyncEntityType.FinalizedPassdown, entityId, cancellationToken).ConfigureAwait(false);
-                await stateRepository.UpsertAsync(
+                if (!await KeepWithAsync(received, pdfBytes, now, counters, unitOfWork => stateRepository.UpsertAsync(
                     (state ?? SyncEntityState.CreateNew(SyncEntityType.FinalizedPassdown, entityId, now)) with
                     {
                         SyncedRevision = 1,
@@ -1486,7 +1483,11 @@ public sealed class PersonalSyncService(
                         LastRemoteRevision = envelope.Revision,
                         UpdatedAtUtc = now,
                     },
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                    unitOfWork, cancellationToken), cancellationToken).ConfigureAwait(false))
+                {
+                    return;
+                }
+
                 counters.HistoryUnchanged++;
                 counters.Unchanged++;
                 break;
@@ -1499,7 +1500,13 @@ public sealed class PersonalSyncService(
                 // somehow occurs (Phase 16E §13). Keyed by the shared id, so this local record's own
                 // export is also paused (never re-exported over an unresolved conflict).
                 var state = await stateRepository.GetAsync(SyncEntityType.FinalizedPassdown, entityId, cancellationToken).ConfigureAwait(false);
-                await RecordConflictAsync(SyncEntityType.FinalizedPassdown, entityId, envelope, FinalizedPassdownSyncPayloadSerializer.Serialize(payload), envelope.ContentHash, isDeleted: false, state, now, unitOfWork: null, cancellationToken).ConfigureAwait(false);
+                if (!await KeepWithAsync(received, pdfBytes, now, counters, unitOfWork => RecordConflictAsync(
+                    SyncEntityType.FinalizedPassdown, entityId, envelope, FinalizedPassdownSyncPayloadSerializer.Serialize(payload), envelope.ContentHash, isDeleted: false, state, now, unitOfWork, cancellationToken),
+                    cancellationToken).ConfigureAwait(false))
+                {
+                    return;
+                }
+
                 counters.HistoryConflicts++;
                 counters.Conflicts++;
                 break;
@@ -1514,7 +1521,13 @@ public sealed class PersonalSyncService(
                 // both source artifacts (the local file this device already exported, and the remote file
                 // untouched in the shared folder) are preserved as-is (never mutated, never deleted).
                 var state = await stateRepository.GetAsync(SyncEntityType.FinalizedPassdown, entityId, cancellationToken).ConfigureAwait(false);
-                await RecordConflictAsync(SyncEntityType.FinalizedPassdown, entityId, envelope, FinalizedPassdownSyncPayloadSerializer.Serialize(payload), envelope.ContentHash, isDeleted: false, state, now, unitOfWork: null, cancellationToken).ConfigureAwait(false);
+                if (!await KeepWithAsync(received, pdfBytes, now, counters, unitOfWork => RecordConflictAsync(
+                    SyncEntityType.FinalizedPassdown, entityId, envelope, FinalizedPassdownSyncPayloadSerializer.Serialize(payload), envelope.ContentHash, isDeleted: false, state, now, unitOfWork, cancellationToken),
+                    cancellationToken).ConfigureAwait(false))
+                {
+                    return;
+                }
+
                 counters.HistoryConflicts++;
                 counters.Conflicts++;
                 break;
@@ -1544,11 +1557,7 @@ public sealed class PersonalSyncService(
         SyncEnvelope envelope, FinalizedPassdownSyncPayload payload, string entityId, Guid fileId, string pdfPath, FileInfo pdfInfo,
         IReadOnlyDictionary<Guid, FinalizedPassdownSyncMetadata> localMetadataById, CancellationToken cancellationToken)
     {
-        if (!localMetadataById.TryGetValue(fileId, out var local)
-            || !string.Equals(local.ContentHash, envelope.ContentHash, StringComparison.Ordinal)
-            || local.PdfSha256 is null
-            || !string.Equals(local.PdfSha256, payload.PdfSha256, StringComparison.OrdinalIgnoreCase)
-            || local.PdfSizeBytes != payload.PdfSizeBytes)
+        if (!localMetadataById.TryGetValue(fileId, out var local) || local.Identity != payload.ToIdentity())
         {
             return false;
         }
@@ -1570,6 +1579,112 @@ public sealed class PersonalSyncService(
             && string.Equals(state.SyncedContentHash, envelope.ContentHash, StringComparison.Ordinal)
             && state.LastRemoteDeviceId == envelope.DeviceId
             && state.LastRemoteRevision == envelope.Revision;
+    }
+
+    /// <param name="IsOwnRecord">Exactly the record this computer already has for the date; not a version of its own.</param>
+    /// <param name="Known">What is already kept of it.</param>
+    private sealed record ReceivedVersion(SyncEnvelope Envelope, FinalizedPassdownSyncPayload Payload, bool IsOwnRecord, FinalizedVersionSummary? Known)
+    {
+        /// <summary>Whether storing it with this PDF state would add anything.</summary>
+        public bool IsNews(FinalizedVersionPdfState state) =>
+            !IsOwnRecord && (Known is null || (Known.PdfState != FinalizedVersionPdfState.Kept && Known.PdfState != state) || Known.PublishedByDeviceId is null);
+
+        public FinalizedVersionToKeep ToKeep(FinalizedVersionPdfState state, byte[]? pdf, DateTimeOffset now) =>
+            new(Payload.ToIdentity(), Envelope.PayloadSchemaVersion, Envelope.Payload.GetRawText(), Envelope.DeviceId, now, state, pdf);
+    }
+
+    /// <summary>The PDF the version declares; null, with the text kept, if the file is anything else.</summary>
+    private async Task<byte[]?> ReadDeclaredPdfAsync(
+        ReceivedVersion received, string pdfPath, FileInfo pdfInfo, DateTimeOffset now, Counters counters, CancellationToken cancellationToken)
+    {
+        var payload = received.Payload;
+        byte[] pdfBytes;
+        try
+        {
+            // Phase 18A SEC-003: never buffer an arbitrarily large untrusted file into memory. A real
+            // frozen passdown PDF is far below this bound (see SyncFileReader.MaxPdfFileBytes).
+            if (payload.PdfSizeBytes > SyncFileReader.MaxPdfFileBytes || pdfInfo.Length > SyncFileReader.MaxPdfFileBytes)
+            {
+                await KeepTextAsync(received, FinalizedVersionPdfState.Unverified, now, counters, cancellationToken).ConfigureAwait(false);
+                counters.Malformed++;
+                return null;
+            }
+
+            pdfBytes = await File.ReadAllBytesAsync(pdfPath, cancellationToken).ConfigureAwait(false);
+            counters.HistoryPdfBytesRead += pdfBytes.LongLength;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await KeepTextAsync(received, FinalizedVersionPdfState.Missing, now, counters, cancellationToken).ConfigureAwait(false);
+            counters.IoFailures++;
+            return null;
+        }
+
+        var actualPdfHash = Convert.ToHexStringLower(SHA256.HashData(pdfBytes));
+        if (!string.Equals(actualPdfHash, payload.PdfSha256, StringComparison.OrdinalIgnoreCase) || pdfBytes.LongLength != payload.PdfSizeBytes)
+        {
+            // Corrupt/hash-mismatched PDF — never imported, and the local (if any) copy is never
+            // touched (§17). Counted as a conflict: this needs a human to look at it, exactly like the
+            // integrity conditions of the caller.
+            await KeepTextAsync(received, FinalizedVersionPdfState.Unverified, now, counters, cancellationToken).ConfigureAwait(false);
+            _validatedHistoryPdfs.Remove(pdfPath);
+            counters.HistoryConflicts++;
+            counters.Conflicts++;
+            return null;
+        }
+
+        _validatedHistoryPdfs[pdfPath] = (pdfInfo.Length, pdfInfo.LastWriteTimeUtc);
+        return pdfBytes;
+    }
+
+    /// <summary>Keeps the version without a PDF. A refusal of the database counts as a failure of this one file; the next pass tries again.</summary>
+    private async Task KeepTextAsync(ReceivedVersion received, FinalizedVersionPdfState state, DateTimeOffset now, Counters counters, CancellationToken cancellationToken)
+    {
+        if (finalizedVersionRepository is null || !received.IsNews(state))
+        {
+            return;
+        }
+
+        try
+        {
+            await finalizedVersionRepository.KeepAsync(received.ToKeep(state, null, now), cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        catch (SqliteException ex)
+        {
+            counters.IoFailures++;
+            counters.DatabaseErrorCode = ex.SqliteErrorCode;
+        }
+    }
+
+    /// <summary>
+    /// Stores the version with its PDF and what the sync notes about it, together. False if the database refused: nothing of it is stored then, the
+    /// other files go on, and the next pass tries again. The version comes last, because the sync's part reads through a second connection and a
+    /// large PDF can make SQLite lock the database before the end of the transaction.
+    /// </summary>
+    private async Task<bool> KeepWithAsync(
+        ReceivedVersion received, byte[]? pdf, DateTimeOffset now, Counters counters, Func<IUnitOfWork?, Task> syncPart, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (finalizedVersionRepository is null || !received.IsNews(FinalizedVersionPdfState.Kept))
+            {
+                await syncPart(null).ConfigureAwait(false);
+                return true;
+            }
+
+            await using var unitOfWork = await _versionUnitOfWork!.BeginAsync(cancellationToken).ConfigureAwait(false);
+            await syncPart(unitOfWork).ConfigureAwait(false);
+            await finalizedVersionRepository.KeepAsync(
+                received.ToKeep(pdf is null ? FinalizedVersionPdfState.Missing : FinalizedVersionPdfState.Kept, pdf, now), unitOfWork, cancellationToken).ConfigureAwait(false);
+            await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (SqliteException ex)
+        {
+            counters.IoFailures++;
+            counters.DatabaseErrorCode = ex.SqliteErrorCode;
+            return false;
+        }
     }
 
     // ----- History: export (Phase 16E §8/§9/§10) -----
@@ -1962,6 +2077,7 @@ public sealed class PersonalSyncService(
         public int Conflicts;
         public int Malformed;
         public int IoFailures;
+        public int? DatabaseErrorCode;
 
         /// <summary>Phase 43S2: records not published because the file in the folder can't be read, or arrived a moment ago.</summary>
         public List<string> HeldBackFiles { get; } = [];
@@ -1984,6 +2100,6 @@ public sealed class PersonalSyncService(
             PersonalSyncOutcome.Completed, Imported, Exported, Unchanged, Conflicts, Malformed, IoFailures, null,
             HistoryImported, HistoryExported, HistoryUnchanged, HistoryConflicts, HistoryIncomplete,
             PriceHistory?.ObservationsMerged ?? 0, (PriceHistory?.ObservationsRejected ?? 0) + (PriceHistory?.IntegrityConflicts ?? 0),
-            IncludesOfficialPriceHistory: PriceHistory is not null) { HeldBackFiles = HeldBackFiles };
+            IncludesOfficialPriceHistory: PriceHistory is not null) { HeldBackFiles = HeldBackFiles, DatabaseErrorCode = DatabaseErrorCode };
     }
 }

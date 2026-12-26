@@ -58,7 +58,14 @@ public sealed record FinalizedPassdownSummary(
 /// so History import can tell, without reading any PDF, that a remote record describes exactly the
 /// PDF this device already holds; <see langword="null"/> for a legacy row with no frozen PDF.
 /// </summary>
-public sealed record FinalizedPassdownSyncMetadata(Guid Id, DateOnly PassdownDate, string ContentHash, string? PdfSha256 = null, long? PdfSizeBytes = null);
+public sealed record FinalizedPassdownSyncMetadata(
+    Guid Id, DateOnly PassdownDate, DateTimeOffset FinalizedAtUtc, FinalizationOrigin Origin, int SnapshotSchemaVersion, string ContentHash, string? PdfSha256, long? PdfSizeBytes)
+{
+    /// <summary>Null for a legacy row with no frozen PDF: nothing received can be exactly that record.</summary>
+    public FinalizedVersionIdentity? Identity => PdfSha256 is { } sha256 && PdfSizeBytes is { } size
+        ? new FinalizedVersionIdentity(Id, PassdownDate, FinalizedAtUtc, Origin, SnapshotSchemaVersion, ContentHash, sha256, size)
+        : null;
+}
 
 /// <summary>
 /// Narrow, insert-only persistence contract for finalized passdowns (spec Phase 9 Part M). Exposes
