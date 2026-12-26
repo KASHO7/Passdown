@@ -29,11 +29,14 @@ public sealed record PassdownHistorySummaryPresentation(
     public string ListDetailText { get; init; } = FinalizedText;
 
     /// <summary>Phase 22E: the compact PDF tag at the row's right edge — "PDF" when the exact frozen PDF is stored, "No PDF" otherwise (with <see cref="PdfAvailabilityText"/> as its full wording).</summary>
-    public string PdfTagText => HasFrozenPdf ? "PDF" : !IsWaiting ? "No PDF" : PdfAvailabilityText == NotVerified ? NotVerified : "No PDF yet";
+    public string PdfTagText => HasFrozenPdf ? "PDF" : HasRecord ? "No PDF" : PdfAvailabilityText == NotVerified ? NotVerified : "No PDF yet";
 
     private const string NotVerified = "PDF not verified";
 
-    /// <summary>False only for a date this computer has no record of: other computers' versions of it wait for their PDF.</summary>
+    /// <summary>False for a date this computer has no record of, which stands here only for other computers' versions.</summary>
+    public bool HasRecord { get; init; } = true;
+
+    /// <summary>There is no record of the date, but a version that can still become it.</summary>
     public bool IsWaiting { get; init; }
 
     /// <summary>What can be chosen for this date, the record in History first. One entry means there is no other version.</summary>
@@ -106,16 +109,21 @@ public sealed record PassdownHistorySummaryPresentation(
     {
         var date = versions.Key.ToString("MMMM d, yyyy", PresentationCulture.UnitedStates);
         var title = versions.Key.ToString("dddd, MMMM d, yyyy", PresentationCulture.UnitedStates);
-        var hasPdf = versions.Any(version => version.Row.Summary.PdfState == FinalizedVersionPdfState.Kept); // not usual: the record would have been taken over
-        var pdf = hasPdf ? "PDF available" : versions.All(version => version.Row.Summary.PdfState == FinalizedVersionPdfState.Unverified) ? NotVerified : "PDF not received yet";
-        var status = hasPdf ? "Not in History yet" : pdf == NotVerified ? $"Not in History yet · {NotVerified}" : "Not in History yet · Waiting for its PDF";
-        var item = new PassdownHistorySummaryPresentation(versions.Key, date, "Not in History yet", string.Empty, hasPdf, pdf)
+        // A version whose record number is taken can't become the record, so it says nothing about the waiting ones.
+        var waiting = versions.Where(version => version.IsWaiting).ToList();
+        var shown = waiting.Count > 0 ? waiting : versions.ToList();
+        var hasPdf = shown.Any(version => version.Row.Summary.PdfState == FinalizedVersionPdfState.Kept); // not usual: the record would have been taken over
+        var pdf = hasPdf ? "PDF available" : shown.All(version => version.Row.Summary.PdfState == FinalizedVersionPdfState.Unverified) ? NotVerified : "PDF not received yet";
+        var status = waiting.Count == 0 ? "Not in History · Record number already used"
+            : hasPdf ? "Not in History yet" : pdf == NotVerified ? $"Not in History yet · {NotVerified}" : "Not in History yet · Waiting for its PDF";
+        var item = new PassdownHistorySummaryPresentation(versions.Key, date, waiting.Count == 0 ? "Not in History" : "Not in History yet", string.Empty, hasPdf, pdf)
         {
-            IsWaiting = true,
+            HasRecord = false,
+            IsWaiting = waiting.Count > 0,
             ListTitleText = title,
             ListDetailText = status,
             SearchKey = string.Join('\n', title, versions.Key.ToString("MMM d, yyyy", PresentationCulture.UnitedStates), versions.Key.ToString("M/d/yyyy", PresentationCulture.UnitedStates),
-                versions.Key.ToString("yyyy-MM-dd", PresentationCulture.UnitedStates), status, "Waiting"),
+                versions.Key.ToString("yyyy-MM-dd", PresentationCulture.UnitedStates), status, waiting.Count > 0 ? "Waiting" : string.Empty),
         };
         return item.With(versions);
     }
@@ -123,7 +131,7 @@ public sealed record PassdownHistorySummaryPresentation(
     private PassdownHistorySummaryPresentation With(IEnumerable<FinalizedVersionReview> reviews)
     {
         var others = reviews.Select(FinalizedVersionPresentation.ForVersion).ToList();
-        IReadOnlyList<FinalizedVersionPresentation> versions = IsWaiting ? others : [FinalizedVersionPresentation.ForRecord(this), .. others];
+        IReadOnlyList<FinalizedVersionPresentation> versions = !HasRecord ? others : [FinalizedVersionPresentation.ForRecord(this), .. others];
         if (others.Count == 0)
         {
             return this with { Versions = versions };
@@ -135,9 +143,9 @@ public sealed record PassdownHistorySummaryPresentation(
         {
             Versions = versions,
             ToReviewCount = toReview,
-            OtherVersionsText = IsWaiting && others.Count == 1 ? null : (IsWaiting ? $"{others.Count} versions" : others.Count == 1 ? "1 other version" : $"{others.Count} other versions")
+            OtherVersionsText = IsWaiting && others.Count == 1 ? null : (!HasRecord ? others.Count == 1 ? "1 version" : $"{others.Count} versions" : others.Count == 1 ? "1 other version" : $"{others.Count} other versions")
                 + (toReview > 0 ? " · " : states is [{ } state] ? $" · {state}" : string.Empty),
-            SearchKey = string.Join('\n', [SearchKey, "Other version", .. states.OfType<string>(), .. others.Select(version => version.TitleText), .. others.Select(version => version.PdfStatusText)]),
+            SearchKey = string.Join('\n', [SearchKey, "Other version", .. states.OfType<string>(), .. others.Select(version => version.TitleText), .. others.Select(version => version.PdfStatusText), .. others.Where(version => version.Review!.Row.RecordNumberUsedOn is not null).Select(version => version.DifferenceText!)]),
         };
     }
 }

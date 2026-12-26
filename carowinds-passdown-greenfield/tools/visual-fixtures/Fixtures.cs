@@ -312,7 +312,17 @@ internal static partial class Fixtures
     private static readonly Guid ComputerA = new("7c41e0b2-0000-4000-8000-000000000001");
     private static readonly Guid ComputerB = new("a90d3f55-0000-4000-8000-000000000002");
 
-    public static FakeFinalizedVersionReviewService Versions(bool reviewed = false)
+    /// <summary>The same, but the date without a record and one with a record also have a version whose record number belongs to another date.</summary>
+    public static FakeFinalizedVersionReviewService VersionsWithTakenNumber()
+    {
+        var service = Versions(waiting: false);
+        service.Add(Snapshot(Today.AddDays(-10)) with { OperationalNotes = ["Synthetic: finalized on the other computer only."] }, computer: ComputerA,
+            finalizedAtUtc: new(Today.AddDays(-9).ToDateTime(T(10, 3)), TimeSpan.Zero), numberUsedOn: Today.AddDays(-6));
+        service.Add(service.Own[Today.AddDays(-4)], computer: ComputerB, finalizedAtUtc: new(Today.AddDays(-3).ToDateTime(T(10, 4)), TimeSpan.Zero), numberUsedOn: Today.AddDays(-7));
+        return service;
+    }
+
+    public static FakeFinalizedVersionReviewService Versions(bool reviewed = false, bool waiting = true)
     {
         var service = new FakeFinalizedVersionReviewService();
         for (var i = 1; i <= 9; i++)
@@ -334,6 +344,11 @@ internal static partial class Fixtures
         service.Add(service.Own[Today.AddDays(-2)] with { GeneratedAtText = "later" }, computer: ComputerA, finalizedAtUtc: At(2, 10, 7));
         service.Add(service.Own[Today.AddDays(-3)] with { Shows = [] }, FinalizedVersionPdfState.Unverified, ComputerB, finalizedAtUtc: At(3, 10, 4), reviewedAtUtc: Mark());
         service.Add(service.Own[Today.AddDays(-5)] with { OperationalNotes = ["Synthetic: gate 2 opened late."] }, computer: ComputerA, finalizedAtUtc: At(5, 10, 6), pdfArrivedUtc: Now.AddHours(1), reviewedAtUtc: Now.AddHours(-1));
+        if (!waiting)
+        {
+            return service;
+        }
+
         // A date this computer has no record of.
         service.Add(Snapshot(Today.AddDays(-10)) with { OperationalNotes = ["Synthetic: finalized on the other computer only."] }, FinalizedVersionPdfState.Missing, ComputerA, finalizedAtUtc: At(10, 10, 3));
         return service;

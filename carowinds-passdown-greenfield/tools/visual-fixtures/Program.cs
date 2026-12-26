@@ -406,6 +406,8 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     ("FH-Reviewed-PdfLater", () => new Fixture(versions: Fixtures.Versions()), f => Version(f, 5, 1)),
     ("FH-Marked", () => new Fixture(versions: Fixtures.Versions()), f => { Version(f, 3, 1); f.Vm.History.ToggleReviewedCommand.Execute(null); Pump(10); }),
     ("FH-Waiting", () => new Fixture(versions: Fixtures.Versions()), f => Version(f, 10, 0)),
+    ("FH-NumberTaken", () => new Fixture(versions: Fixtures.VersionsWithTakenNumber()), f => Version(f, 10, 0)),
+    ("FH-NumberTaken-Record", () => new Fixture(versions: Fixtures.VersionsWithTakenNumber()), f => Version(f, 4, 1)),
     ("FH-OnlyToReview", () => new Fixture(versions: Fixtures.Versions()), f => { Go(f, AppSection.History); f.Vm.History.ToggleOnlyToReviewCommand.Execute(null); Pump(10); }),
     ("FH-NothingToReview", () => new Fixture(versions: Fixtures.Versions(reviewed: true)), f => { Go(f, AppSection.History); f.Vm.History.ShowOtherVersionsCommand.Execute(null); Pump(10); }),
     ("FH-CountUnknown", () => new Fixture(versions: Failing()), f => Go(f, AppSection.History)),

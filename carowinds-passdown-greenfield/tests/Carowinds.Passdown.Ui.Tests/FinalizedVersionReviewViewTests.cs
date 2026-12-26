@@ -215,6 +215,79 @@ public class FinalizedVersionReviewViewTests
         }
     }
 
+    [Theory]
+    [InlineData(1, "Same record number as October 15, 2026", "NOT IN HISTORY")]
+    [InlineData(2, "Same record number as October 15, 2026 · Same text as the record of this date", "OTHER VERSION OF THIS PASSDOWN")]
+    [InlineData(3, "Same record number as October 15, 2026 · Different in: Operational notes", "OTHER VERSION OF THIS PASSDOWN")]
+    public async Task ATakenRecordNumber_IsCounted_NamesTheOtherDate_AndCanBeMarked(int kind, string difference, string eyebrow)
+    {
+        var screen = new Screen();
+        screen.AddOwn(1);
+        var text = kind == 1 ? Text(0, "Sent") : screen.AddOwn();
+        var id = screen.Versions.Add(kind == 3 ? text with { OperationalNotes = ["Sent"] } : text, computer: Computer, numberUsedOn: Day.AddDays(-1));
+        var vm = await screen.OpenAsync();
+        Assert.Equal(("1 other version to review", "on 1 date", true), (vm.ReviewCount!.Text, vm.ReviewCount.DetailText, vm.ShowReviewCount));
+        Assert.Equal(kind == 1 ? "1 record · 1 not in History" : "2 records", vm.RecordCountText);
+        vm.ToggleOnlyToReviewCommand.Execute(null);
+        Assert.Equal(Day, Assert.Single(vm.HistoryItems).PassdownDate);
+        vm.ShowOtherVersionsCommand.Execute(null);
+        var item = Assert.Single(vm.HistoryItems);
+        Assert.Equal((kind == 1 ? "1 version · To review" : "1 other version · To review", false), (Line(item), item.IsWaiting));
+        Assert.Contains("To review", item.AccessibleSummary, StringComparison.Ordinal);
+        if (kind == 1)
+        {
+            Assert.Equal(("Not in History · Record number already used", "PDF"), (item.ListDetailText, item.PdfTagText));
+        }
+
+        vm.SearchText = "same record number october 15";
+        Assert.Single(vm.HistoryItems);
+        vm.SelectedItem = vm.HistoryItems[0];
+        await vm.PendingDetailLoad;
+        await screen.ChooseAsync(id);
+        var version = vm.SelectedVersion!;
+        Assert.Equal((difference, "To review", eyebrow), (version.DifferenceText, version.StateText, version.EyebrowText));
+        Assert.Equal("Its record number already belongs to the record of October 15, 2026.", version.NoticeTitle);
+        Assert.Contains("can't join History", version.NoticeText, StringComparison.Ordinal);
+        Assert.DoesNotContain("by itself", version.NoticeText, StringComparison.Ordinal);
+        Assert.Equal((Day, kind == 2 ? "Synthetic own note" : "Sent"), (vm.SelectedDetail!.Snapshot!.PassdownDate, vm.SelectedDetail.Snapshot.OperationalNotes[0]));
+        await vm.OpenFinalPdfCommand.ExecuteAsync(null);
+        AssertPdf(id, Assert.Single(screen.Launcher.Calls));
+        Assert.Empty(screen.OwnPdfs.Calls);
+
+        Assert.Equal("Mark as Reviewed", vm.MarkText);
+        await vm.ToggleReviewedCommand.ExecuteAsync(null);
+        Assert.Equal(("No versions to review", "Mark as Not Reviewed", "Reviewed"), (vm.ReviewCount!.Text, vm.MarkText, vm.SelectedVersion!.StateText));
+        Assert.Equal(kind == 1 ? "1 version · Reviewed" : "1 other version · Reviewed", Line(Assert.Single(vm.HistoryItems)));
+        await vm.ToggleReviewedCommand.ExecuteAsync(null);
+        Assert.Equal(("1 other version to review", "Mark as Reviewed"), (vm.ReviewCount!.Text, vm.MarkText));
+    }
+
+    [Fact]
+    public async Task ADateWithAWaitingVersionAndATakenNumber_ShowsBoth()
+    {
+        var screen = new Screen();
+        screen.Versions.Add(Text(0, "Waits"), FinalizedVersionPdfState.Missing);
+        screen.Versions.Add(Text(0, "Taken"), numberUsedOn: Day.AddDays(-1));
+        var vm = await screen.OpenAsync();
+        var item = Assert.Single(vm.HistoryItems);
+        Assert.Equal(("Not in History yet · Waiting for its PDF", "2 versions · 1 to review", "No PDF yet", true), (item.ListDetailText, Line(item), item.PdfTagText, item.IsWaiting));
+        Assert.Equal(("0 records · 1 waiting", "1 other version to review", "on 1 date · 1 more kept"), (vm.RecordCountText, vm.ReviewCount!.Text, vm.ReviewCount.DetailText));
+        Assert.Contains("joins History by itself", item.Versions[0].NoticeText, StringComparison.Ordinal);
+        Assert.Equal(["Same record number as October 15, 2026"], item.Versions.Select(version => version.DifferenceText).OfType<string>());
+    }
+
+    [Fact]
+    public async Task ScheduledAgainstRecoveryOfOneRecord_IsShown_AndNotCounted()
+    {
+        var screen = new Screen();
+        var id = screen.Versions.Add(screen.AddOwn(), origin: FinalizationOrigin.Recovery, onlyOrigin: true);
+        var vm = await screen.OpenAsync(Day);
+        await screen.ChooseAsync(id);
+        Assert.Equal(("No versions to review", "Same content", null), (vm.ReviewCount!.Text, vm.SelectedVersion!.StateText, vm.MarkText));
+        Assert.Equal("Same text, record number and PDF. Only Scheduled or Recovery differs.", vm.SelectedVersion.DifferenceText);
+        Assert.EndsWith("Recovery", vm.SelectedVersion.FinalizedText, StringComparison.Ordinal);
+    }
+
     // ------------------------------------------------------------------ PDF of the choice
 
     private static void AssertPdf(long versionId, (byte[] Bytes, string Name) file)

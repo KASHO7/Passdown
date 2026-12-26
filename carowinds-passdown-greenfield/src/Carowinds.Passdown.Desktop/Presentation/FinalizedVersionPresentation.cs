@@ -81,6 +81,7 @@ public sealed record FinalizedVersionPresentation(FinalizedVersionReview? Review
         var name = computer is null ? "Computer not known" : $"From computer {computer[..8]}";
         var state = review.IsToReview ? "To review" : review.IsReviewed ? "Reviewed" : review.IsWaiting ? null : "Same content";
         var hasPdf = summary.PdfState == FinalizedVersionPdfState.Kept;
+        var usedOn = review.Row.RecordNumberUsedOn?.ToString("MMMM d, yyyy", PresentationCulture.UnitedStates);
         return new FinalizedVersionPresentation(review)
         {
             TitleText = name,
@@ -102,25 +103,34 @@ public sealed record FinalizedVersionPresentation(FinalizedVersionReview? Review
                 _ => "PDF not received yet",
             },
             PdfArrivedText = hasPdf && review.Row.PdfKeptAtUtc is { } kept && kept > summary.FirstSeenAtUtc ? $"PDF arrived later, {EasternTimestampFormat.DateAndTime(kept)}" : null,
-            EyebrowText = review.IsWaiting ? "NOT IN HISTORY YET" : "OTHER VERSION OF THIS PASSDOWN",
+            EyebrowText = review.IsWaiting ? "NOT IN HISTORY YET" : review.Row.PrimaryRecordId is null && usedOn is not null ? "NOT IN HISTORY" : "OTHER VERSION OF THIS PASSDOWN",
             HeaderText = $"Finalized {EasternTimestampFormat.DateYearAndTime(identity.FinalizedAtUtc)} · {identity.Origin} · {name}",
             OriginText = identity.Origin.ToString(),
             StateChipText = review.IsReviewed ? $"Reviewed {EasternTimeZone.ConvertFromUtc(review.Row.ReviewedAtUtc!.Value).ToString("MMM d", PresentationCulture.UnitedStates)}" : state,
-            NoticeTitle = review.IsWaiting ? "This computer has no record of this date yet." : "Another version, kept as it arrived.",
+            NoticeTitle = usedOn is not null ? $"Its record number already belongs to the record of {usedOn}." : review.IsWaiting ? "This computer has no record of this date yet." : "Another version, kept as it arrived.",
             NoticeText = (review.IsWaiting && hasPdf
                     ? " The text and its original PDF are kept here as they arrived."
                     : review.IsWaiting
                     ? " The text has arrived, its original PDF hasn't. The record joins History by itself once its PDF arrives and matches."
-                    : " It doesn't replace the record in History." + (review.IsToReview ? " Marking it as reviewed only takes it out of the count on this computer." : string.Empty))
+                    : (usedOn is null
+                        ? " It doesn't replace the record in History."
+                        : " One number should stand for one record, so this version can't join History. Nothing was replaced; it is kept here as it arrived.") + (review.IsToReview ? " Marking it as reviewed only takes it out of the count on this computer." : string.Empty))
                 + (summary.PdfState == FinalizedVersionPdfState.Unverified
                     ? " The PDF file in the sync folder isn't the one this version was finalized with, so it can't be opened here. No substitute is made."
                     : string.Empty),
         };
     }
 
-    private static string? Difference(FinalizedVersionReview review) => review.Difference switch
+    private static string? Difference(FinalizedVersionReview review) => review.Row.RecordNumberUsedOn is { } usedOn
+        ? $"Same record number as {usedOn.ToString("MMMM d, yyyy", PresentationCulture.UnitedStates)}" + (review.Row.PrimaryRecordId is null
+            ? string.Empty
+            : $" · {(review.Difference is { IsComparable: true, Sections.Count: 0 } ? "Same text as the record of this date" : TextDifference(review))}")
+        : TextDifference(review);
+
+    private static string? TextDifference(FinalizedVersionReview review) => review.Difference switch
     {
         { Relation: FinalizedVersionRelation.Waiting } => null,
+        { Relation: FinalizedVersionRelation.SameContent } when review.Row.DiffersOnlyInOrigin => "Same text, record number and PDF. Only Scheduled or Recovery differs.",
         { Relation: FinalizedVersionRelation.SameContent } => "Same text. Only the creation time and the PDF's style can differ.",
         { IsComparable: false } => "The texts can't be compared.",
         { Sections.Count: 0 } => "Same text and record number, but other record or PDF data.",

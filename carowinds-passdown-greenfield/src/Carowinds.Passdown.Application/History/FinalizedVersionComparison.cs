@@ -8,13 +8,13 @@ namespace Carowinds.Passdown.Application.History;
 /// <summary>How a kept finalized version relates to this computer's record of its date.</summary>
 public enum FinalizedVersionRelation
 {
-    /// <summary>This computer has no record of the date, so there is nothing to compare with.</summary>
+    /// <summary>This computer has no record of the date and the record number is free, so the version can still become the record.</summary>
     Waiting,
 
-    /// <summary>Another record with the same content; only the printed creation time may differ.</summary>
+    /// <summary>The same content; only the printed creation time, Scheduled or Recovery, or the PDF's style may differ.</summary>
     SameContent,
 
-    /// <summary>Different content, or a comparison that can't be relied on.</summary>
+    /// <summary>Different content, a comparison that can't be relied on, or a record number that already stands for something else.</summary>
     Different,
 }
 
@@ -73,9 +73,9 @@ public static class FinalizedVersionComparison
                     && !(otherParts.TryGetValue(name, out var left) && ownParts.TryGetValue(name, out var right) && JsonElement.DeepEquals(left, right)))
                 .Select(SectionOf).Distinct().Order().ToList();
 
-            // One record number stands for one record. The same number with any other data is never "the same content".
+            // One record number stands for one record. The same number with any other data is never "the same content"; Scheduled or Recovery alone isn't such data.
             return new FinalizedVersionDifference(
-                sections.Count == 0 && identity.RecordId != row.PrimaryRecordId ? FinalizedVersionRelation.SameContent : FinalizedVersionRelation.Different, sections, IsComparable: true);
+                sections.Count == 0 && (identity.RecordId != row.PrimaryRecordId || row.DiffersOnlyInOrigin) ? FinalizedVersionRelation.SameContent : FinalizedVersionRelation.Different, sections, IsComparable: true);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException or FormatException)
         {

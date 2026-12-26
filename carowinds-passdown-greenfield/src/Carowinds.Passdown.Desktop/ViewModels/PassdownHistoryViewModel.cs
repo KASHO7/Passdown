@@ -218,8 +218,9 @@ public partial class PassdownHistoryViewModel : ViewModelBase
         get
         {
             var waiting = HistoryItems.Count(item => item.IsWaiting);
-            var records = HistoryItems.Count - waiting;
-            return (records == 1 ? "1 record" : $"{records} records") + (waiting == 0 ? string.Empty : $" · {waiting} waiting");
+            var records = HistoryItems.Count(item => item.HasRecord);
+            var neither = HistoryItems.Count - records - waiting; // the record number of its versions is taken
+            return (records == 1 ? "1 record" : $"{records} records") + (waiting == 0 ? string.Empty : $" · {waiting} waiting") + (neither == 0 ? string.Empty : $" · {neither} not in History");
         }
     }
 

@@ -36,7 +36,7 @@ internal sealed class FakeFinalizedVersionReviewService : IFinalizedVersionRevie
     public HashSet<long> DamagedPdfs { get; } = [];
 
     public long Add(FinalizedPassdownSnapshot text, FinalizedVersionPdfState pdf = FinalizedVersionPdfState.Kept, Guid? computer = null, FinalizationOrigin origin = FinalizationOrigin.Scheduled,
-        DateTimeOffset? finalizedAtUtc = null, DateTimeOffset? pdfArrivedUtc = null, DateTimeOffset? reviewedAtUtc = null)
+        DateTimeOffset? finalizedAtUtc = null, DateTimeOffset? pdfArrivedUtc = null, DateTimeOffset? reviewedAtUtc = null, DateOnly? numberUsedOn = null, bool onlyOrigin = false)
     {
         var id = _versions.Count + 1L;
         var json = FinalizedPassdownSnapshotSerializer.Serialize(text);
@@ -46,7 +46,7 @@ internal sealed class FakeFinalizedVersionReviewService : IFinalizedVersionRevie
         var payload = FinalizedPassdownSyncPayload.FromDomain(record);
         _versions.Add((new FinalizedVersionReviewRow(
             new FinalizedVersionSummary(id, payload.ToIdentity(), pdf, computer, Seen, IsPrimaryRecord: false), reviewedAtUtc,
-            pdf == FinalizedVersionPdfState.Kept ? pdfArrivedUtc ?? Seen : null, null, null), text, FinalizedPassdownSyncPayloadSerializer.Serialize(payload)));
+            pdf == FinalizedVersionPdfState.Kept ? pdfArrivedUtc ?? Seen : null, null, null, numberUsedOn, onlyOrigin), text, FinalizedPassdownSyncPayloadSerializer.Serialize(payload)));
         return id;
     }
 
@@ -76,12 +76,13 @@ internal sealed class FakeFinalizedVersionReviewService : IFinalizedVersionRevie
     {
         if (!Own.TryGetValue(version.Text.PassdownDate, out var own))
         {
-            return new FinalizedVersionReview(version.Row, new FinalizedVersionDifference(FinalizedVersionRelation.Waiting, [], IsComparable: true));
+            return FinalizedVersionReview.Of(version.Row, null);
         }
 
         var json = FinalizedPassdownSnapshotSerializer.Serialize(own);
-        return new FinalizedVersionReview(version.Row, FinalizedVersionComparison.Compare(
-            version.Row, new FinalizedVersionTexts(version.Row.Summary.VersionId, version.Payload, own.SchemaVersion, json, FinalizedPassdownSnapshotSerializer.ComputeContentHash(json))));
+        var row = version.Row with { PrimaryRecordId = Guid.Empty, PrimaryContentHash = "own" }; // the date has a record
+        return FinalizedVersionReview.Of(row, FinalizedVersionComparison.Compare(
+            row, new FinalizedVersionTexts(version.Row.Summary.VersionId, version.Payload, own.SchemaVersion, json, FinalizedPassdownSnapshotSerializer.ComputeContentHash(json))));
     }
 
     public async Task<PassdownHistoryDetail?> GetAsync(long versionId, CancellationToken cancellationToken = default)

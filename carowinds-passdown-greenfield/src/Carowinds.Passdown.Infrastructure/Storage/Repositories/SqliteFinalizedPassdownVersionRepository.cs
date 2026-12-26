@@ -80,7 +80,10 @@ public sealed class SqliteFinalizedPassdownVersionRepository(SqliteConnectionFac
         using var command = connection.CreateCommand();
         command.CommandText =
             $"""
-            SELECT {SummaryColumns}, v.reviewed_at_utc, v.pdf_kept_at_utc, own.id, own.content_hash
+            SELECT {SummaryColumns}, v.reviewed_at_utc, v.pdf_kept_at_utc, own.id, own.content_hash,
+                (SELECT p.passdown_date FROM finalized_passdowns p WHERE p.id = v.record_id AND p.passdown_date <> v.passdown_date),
+                COALESCE(own.id = v.record_id AND own.finalized_at_utc = v.finalized_at_utc AND own.origin <> v.origin AND own.snapshot_schema_version = v.snapshot_schema_version
+                    AND own.content_hash = v.content_hash AND lower(own.pdf_sha256) = v.pdf_sha256 AND own.pdf_size_bytes = v.pdf_size_bytes, 0)
             FROM finalized_passdown_versions v LEFT JOIN finalized_passdowns own ON own.passdown_date = v.passdown_date
             ORDER BY v.passdown_date DESC, v.finalized_at_utc, v.version_id;
             """;
@@ -93,7 +96,9 @@ public sealed class SqliteFinalizedPassdownVersionRepository(SqliteConnectionFac
                 reader.IsDBNull(13) ? null : SqliteConvert.ReadDateTimeOffset(reader, 13),
                 reader.IsDBNull(14) ? null : SqliteConvert.ReadDateTimeOffset(reader, 14),
                 reader.IsDBNull(15) ? null : Guid.Parse(reader.GetString(15)),
-                reader.IsDBNull(16) ? null : reader.GetString(16)));
+                reader.IsDBNull(16) ? null : reader.GetString(16),
+                reader.IsDBNull(17) ? null : SqliteConvert.ReadDateOnly(reader, 17),
+                reader.GetInt64(18) != 0));
         }
 
         return rows;

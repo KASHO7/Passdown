@@ -10,6 +10,19 @@ namespace Carowinds.Passdown.Application.History;
 /// <summary>One kept version, compared with this computer's record of its date.</summary>
 public sealed record FinalizedVersionReview(FinalizedVersionReviewRow Row, FinalizedVersionDifference Difference)
 {
+    /// <summary>
+    /// The group of a version. First: a record number that another date's record already has is always a conflict, whatever the texts say and also
+    /// without a record of the version's own date, because such a version can never join History. Then: without a record of its date it waits.
+    /// Otherwise <see cref="FinalizedVersionComparison"/> decides.
+    /// </summary>
+    /// <param name="compared">Null when this computer has no record of the date.</param>
+    public static FinalizedVersionReview Of(FinalizedVersionReviewRow row, FinalizedVersionDifference? compared)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        var difference = compared ?? new FinalizedVersionDifference(FinalizedVersionRelation.Waiting, [], IsComparable: true);
+        return new FinalizedVersionReview(row, row.RecordNumberUsedOn is null ? difference : difference with { Relation = FinalizedVersionRelation.Different });
+    }
+
     public long VersionId => Row.Summary.VersionId;
 
     public DateOnly PassdownDate => Row.Summary.Identity.PassdownDate;
@@ -56,7 +69,6 @@ public sealed class FinalizedVersionReviewService(IFinalizedVersionReviewReposit
     private readonly Dictionary<(long VersionId, Guid PrimaryId, string PrimaryHash), FinalizedVersionDifference> _compared = [];
     private readonly SemaphoreSlim _lock = new(1, 1);
 
-    private static readonly FinalizedVersionDifference Waiting = new(FinalizedVersionRelation.Waiting, [], IsComparable: true);
     private static readonly FinalizedVersionDifference NotCompared = new(FinalizedVersionRelation.Different, [], IsComparable: false);
 
     // SQLite works on the calling thread, which is the one of the screen.
@@ -78,8 +90,8 @@ public sealed class FinalizedVersionReviewService(IFinalizedVersionReviewReposit
                 }
             }
 
-            return new FinalizedVersionOverview(rows.ConvertAll(row => new FinalizedVersionReview(
-                row, Key(row) is { } key ? _compared.GetValueOrDefault(key, NotCompared) : Waiting)));
+            return new FinalizedVersionOverview(rows.ConvertAll(row => FinalizedVersionReview.Of(
+                row, Key(row) is { } key ? _compared.GetValueOrDefault(key, NotCompared) : null)));
         }
         finally
         {

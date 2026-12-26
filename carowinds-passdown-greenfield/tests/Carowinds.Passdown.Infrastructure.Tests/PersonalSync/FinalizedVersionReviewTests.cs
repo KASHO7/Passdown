@@ -418,6 +418,140 @@ public sealed class FinalizedVersionReviewTests : IDisposable
         Assert.Equal(before, Files("one"));
     }
 
+    // ------------------------------------------------------------------ record numbers, Scheduled and Recovery
+
+    private static readonly Guid Shared = Guid.Parse("cccccccc-0000-4000-8000-000000000001");
+
+    /// <summary>Another computer sends a record of the next day whose number is that of this computer's record of <see cref="Day"/>.</summary>
+    [Theory]
+    [InlineData("no record of its date", false)]
+    [InlineData("a record of its date with the same text", false)]
+    [InlineData("a record of its date with other text", false)]
+    [InlineData("no record of its date", true)]
+    [InlineData("a record of its date with the same text", true)]
+    public async Task ANumberThatAnotherDateHas_IsToReview_WhateverItsOwnDateHas(string here, bool recovery)
+    {
+        var a = Computer("a", Guid.Parse("aaaaaaaa-0000-4000-8000-000000000001"), "one");
+        var b = Computer("b", Guid.Parse("bbbbbbbb-0000-4000-8000-000000000001"), "one");
+        var sent = Record(Text(1), 1, Shared) with { Origin = recovery ? FinalizationOrigin.Recovery : FinalizationOrigin.Scheduled };
+        List<FinalizedPassdown> own = [Record(Text(), 0, Shared)];
+        if (here != "no record of its date")
+        {
+            own.Add(Record(here.EndsWith("same text", StringComparison.Ordinal) ? Text(1) : Text(1) with { OperationalNotes = ["Own"] }, 1));
+        }
+
+        await a.History.AddAsync(sent);
+        foreach (var record in own)
+        {
+            await b.History.AddAsync(record);
+        }
+
+        await a.PassAsync();
+        Assert.Equal(1, (await b.PassAsync()).HistoryConflictCount);
+
+        var overview = await b.Reviews().GetOverviewAsync();
+        var version = Assert.Single(overview.Versions);
+        Assert.Equal((1, 1, true, false, sent.PassdownDate), (overview.ToReviewCount, overview.DatesToReviewCount, version.IsToReview, version.IsWaiting, version.PassdownDate));
+        Assert.Equal(here.EndsWith("other text", StringComparison.Ordinal) ? [FinalizedPassdownSection.OperationalNotes] : [], version.Difference.Sections);
+        Assert.Equal(sent.Origin, version.Row.Summary.Identity.Origin);
+
+        // The mark, a restart, the same delivery again, and taking the mark back.
+        await b.Reviews().SetReviewedAsync(version.VersionId, true);
+        await b.PassAsync();
+        await b.PassAsync();
+        overview = await b.Reviews().GetOverviewAsync();
+        Assert.Equal((0, 0, true), (overview.ToReviewCount, overview.DatesToReviewCount, Assert.Single(overview.Versions).IsReviewed));
+        await b.Reviews().SetReviewedAsync(version.VersionId, false);
+        Assert.Equal(1, await b.CountAsync());
+
+        // Its own text and PDF, and nothing of this computer changed.
+        Assert.Equal(sent.SnapshotJson, FinalizedPassdownSnapshotSerializer.Serialize((await b.Reviews().GetAsync(version.VersionId))!.Snapshot!));
+        Assert.Equal(sent.PdfBytes, (await b.Reviews().GetPdfAsync(version.VersionId))!.PdfBytes);
+        Assert.Equal(own.Count, (await b.History.ListAsync()).Count);
+        foreach (var record in own)
+        {
+            var now = (await b.History.GetByDateAsync(record.PassdownDate))!;
+            Assert.Equal(record with { PdfBytes = null }, now with { PdfBytes = null });
+            Assert.Equal(record.PdfBytes, now.PdfBytes);
+        }
+    }
+
+    [Fact]
+    public async Task TakenNumbers_CountByTheirOwnDates_BesideRealWaitingOnes()
+    {
+        await _history.AddAsync(Record(Text(), 0, Shared));
+        await _history.AddAsync(Record(Text(1), 1));
+        await KeepAsync(Record(Text(1), 1, Shared)); // equal to the record of its date, but for the number
+        await KeepAsync(Record(Text(2), 2, Shared), FinalizedVersionPdfState.Missing);
+        await KeepAsync(Record(Text(2) with { OperationalNotes = ["Two"] }, 2, Shared), FinalizedVersionPdfState.Unverified);
+        await KeepAsync(Record(Text(2), 2), FinalizedVersionPdfState.Missing); // a free number: it still waits
+        await KeepAsync(Record(Text(3), 3), FinalizedVersionPdfState.Missing);
+        var overview = await Reviews().GetOverviewAsync();
+        Assert.Equal((3, 2, 2, 5), (overview.ToReviewCount, overview.DatesToReviewCount, overview.Versions.Count(version => version.IsWaiting), overview.Versions.Count));
+        Assert.Equal([Day.AddDays(1), Day.AddDays(2), Day.AddDays(2)], overview.Versions.Where(version => version.IsToReview).Select(version => version.PassdownDate).Order());
+    }
+
+    [Fact]
+    public async Task AWaitingVersion_IsToReview_OnceAnotherDateTakesItsNumber()
+    {
+        await KeepAsync(Record(Text(1), 1, Shared), FinalizedVersionPdfState.Missing);
+        var reviews = Reviews();
+        Assert.Equal((0, true), ((await reviews.GetOverviewAsync()).ToReviewCount, Assert.Single((await reviews.GetOverviewAsync()).Versions).IsWaiting));
+        await _history.AddAsync(Record(Text(), 0, Shared));
+        Assert.Equal((1, false), ((await reviews.GetOverviewAsync()).ToReviewCount, Assert.Single((await reviews.GetOverviewAsync()).Versions).IsWaiting));
+    }
+
+    [Theory]
+    [InlineData(true, FinalizationOrigin.Recovery)]
+    [InlineData(true, FinalizationOrigin.Manual)]
+    [InlineData(false, FinalizationOrigin.Recovery)]
+    [InlineData(false, FinalizationOrigin.Manual)]
+    public async Task ScheduledOrRecoveryAlone_NeverCounts_AndHidesNothingElse(bool sameNumber, FinalizationOrigin origin)
+    {
+        var own = Record(Text());
+        await _history.AddAsync(own);
+        var other = own with { Origin = origin, Id = sameNumber ? own.Id : Guid.NewGuid() };
+        await KeepAsync(other);
+        var version = Assert.Single((await Reviews().GetOverviewAsync()).Versions); // still listed, with its origin
+        Assert.Equal((FinalizedVersionRelation.SameContent, origin), (version.Difference.Relation, version.Row.Summary.Identity.Origin));
+
+        await KeepAsync(Record(Text() with { OperationalNotes = ["Other"] }, 0, other.Id) with { Origin = origin });
+        Assert.Equal(1, (await Reviews().GetOverviewAsync()).ToReviewCount);
+        await KeepAsync(WithText(other, own.SnapshotJson.Insert(1, "\"Unknown\":1,")));
+        Assert.Equal(2, (await Reviews().GetOverviewAsync()).ToReviewCount);
+        await KeepAsync(WithPdf(other, "another PDF")); // a matter of style, unless one number then stands for two PDFs
+        Assert.Equal(sameNumber ? 3 : 2, (await Reviews().GetOverviewAsync()).ToReviewCount);
+        await KeepAsync(other with { FinalizedAtUtc = Now.AddHours(1) });
+        Assert.Equal(sameNumber ? 4 : 2, (await Reviews().GetOverviewAsync()).ToReviewCount);
+    }
+
+    [Fact]
+    public async Task ScheduledOrRecoveryAlone_WithATextThatCannotBeCompared_Counts()
+    {
+        var own = Record(Text());
+        await _history.AddAsync(own);
+        await KeepAsync(own with { Origin = FinalizationOrigin.Recovery });
+        Assert.Equal(0, (await Reviews().GetOverviewAsync()).ToReviewCount);
+        Sql("UPDATE finalized_passdown_versions SET payload_json = 'not json';");
+        Assert.Equal(1, (await Reviews().GetOverviewAsync()).ToReviewCount);
+    }
+
+    [Fact]
+    public async Task OneRecordAsScheduledAndAsRecovery_IsNoConflictAfterASync()
+    {
+        var a = Computer("a", Guid.Parse("aaaaaaaa-0000-4000-8000-000000000001"), "one");
+        var b = Computer("b", Guid.Parse("bbbbbbbb-0000-4000-8000-000000000001"), "one");
+        var own = Record(Text(), 0, Shared);
+        await a.History.AddAsync(own with { Origin = FinalizationOrigin.Recovery });
+        await b.History.AddAsync(own);
+        await a.PassAsync();
+        await b.PassAsync();
+        Assert.Equal(0, (await b.PassAsync()).HistoryConflictCount);
+        var overview = await b.Reviews().GetOverviewAsync();
+        Assert.Equal((0, FinalizationOrigin.Recovery), (overview.ToReviewCount, Assert.Single(overview.Versions).Row.Summary.Identity.Origin));
+        Assert.Equal(FinalizationOrigin.Scheduled, (await b.History.GetByIdAsync(Shared))!.Origin);
+    }
+
     // ------------------------------------------------------------------ set-up
 
     private sealed record SimulatedComputer(
