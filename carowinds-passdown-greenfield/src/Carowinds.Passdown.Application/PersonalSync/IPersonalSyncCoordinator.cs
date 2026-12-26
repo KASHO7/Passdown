@@ -377,6 +377,11 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
             reason, result.Outcome, result.ImportedCount, result.ExportedCount, result.UnchangedCount,
             mutableConflictCount, historyConflictCount, result.MalformedCount, result.IoFailureCount, result.HeldBackCount);
 
+        if (result.DatabaseErrorCode is { } errorCode)
+        {
+            _logger?.LogWarning("Personal Sync could not store a finalized version (SQLite error {ErrorCode}); it will be tried again.", errorCode);
+        }
+
         return result;
     }
 
@@ -441,6 +446,13 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
                     break;
 
                 case PersonalSyncOutcome.Completed:
+                    if (result.IoFailureCount > 0)
+                    {
+                        // Also beside a conflict, which may wait for a long time: a version that couldn't be stored must not wait with it.
+                        isTransient = true;
+                        errorMessage = "Some files could not be read or written; will retry automatically.";
+                    }
+
                     if (historyConflictCount > 0)
                     {
                         state = PersonalSyncAutomationState.HistoryConflictAttention;
@@ -452,8 +464,6 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
                     else if (result.IoFailureCount > 0)
                     {
                         state = PersonalSyncAutomationState.Pending;
-                        isTransient = true;
-                        errorMessage = "Some files could not be read or written; will retry automatically.";
                     }
                     else if (result.HeldBackCount > 0)
                     {

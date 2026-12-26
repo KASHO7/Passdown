@@ -308,6 +308,73 @@ public sealed class FinalizedVersionPreservationTests : IDisposable
         await AssertConflictAsync(b, fromA);
     }
 
+    /// <summary>Found by the review: the export of the same pass replaced the version that could not be stored.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AVersionTheDatabaseRefuses_IsNotOverwrittenByTheOwnRecord(bool otherText)
+    {
+        var fromA = Finalized("from A");
+        var own = otherText ? Finalized("from B", fromA.Id) : fromA with { FinalizedAtUtc = fromA.FinalizedAtUtc.AddMinutes(1) };
+        var b = Start(1);
+        await b.History.AddAsync(own);
+        Publish("shared", fromA, DeviceId(0));
+        var json = SyncPathService.GetHistoryJsonFilePath(Folder("shared"), fromA.PassdownDate, fromA.Id);
+        var inTheFolder = File.ReadAllText(json);
+        Sql(b, "CREATE TRIGGER refuse BEFORE INSERT ON finalized_passdown_versions BEGIN SELECT RAISE(ABORT, 'synthetic'); END;");
+        var result = await PassAsync(b);
+        Assert.Equal((1, 19, 0, 1), (result.IoFailureCount, result.DatabaseErrorCode, result.HistoryExportedCount, result.HeldBackCount));
+        Assert.Equal(inTheFolder, File.ReadAllText(json));
+
+        Sql(b, "DROP TRIGGER refuse;");
+        await PassAsync(b);
+        Assert.Equal(inTheFolder, File.ReadAllText(json));
+        await AssertKeptAsync(b, fromA, 0);
+        await AssertPrimaryAsync(b, own);
+    }
+
+    [Fact]
+    public async Task TwoVersionsOfAFreeDate_InOnePass_AreBothKept()
+    {
+        FinalizedPassdown[] both = [Finalized("from A"), Finalized("from C")];
+        Publish("shared", both[0], DeviceId(0));
+        Publish("shared", both[1], DeviceId(2));
+        var b = Start(1);
+        await PassAsync(b);
+        var primary = (await b.History.GetByDateAsync(Date))!.Id;
+        await AssertPrimaryAsync(b, both.Single(record => record.Id == primary));
+        await AssertKeptAsync(b, both.Single(record => record.Id != primary), both[0].Id == primary ? 2 : 0);
+    }
+
+    [Fact]
+    public async Task APdfInUse_IsMissing_AndTakenInOnceItIsFree()
+    {
+        var (fromA, fromB) = (Finalized("from A"), Finalized("from B"));
+        var b = Start(1);
+        await b.History.AddAsync(fromB);
+        Publish("shared", fromA, DeviceId(0));
+        using (new FileStream(PdfPath("shared", fromA), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Equal(1, (await PassAsync(b)).IoFailureCount);
+            Assert.Equal(FinalizedVersionPdfState.Missing, (await SingleVersionAsync(b)).Summary.PdfState);
+        }
+
+        await PassAsync(b);
+        await AssertKeptAsync(b, fromA, 0);
+    }
+
+    /// <summary>A PDF larger than SQLite's memory for a transaction makes it lock the file at once; anything read through a second connection after that would fail.</summary>
+    [Fact]
+    public async Task ALargePdf_IsStoredWithItsConflict()
+    {
+        var pdf = new byte[8 * 1024 * 1024];
+        new Random(1).NextBytes(pdf);
+        var fromA = Finalized("from A") with { PdfBytes = pdf, PdfSha256 = Sha(pdf), PdfSizeBytes = pdf.LongLength };
+        var b = await TwoAsync(fromA, Finalized("from B"));
+        await AssertKeptAsync(b, fromA, 0);
+        await AssertConflictAsync(b, fromA);
+    }
+
     [Fact]
     public async Task ATextTheDatabaseRefuses_StopsNothingElse()
     {

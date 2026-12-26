@@ -16,7 +16,7 @@ internal static class HistoryFileProtection
             jsonPath, SyncEnvelopeSerializer.Options, envelope => envelope.SyncSchemaVersion <= SyncEnvelopeSerializer.CurrentSyncSchemaVersion, cancellationToken).ConfigureAwait(false);
         if (file.Status == SyncFileReadStatus.Success)
         {
-            // It declares exactly our text and our PDF, so a missing or damaged PDF beside it may be put right.
+            // It declares exactly our record and our PDF, so a missing or damaged PDF beside it may be put right.
             return IsSameRecord(file.Value!, own);
         }
 
@@ -30,10 +30,9 @@ internal static class HistoryFileProtection
         {
             return envelope.EntityType == SyncEntityType.FinalizedPassdown && !envelope.IsDeleted
                 && FinalizedPassdownSyncPayloadSerializer.Deserialize(envelope.Payload) is { } theirs
-                && theirs.Id == own.Id
+                && theirs.ToIdentity() == own.ToIdentity() // also the time it was made: otherwise it is a version of its own
                 && string.Equals(envelope.ContentHash, own.ContentHash, StringComparison.Ordinal)
-                && string.Equals(theirs.SnapshotJson, own.SnapshotJson, StringComparison.Ordinal)
-                && string.Equals(theirs.PdfSha256, own.PdfSha256, StringComparison.OrdinalIgnoreCase);
+                && string.Equals(theirs.SnapshotJson, own.SnapshotJson, StringComparison.Ordinal);
         }
         catch (Exception ex) when (SyncPayloadValidator.IsPayloadDecodeFailure(ex) || ex is JsonException)
         {

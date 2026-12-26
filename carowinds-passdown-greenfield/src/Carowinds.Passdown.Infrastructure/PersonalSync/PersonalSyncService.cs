@@ -210,7 +210,7 @@ public sealed class PersonalSyncService(
         {
             // A real mismatch, not just "never synced before" — rebase local sync metadata so nothing
             // from the old folder is mistaken for already being shared with the new one. A version still waiting for a decision may exist
-            // nowhere else and stays, a finalized one too (its text; the PDF was never stored here and remains in the old folder). Its number doesn't: the computers count from the start again in the new folder.
+            // nowhere else and stays, a finalized one too (with its PDF in finalized_passdown_versions). Its number doesn't: the computers count from the start again in the new folder.
             await using var unitOfWork = unitOfWorkFactory is null ? null : await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false);
             foreach (var waiting in await conflictRepository.ListAsync(cancellationToken).ConfigureAwait(false))
             {
@@ -1649,9 +1649,10 @@ public sealed class PersonalSyncService(
         {
             await finalizedVersionRepository.KeepAsync(received.ToKeep(state, null, now), cancellationToken: cancellationToken).ConfigureAwait(false);
         }
-        catch (SqliteException)
+        catch (SqliteException ex)
         {
             counters.IoFailures++;
+            counters.DatabaseErrorCode = ex.SqliteErrorCode;
         }
     }
 
@@ -1678,9 +1679,10 @@ public sealed class PersonalSyncService(
             await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
             return true;
         }
-        catch (SqliteException)
+        catch (SqliteException ex)
         {
             counters.IoFailures++;
+            counters.DatabaseErrorCode = ex.SqliteErrorCode;
             return false;
         }
     }
@@ -2075,6 +2077,7 @@ public sealed class PersonalSyncService(
         public int Conflicts;
         public int Malformed;
         public int IoFailures;
+        public int? DatabaseErrorCode;
 
         /// <summary>Phase 43S2: records not published because the file in the folder can't be read, or arrived a moment ago.</summary>
         public List<string> HeldBackFiles { get; } = [];
@@ -2097,6 +2100,6 @@ public sealed class PersonalSyncService(
             PersonalSyncOutcome.Completed, Imported, Exported, Unchanged, Conflicts, Malformed, IoFailures, null,
             HistoryImported, HistoryExported, HistoryUnchanged, HistoryConflicts, HistoryIncomplete,
             PriceHistory?.ObservationsMerged ?? 0, (PriceHistory?.ObservationsRejected ?? 0) + (PriceHistory?.IntegrityConflicts ?? 0),
-            IncludesOfficialPriceHistory: PriceHistory is not null) { HeldBackFiles = HeldBackFiles };
+            IncludesOfficialPriceHistory: PriceHistory is not null) { HeldBackFiles = HeldBackFiles, DatabaseErrorCode = DatabaseErrorCode };
     }
 }

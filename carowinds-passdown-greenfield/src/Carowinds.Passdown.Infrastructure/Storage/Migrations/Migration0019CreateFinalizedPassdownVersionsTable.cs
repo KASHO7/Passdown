@@ -100,7 +100,7 @@ public sealed class Migration0019CreateFinalizedPassdownVersionsTable : IMigrati
         return rows;
     }
 
-    /// <summary>The same checks as for a received file; null if one fails.</summary>
+    /// <summary>The checks of a received file that decide what it is: its number, form and checksum; null if one fails.</summary>
     private static FinalizedPassdownSyncPayload? Read(string entityId, string payloadJson, string contentHash)
     {
         try

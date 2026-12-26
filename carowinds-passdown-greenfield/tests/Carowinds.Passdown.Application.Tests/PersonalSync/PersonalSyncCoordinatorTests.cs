@@ -392,6 +392,21 @@ public class PersonalSyncCoordinatorTests
         Assert.Equal(0, status.HistoryConflictCount);
     }
 
+    /// <summary>A finalized conflict can wait for a long time. Something that couldn't be stored beside it must not wait with it.</summary>
+    [Theory]
+    [InlineData(SyncEntityType.FinalizedPassdown, PersonalSyncAutomationState.HistoryConflictAttention)]
+    [InlineData(SyncEntityType.AssociateDraft, PersonalSyncAutomationState.ConflictAttention)]
+    public void AFailureBesideAConflict_IsTriedAgainSoon(SyncEntityType waiting, PersonalSyncAutomationState state)
+    {
+        var syncService = new FakePersonalSyncService { NextResult = new PersonalSyncResult(PersonalSyncOutcome.Completed, 0, 0, 0, 0, 0, 1, null) };
+        var coordinator = CreateCoordinator(syncService, new FakePersonalSyncConflictResolutionService { NextConflicts = [MakeConflictSummary(waiting)] });
+
+        coordinator.Start();
+
+        Assert.Equal((state, 1), (coordinator.CurrentStatus.State, coordinator.CurrentStatus.RetryAttempt));
+        Assert.NotNull(coordinator.CurrentStatus.LastErrorMessage);
+    }
+
     [Fact]
     public void CompletedWithHistoryConflict_SetsHistoryConflictAttentionState_DistinctFromMutableConflict()
     {

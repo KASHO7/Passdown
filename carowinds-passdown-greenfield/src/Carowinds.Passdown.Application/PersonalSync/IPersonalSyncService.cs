@@ -57,6 +57,9 @@ public sealed record PersonalSyncResult(
     /// <summary>Phase 43S2: local changes not sent, because the file they would replace can't be read, is from a newer version, or arrived during the pass. They stay pending.</summary>
     public IReadOnlyList<string> HeldBackFiles { get; init; } = [];
 
+    /// <summary>SQLite's error code if the database refused a finalized version of another computer (counted in <see cref="IoFailureCount"/>); for the log.</summary>
+    public int? DatabaseErrorCode { get; init; }
+
     public int HeldBackCount => HeldBackFiles.Count;
 
     public string HeldBackText =>

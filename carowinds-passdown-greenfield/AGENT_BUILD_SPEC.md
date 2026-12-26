@@ -1094,7 +1094,7 @@ Finalized versions of other computers (owner decisions of 2026-12-26; not in RC.
 - This computer's record of a date stays its record. Every other version that arrives is kept beside it with its PDF, any number per date or record number, each once. None replaces another, and none is deleted automatically.
 - A PDF is kept with a version only if it is exactly the one that version declares. A good text is kept also when its PDF is missing or not the right one, and completed when the right one arrives. The app never makes up a missing original PDF; one made later must be recognizable as such.
 - Kept versions don't depend on the folder: they stay when it is changed or lost and when sync is off.
-- Versions that differ in content are never treated as differing only in the time they were made. Those that do are kept as well, but don't count as something to decide.
+- Versions that differ in content are never treated as differing only in the time they were made. Those that do are kept as well, and are not to count as something to decide (the count is not implemented yet).
 - Records deleted from the sync folder are not sent again by themselves; repairing the folder is an explicit action. (Not implemented yet, like the list of versions, the correct count and recovery after a lost database.)
 
 ### 16.5 Local database protection
