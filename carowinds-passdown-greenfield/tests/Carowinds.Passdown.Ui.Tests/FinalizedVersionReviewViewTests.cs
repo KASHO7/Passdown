@@ -3,6 +3,7 @@ using Carowinds.Passdown.Application.History;
 using Carowinds.Passdown.Application.Persistence;
 using Carowinds.Passdown.Application.PersonalSync;
 using Carowinds.Passdown.Desktop.Presentation;
+using Carowinds.Passdown.Desktop.Services;
 using Carowinds.Passdown.Desktop.ViewModels;
 using Carowinds.Passdown.Ui.Tests.TestSupport;
 
@@ -37,9 +38,11 @@ public class FinalizedVersionReviewViewTests
             return text;
         }
 
+        public IUiDispatcher Dispatcher { get; init; } = new ImmediateUiDispatcher();
+
         public async Task<PassdownHistoryViewModel> OpenAsync(DateOnly? select = null)
         {
-            Vm = new PassdownHistoryViewModel(History, OwnPdfs, null, Picker, Launcher, Versions, Coordinator, new ImmediateUiDispatcher());
+            Vm = new PassdownHistoryViewModel(History, OwnPdfs, null, Picker, Launcher, Versions, Coordinator, Dispatcher);
             await Vm.PendingLoad;
             if (select is { } date)
             {
@@ -105,7 +108,7 @@ public class FinalizedVersionReviewViewTests
         Assert.False(vm.IsAllOriginsSelected);
         vm.SetOriginFilterCommand.Execute(null);
         Assert.Equal((7, true), (vm.HistoryItems.Count, vm.IsAllOriginsSelected));
-        foreach (var (search, count) in new[] { ("reviewed", 1), ("same content", 2), ("waiting", 2), ("not verified", 1), ("other version", 5) })
+        foreach (var (search, count) in new[] { ("reviewed", 1), ("same content", 2), ("waiting", 2), ("not verified", 1), ("other version", 6) })
         {
             vm.SearchText = search;
             Assert.True(count == vm.HistoryItems.Count, $"{search}: {vm.HistoryItems.Count}");
@@ -197,6 +200,21 @@ public class FinalizedVersionReviewViewTests
         AssertPdf(id, Assert.Single(screen.Launcher.Calls));
     }
 
+    [Fact]
+    public async Task ASingleWaitingVersion_IsFoundAndNamesItsPdf()
+    {
+        var screen = new Screen();
+        screen.Versions.Add(Text(0, "Waiting text"), FinalizedVersionPdfState.Unverified, Computer);
+        var vm = await screen.OpenAsync();
+        var item = Assert.Single(vm.HistoryItems);
+        Assert.Equal(("Not in History yet · PDF not verified", "PDF not verified", "PDF not verified", null), (item.ListDetailText, item.PdfTagText, item.PdfAvailabilityText, item.OtherVersionsText));
+        foreach (var search in new[] { "not verified", "7c41e0b2", "other version", "not in history" })
+        {
+            vm.SearchText = search;
+            Assert.True(vm.HistoryItems.Count == 1, search);
+        }
+    }
+
     // ------------------------------------------------------------------ PDF of the choice
 
     private static void AssertPdf(long versionId, (byte[] Bytes, string Name) file)
@@ -272,6 +290,20 @@ public class FinalizedVersionReviewViewTests
         Assert.Equal(["Two"], vm.SelectedDetail!.Snapshot!.OperationalNotes);
     }
 
+    [Fact]
+    public async Task ThePdf_FollowsTheTextOnThePage_EvenWithoutAChoice()
+    {
+        var screen = new Screen();
+        screen.AddOwn();
+        var id = screen.Versions.Add(Text(0, "One"));
+        var vm = await screen.OpenAsync(Day);
+        await screen.ChooseAsync(id);
+        vm.SelectedVersion = null;
+        await vm.OpenFinalPdfCommand.ExecuteAsync(null);
+        AssertPdf(id, Assert.Single(screen.Launcher.Calls));
+        Assert.Empty(screen.OwnPdfs.Calls);
+    }
+
     [Theory]
     [InlineData(1, "PDF not received yet")]
     [InlineData(2, "PDF not verified")]
@@ -345,6 +377,47 @@ public class FinalizedVersionReviewViewTests
             await vm.ToggleReviewedCommand.ExecuteAsync(null);
             Assert.True(screen.Versions.IsMarked(id));
         }
+    }
+
+    [Fact]
+    public async Task AStoredMarkThatCannotBeReadBack_IsNotCalledUncertain()
+    {
+        var screen = new Screen();
+        screen.AddOwn();
+        var id = screen.Versions.Add(Text(0, "One"));
+        var vm = await screen.OpenAsync(Day);
+        await screen.ChooseAsync(id);
+        screen.Versions.OverviewException = new InvalidOperationException("Synthetic");
+        await vm.ToggleReviewedCommand.ExecuteAsync(null);
+        Assert.True(screen.Versions.IsMarked(id));
+        Assert.Equal("The mark was saved, but History could not be read again. Open it again to see the mark.", vm.ReviewMessage);
+        screen.Versions.OverviewException = null;
+        await SyncEndsAsync(screen);
+        Assert.Equal("Mark as Not Reviewed", vm.MarkText);
+    }
+
+    [Fact]
+    public async Task ASyncAndAnotherChoiceDuringAMark_MixNothingUp()
+    {
+        var screen = new Screen();
+        screen.AddOwn();
+        var (one, two) = (screen.Versions.Add(Text(0, "One")), screen.Versions.Add(Text(0, "Two")));
+        var vm = await screen.OpenAsync(Day);
+        await screen.ChooseAsync(one);
+        var gate = new TaskCompletionSource();
+        screen.Versions.OverviewGate = () => gate.Task;
+        var marking = vm.ToggleReviewedCommand.ExecuteAsync(null);
+        await vm.ToggleReviewedCommand.ExecuteAsync(null); // a second press meanwhile does nothing
+        await screen.ChooseAsync(two);
+        screen.Coordinator.RaiseStatusChanged(PersonalSyncAutomationSnapshot.Initial with { State = PersonalSyncAutomationState.UpToDate });
+        screen.Coordinator.RaiseStatusChanged(PersonalSyncAutomationSnapshot.Initial with { State = PersonalSyncAutomationState.UpToDate });
+        gate.SetResult();
+        await marking;
+        await vm.PendingLoad;
+        await vm.PendingDetailLoad;
+        Assert.Equal((true, false, false), (screen.Versions.IsMarked(one), screen.Versions.IsMarked(two), vm.IsMarking));
+        Assert.Equal((two, "Mark as Reviewed", null, "1 other version to review"), (vm.SelectedVersion!.Review!.VersionId, vm.MarkText, vm.ReviewMessage, vm.ReviewCount!.Text));
+        Assert.Equal(["Two"], vm.SelectedDetail!.Snapshot!.OperationalNotes);
     }
 
     [Fact]
@@ -426,12 +499,35 @@ public class FinalizedVersionReviewViewTests
         Assert.Equal("Other versions could not be read", vm.ReviewCount!.Text);
     }
 
+    private sealed class CollectingDispatcher : IUiDispatcher
+    {
+        public List<Action> Posted { get; } = [];
+
+        public void Post(Action action) => Posted.Add(action);
+    }
+
     [Fact]
-    public async Task HistoryThatFailedAtFirst_IsReadLater()
+    public async Task TheEndOfASync_IsHandledOnTheScreensThread()
+    {
+        var dispatcher = new CollectingDispatcher();
+        var screen = new Screen { Dispatcher = dispatcher };
+        screen.AddOwn();
+        var vm = await screen.OpenAsync();
+        screen.Coordinator.RaiseStatusChanged(PersonalSyncAutomationSnapshot.Initial);
+        Assert.Equal(1, screen.Versions.OverviewCalls);
+        Assert.Single(dispatcher.Posted)();
+        await vm.PendingLoad;
+        Assert.Equal(2, screen.Versions.OverviewCalls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HistoryThatFailedAtFirst_IsReadLater(bool cancelled)
     {
         var screen = new Screen();
         screen.AddOwn();
-        screen.History.ListException = new InvalidOperationException("Synthetic");
+        screen.History.ListException = cancelled ? new OperationCanceledException("Synthetic") : new InvalidOperationException("Synthetic");
         var vm = await screen.OpenAsync();
         Assert.NotNull(vm.ListErrorMessage);
         screen.History.ListException = null;

@@ -27,11 +27,15 @@ public class PersonalSyncResultPresentationTests
     [Fact]
     public void Format_HistoryConflictsOfOnePass_AreNotReportedAsTheCount()
     {
-        var result = new PersonalSyncResult(PersonalSyncOutcome.Completed, 0, 0, 0, 0, 0, 0, null,
-            HistoryConflictCount: 1);
+        // A pass counts finalized items among its conflicts. What waits for a review is counted from the stored versions (FinalizedVersionReviewViewTests).
+        var result = new PersonalSyncResult(PersonalSyncOutcome.Completed, 0, 0, 0, ConflictCount: 1, 0, 0, null, HistoryConflictCount: 1);
+        var text = PersonalSyncResultPresentation.Format(result);
+        Assert.DoesNotContain("conflict", text);
+        Assert.Contains("1 finalized item in the folder not the same as on this computer (see History).", text);
 
-        // What waits for a review is counted from the stored versions: Settings, "Finalized History" (FinalizedVersionReviewViewTests).
-        Assert.DoesNotContain("conflict", PersonalSyncResultPresentation.Format(result));
+        text = PersonalSyncResultPresentation.Format(result with { ConflictCount = 3, HistoryConflictCount = 2 });
+        Assert.Contains("1 conflict detected — not resolved automatically.", text);
+        Assert.Contains("2 finalized items", text);
     }
 
     [Fact]

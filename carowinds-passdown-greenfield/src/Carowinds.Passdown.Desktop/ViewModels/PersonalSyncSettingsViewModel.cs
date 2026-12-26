@@ -145,7 +145,6 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
 
     private async Task RefreshAsync()
     {
-        await RefreshFinalizedReviewAsync().ConfigureAwait(true);
         try
         {
             await RefreshConflictsAsync().ConfigureAwait(true);
@@ -159,6 +158,8 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         {
             _logger?.LogWarning(ex, "Failed to read the Personal Sync settings or conflicts.");
         }
+
+        await RefreshFinalizedReviewAsync().ConfigureAwait(true);
     }
 
     /// <summary>

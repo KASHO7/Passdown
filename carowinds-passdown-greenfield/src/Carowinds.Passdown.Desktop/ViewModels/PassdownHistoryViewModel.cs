@@ -37,6 +37,9 @@ public partial class PassdownHistoryViewModel : ViewModelBase
     /// <summary>What the page shows while its rows are replaced and nothing is selected for a moment. Hiding it, even for that moment, would take the keyboard focus from its buttons.</summary>
     private (bool HasSelection, string? MarkText)? _held;
     private int _detailLoadVersion;
+
+    /// <summary>Whose text <see cref="SelectedDetail"/> is, null for the record in History. The PDF actions go by this.</summary>
+    private FinalizedVersionReview? _shownReview;
     private Task _pendingLoad = Task.CompletedTask;
     private Task _pendingDetailLoad = Task.CompletedTask;
     private Task _pendingSelectByDate = Task.CompletedTask;
@@ -395,7 +398,7 @@ public partial class PassdownHistoryViewModel : ViewModelBase
                 {
                     overview = await _versionReviews.GetOverviewAsync().ConfigureAwait(true);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex)
                 {
                     _logger?.LogError(ex, "Failed to read the finalized versions of other computers.");
                     isKnown = false; // the versions read before stay in the list, but no number is given
@@ -412,7 +415,7 @@ public partial class PassdownHistoryViewModel : ViewModelBase
             _isLoaded = true;
             ReviewCount = !isKnown ? FinalizedReviewCountPresentation.Unknown : overview is null ? null : FinalizedReviewCountPresentation.Build(overview);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
             _logger?.LogError(ex, "Failed to load finalized-passdown history.");
             if (isFirst)
@@ -527,6 +530,7 @@ public partial class PassdownHistoryViewModel : ViewModelBase
         var version = ++_detailLoadVersion;
         PdfActionMessage = null;
         ReviewMessage = null;
+        _shownReview = shown?.Review;
 
         if (shown is null || SelectedItem is not { } item)
         {
@@ -610,7 +614,9 @@ public partial class PassdownHistoryViewModel : ViewModelBase
         await PendingLoad.ConfigureAwait(true);
         if (ReviewCount == FinalizedReviewCountPresentation.Unknown)
         {
-            failure = "It is not certain whether the mark was saved. Open History again to check it.";
+            failure = failure is null
+                ? "The mark was saved, but History could not be read again. Open it again to see the mark."
+                : "It is not certain whether the mark was saved. Open History again to check it.";
         }
         else if (failure is not null && _overview?.Versions.Any(version => version.VersionId == versionId && version.IsReviewed == reviewed) == true)
         {
@@ -646,7 +652,7 @@ public partial class PassdownHistoryViewModel : ViewModelBase
             return;
         }
 
-        var (page, review) = (_detailLoadVersion, SelectedVersion?.Review);
+        var (page, review) = (_detailLoadVersion, _shownReview);
 
         IsOpeningPdf = true;
         PdfActionMessage = null;
@@ -684,7 +690,7 @@ public partial class PassdownHistoryViewModel : ViewModelBase
             return;
         }
 
-        var (page, review) = (_detailLoadVersion, SelectedVersion?.Review);
+        var (page, review) = (_detailLoadVersion, _shownReview);
 
         IsSavingPdf = true;
         PdfActionMessage = null;

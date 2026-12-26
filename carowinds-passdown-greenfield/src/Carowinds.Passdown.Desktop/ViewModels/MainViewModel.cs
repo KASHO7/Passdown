@@ -222,8 +222,8 @@ public partial class MainViewModel : ViewModelBase
         // await it deterministically.
         Calendar.OpenHistoryRequested += (_, date) =>
         {
+            ShowHistorySection(); // reads History again; the date is looked for after that
             _ = History.SelectByDateAsync(date);
-            ShowHistorySection();
         };
         Calendar.OpenOperationalNotesRequested += (_, _) => ShowOperationalNotesSection();
 

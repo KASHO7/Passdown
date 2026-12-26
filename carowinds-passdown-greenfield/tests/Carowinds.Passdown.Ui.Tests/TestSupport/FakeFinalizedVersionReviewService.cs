@@ -57,12 +57,19 @@ internal sealed class FakeFinalizedVersionReviewService : IFinalizedVersionRevie
 
     public bool IsMarked(long versionId) => _versions.Single(version => version.Row.Summary.VersionId == versionId).Row.ReviewedAtUtc is not null;
 
-    public Task<FinalizedVersionOverview> GetOverviewAsync(CancellationToken cancellationToken = default)
+    public Func<Task>? OverviewGate { get; set; }
+
+    public async Task<FinalizedVersionOverview> GetOverviewAsync(CancellationToken cancellationToken = default)
     {
         OverviewCalls++;
+        if (OverviewGate is not null)
+        {
+            await OverviewGate();
+        }
+
         return OverviewException is null
-            ? Task.FromResult(new FinalizedVersionOverview(_versions.OrderByDescending(version => version.Text.PassdownDate).Select(Review).ToList()))
-            : Task.FromException<FinalizedVersionOverview>(OverviewException);
+            ? new FinalizedVersionOverview(_versions.OrderByDescending(version => version.Text.PassdownDate).Select(Review).ToList())
+            : throw OverviewException;
     }
 
     private FinalizedVersionReview Review((FinalizedVersionReviewRow Row, FinalizedPassdownSnapshot Text, string Payload) version)

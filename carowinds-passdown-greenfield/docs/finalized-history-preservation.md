@@ -163,7 +163,7 @@ After every attempt the app shows what is stored: a failed save leaves "To revie
 - History lists a date once, with its other versions in a third line. A date without a record has a row of its own ("Not in History yet"). The count above the list can narrow it to what is to review. The filter "Other versions" shows every date with one, whatever its group, and is there whenever any is kept, so **nothing to review never means nothing to find**. Search finds the groups, the computer and the PDF state.
 - "Versions of this date" stands above the record, the record in History first. Everything below belongs to the chosen entry. With no other version, History looks as before.
 - Open and Save take the PDF by the number of the chosen version, checked again by the repository; the record in History uses the existing way. While another entry loads, both are off, and an action already started keeps its own version. Without the declared PDF there is no button and no substitute. A copy of another version gets a file name of its own.
-- Settings has a line "Finalized History" with the count and "Open History", apart from the sync status. "Sync Now" no longer reports what one pass found in History as something to review. The unused status `HistoryConflictAttention` stays unused: setting it would hide other conflicts and stop "Last synced".
+- Settings has a line "Finalized History" with the count and "Open History", apart from the sync status. "Sync Now" doesn't count finalized items among the conflicts any more; it says how many in the folder aren't the same as on this computer, which includes reviewed ones, ones with the same content, and a wrong PDF of an own record. The unused status `HistoryConflictAttention` stays unused: setting it would hide other conflicts and stop "Last synced".
 
 ### 11.5 Speed
 
@@ -193,6 +193,7 @@ four operations the new service may have; and the test that wanted "requires man
 - Two computers with differently fresh prices really differ, and count.
 - With several versions in the smallest window, the buttons are below the list of versions and need scrolling.
 - "PDF not verified" can't say whether the file is damaged or belongs to another version.
+- A version whose record number already belongs to another date here can't join History and stays "waiting", uncounted. Random numbers make this very unlikely.
 - The mark is not shared: each computer is reviewed by itself.
 - Repair of the shared folder and recovery after a lost database are **not** implemented (Stages 3 and 4). Not run on Windows or with a real OneDrive (Stage 5).
 
