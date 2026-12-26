@@ -77,7 +77,9 @@ Unless noted, they existed before; they are outside the authorized defects:
 - Unsaved Early Ride Time text is discarded by a date change, as always (Phase 36C); it is never autosaved.
 - An Early Ride Time save that fails after the date was changed shows no message, because its panel is closed.
 - If a month is saved while the panel is being opened on another day of that month, the next save of the month can ask to resolve a
-  conflict that is none. Nothing is lost. New with this correction: before, the later save would have replaced the month without asking.
+  conflict that is none. New with this correction: before, the later save would have replaced the month without asking. *Corrected statement (2026-12-26):* this
+  record said "Nothing is lost". That was wrong: if another computer's version of that month was waiting for a decision, the false conflict replaced it. Corrected in
+  [personal-sync-conflict-preservation.md](personal-sync-conflict-preservation.md).
 - Changing dates back and forth quickly with unsaved Early Ride Time text, while official data changes, can leave older prices until the next change.
 - A Personal Sync import that arrives while its date is still loading can stay hidden, also in PDF and Copy, until the next reload. An edit then becomes an
   ordinary conflict, so nothing is overwritten silently.
@@ -196,7 +198,9 @@ The 17 probe cases of the assessment give the right result in every case.
 **Known limits.** An Update is judged by this computer's clock: if the clock is set back during the failing change, a stored Update can be taken for one that was not stored. After an
 Update settled this way, a still newer source note is offered again only after the date is reopened.
 
-### Separate and open: one conflict per date (high priority, Personal Sync)
+### Separate: one conflict per date (Personal Sync)
+
+> **Corrected locally 2026-12-26, unreleased:** [personal-sync-conflict-preservation.md](personal-sync-conflict-preservation.md). The text below describes RC.17 and `main` at `a03a96f`.
 
 Found during this work, on `main` as well, **not corrected**; probes with synthetic records on one computer:
 

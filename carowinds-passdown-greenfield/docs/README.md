@@ -36,6 +36,7 @@ verification against source and tests.
 |---|---|
 | [release-strategy.md](release-strategy.md) | Release shape, RC numbering, packaging rules; read the latest sections |
 | [release-manifest.md](release-manifest.md) | Per-build manifest and deterministic test partition history. Its title and opening table describe the historical Phase 15F `0.1.0-dev` build and are kept as evidence; current release identity is in the latest [release record](releases/rc14-release-readiness.md) |
+| [personal-sync-conflict-preservation.md](personal-sync-conflict-preservation.md) | Correction of 2026-12-26: saved and waiting versions are never replaced without a decision |
 | [personal-sync-architecture.md](personal-sync-architecture.md) | Phase 16A design with later implementation sections appended; the current summary is [architecture/personal-sync.md](architecture/personal-sync.md) |
 | [releases/](releases/) | Release readiness, notes, installation guides and Windows checklists per RC; latest published: [rc15-release-preparation.md](releases/rc15-release-preparation.md) (RC.15, §21); previous: [rc14-release-readiness.md](releases/rc14-release-readiness.md) |
 | [releases/rc16-release-preparation.md](releases/rc16-release-preparation.md) | RC.16 release preparation, publication (2026-12-12 UTC prerelease, §21), owner-confirmed RC.15 → RC.16 Windows update (§22) and release closure (§23). GitHub notes: [releases/rc16-release-notes.md](releases/rc16-release-notes.md) |

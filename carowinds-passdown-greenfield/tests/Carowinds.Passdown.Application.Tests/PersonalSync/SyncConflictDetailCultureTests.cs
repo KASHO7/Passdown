@@ -48,6 +48,20 @@ public class SyncConflictDetailCultureTests
         Assert.Equal("Souvenir Cup ($54.99)", rows["Custom Products"]);
     }
 
+    /// <summary>Versions that differ only in typed notes, in one price or in one section must not look the same.</summary>
+    [Fact]
+    public void DraftComparison_ShowsEveryKindOfDifference()
+    {
+        var here = AssociateDraftPayload.CreateDefault() with { ProductOverrides = new Dictionary<string, ProductDraftOverride> { ["a"] = new(true, 1m) } };
+        Assert.DoesNotContain(Rows(here), row => row.Differs);
+        Assert.Equal("Gate 2 opens at 5:30", Assert.Single(Rows(here with { OperationalNotes = ["Gate 2 opens at 5:30"] }), row => row.Differs).RemoteValue);
+        Assert.Single(Rows(here with { ProductOverrides = new Dictionary<string, ProductDraftOverride> { ["a"] = new(true, 2m) } }), row => row.Differs);
+        Assert.Single(Rows(here with { SectionSelection = here.SectionSelection with { IncludeFastLane = !here.SectionSelection.IncludeFastLane } }), row => row.Differs);
+
+        IReadOnlyList<ConflictFieldComparison> Rows(AssociateDraftPayload there) =>
+            new DraftConflictDetail(new DateOnly(2026, 9, 19), here, there, false, false, Guid.NewGuid(), DateTimeOffset.UtcNow, false).BuildFieldComparisons();
+    }
+
     [Theory]
     [MemberData(nameof(Cultures))]
     public void NoteComparison_EffectiveDates_AreEnUs(string culture)

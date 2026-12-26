@@ -249,7 +249,7 @@ public partial class MainViewModel : ViewModelBase
         // navigation).
         Notes.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(OperationalNotesViewModel.IsEditing))
+            if (e.PropertyName is nameof(OperationalNotesViewModel.IsEditing) or nameof(OperationalNotesViewModel.HoldsRefusedText))
             {
                 ShowDashboardSectionCommand.NotifyCanExecuteChanged();
                 ShowOperationsCalendarSectionCommand.NotifyCanExecuteChanged();
@@ -483,11 +483,14 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanLeaveOperationalNotesSection))]
     private void ShowHistorySection() => SelectedSection = AppSection.History;
 
-    [RelayCommand(CanExecute = nameof(CanLeaveOperationalNotesSection))]
+    [RelayCommand(CanExecute = nameof(CanShowSettingsSection))]
     private void ShowSettingsSection() => SelectedSection = AppSection.Settings;
 
     [RelayCommand(CanExecute = nameof(CanShowPlacementSection))]
     private void ShowPlacementSection() => SelectedSection = AppSection.Placement;
+
+    /// <summary>A note whose save was refused stays in its editor while the conflict that stands in its way is decided in Settings.</summary>
+    private bool CanShowSettingsSection() => CanLeaveOperationalNotesSection() || Notes.HoldsRefusedText;
 
     private bool CanShowPlacementSection() => Placement is not null && CanLeaveOperationalNotesSection();
 

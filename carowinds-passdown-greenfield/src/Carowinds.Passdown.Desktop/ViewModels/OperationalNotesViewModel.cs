@@ -67,10 +67,12 @@ public partial class OperationalNotesViewModel : ViewModelBase
     internal const string NoteSyncConflictMessage =
         "This note was changed on another device while you were editing. Your edits are saved on this computer and the other version is kept too — choose which to keep under Personal Sync conflicts.";
 
-    private bool _saveFailed;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HoldsRefusedText))]
+    private partial bool SaveFailed { get; set; }
 
-    /// <summary>True while the editor holds a note whose last save failed: closing the app warns once instead of dropping it.</summary>
-    internal bool HoldsRefusedText => IsEditing && _saveFailed;
+    /// <summary>True while the editor holds a note whose last save failed: closing the app warns once instead of dropping it, and Settings can be opened meanwhile.</summary>
+    internal bool HoldsRefusedText => IsEditing && SaveFailed;
 
     /// <summary>What <see cref="HoldsRefusedText"/> is about, to tell one refused text from another.</summary>
     internal object? RefusedText => HoldsRefusedText
@@ -491,7 +493,7 @@ public partial class OperationalNotesViewModel : ViewModelBase
         EditorEffectiveThrough = null;
         EditorUntilResolved = true;
         EditorValidationMessage = null;
-        _saveFailed = false;
+        SaveFailed = false;
         EditorMode = OperationalNoteEditorMode.Create;
     }
 
@@ -518,7 +520,7 @@ public partial class OperationalNotesViewModel : ViewModelBase
         EditorUntilResolved = note.EffectiveThrough is null;
         EditorEffectiveThrough = note.EffectiveThrough;
         EditorValidationMessage = null;
-        _saveFailed = false;
+        SaveFailed = false;
         EditorMode = OperationalNoteEditorMode.Edit;
     }
 
@@ -565,7 +567,7 @@ public partial class OperationalNotesViewModel : ViewModelBase
 
         IsSaving = true;
         EditorValidationMessage = null;
-        _saveFailed = true; // until it is stored
+        SaveFailed = true; // until it is stored
         try
         {
             var draft = new OperationalNoteDraft(
@@ -589,7 +591,7 @@ public partial class OperationalNotesViewModel : ViewModelBase
                 conflictDetected = result.ConflictDetected;
             }
 
-            _saveFailed = false;
+            SaveFailed = false;
             _logger?.LogInformation("Operational note saved: {NoteId}", saved.Id);
 
             EditorMode = OperationalNoteEditorMode.None;

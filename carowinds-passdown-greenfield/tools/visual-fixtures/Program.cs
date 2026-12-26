@@ -421,6 +421,31 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     ("P35F-Notes-SearchEmpty", () => new Fixture(), f => { Go(f, AppSection.OperationalNotes); f.Vm.Notes.SearchText = "no such note"; Pump(6); }),
     ("Settings-Off", () => new Fixture(), f => Go(f, AppSection.Settings)),
     ("Settings-Syncing", () => new Fixture(sync: SyncFixture.UpToDate), f => Go(f, AppSection.Settings)),
+    ("SyncConflict-Detail", () => new Fixture(sync: SyncFixture.Conflict), f =>
+    {
+        Go(f, AppSection.Settings); f.Vm.Settings.ReviewConflictsCommand.Execute(null); Pump(8);
+        f.Vm.Settings.OpenConflictCommand.Execute(f.Vm.Settings.Conflicts[0]); Pump(8); f.Window.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.Name == "ConflictChoiceText")?.BringIntoView(); Pump(8);
+    }),
+    ("SyncConflict-NoteRefused", () => new Fixture(), f =>
+    {
+        Go(f, AppSection.OperationalNotes); f.NotesService.UpdateException = f.NotesService.CreateException = new Carowinds.Passdown.Application.PersonalSync.UndecidedConflictException();
+        f.Vm.Notes.NewNoteCommand.Execute(null); f.Vm.Notes.EditorTitle = "Synthetic: gate 2 scanner"; Pump(6); f.Vm.Notes.SaveCommand.Execute(null); Pump(8);
+    }),
+    ("SyncConflict-NoteCloseHeld", () => new Fixture(), f =>
+    {
+        Go(f, AppSection.OperationalNotes); f.NotesService.UpdateException = f.NotesService.CreateException = new Carowinds.Passdown.Application.PersonalSync.UndecidedConflictException();
+        f.Vm.Notes.NewNoteCommand.Execute(null); f.Vm.Notes.EditorTitle = "Synthetic: gate 2 scanner"; Pump(6); f.Vm.Notes.SaveCommand.Execute(null); Pump(4); Call(f.Vm, "HoldCloseForUnsavedText"); Pump(8);
+    }),
+    ("SyncConflict-PassdownRefused", () => new Fixture(), f =>
+    {
+        Go(f, AppSection.AssociatePassdown); f.AssociateService.SaveException = new Carowinds.Passdown.Application.PersonalSync.UndecidedConflictException();
+        f.Vm.Associate.ProjectedAttendanceText = "41,000"; ((Task)Call(f.Vm.Associate, "FlushPendingAutosaveAsync")!).Wait(3000); Pump(8);
+    }),
+    ("SyncConflict-PassdownCloseHeld", () => new Fixture(), f =>
+    {
+        Go(f, AppSection.AssociatePassdown); f.AssociateService.SaveException = new Carowinds.Passdown.Application.PersonalSync.UndecidedConflictException();
+        f.Vm.Associate.ProjectedAttendanceText = "41,000"; ((Task)Call(f.Vm.Associate, "FlushPendingAutosaveAsync")!).Wait(3000); Pump(4); Call(f.Vm, "HoldCloseForUnsavedText"); Pump(8);
+    }),
     ("Settings-Conflict", () => new Fixture(sync: SyncFixture.Conflict), f => { Go(f, AppSection.Settings); f.Vm.Settings.ReviewConflictsCommand.Execute(null); Pump(8); }),
     ("Settings-Error", () => new Fixture(sync: SyncFixture.Error), f =>
     {
@@ -634,6 +659,10 @@ static void FocusNamed(Window window, string automationName)
     control?.Focus(Avalonia.Input.NavigationMethod.Tab);
     Pump(8);
 }
+
+// The steps of closing the app are internal to the application.
+static object? Call(object target, string method) =>
+    target.GetType().GetMethod(method, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)!.Invoke(target, null);
 
 static void Go(Fixture f, AppSection section)
 {
@@ -862,6 +891,8 @@ internal sealed class Fixture
 
     public FakeOperationsCalendarService CalendarService { get; } = new();
     public FakeAssociatePassdownService AssociateService { get; } = new();
+
+    public FakeOperationalNotesService NotesService { get; }
     public MainViewModel Vm { get; }
     public MainWindow Window { get; }
 
@@ -891,7 +922,7 @@ internal sealed class Fixture
         Phase35DFixtures.SeedPersistentNotes(AssociateService);
         if (includedNote) Phase35DFixtures.IncludeFirstPersistentNote(AssociateService);
         Fixtures.ApplyCalendar(CalendarService);
-        var notes = new FakeOperationalNotesService { UtcNowFactory = () => Fixtures.Now };
+        var notes = NotesService = new FakeOperationalNotesService { UtcNowFactory = () => Fixtures.Now };
         if (!emptyNotes) Fixtures.SeedNotes(notes);
         var history = new FakePassdownHistoryService();
         if (!emptyHistory) Fixtures.SeedHistory(history);

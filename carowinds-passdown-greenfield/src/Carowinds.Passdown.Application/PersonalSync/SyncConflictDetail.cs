@@ -70,7 +70,7 @@ internal static class DraftConflictComparer
         string L(Func<AssociateDraftPayload, string> selector) => local is null ? LocalDeletedLabel : selector(local);
         string R(Func<AssociateDraftPayload, string> selector) => remote is null ? RemoteDeletedLabel : selector(remote);
 
-        return
+        List<ConflictFieldComparison> rows =
         [
             new ConflictFieldComparison("Manual Hours", L(FormatManualHours), R(FormatManualHours)),
             new ConflictFieldComparison("Private Buyout", L(FormatPrivateBuyout), R(FormatPrivateBuyout)),
@@ -79,12 +79,28 @@ internal static class DraftConflictComparer
             new ConflictFieldComparison("Projected Attendance", L(p => OperationalCount.Format(p.ProjectedAttendance, "—")), R(p => OperationalCount.Format(p.ProjectedAttendance, "—"))),
             new ConflictFieldComparison("Pre-Solds", L(p => OperationalCount.Format(p.PreSolds, "—")), R(p => OperationalCount.Format(p.PreSolds, "—"))),
             new ConflictFieldComparison("Daily Feature", L(FormatDailyFeature), R(FormatDailyFeature)),
+            new ConflictFieldComparison("Daily Notes", L(FormatDailyNotes), R(FormatDailyNotes)),
             new ConflictFieldComparison("Product Overrides", L(p => p.ProductOverrides.Count.ToString(PresentationCulture.UnitedStates)), R(p => p.ProductOverrides.Count.ToString(PresentationCulture.UnitedStates))),
             new ConflictFieldComparison("Custom Products", L(FormatCustomProducts), R(FormatCustomProducts)),
             new ConflictFieldComparison("Selected Operational Notes", L(FormatSelectedNotes), R(FormatSelectedNotes)),
             new ConflictFieldComparison("Shows", L(FormatShows), R(FormatShows)),
         ];
+
+        // The rows above only count these; without a word, two versions that differ nowhere else would look the same.
+        if (local is not null && remote is not null && (local.SectionSelection != remote.SectionSelection || !SameProducts(local, remote)))
+        {
+            rows.Add(new ConflictFieldComparison("Product and Section Choices", "As chosen here", "Different"));
+        }
+
+        return rows;
     }
+
+    private static bool SameProducts(AssociateDraftPayload local, AssociateDraftPayload remote) =>
+        local.ProductOverrides.Count == remote.ProductOverrides.Count
+        && local.ProductOverrides.All(product => remote.ProductOverrides.TryGetValue(product.Key, out var other) && other == product.Value)
+        && local.CustomProducts.SequenceEqual(remote.CustomProducts);
+
+    private static string FormatDailyNotes(AssociateDraftPayload p) => p.OperationalNotes.Count == 0 ? "None" : string.Join("; ", p.OperationalNotes);
 
     private static string FormatManualHours(AssociateDraftPayload p) => p.ManualHoursOverride.Enabled
         ? string.Create(PresentationCulture.UnitedStates, $"{p.ManualHoursOverride.OpeningTime:h\\:mm tt} – {p.ManualHoursOverride.ClosingTime:h\\:mm tt}")

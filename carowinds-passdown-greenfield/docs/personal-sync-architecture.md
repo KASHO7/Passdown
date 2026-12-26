@@ -977,6 +977,8 @@ extra I/O). `OperationalNotesService.ResolveAsync` on an already-resolved note (
 correctly does **not** call the tracker again — no genuine change occurred, so no reason to bump the
 revision.
 
+> **Superseded 2026-12-26:** an item and its sync status are now stored in one transaction; storing them one after the other could lose saved versions. See [personal-sync-conflict-preservation.md](personal-sync-conflict-preservation.md).
+
 ## 16C.9 Bootstrap (first device, and a non-empty second device)
 
 No separate "bootstrap mode" exists in the code — it falls out of the same algorithm used for every
@@ -2249,6 +2251,8 @@ confirmed `Ready`:
   this check, a record's `SyncedContentHash` from the *old* folder would still match the current local
   content, so the export loop would wrongly conclude "already shared" against a folder it was never
   actually written to).
+
+> **Superseded 2026-12-26:** versions waiting for a decision are kept when the folder changes; `ISyncConflictRepository.ClearAllAsync` was removed.
 
 Verified directly (`PersonalSyncServiceTests`): a first sync adopts the id with no reset; switching to a
 different empty folder re-exports an already-"synced" record instead of skipping it; switching back to

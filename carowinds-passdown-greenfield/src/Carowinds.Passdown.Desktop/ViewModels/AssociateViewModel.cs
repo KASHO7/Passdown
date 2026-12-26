@@ -148,7 +148,7 @@ public partial class AssociateViewModel : ViewModelBase
         "Your changes could not be saved on this computer, so the date was not changed. Select Retry Save, then try again.";
 
     internal const string DateSwitchBlockedByErtMessage =
-        "Your Early Ride Time changes are not saved yet, so the date was not changed. Save them, or select Cancel in the Early Ride Time panel, then try again.";
+        "Your Early Ride Time changes are not saved yet, so the date was not changed. Save them, or select Close in the Early Ride Time panel to discard them, then try again.";
 
     internal const string CheckOnlineBlockedMessage =
         "Not checked online: your changes could not be saved on this computer. Select Retry Save, then check again.";
