@@ -1082,7 +1082,10 @@ Conflict preservation (owner authorization of 2026-12-26):
 - One other version of an item can wait for a decision. No save, import or folder change replaces it with a different one. A save that would need its place is refused: nothing is stored, the text stays, and the message says where to decide.
 - While a refused note is open, Settings can be opened to decide the conflict. A refused Early Ride Time change holds the date.
 - Closing warns once about text that could not be saved, and again only if that text has changed. Two closes in a row always end the app.
-- Choosing another sync folder keeps the versions that wait for a decision (not those of finalized History, whose files stay in the old folder). A decision that has to be sent waits for the first sync with the new folder, and the message says so.
+- The user's latest choice of sync folder and on/off always counts, in every window and after a restart; a running sync never changes it back. The choice is stored at once. Only the one record being transferred at that moment may still end in the earlier folder; nothing further goes there (owner authorization of 2026-12-26).
+- A choice that can't be stored is reported, and Settings shows the one that still applies.
+- A different finalized record in a sync folder is never overwritten, also when its PDF or JSON file is missing or unreadable.
+- Choosing another sync folder keeps the versions that wait for a decision, since 2026-12-26 also those of finalized History. Of a waiting finalized version the app holds the text, not the PDF: that stays in the old folder and on the computer that made it. A decision that has to be sent waits for the first sync with the new folder, and the message says so.
 - A decision that is interrupted never ends with computers that differ and report agreement.
 - The conflict review shows every kind of difference between two versions of a Passdown, says what each choice does, and decides only the version on screen.
 

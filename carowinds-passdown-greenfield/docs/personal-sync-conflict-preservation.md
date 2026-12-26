@@ -1,9 +1,9 @@
 # Personal Sync: conflict preservation
 
 Status: **implemented and tested automatically on a Mac, on the local branch `fix/personal-sync-conflict-preservation` from `main` at `a03a96f`. Not pushed, not merged, not released,
-not checked on Windows or on a real OneDrive.** Authorized by the owner on 2026-12-26 (all three parts of the audit's proposal). RC.17 has the defects described here.
+not checked on Windows or on a real OneDrive.** Authorized by the owner on 2026-12-26 (all three parts of the audit's proposal, then the corrections of section 6). RC.17 has the defects described here.
 
-Records concerned: Passdown drafts, Operational Notes, monthly Early Ride Time (ERT), ERT date overrides, and their deletions. Finalized History and price history are unchanged.
+Records concerned: Passdown drafts, Operational Notes, monthly Early Ride Time (ERT), ERT date overrides, and their deletions. Section 6 adds finalized History, the choice of folder, and test isolation.
 
 ## 1. What could be lost
 
@@ -83,29 +83,65 @@ sections; before, two versions that differed only there looked the same.
 - A damaged file in the folder keeps its item waiting until it is restored. Settings names it.
 - With three or more computers there can be a needless question.
 - Text typed but never saved in the ERT panel is still discarded by a date change, as always (Phase 36C); only text whose save failed holds the date. The same applies to a note that was never saved when the app closes.
-- The conflict count of finalized History records in the status line is a separate, open finding. Conflicts of finalized records are not kept when the folder changes, as before: those records never change, and their
-  files stay in the old folder.
+- The conflict count of finalized History records in the status line is a separate, open finding. Section 6 says what is kept of a finalized version.
 - A record deleted here loses its count when the folder changes, and its deletion is not announced to the new folder, as before.
 - Two versions with exactly the same text count as one, also when they were written on different computers.
 
-## 6. Windows checks still to be done
+## 6. Folder changes, finalized History and test isolation
 
-Nothing here has run on Windows. Use a test account with made-up records, two computers or two accounts, and a local shared folder, never the work folder. When a package is authorized:
+Found by the last check before pushing, reproduced on `afbffce`, corrected with the owner's authorization of 2026-12-26.
 
-1. Edit the same Passdown on both computers, sync both. *One of them asks; both versions are shown, with their daily notes.*
-2. Choose Keep This Device, sync both. *Both show that version.*
-3. Repeat 1, choose Use Other Device. *Both show the other version.*
-4. With a conflict waiting, keep typing in that Passdown. *It is saved; the conflict is still there.*
-5. Open the app in two windows with a conflict waiting. Change the Passdown in one, then in the other. *The second says "Not saved yet" and keeps the text. Decide in Settings, then Retry Save works.*
-6. Do the same with an Operational Note. *Settings can be opened, and the note is still in its editor afterwards.*
-7. Close the app while "Not saved yet" is shown. *It stays open once and says why; closing again ends it.*
-8. With a conflict waiting, choose another sync folder, then sync. *The conflict is still there.*
-9. End the app in Task Manager right after choosing Keep This Device. Start it and sync both. *Both agree, or the conflict is asked again.*
-10. Close the app during a sync. *It ends within a few seconds; the next start continues.*
+**Finalized History (B).** Choosing another folder deleted the waiting version of a finalized record. With the same record id and a missing PDF, the other record's file in the old folder was even overwritten.
+Now the waiting version stays through folder changes, restarts and the way back, and `HistoryFileProtection` lets a file be written only if it is exactly this record, or nothing of another one is there.
 
-Specialist check, later: the five OneDrive checks prepared for Phase 43E.
+*What is kept of the other finalized version:* its text (the complete snapshot, with the checksum of its PDF) in this computer's database. **Its PDF is not kept here.** It is only in the old folder and on the computer that made
+it; if both are gone, it can't be recovered. The app does not list waiting finalized versions and offers no choice for them: Settings gives only the number a sync has just found, which is 0 in a new folder
+although one waits. That count is the separate, open finding. Ways to keep the PDF, none implemented: a file beside the database (no schema change, but its own cleanup and backup rules), a new database column (schema change),
+or copying the pair to the new folder (tells other computers about a version nobody has decided on). The first is recommended, together with a way to see these versions.
 
-## 7. Maintenance
+**The user's settings (C).** A sync that noted its folder wrote back all settings as it had read them. A folder chosen, or a sync switched off, in that moment was undone, and the next sync sent records to the earlier folder.
+Now the sync changes only its own field, under a lock that also holds between two windows, and every single transfer first asks for a turn (`SyncTransferGate`) that reads the stored settings again.
+
+*What a change means for a sync that is running:* the choice is stored first. The one record being transferred may still end; no other starts. The app waits up to 5 seconds for it. If the disk or network hangs longer, or another
+window is transferring, that one record can still arrive in the earlier folder afterwards. Files already there stay there. The status under "Personal Sync" is up to date after the next sync or when Settings is opened.
+
+**Test isolation (E).** Some tests could reach the real folder of the app for its lock file and template choice. All places now come from `AppPaths`; both test projects replace them before anything else runs, however they
+are started, and asking too late is an error instead of a silent return. The shared runner adds a second barrier. The places in the application are unchanged.
+
+**Tests.** `FolderChoiceAndHistoryTests` (29 cases): 24 fail with the synchronization code of `afbffce`; the 5 others guard behavior that was right. `SyncSettingsChoiceTests` (Settings screen) and `TestStorageTests`.
+Two real processes on a Mac sharing one settings file: 0 of 300 choices undone. Switched off from a second process during a sync of 400 records, 3 times: at most the one record under way still arrived.
+
+## 7. Windows checks still to be done
+
+Nothing here has run on Windows. Use a test account with made-up records, two computers or two accounts, and local shared folders, never the work folder. A and B are the two computers. When a package is authorized:
+
+| # | Do | You should see |
+|---|---|---|
+| 1 | Edit the same Passdown differently on A and B, sync both. Choose Keep This Device. Repeat with another date and Use Other Device. Sync both | One computer asks and shows both versions. Afterwards both show the chosen one |
+| 2 | With a conflict waiting, keep typing in that Passdown, then restart the app | The text is saved and the conflict is still there |
+| 3 | With a conflict waiting, open the app in two windows. Change that Passdown in one, then in the other. Decide in Settings, then Retry Save | The second window says "Not saved yet" and keeps its text. Retry Save works |
+| 4 | Do the same with an Operational Note | Settings can be opened, and the note is still in its editor afterwards |
+| 5 | Close the app while "Not saved yet" is shown | It stays open once and says why. Closing again ends it |
+| 6 | Finalize the same date on A and B with different text, sync both. On B choose a second, empty folder and sync, then the first folder again and sync | B's finalized Passdown is unchanged. In the first folder A's JSON and PDF are still there, with the same date and size |
+| 7 | Copy the prepared set of many Passdowns to A. Choose Sync Now and at once another folder. Edit a Passdown and sync | Settings shows the new folder, also after a restart. The earlier folder gets no more files, and the edit is only in the new one |
+| 8 | As 7, but switch Personal Sync off instead, then restart and edit | It stays off. No folder gets another file |
+| 9 | End the app in Task Manager right after choosing Keep This Device. Start it and sync both | Both agree, or the conflict is asked again |
+| 10 | During Check Online type in the Passdown, change the date and come back. Then close the app during a sync | All text is there and on its own date. The app ends within a few seconds, and the next start continues |
+
+The set for 7 and 8 has to be made with the package; by hand a sync is too short to hit. Covered by automated tests only: the exact moments inside a sync, damaged files, the same record id twice, leftovers of RC.17.
+
+Specialist check, later and separately: the five checks with two computers on a real OneDrive prepared for Phase 43E (one folder with one ID; everyday use both ways; both change the same thing while apart; closing early and
+files kept online only; the folder goes missing). They need a package of this correction; Placement steps are left out where the package has no Placement. None has been run.
+
+## 8. Open findings, not part of this correction
+
+- **High priority, data preservation: installing an update can discard unsaved text.** Text typed in the last moment that can't be saved is lost when the app closes for an update; ordinary closing warns. The updater must
+  make sure that installing an update cannot silently discard unsaved changes.
+- The number and the review of waiting finalized versions, and keeping their PDF (section 6).
+- For the later UI work: the closing warning still counts hours later, so a second close then ends the app at once; Early Ride Time text that was typed but never saved is discarded by a date change; three wordings the
+  owner accepted for now; how easily a waiting conflict is found and understood.
+
+## 9. Maintenance
 
 **Product specification:** Updated — §16.4 and §16.7 (owner approvals of 2026-12-21 and 2026-12-26).
 
