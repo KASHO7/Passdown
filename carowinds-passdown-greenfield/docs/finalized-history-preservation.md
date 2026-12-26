@@ -101,7 +101,7 @@ restoring), `FinalizedVersionCompositionTests` (the app really passes the store)
 was not tried again soon beside a waiting conflict. Both are corrected. A second
 review found that the first correction let one file without a PDF checksum stop every sync; that is corrected and tested too (`FolderChoiceAndHistoryTests`).
 
-Older tests adapted, not loosened: the lists of upgrades and the current number; `Rc11MigrationSafetyTests` no longer demands that the app has no upgrade 19, but still the first 18 in order; one case of `FolderChoiceAndHistoryTests` that stands for a computer that
+Older tests adapted, not loosened: the lists of upgrades and the current number (also in the test that the appearance setting has no upgrade of its own); `Rc11MigrationSafetyTests` no longer demands that the app has no upgrade 19, but still the first 18 in order; one case of `FolderChoiceAndHistoryTests` that stands for a computer that
 remembers nothing also empties the new table, and what happens when it doesn't is a test of its own; another now expects the PDF that was lost before.
 
 ## 10. Plan
