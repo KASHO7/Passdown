@@ -149,7 +149,7 @@ the folder goes missing. Synchronization between two physical computers through 
 
 ## 8. Open findings and what RC.18 still needs
 
-Not part of this correction. The owner keeps all of these as requirements before RC.18; none has been started, and each needs its own authorization.
+Not part of this correction. RC.18 is planned as one combined release of reliability and Placement. The owner keeps all of these as requirements before it; none has been started, and each needs its own authorization.
 
 - **Finalized History (section 6):** count waiting versions correctly, keep the PDF of a conflicting version, never replace a PDF unintentionally, give access to waiting versions, and recover when the original folder is gone.
 - **High priority, data preservation: installing an update can discard unsaved text.** Text typed in the last moment that can't be saved is lost when the app closes for an update; ordinary closing warns. The updater must
@@ -161,7 +161,7 @@ Not part of this correction. The owner keeps all of these as requirements before
 Known limits that stay: a transfer already under way when the folder is changed or sync is switched off can finish; all computers sharing a folder must be updated together, because an older version can still lose its own edits; one version
 waits per item, a further one stays in the shared folder.
 
-For the later UI work: the closing warning still counts hours later, so a second close then ends the app at once; Early Ride Time text that was typed but never saved is discarded by a date change; three wordings the
+For the later UI/UX work, provisionally planned for RC.19: the closing warning still counts hours later, so a second close then ends the app at once; Early Ride Time text that was typed but never saved is discarded by a date change; three wordings the
 owner accepted for now; how easily a waiting conflict is found and understood.
 
 ## 9. Maintenance
