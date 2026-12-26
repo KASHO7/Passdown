@@ -363,6 +363,7 @@ public sealed class FolderChoiceAndHistoryTests : IDisposable
     [InlineData("PDF missing")]
     [InlineData("PDF only")]
     [InlineData("unreadable")]
+    [InlineData("no PDF checksum")]
     public async Task WithoutAnythingRemembered_AnotherRecordWithTheSameId_IsNeverOverwritten(string inTheFolder)
     {
         var (_, b, fromA, _) = await TwoFinalizedAsync(sameId: true);
@@ -374,6 +375,11 @@ public sealed class FolderChoiceAndHistoryTests : IDisposable
             case "PDF missing": File.Delete(pdf); break;
             case "PDF only": File.Delete(json); break;
             case "unreadable": File.WriteAllText(json, "{ cut off"); break;
+            case "no PDF checksum":
+                var text = File.ReadAllText(json);
+                File.WriteAllText(json, text.Replace("PdfSha256", "Unknown", StringComparison.OrdinalIgnoreCase));
+                Assert.NotEqual(text, File.ReadAllText(json));
+                break;
         }
 
         var files = HistoryFiles("shared");

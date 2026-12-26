@@ -50,7 +50,7 @@ After the existing checks of the text (identity, format, content hash), which do
 | Exactly the primary record | unchanged | unchanged, no version row |
 
 The version is written after the conflict and the state inside the transaction: those read through a second connection, and a large PDF can make SQLite lock the file before the commit.
-If the database refuses to store a version (disk full, busy), nothing of it is stored, it counts as one failed file, the pass goes on with the others, the error code is logged, and the next pass follows after 15 s, also when a conflict is waiting.
+If the database refuses to store a version (disk full, busy), nothing of it is stored, it counts as one failed file, the pass goes on with the others, the error code is logged, and it is tried again after 15 s, then at growing intervals of up to 5 minutes, also when a conflict is waiting.
 Its file in the folder is not overwritten meanwhile: `HistoryFileProtection` now compares the whole identity. Other database errors end the pass, as before.
 The service can't be created with this store and without transactions.
 
@@ -98,7 +98,8 @@ one other version each that is about 16 MB a year. Nothing is deleted automatica
 
 `FinalizedVersionPreservationTests` (37 cases: simulated computers with real databases and local folders), `FinalizedVersionMigrationTests` (7 cases: a synthetic RC.17 database, its backup, no space, unusable backup folder, error, full disk, an end in the middle,
 restoring), `FinalizedVersionCompositionTests` (the app really passes the store). With the import code of `6514c69` and the same table, 30 of the first 32 cases fail; the two others test the store by itself. Five came with the independent review of the implementation, as did a test of the coordinator: a failed store could be overwritten by the export of the same pass, and
-was not tried again soon beside a waiting conflict. Both are corrected.
+was not tried again soon beside a waiting conflict. Both are corrected. A second
+review found that the first correction let one file without a PDF checksum stop every sync; that is corrected and tested too (`FolderChoiceAndHistoryTests`).
 
 Older tests adapted, not loosened: the lists of upgrades and the current number; `Rc11MigrationSafetyTests` no longer demands that the app has no upgrade 19, but still the first 18 in order; one case of `FolderChoiceAndHistoryTests` that stands for a computer that
 remembers nothing also empties the new table, and what happens when it doesn't is a test of its own; another now expects the PDF that was lost before.

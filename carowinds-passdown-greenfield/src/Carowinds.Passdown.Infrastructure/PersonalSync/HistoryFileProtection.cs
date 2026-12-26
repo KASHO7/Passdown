@@ -30,6 +30,7 @@ internal static class HistoryFileProtection
         {
             return envelope.EntityType == SyncEntityType.FinalizedPassdown && !envelope.IsDeleted
                 && FinalizedPassdownSyncPayloadSerializer.Deserialize(envelope.Payload) is { } theirs
+                && SyncPayloadValidator.IsValidFinalizedPassdown(theirs)
                 && theirs.ToIdentity() == own.ToIdentity() // also the time it was made: otherwise it is a version of its own
                 && string.Equals(envelope.ContentHash, own.ContentHash, StringComparison.Ordinal)
                 && string.Equals(theirs.SnapshotJson, own.SnapshotJson, StringComparison.Ordinal);
