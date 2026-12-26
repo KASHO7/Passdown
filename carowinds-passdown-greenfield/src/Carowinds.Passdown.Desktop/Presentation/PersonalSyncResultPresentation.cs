@@ -35,6 +35,10 @@ public static class PersonalSyncResultPresentation
                 {
                     summary += $" {result.IoFailureCount} write{(result.IoFailureCount == 1 ? "" : "s")} failed and will retry next time.";
                 }
+                if (result.HeldBackCount > 0)
+                {
+                    summary += $" {result.HeldBackText}";
+                }
                 var historySynced = result.HistoryImportedCount + result.HistoryExportedCount;
                 if (historySynced > 0)
                 {

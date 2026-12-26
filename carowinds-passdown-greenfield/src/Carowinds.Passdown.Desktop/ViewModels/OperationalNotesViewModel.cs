@@ -67,6 +67,21 @@ public partial class OperationalNotesViewModel : ViewModelBase
     internal const string NoteSyncConflictMessage =
         "This note was changed on another device while you were editing. Your edits are saved on this computer and the other version is kept too — choose which to keep under Personal Sync conflicts.";
 
+    private bool _saveFailed;
+
+    /// <summary>True while the editor holds a note whose last save failed: closing the app warns once instead of dropping it.</summary>
+    internal bool HoldsRefusedText => IsEditing && _saveFailed;
+
+    /// <summary>What <see cref="HoldsRefusedText"/> is about, to tell one refused text from another.</summary>
+    internal object? RefusedText => HoldsRefusedText
+        ? (_editingNoteId, EditorTitle, EditorBody, EditorCategory, EditorPriority, EditorEffectiveFrom, EditorUntilResolved, EditorEffectiveThrough)
+        : null;
+
+    internal void ShowCloseBlocked() => EditorValidationMessage = CloseBlockedMessage;
+
+    internal const string CloseBlockedMessage =
+        "This note is not saved yet. Save it, or close the app again to exit without it.";
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowEmptyState))]
     [NotifyPropertyChangedFor(nameof(ShowFilteredEmptyState))]
@@ -476,6 +491,7 @@ public partial class OperationalNotesViewModel : ViewModelBase
         EditorEffectiveThrough = null;
         EditorUntilResolved = true;
         EditorValidationMessage = null;
+        _saveFailed = false;
         EditorMode = OperationalNoteEditorMode.Create;
     }
 
@@ -502,6 +518,7 @@ public partial class OperationalNotesViewModel : ViewModelBase
         EditorUntilResolved = note.EffectiveThrough is null;
         EditorEffectiveThrough = note.EffectiveThrough;
         EditorValidationMessage = null;
+        _saveFailed = false;
         EditorMode = OperationalNoteEditorMode.Edit;
     }
 
@@ -548,6 +565,7 @@ public partial class OperationalNotesViewModel : ViewModelBase
 
         IsSaving = true;
         EditorValidationMessage = null;
+        _saveFailed = true; // until it is stored
         try
         {
             var draft = new OperationalNoteDraft(
@@ -571,6 +589,7 @@ public partial class OperationalNotesViewModel : ViewModelBase
                 conflictDetected = result.ConflictDetected;
             }
 
+            _saveFailed = false;
             _logger?.LogInformation("Operational note saved: {NoteId}", saved.Id);
 
             EditorMode = OperationalNoteEditorMode.None;
@@ -583,6 +602,11 @@ public partial class OperationalNotesViewModel : ViewModelBase
         catch (ArgumentException)
         {
             EditorValidationMessage = "This note could not be saved. Check the fields and try again.";
+        }
+        catch (UndecidedConflictException ex)
+        {
+            _logger?.LogWarning("Operational note not saved: an earlier Personal Sync conflict is undecided.");
+            EditorValidationMessage = ex.Message;
         }
         catch (InvalidOperationException ex)
         {

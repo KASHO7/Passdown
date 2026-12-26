@@ -25,10 +25,10 @@ public interface IPersonalSyncCoordinator
     void Start();
 
     /// <summary>
-    /// Stops the periodic loop and cancels any pending debounce/retry timer (§18/§23). Does not wait
-    /// indefinitely for an in-flight sync pass — bounded by whatever the caller's own
-    /// <see cref="CancellationToken"/>/timeout around this call enforces; a pass already talking to
-    /// <see cref="IPersonalSyncService"/> observes cancellation cooperatively.
+    /// Stops the periodic loop and every pending timer (§18/§23), starts nothing any more, and cancels a
+    /// running pass between two records, whatever started it. Waits for it at most
+    /// <see cref="PersonalSyncCoordinator.ClosingLimit"/> (Phase 43S2). A pass that is left behind does no
+    /// harm: a file is written completely or not at all, and one that wasn't recorded goes out again.
     /// </summary>
     Task StopAsync();
 
@@ -74,6 +74,9 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
         TimeSpan.FromMinutes(5),
     ];
 
+    /// <summary>Phase 43S2, owner-approved: how long closing the app or installing an update waits for a pass at most.</summary>
+    public static readonly TimeSpan ClosingLimit = TimeSpan.FromSeconds(2);
+
     private readonly IPersonalSyncService _syncService;
     private readonly IPersonalSyncConflictResolutionService _conflictService;
     private readonly IClock _clock;
@@ -91,6 +94,8 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
     private CancellationTokenSource? _retryCts;
     private Task? _periodicLoopTask;
     private bool _started;
+    private bool _stopped;
+    private readonly TimeSpan _closingLimit;
     private bool _runRequestedAgain;
     private int _consecutiveTransientFailures;
     private PersonalSyncAutomationSnapshot _status = PersonalSyncAutomationSnapshot.Initial;
@@ -103,7 +108,8 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
         TimeSpan? debounceInterval = null,
         TimeSpan? periodicInterval = null,
         IReadOnlyList<TimeSpan>? backoffSchedule = null,
-        Func<TimeSpan, CancellationToken, Task>? delayAsync = null)
+        Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
+        TimeSpan? closingLimit = null)
     {
         ArgumentNullException.ThrowIfNull(syncService);
         ArgumentNullException.ThrowIfNull(conflictService);
@@ -117,6 +123,7 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
         _periodicInterval = periodicInterval ?? DefaultPeriodicInterval;
         _backoffSchedule = backoffSchedule is { Count: > 0 } ? backoffSchedule : DefaultBackoffSchedule;
         _delayAsync = delayAsync ?? Task.Delay;
+        _closingLimit = closingLimit ?? ClosingLimit;
     }
 
     public PersonalSyncAutomationSnapshot CurrentStatus
@@ -136,6 +143,7 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
             }
 
             _started = true;
+            _stopped = false;
             _lifetimeCts = new CancellationTokenSource();
         }
 
@@ -156,28 +164,27 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
             }
 
             _started = false;
+            _stopped = true;
+            _runRequestedAgain = false;
             lifetimeCts = _lifetimeCts;
-            _lifetimeCts = null;
             periodicLoopTask = _periodicLoopTask;
             _debounceCts?.Cancel();
             _retryCts?.Cancel();
         }
 
         lifetimeCts?.Cancel();
+        await Task.WhenAny(WaitForEverythingAsync(), Task.Delay(_closingLimit)).ConfigureAwait(false);
 
-        if (periodicLoopTask is not null)
+        async Task WaitForEverythingAsync()
         {
-            try
+            if (periodicLoopTask is not null)
             {
                 await periodicLoopTask.ConfigureAwait(false);
             }
-            catch (OperationCanceledException)
-            {
-                // Expected — the loop's own delay observed the lifetime cancellation.
-            }
-        }
 
-        lifetimeCts?.Dispose();
+            await _runGate.WaitAsync().ConfigureAwait(false); // held for as long as a pass runs
+            _runGate.Release();
+        }
     }
 
     public void RequestSync(SyncTriggerReason reason)
@@ -215,7 +222,12 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
         await _runGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await ExecutePassAsync(SyncTriggerReason.Manual, cancellationToken).ConfigureAwait(false);
+            using var either = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, StopToken);
+            return await ExecutePassAsync(SyncTriggerReason.Manual, either.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return PersonalSyncResult.AlreadyRunning() with { Message = "The app is closing." };
         }
         finally
         {
@@ -288,9 +300,10 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
         try
         {
             var currentReason = reason;
-            while (true)
+            var stop = StopToken;
+            while (!stop.IsCancellationRequested)
             {
-                await ExecutePassAsync(currentReason, CancellationToken.None).ConfigureAwait(false);
+                await ExecutePassAsync(currentReason, stop).ConfigureAwait(false);
 
                 bool again;
                 lock (_lock)
@@ -307,15 +320,33 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
                 currentReason = SyncTriggerReason.LocalChange;
             }
         }
+        catch (OperationCanceledException)
+        {
+            // The app is closing. What wasn't sent goes out at the next start.
+        }
         finally
         {
             _runGate.Release();
         }
     }
 
+    /// <summary>Cancelled once the app closes; never cancelled before <see cref="Start"/>.</summary>
+    private CancellationToken StopToken
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _stopped ? new CancellationToken(canceled: true) : _lifetimeCts?.Token ?? CancellationToken.None;
+            }
+        }
+    }
+
     private async Task<PersonalSyncResult> ExecutePassAsync(SyncTriggerReason reason, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var startedAt = _clock.UtcNow;
+        var before = CurrentStatus;
         UpdateStatus(s => s with { IsSyncRunning = true, State = PersonalSyncAutomationState.Syncing, LastAttemptUtc = startedAt });
         _logger?.LogInformation("Personal Sync pass starting (reason={Reason}).", reason);
 
@@ -326,6 +357,7 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
         }
         catch (OperationCanceledException)
         {
+            UpdateStatus(_ => before with { LastAttemptUtc = startedAt });
             throw;
         }
         catch (Exception ex)
@@ -341,9 +373,9 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
         ApplyResult(reason, result, mutableConflictCount, historyConflictCount);
 
         _logger?.LogInformation(
-            "Personal Sync pass finished (reason={Reason}): outcome={Outcome} imported={Imported} exported={Exported} unchanged={Unchanged} conflicts={Conflicts} historyConflicts={HistoryConflicts} malformed={Malformed} ioFailures={IoFailures}.",
+            "Personal Sync pass finished (reason={Reason}): outcome={Outcome} imported={Imported} exported={Exported} unchanged={Unchanged} conflicts={Conflicts} historyConflicts={HistoryConflicts} malformed={Malformed} ioFailures={IoFailures} heldBack={HeldBack}.",
             reason, result.Outcome, result.ImportedCount, result.ExportedCount, result.UnchangedCount,
-            mutableConflictCount, historyConflictCount, result.MalformedCount, result.IoFailureCount);
+            mutableConflictCount, historyConflictCount, result.MalformedCount, result.IoFailureCount, result.HeldBackCount);
 
         return result;
     }
@@ -423,6 +455,12 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
                         isTransient = true;
                         errorMessage = "Some files could not be read or written; will retry automatically.";
                     }
+                    else if (result.HeldBackCount > 0)
+                    {
+                        state = PersonalSyncAutomationState.Pending;
+                        isTransient = true;
+                        errorMessage = result.HeldBackText;
+                    }
                     else
                     {
                         state = PersonalSyncAutomationState.UpToDate;
@@ -479,6 +517,11 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
     private void ScheduleRetryLocked(int attempt)
     {
         _retryCts?.Cancel();
+        if (_stopped)
+        {
+            return;
+        }
+
         var cts = new CancellationTokenSource();
         _retryCts = cts;
         var delay = _backoffSchedule[Math.Min(attempt - 1, _backoffSchedule.Count - 1)];

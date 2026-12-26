@@ -124,10 +124,10 @@ public sealed class OperationalNotesService(
                 conflict = true;
             }
 
-            await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await CountAndCommitAsync(updated.Id, unitOfWork, cancellationToken).ConfigureAwait(false);
         }
 
-        await MarkChangedAsync(updated.Id, cancellationToken).ConfigureAwait(false);
+        AnnounceChange();
         return new OperationalNoteEditorSaveResult(updated, conflict);
     }
 
@@ -160,8 +160,13 @@ public sealed class OperationalNotesService(
             UpdatedAtUtc: now,
             ResolvedAtUtc: null);
 
-        await repository.AddAsync(note, cancellationToken: cancellationToken).ConfigureAwait(false);
-        await MarkChangedAsync(note.Id, cancellationToken).ConfigureAwait(false);
+        await using (var unitOfWork = await BeginAsync(cancellationToken).ConfigureAwait(false))
+        {
+            await repository.AddAsync(note, unitOfWork, cancellationToken).ConfigureAwait(false);
+            await CountAndCommitAsync(note.Id, unitOfWork, cancellationToken).ConfigureAwait(false);
+        }
+
+        AnnounceChange();
         return note;
     }
 
@@ -169,6 +174,7 @@ public sealed class OperationalNotesService(
     {
         Validate(draft);
 
+        await using var unitOfWork = await BeginAsync(cancellationToken).ConfigureAwait(false);
         var existing = await repository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException($"Operational note {id} was not found.");
 
@@ -183,13 +189,15 @@ public sealed class OperationalNotesService(
             UpdatedAtUtc = clock.UtcNow,
         };
 
-        await repository.UpdateAsync(updated, cancellationToken: cancellationToken).ConfigureAwait(false);
-        await MarkChangedAsync(updated.Id, cancellationToken).ConfigureAwait(false);
+        await repository.UpdateAsync(updated, unitOfWork, cancellationToken).ConfigureAwait(false);
+        await CountAndCommitAsync(updated.Id, unitOfWork, cancellationToken).ConfigureAwait(false);
+        AnnounceChange();
         return updated;
     }
 
     public async Task<OperationalNote> ResolveAsync(Guid id, CancellationToken cancellationToken = default)
     {
+        await using var unitOfWork = await BeginAsync(cancellationToken).ConfigureAwait(false);
         var existing = await repository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException($"Operational note {id} was not found.");
 
@@ -206,26 +214,34 @@ public sealed class OperationalNotesService(
             UpdatedAtUtc = now,
         };
 
-        await repository.UpdateAsync(resolved, cancellationToken: cancellationToken).ConfigureAwait(false);
-        await MarkChangedAsync(resolved.Id, cancellationToken).ConfigureAwait(false);
+        await repository.UpdateAsync(resolved, unitOfWork, cancellationToken).ConfigureAwait(false);
+        await CountAndCommitAsync(resolved.Id, unitOfWork, cancellationToken).ConfigureAwait(false);
+        AnnounceChange();
         return resolved;
     }
 
-    /// <summary>Phase 16C §7: SQLite save first, sync metadata second — never part of the same write, never skipped for any of the three ways a note's content can change.</summary>
-    /// <remarks>Phase 19A: also announces the committed change to local projections (the Dashboard's notes panel) — never a network trigger.</remarks>
-    private async Task MarkChangedAsync(Guid noteId, CancellationToken cancellationToken)
+    private async Task<IUnitOfWork?> BeginAsync(CancellationToken cancellationToken) =>
+        unitOfWorkFactory is null ? null : await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <summary>The note and its count for Personal Sync are stored together or not at all (<see cref="ISyncChangeTracker"/>).</summary>
+    private async Task CountAndCommitAsync(Guid noteId, IUnitOfWork? unitOfWork, CancellationToken cancellationToken)
     {
-        try
+        if (syncChangeTracker is not null)
         {
-            if (syncChangeTracker is not null)
-            {
-                await syncChangeTracker.MarkLocalChangeAsync(SyncEntityType.OperationalNote, SyncEntityIdentity.ForNote(noteId), cancellationToken).ConfigureAwait(false);
-            }
+            await syncChangeTracker.MarkLocalChangeAsync(SyncEntityType.OperationalNote, SyncEntityIdentity.ForNote(noteId), unitOfWork, cancellationToken).ConfigureAwait(false);
         }
-        finally
+
+        if (unitOfWork is not null)
         {
-            dataChangeNotifier?.Publish(new DataChange(DataChangeKind.OperationalNotes));
+            await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>After the commit: asks for a sync pass and lets local projections (the Dashboard's notes panel, Phase 19A) read the note again.</summary>
+    private void AnnounceChange()
+    {
+        syncChangeTracker?.RequestSync();
+        dataChangeNotifier?.Publish(new DataChange(DataChangeKind.OperationalNotes));
     }
 
     public async Task<IReadOnlyList<OperationalNote>> ListAsync(CancellationToken cancellationToken = default)

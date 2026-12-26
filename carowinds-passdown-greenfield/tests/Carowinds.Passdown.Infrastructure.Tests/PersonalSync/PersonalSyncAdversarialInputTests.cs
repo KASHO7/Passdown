@@ -137,7 +137,7 @@ public class PersonalSyncAdversarialInputTests : IDisposable
     private static async Task SaveLocalDraftAsync(TestDevice device, DateOnly date)
     {
         await device.Drafts.SaveAsync(new AssociateDraft(date, AssociateDraftPayload.CurrentSchemaVersion, JsonSerializer.Serialize(AssociateDraftPayload.CreateDefault() with { PreSolds = 7 }), device.Clock.UtcNow));
-        await device.Tracker.MarkLocalChangeAsync(SyncEntityType.AssociateDraft, SyncEntityIdentity.ForDraft(date));
+        await device.Tracker.MarkLocalChangeAsync(SyncEntityType.AssociateDraft, SyncEntityIdentity.ForDraft(date), unitOfWork: null);
     }
 
     [Fact]

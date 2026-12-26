@@ -709,6 +709,8 @@
                 </WrapPanel>
               </StackPanel>
 
+              <TextBlock x:Name="ConflictChoiceText" Text="{Binding SelectedConflictDetail.ChoiceExplanation}" Classes="muted" TextWrapping="Wrap" />
+
               <TextBlock Text="{Binding ConflictActionMessage}" Classes="muted" TextWrapping="Wrap"
                          IsVisible="{Binding ConflictActionMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                          AutomationProperties.LiveSetting="Polite" />

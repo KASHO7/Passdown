@@ -1,3 +1,4 @@
+using Carowinds.Passdown.Application.Persistence;
 using Carowinds.Passdown.Application.Associate;
 using Carowinds.Passdown.Application.OperationalNotes;
 using Carowinds.Passdown.Application.PersonalSync;
@@ -119,7 +120,11 @@ public class OperationalNotesServiceTests
     {
         public List<(SyncEntityType EntityType, string EntityId)> Calls { get; } = [];
 
-        public Task MarkLocalChangeAsync(SyncEntityType entityType, string entityId, CancellationToken cancellationToken = default)
+        public void RequestSync()
+        {
+        }
+
+        public Task MarkLocalChangeAsync(SyncEntityType entityType, string entityId, IUnitOfWork? unitOfWork, CancellationToken cancellationToken = default)
         {
             Calls.Add((entityType, entityId));
             return Task.CompletedTask;

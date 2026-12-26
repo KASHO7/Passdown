@@ -20,7 +20,8 @@ public class PersonalSyncCoordinatorTests
         FakePersonalSyncConflictResolutionService? conflictService = null,
         FakeClock? clock = null,
         ManualDelayScheduler? scheduler = null,
-        IReadOnlyList<TimeSpan>? backoff = null) =>
+        IReadOnlyList<TimeSpan>? backoff = null,
+        TimeSpan? closingLimit = null) =>
         new(
             syncService,
             conflictService ?? new FakePersonalSyncConflictResolutionService(),
@@ -29,7 +30,8 @@ public class PersonalSyncCoordinatorTests
             debounceInterval: Debounce,
             periodicInterval: Periodic,
             backoffSchedule: backoff,
-            delayAsync: (scheduler ?? new ManualDelayScheduler()).Delay);
+            delayAsync: (scheduler ?? new ManualDelayScheduler()).Delay,
+            closingLimit: closingLimit);
 
     private static SyncConflictSummary MakeConflictSummary(SyncEntityType type) => new(
         type, "id", "Label", IsRemoteDeletion: false, IsLocalDeletion: false,
@@ -299,6 +301,76 @@ public class PersonalSyncCoordinatorTests
 
         Assert.False(scheduler.Elapse(Debounce));
         Assert.Equal(1, syncService.RunCallCount); // only the startup pass ever ran.
+    }
+
+    /// <summary>Phase 43S2: whatever started the pass, stopping has a limit (43S1: a timer's pass was waited for without one, others not at all).</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StopAsync_WaitsForAnyRunningPass_ButNoLongerThanTheLimit(bool isPeriodic)
+    {
+        var syncService = new FakePersonalSyncService { HoldRuns = !isPeriodic };
+        var scheduler = new ManualDelayScheduler();
+        var coordinator = CreateCoordinator(syncService, scheduler: scheduler, closingLimit: TimeSpan.FromMilliseconds(150));
+        coordinator.Start();
+        if (isPeriodic)
+        {
+            syncService.HoldRuns = true;
+            await WaitForAsync(() => scheduler.Elapse(Periodic));
+            await WaitForAsync(() => syncService.RunCallCount == 2);
+        }
+
+        var passes = syncService.RunCallCount;
+        coordinator.RequestSync(SyncTriggerReason.Periodic); // asks for one more after this one
+
+        var stop = coordinator.StopAsync();
+        Assert.False(stop.IsCompleted);
+        await stop.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(coordinator.CurrentStatus.IsSyncRunning); // left behind
+
+        syncService.NextResult = new PersonalSyncResult(PersonalSyncOutcome.FolderUnavailable, 0, 0, 0, 0, 0, 0, null);
+        syncService.ReleaseNextRun();
+        await WaitForAsync(() => !coordinator.CurrentStatus.IsSyncRunning);
+        coordinator.RequestSync(SyncTriggerReason.Periodic);
+        Assert.Equal(passes, syncService.RunCallCount); // neither the follow-up, nor a retry, nor a new request
+        Assert.False(scheduler.Elapse(PersonalSyncCoordinator.DefaultBackoffSchedule[0]));
+    }
+
+    [Fact]
+    public async Task StopAsync_CancelsTheRunningPass_AndEndsAtOnceWhenItReacts()
+    {
+        var syncService = new CancellablePass();
+        var coordinator = new PersonalSyncCoordinator(syncService, new FakePersonalSyncConflictResolutionService(), new FakeClock(Now), closingLimit: TimeSpan.FromMinutes(1));
+        coordinator.Start();
+        var manual = coordinator.SyncNowAsync(); // waits for the startup pass
+
+        await coordinator.StopAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(PersonalSyncOutcome.AlreadyRunning, (await manual.WaitAsync(TimeSpan.FromSeconds(10))).Outcome);
+        Assert.False(coordinator.CurrentStatus.IsSyncRunning);
+    }
+
+    private sealed class CancellablePass : IPersonalSyncService
+    {
+        public async Task<PersonalSyncResult> RunAsync(CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            throw new InvalidOperationException();
+        }
+    }
+
+    /// <summary>Phase 43S2: a change that could not go out is never shown as up to date.</summary>
+    [Fact]
+    public void CompletedWithChangesHeldBack_IsPending_AndTriesAgain()
+    {
+        var syncService = new FakePersonalSyncService { NextResult = new PersonalSyncResult(PersonalSyncOutcome.Completed, 0, 0, 1, 0, 1, 0, null) { HeldBackFiles = ["drafts/2026-09-09.json"] } };
+        var coordinator = CreateCoordinator(syncService);
+        coordinator.Start();
+
+        Assert.Equal(PersonalSyncAutomationState.Pending, coordinator.CurrentStatus.State);
+        Assert.Equal(1, coordinator.CurrentStatus.RetryAttempt);
+        Assert.Contains("drafts/2026-09-09.json", coordinator.CurrentStatus.LastErrorMessage, StringComparison.Ordinal);
+        Assert.Contains("newer version", coordinator.CurrentStatus.LastErrorMessage, StringComparison.Ordinal);
     }
 
     // Status classification.

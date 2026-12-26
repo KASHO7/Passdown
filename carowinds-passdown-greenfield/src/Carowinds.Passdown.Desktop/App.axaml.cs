@@ -182,13 +182,13 @@ public partial class App : global::Avalonia.Application
             var historicalBackfill = services.GetRequiredService<IHistoricalBackfillService>();
             var updateCoordinator = services.GetRequiredService<IApplicationUpdateCoordinator>();
             var weatherMonitor = services.GetRequiredService<IWeatherMonitor>();
-            AttachShutdownFlush(desktop, mainViewModel, syncCoordinator, refreshCoordinator, historicalBackfill, logger, updateCoordinator, weatherMonitor);
+            var closeForUpdate = AttachShutdownFlush(desktop, mainViewModel, syncCoordinator, refreshCoordinator, historicalBackfill, logger, updateCoordinator, weatherMonitor);
 
             // Phase 23D: Install Update saves through the same Phase 23A flush as closing the window, then closes
-            // through the normal shutdown path once the external updater is running.
+            // as soon as Personal Sync has stopped, once the external updater is running.
             var restartHost = services.GetRequiredService<DesktopUpdateRestartHost>();
             restartHost.SaveWork = () => FlushPendingAutosaveBeforeShutdownAsync(mainViewModel, logger);
-            restartHost.Close = () => desktop.Shutdown();
+            restartHost.Close = () => _ = closeForUpdate();
 
             // Phase 15D: the closest available cross-platform proxy for "the shell became visible" —
             // Window.Opened fires once the platform has actually shown the window, well after
@@ -309,15 +309,14 @@ public partial class App : global::Avalonia.Application
     ///
     /// Phase 23A: when the flush could not save (storage failure or timeout), the first close is held
     /// back once — the window stays open on the Associate screen with an honest "could not be saved"
-    /// message and Retry Save. The next close request flushes once more and then exits regardless, so
-    /// there is never a close-confirmation loop and the app can always be closed. Overlapping close
+    /// message and Retry Save. The next close request flushes once more and then exits regardless, unless the
+    /// text has changed since the warning, so two closes in a row always end the app. Overlapping close
     /// requests while a flush is running are ignored rather than starting another flush.
     /// </summary>
-    private static void AttachShutdownFlush(IClassicDesktopStyleApplicationLifetime desktop, MainViewModel mainViewModel, IPersonalSyncCoordinator syncCoordinator, IOfficialDataRefreshCoordinator refreshCoordinator, IHistoricalBackfillService historicalBackfill, ILogger logger, IApplicationUpdateCoordinator? updateCoordinator = null, IWeatherMonitor? weatherMonitor = null)
+    private static Func<Task> AttachShutdownFlush(IClassicDesktopStyleApplicationLifetime desktop, MainViewModel mainViewModel, IPersonalSyncCoordinator syncCoordinator, IOfficialDataRefreshCoordinator refreshCoordinator, IHistoricalBackfillService historicalBackfill, ILogger logger, IApplicationUpdateCoordinator? updateCoordinator = null, IWeatherMonitor? weatherMonitor = null)
     {
         var flushed = false;
         var flushRunning = false;
-        var unsavedCloseWarningShown = false;
 
         desktop.ShutdownRequested += (_, e) =>
         {
@@ -339,34 +338,19 @@ public partial class App : global::Avalonia.Application
         async Task FlushThenShutdownAsync()
         {
             var saved = await FlushPendingAutosaveBeforeShutdownAsync(mainViewModel, logger).ConfigureAwait(true);
-            if (!saved && !unsavedCloseWarningShown)
+            if (!saved && mainViewModel.HoldCloseForUnsavedText())
             {
-                unsavedCloseWarningShown = true;
                 flushRunning = false;
-                logger.LogWarning("Close held back once: the Associate draft has unsaved changes that could not be saved.");
-                mainViewModel.ShowCloseBlockedBySaveFailure();
+                logger.LogWarning("Close held back once: there are changes that could not be saved.");
                 return;
             }
 
             if (!saved)
             {
-                logger.LogWarning("Closing with Associate draft changes that could not be saved (closed again after the warning).");
+                logger.LogWarning("Closing with changes that could not be saved (closed again after the warning).");
             }
 
-            // Phase 16F §23: stops the periodic loop and any pending debounce/retry timer only — it
-            // deliberately does not wait for a sync pass that happens to be mid-flight (file I/O uses
-            // atomic temp-then-rename, so an interrupted pass never leaves a half-written file visible
-            // to anything else; pending local changes simply sync on next startup, §24). No bounded
-            // final sync is added here — local autosave flush above is the only thing shutdown actually
-            // waits on, matching the spec's "do not risk shutdown hangs waiting on OneDrive."
-            try
-            {
-                await syncCoordinator.StopAsync().ConfigureAwait(true);
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Failed to stop the Personal Sync coordinator during shutdown; closing anyway.");
-            }
+            await StopPersonalSyncAsync(syncCoordinator, logger).ConfigureAwait(true);
 
             // Phase 19A: cancels any automatic official-data check in flight (cancelled operations never
             // overwrite last-known-good data or source state) — bounded, so a slow network can never hold
@@ -389,6 +373,44 @@ public partial class App : global::Avalonia.Application
 
             flushed = true;
             desktop.Shutdown();
+        }
+
+        // The updater is running and waits for the app to end; the edits were saved just before. The desktop lifetime asks nobody
+        // when it is told to shut down, so Personal Sync has to be stopped here. A window that is closing already ends the app itself.
+        async Task CloseForUpdateAsync()
+        {
+            if (flushRunning || flushed)
+            {
+                return;
+            }
+
+            flushRunning = true;
+            await StopPersonalSyncAsync(syncCoordinator, logger).ConfigureAwait(true);
+            if (!await FlushPendingAutosaveBeforeShutdownAsync(mainViewModel, logger).ConfigureAwait(true)) // something typed in the moment since
+            {
+                logger.LogWarning("Closing for the update with changes that could not be saved.");
+            }
+
+            flushed = true;
+            desktop.Shutdown();
+        }
+
+        return CloseForUpdateAsync;
+    }
+
+    /// <summary>
+    /// Phase 16F §23, bounded since Phase 43S2: ends every timer, cancels a running pass between two records and waits at most two seconds. The
+    /// second limit is for a file operation the system doesn't return from. Pending changes go out at the next start (§24); no final pass is added.
+    /// </summary>
+    internal static async Task StopPersonalSyncAsync(IPersonalSyncCoordinator syncCoordinator, ILogger logger)
+    {
+        try
+        {
+            await Task.WhenAny(Task.Run(syncCoordinator.StopAsync), Task.Delay(PersonalSyncCoordinator.ClosingLimit)).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to stop the Personal Sync coordinator during shutdown; closing anyway.");
         }
     }
 

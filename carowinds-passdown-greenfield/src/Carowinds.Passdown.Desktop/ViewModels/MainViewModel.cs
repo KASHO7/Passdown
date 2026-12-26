@@ -302,7 +302,26 @@ public partial class MainViewModel : ViewModelBase
             await Placement.FlushAsync().ConfigureAwait(true);
         }
 
-        return saved;
+        return saved && !Associate.EarlyRideTimeEditor.HoldsRefusedText && !Notes.HoldsRefusedText;
+    }
+
+    private object? _textWarnedAbout;
+
+    /// <summary>
+    /// Closing found text that could not be saved. The first time the window stays open and says so where the text is; false when exactly
+    /// this text has been warned about, so two closes in a row always end the app, and text refused later is never lost without a word.
+    /// </summary>
+    internal bool HoldCloseForUnsavedText()
+    {
+        var text = (Associate.EditorVersion, Associate.EarlyRideTimeEditor.RefusedText, Notes.RefusedText);
+        if (text.Equals(_textWarnedAbout))
+        {
+            return false;
+        }
+
+        _textWarnedAbout = text;
+        ShowCloseBlockedBySaveFailure();
+        return true;
     }
 
     public OperationsDashboardViewModel Dashboard { get; }
@@ -481,7 +500,16 @@ public partial class MainViewModel : ViewModelBase
     /// </summary>
     internal void ShowCloseBlockedBySaveFailure()
     {
-        if (CanLeaveOperationalNotesSection())
+        if (Notes.HoldsRefusedText)
+        {
+            SelectedSection = AppSection.OperationalNotes;
+            Notes.ShowCloseBlocked();
+            if (!Associate.IsSaveFailed && !Associate.EarlyRideTimeEditor.HoldsRefusedText)
+            {
+                return;
+            }
+        }
+        else if (CanLeaveOperationalNotesSection())
         {
             SelectedSection = AppSection.AssociatePassdown; // never abandons an in-progress note edit.
         }

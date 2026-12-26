@@ -129,6 +129,8 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
     [ObservableProperty]
     public partial string? ConflictActionMessage { get; set; }
 
+    private SyncConflictSummary? _openedConflict;
+
     public bool HasConflicts => ConflictCount > 0;
 
     public string ConflictStatusText => PersonalSyncConflictStatusPresentation.Format(ConflictCount);
@@ -330,6 +332,7 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
     {
         ArgumentNullException.ThrowIfNull(summary);
         ConflictActionMessage = null;
+        _openedConflict = summary;
 
         try
         {
@@ -437,6 +440,16 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         IsBusy = true;
         try
         {
+            // A decision is about the version on screen. A pass may have settled that conflict and found another one since.
+            var waiting = (await _conflictService.GetConflictsAsync().ConfigureAwait(true))
+                .FirstOrDefault(conflict => conflict.EntityType == selected.EntityType && conflict.EntityId == selected.EntityId);
+            if (waiting is not null && _openedConflict is { } opened && waiting.DetectedAtUtc != opened.DetectedAtUtc)
+            {
+                await OpenConflictAsync(waiting).ConfigureAwait(true);
+                ConflictActionMessage = "The other version changed while this was open. Nothing was decided. The current versions are shown now; please choose again.";
+                return;
+            }
+
             var result = await resolve(selected.EntityType, selected.EntityId, default).ConfigureAwait(true);
             if (result.Outcome is ConflictResolutionOutcome.Resolved or ConflictResolutionOutcome.NoConflictFound)
             {

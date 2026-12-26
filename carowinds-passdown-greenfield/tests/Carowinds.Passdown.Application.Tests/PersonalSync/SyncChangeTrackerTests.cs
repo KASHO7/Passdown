@@ -15,7 +15,7 @@ public class SyncChangeTrackerTests
         var repository = new InMemorySyncEntityStateRepository();
         var tracker = new SyncChangeTracker(repository, new FakeClock(Now));
 
-        await tracker.MarkLocalChangeAsync(SyncEntityType.AssociateDraft, "2026-09-09");
+        await tracker.MarkLocalChangeAsync(SyncEntityType.AssociateDraft, "2026-09-09", unitOfWork: null);
 
         var state = await repository.GetAsync(SyncEntityType.AssociateDraft, "2026-09-09");
         Assert.NotNull(state);
@@ -38,7 +38,7 @@ public class SyncChangeTrackerTests
             SyncedContentHash = "abc123",
         });
 
-        await tracker.MarkLocalChangeAsync(SyncEntityType.AssociateDraft, "2026-09-09");
+        await tracker.MarkLocalChangeAsync(SyncEntityType.AssociateDraft, "2026-09-09", unitOfWork: null);
 
         var state = await repository.GetAsync(SyncEntityType.AssociateDraft, "2026-09-09");
         Assert.Equal(4, state!.LocalRevision);
@@ -53,8 +53,8 @@ public class SyncChangeTrackerTests
         var tracker = new SyncChangeTracker(repository, new FakeClock(Now));
         const string sameId = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
 
-        await tracker.MarkLocalChangeAsync(SyncEntityType.OperationalNote, sameId);
-        await tracker.MarkLocalChangeAsync(SyncEntityType.OperationalNote, sameId);
+        await tracker.MarkLocalChangeAsync(SyncEntityType.OperationalNote, sameId, unitOfWork: null);
+        await tracker.MarkLocalChangeAsync(SyncEntityType.OperationalNote, sameId, unitOfWork: null);
 
         var noteState = await repository.GetAsync(SyncEntityType.OperationalNote, sameId);
         var draftState = await repository.GetAsync(SyncEntityType.AssociateDraft, sameId);
@@ -80,6 +80,12 @@ public class SyncChangeTrackerTests
         {
             _states[(state.EntityType, state.EntityId)] = state;
             return Task.CompletedTask;
+        }
+
+        public async Task CountLocalChangeAsync(SyncEntityType entityType, string entityId, DateTimeOffset now, IUnitOfWork? unitOfWork = null, CancellationToken cancellationToken = default)
+        {
+            var state = await GetAsync(entityType, entityId, cancellationToken);
+            await UpsertAsync(state is null ? SyncEntityState.CreateNew(entityType, entityId, now) : state with { LocalRevision = state.LocalRevision + 1, UpdatedAtUtc = now }, unitOfWork, cancellationToken);
         }
 
         public Task ClearAllAsync(CancellationToken cancellationToken = default)

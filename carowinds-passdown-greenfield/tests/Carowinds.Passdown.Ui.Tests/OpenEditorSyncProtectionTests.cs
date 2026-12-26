@@ -66,6 +66,7 @@ public sealed class OpenEditorSyncProtectionTests : IDisposable
 
     private Device CreateDevice(string name, Guid deviceId)
     {
+        Directory.CreateDirectory(SharedFolder);
         var clock = new FakeClock(Now);
         var db = new SqliteConnectionFactory(Path.Combine(_root, $"{name}.db"));
         new MigrationRunner(db,

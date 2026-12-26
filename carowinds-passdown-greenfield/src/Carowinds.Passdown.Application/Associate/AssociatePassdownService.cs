@@ -198,15 +198,13 @@ public sealed class AssociatePassdownService(
 
         var now = clock.UtcNow;
         var record = new AssociateDraft(operatingDate, AssociateDraftPayload.CurrentSchemaVersion, JsonSerializer.Serialize(draft), now);
-        await draftRepository.SaveAsync(record, cancellationToken: cancellationToken).ConfigureAwait(false);
-
-        // Phase 16C §7: SQLite save first, sync metadata second, never in the same transaction — a
-        // failure here must never roll back (or be rolled back by) the save that already succeeded.
-        if (syncChangeTracker is not null)
+        await using (var unitOfWork = unitOfWorkFactory is null ? null : await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false))
         {
-            await syncChangeTracker.MarkLocalChangeAsync(SyncEntityType.AssociateDraft, SyncEntityIdentity.ForDraft(operatingDate), cancellationToken).ConfigureAwait(false);
+            await draftRepository.SaveAsync(record, unitOfWork, cancellationToken).ConfigureAwait(false);
+            await CountAndCommitAsync(operatingDate, unitOfWork, cancellationToken).ConfigureAwait(false);
         }
 
+        syncChangeTracker?.RequestSync();
         dataChangeNotifier?.Publish(new DataChange(DataChangeKind.AssociateDraft, operatingDate));
         return new AssociateSaveStatus(AssociateSaveState.Saved, now);
     }
@@ -254,18 +252,28 @@ public sealed class AssociatePassdownService(
                 conflictDetected = true;
             }
 
-            await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await CountAndCommitAsync(operatingDate, unitOfWork, cancellationToken).ConfigureAwait(false);
         }
 
-        // Phase 16C §7: SQLite save first, sync metadata second — on the conflict path too.
-        if (syncChangeTracker is not null)
-        {
-            await syncChangeTracker.MarkLocalChangeAsync(SyncEntityType.AssociateDraft, SyncEntityIdentity.ForDraft(operatingDate), cancellationToken).ConfigureAwait(false);
-        }
+        syncChangeTracker?.RequestSync();
 
         // Phase 19A: committed — let local projections (the Dashboard) re-read it. Never a network trigger.
         dataChangeNotifier?.Publish(new DataChange(DataChangeKind.AssociateDraft, operatingDate));
         return new AssociateDraftSaveResult(new AssociateSaveStatus(AssociateSaveState.Saved, now), newHash, conflictDetected);
+    }
+
+    /// <summary>The draft and its count for Personal Sync are stored together or not at all (<see cref="ISyncChangeTracker"/>).</summary>
+    private async Task CountAndCommitAsync(DateOnly operatingDate, IUnitOfWork? unitOfWork, CancellationToken cancellationToken)
+    {
+        if (syncChangeTracker is not null)
+        {
+            await syncChangeTracker.MarkLocalChangeAsync(SyncEntityType.AssociateDraft, SyncEntityIdentity.ForDraft(operatingDate), unitOfWork, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (unitOfWork is not null)
+        {
+            await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     public async Task<AssociateStoredDraft?> ReadStoredDraftAsync(DateOnly operatingDate, CancellationToken cancellationToken = default) =>

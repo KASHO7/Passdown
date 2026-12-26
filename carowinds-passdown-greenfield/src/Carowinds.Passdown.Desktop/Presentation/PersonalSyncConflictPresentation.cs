@@ -44,6 +44,11 @@ public sealed record ConflictDetailPresentation(
         _ => "This item was changed on another device at the same time it was changed here.",
     };
 
+    /// <summary>What each button does, above all to text that isn't part of the choice because it could not be saved.</summary>
+    public string ChoiceExplanation => (IsLocalDeletion ? "Keep This Device keeps it deleted and tells your other devices. " : "Keep This Device keeps the version saved on this computer and sends it to your other devices. ")
+        + (IsRemoteDeletion ? "Accept Deletion removes it on this computer too. " : "Use Other Device replaces the version saved on this computer. ")
+        + "Text that is not saved yet stays in its editor and is not part of either version.";
+
     public static ConflictDetailPresentation ForDraft(SyncConflictSummary summary, DraftConflictDetail detail) => new(
         SyncEntityType.AssociateDraft,
         summary.EntityId,
@@ -95,5 +100,5 @@ public sealed record ConflictDetailPresentation(
         $"Changed on another device on {EasternTimestampFormat.DateAndTime(remoteModifiedUtc)}.";
 
     private static string? BuildNewerActivityNote(bool hasNewerRemoteActivity) =>
-        hasNewerRemoteActivity ? "The other device has changed this again since this conflict was detected. Resolve this conflict first; the newer change will be picked up on a later sync." : null;
+        hasNewerRemoteActivity ? "The other device has changed this again since. If you use its version, the newer change follows with the next sync. If you keep this device's version, the other device is asked which of the two to keep." : null;
 }

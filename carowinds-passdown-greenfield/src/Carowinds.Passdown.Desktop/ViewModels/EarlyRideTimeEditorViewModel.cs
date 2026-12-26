@@ -1,4 +1,5 @@
 using Carowinds.Passdown.Application.Ert;
+using Carowinds.Passdown.Application.PersonalSync;
 using Carowinds.Passdown.Domain;
 using Carowinds.Passdown.Domain.Ert;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -46,6 +47,8 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
     private string? _monthlyErtBaseHash;
     private string? _overrideBaseHash;
     private ErtEditorFields? _ertEditorLoadedFields;
+    private bool _monthlySaveFailed;
+    private bool _overrideSaveFailed;
 
     /// <summary>The panel's editable values, captured when it was (re)loaded — a panel whose current values still equal these is "clean" and may be reloaded after a sync change.</summary>
     private sealed record ErtEditorFields(bool MonthlyNoErt, string? MonthlyRides, string? MonthlyNote, bool UseOverride, bool OverrideNoErt, string? OverrideRides, string? OverrideReason);
@@ -132,6 +135,12 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
     internal bool IsDirty =>
         IsErtEditorOpen && _ertEditorLoadedFields is { } loaded && loaded != CurrentErtEditorFields();
 
+    /// <summary>True while the open panel holds values whose last save failed: changing the date or closing the app must not drop them silently.</summary>
+    internal bool HoldsRefusedText => IsDirty && (_monthlySaveFailed || _overrideSaveFailed);
+
+    /// <summary>What <see cref="HoldsRefusedText"/> is about, to tell one refused text from another.</summary>
+    internal object? RefusedText => HoldsRefusedText ? (TargetDate, CurrentErtEditorFields()) : null;
+
     /// <summary>
     /// Every workspace replacement closes the panel and clears its save errors (the effective-ERT display reads the
     /// workspace; the panel re-fills itself on demand). The editable values are left as they are.
@@ -181,6 +190,7 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
         _monthlyErtBaseHash = IErtConfigurationService.ContentHashOf(existingMonthly);
         _overrideBaseHash = IErtConfigurationService.ContentHashOf(existingOverride);
         _ertEditorLoadedFields = CurrentErtEditorFields();
+        _monthlySaveFailed = _overrideSaveFailed = false;
         return true;
     }
 
@@ -224,8 +234,15 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger?.LogError(ex, "Failed to save monthly Early Ride Time for {Year}-{Month}.", date.Year, date.Month);
-            MonthlyErtSaveError = "Could not save. Try again.";
+            MonthlyErtSaveError = SaveErrorFor(ex, "Could not save. Try again.");
+            _monthlySaveFailed = true;
             return;
+        }
+
+        _monthlySaveFailed = false;
+        if (TargetDate is { } other && other != date && (other.Year, other.Month) == (date.Year, date.Month) && !IsDirty)
+        {
+            await LoadErtEditorFieldsAsync(other).ConfigureAwait(true); // opened for another day of this month before the save was stored.
         }
 
         await ShowSavedAsync(date, loaded => loaded with { MonthlyNoErt = saved.MonthlyNoErt, MonthlyRides = saved.MonthlyRides, MonthlyNote = saved.MonthlyNote }).ConfigureAwait(true);
@@ -257,9 +274,12 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger?.LogError(ex, "Failed to save Early Ride Time override for {OperatingDate}.", date);
-            OverrideSaveError = "Could not save. Try again.";
+            OverrideSaveError = SaveErrorFor(ex, "Could not save. Try again.");
+            _overrideSaveFailed = true;
             return;
         }
+
+        _overrideSaveFailed = false;
 
         if (HoldsValuesOf(date))
         {
@@ -291,9 +311,11 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger?.LogError(ex, "Failed to remove Early Ride Time override for {OperatingDate}.", date);
-            OverrideSaveError = "Could not remove. Try again.";
+            OverrideSaveError = SaveErrorFor(ex, "Could not remove. Try again.");
             return;
         }
+
+        _overrideSaveFailed = false;
 
         if (HoldsValuesOf(date))
         {
@@ -305,6 +327,8 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
 
         await ShowSavedAsync(date, loaded => loaded with { UseOverride = false, OverrideNoErt = false, OverrideRides = null, OverrideReason = null }).ConfigureAwait(true);
     }
+
+    private static string SaveErrorFor(Exception ex, string otherwise) => ex is UndecidedConflictException ? ex.Message : otherwise;
 
     /// <summary>Whether the panel still holds <paramref name="date"/>'s values; one opened for another date meanwhile is left alone.</summary>
     private bool HoldsValuesOf(DateOnly date) => TargetDate is null || TargetDate == date;

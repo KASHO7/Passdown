@@ -21,7 +21,7 @@ namespace Carowinds.Passdown.Infrastructure.Tests.PersonalSync;
 /// </summary>
 public sealed class Phase31BErtSyncTests : IDisposable
 {
-    private readonly string _sharedRoot = Path.Combine(Path.GetTempPath(), $"carowinds-31b-shared-{Guid.NewGuid():N}");
+    private readonly string _sharedRoot = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"carowinds-31b-shared-{Guid.NewGuid():N}")).FullName;
     private readonly string _dataRoot = Path.Combine(Path.GetTempPath(), $"carowinds-31b-devices-{Guid.NewGuid():N}");
     private static readonly Guid DeviceAId = Guid.Parse("aaaaaaaa-3131-0000-0000-00000000000a");
     private static readonly Guid DeviceBId = Guid.Parse("bbbbbbbb-3131-0000-0000-00000000000b");
