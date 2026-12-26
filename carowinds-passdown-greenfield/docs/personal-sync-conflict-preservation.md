@@ -63,7 +63,7 @@ sections; before, two versions that differed only there looked the same.
 
 ## 4. Tests
 
-- `ConflictPreservationTests` (42 cases): the audit's cases on the real services, with a database per simulated computer and a shared local folder. **On `a03a96f` 30 of them fail**; the 6 others guard behavior
+- `ConflictPreservationTests` (42 cases): the audit's cases on the real services, with a database per simulated computer and a shared local folder. **On `a03a96f` 35 of them fail**; the 7 others guard behavior
   that was already right.
 - `RefusedTextTests`: refused notes and ERT, date change, closing, deciding in Settings meanwhile, a changed conflict, a stuck pass. `Phase43S1LostEditTests` came with Part 1.
 - **Changed expectations, with reason.** Three cases of `OperationalNoteFailurePathTests` expected a note to be stored although its sync status could not be written. That was the defect. They are replaced by a test that
