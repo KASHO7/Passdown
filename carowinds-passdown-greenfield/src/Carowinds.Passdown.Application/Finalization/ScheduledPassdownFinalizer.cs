@@ -67,7 +67,7 @@ public sealed class ScheduledPassdownFinalizer(
         // After a lost database the originals may still be in the sync folder. Their dates stay open drafts; every other date goes on as always.
         if (eligibleDates.Count > 0 && syncSettings is not null && syncStates is not null)
         {
-            var settings = await HistoryRecovery.NoteLossAsync(syncSettings, syncStates, now, cancellationToken).ConfigureAwait(false);
+            var settings = await HistoryRecovery.NoteLossAsync(syncSettings, syncStates, now, isSync: false, cancellationToken).ConfigureAwait(false);
             var found = eligibleDates.Count;
             foreach (var date in eligibleDates.Where(date => HistoryRecovery.MayComeBack(settings, date)).ToList())
             {

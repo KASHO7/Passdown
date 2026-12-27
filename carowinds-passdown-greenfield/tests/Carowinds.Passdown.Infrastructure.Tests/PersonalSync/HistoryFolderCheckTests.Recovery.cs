@@ -212,6 +212,81 @@ public sealed partial class HistoryFolderCheckTests
         Assert.Null((await pc.Config.LoadAsync()).RecoverUntilUtc);
     }
 
+    /// <summary>
+    /// The finalization reads the database in the middle of a folder change and the settings only after that sync has ended. It may take that for a
+    /// loss, but a draft deleted under the other folder, whose file wasn't there in that sync, still doesn't return without a question.
+    /// </summary>
+    [Fact]
+    public async Task AFolderChangeTakenForALossByTheFinalization_BringsNothingDeletedBack()
+    {
+        var pc = await SentAsync(days: 1);
+        var (first, deleted) = (pc.Folder, Day.AddDays(1));
+        await UseAnotherFolderAsync(pc, deleted, isDeletedThere: true);
+        var file = SyncPathService.GetDraftFilePath(first, deleted);
+        File.Move(file, file + ".away");
+        Execute(pc.Database, "CREATE TRIGGER interrupted BEFORE INSERT ON sync_entity_state WHEN NEW.entity_type = 'FinalizedPassdown' BEGIN SELECT RAISE(ABORT, 'interrupted'); END;");
+        await ChooseAsync(pc, first);
+        await Assert.ThrowsAnyAsync<Exception>(() => pc.Sync.RunAsync());
+        Execute(pc.Database, "DROP TRIGGER interrupted;"); // the middle of the change: what was noted is cleared, and nothing is noted yet
+
+        var settings = At<ISyncConfigurationStore>.Wrap(pc.Config);
+        var syncs = 0;
+        ((At<ISyncConfigurationStore>)(object)settings).Before = method =>
+        {
+            if (method == nameof(ISyncConfigurationStore.LoadAsync) && syncs++ == 0)
+            {
+                Assert.Equal(PersonalSyncOutcome.Completed, Task.Run(() => pc.Sync.RunAsync()).GetAwaiter().GetResult().Outcome);
+            }
+        };
+        await FinalizeAsync(pc, settings);
+        Assert.NotNull((await pc.Config.LoadAsync()).RecoverUntilUtc); // the mistake did happen
+
+        File.Move(file + ".away", file);
+        Assert.Equal(1, (await pc.Sync.RunAsync()).ConflictCount);
+        Assert.Null(await DraftAsync(pc, deleted));
+        Assert.Null((await pc.Config.LoadAsync()).RecoverUntilUtc);
+    }
+
+    /// <summary>A real loss that the finalization notices before the sync does: the new database deleted nothing, so drafts return by themselves.</summary>
+    [Fact]
+    public async Task ALossNoticedByTheFinalization_LetsTheSyncTakeDraftsBackUnasked()
+    {
+        var pc = await SentAsync(days: 1);
+        var (first, sent) = (pc.Folder, Day.AddDays(1));
+        await UseAnotherFolderAsync(pc, sent, isDeletedThere: false);
+        await ChooseAsync(pc, first);
+        await SyncAsync(pc);
+        Assert.True((await pc.Config.LoadAsync()).OwnFilesMayBeDeleted);
+
+        var again = WithoutDatabase(pc);
+        await DraftsAsync(again, 0);
+        Assert.Empty(await FinalizeAsync(again));
+        Assert.NotNull((await again.Config.LoadAsync()).RecoverUntilUtc);
+
+        await again.Sync.RunAsync();
+        Assert.NotNull(await DraftAsync(again, sent));
+        Assert.False((await again.Config.LoadAsync()).OwnFilesMayBeDeleted);
+        Assert.Single(await again.Records.ListAsync());
+    }
+
+    private async Task UseAnotherFolderAsync(Computer pc, DateOnly draft, bool isDeletedThere)
+    {
+        await DraftsAsync(pc, 0, draft.DayNumber - Day.DayNumber);
+        await SyncAsync(pc);
+        await ChooseAsync(pc, Directory.CreateDirectory(Path.Combine(_root, "other")).FullName);
+        await SyncAsync(pc);
+        if (isDeletedThere)
+        {
+            await new SqliteAssociateDraftRepository(new SqliteConnectionFactory(pc.Database)).DeleteAsync(draft);
+        }
+    }
+
+    private static Task ChooseAsync(Computer pc, string folder) =>
+        pc.Config.UpdateAsync(settings => settings with { SyncRootPath = folder, LastKnownSyncRootPath = SyncConfiguration.AnotherFolder });
+
+    private static Task<AssociateDraft?> DraftAsync(Computer pc, DateOnly date) =>
+        new SqliteAssociateDraftRepository(new SqliteConnectionFactory(pc.Database)).GetAsync(date);
+
     /// <summary>Settings of RC.17 don't say when the sync last noted a record. A database that knows of none waits for one sync, not longer.</summary>
     [Fact]
     public async Task WithSettingsOfRc17_AnEmptyDatabaseWaitsForOneSync()
@@ -248,12 +323,12 @@ public sealed partial class HistoryFolderCheckTests
     }
 
     /// <summary>The real rules with the real database; only the text and PDF of a record are made up.</summary>
-    private static async Task<List<DateOnly>> FinalizeAsync(Computer pc)
+    private static async Task<List<DateOnly>> FinalizeAsync(Computer pc, ISyncConfigurationStore? settings = null)
     {
         var db = new SqliteConnectionFactory(pc.Database);
         var summary = await new ScheduledPassdownFinalizer(
             new SqliteAssociateDraftRepository(db), DispatchProxy.Create<IAssociatePassdownService, NoWorkspaces>(), pc.Records, new MadeUpRecords(pc.Records), pc.Clock,
-            NullLogger<ScheduledPassdownFinalizer>.Instance, pc.Config, new SqliteSyncEntityStateRepository(db)).FinalizeEligibleAsync();
+            NullLogger<ScheduledPassdownFinalizer>.Instance, settings ?? pc.Config, new SqliteSyncEntityStateRepository(db)).FinalizeEligibleAsync();
         return [.. summary.Finalized.Select(entry => entry.PassdownDate)];
     }
 

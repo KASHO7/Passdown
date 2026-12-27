@@ -138,7 +138,7 @@ public sealed class PersonalSyncService(
             using (await _gateToFolder.EnterAsync(root, cancellationToken).ConfigureAwait(false))
             {
                 SyncTempFileCleaner.CleanStaleTempFiles(root);
-                await HistoryRecovery.NoteLossAsync(configurationStore, stateRepository, now, cancellationToken).ConfigureAwait(false); // before anything is taken back or cleared
+                await HistoryRecovery.NoteLossAsync(configurationStore, stateRepository, now, isSync: true, cancellationToken).ConfigureAwait(false); // before anything is taken back or cleared
                 counters.OwnFilesMayBeDeleted = await ReconcileSyncSpaceAsync(snapshot.SyncSpaceId, root, deviceId, cancellationToken).ConfigureAwait(false);
                 await RepairConflictStatesAsync(now, cancellationToken).ConfigureAwait(false);
             }

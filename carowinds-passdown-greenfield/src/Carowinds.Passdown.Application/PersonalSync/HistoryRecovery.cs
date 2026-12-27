@@ -11,15 +11,25 @@ namespace Carowinds.Passdown.Application.PersonalSync;
 public static class HistoryRecovery
 {
     /// <summary>The settings, with <see cref="SyncConfiguration.RecoverUntilUtc"/> set and stored if a loss is noticed now.</summary>
+    /// <param name="isSync">
+    /// Only a sync ends <see cref="SyncConfiguration.OwnFilesMayBeDeleted"/>, whoever noticed the loss. The finalization can read the database in the
+    /// middle of a folder change and take that for one.
+    /// </param>
     public static async Task<SyncConfiguration> NoteLossAsync(
-        ISyncConfigurationStore settings, ISyncEntityStateRepository states, DateTimeOffset now, CancellationToken cancellationToken = default)
+        ISyncConfigurationStore settings, ISyncEntityStateRepository states, DateTimeOffset now, bool isSync, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
         // The database first: a sync that is just taking records back has noted the loss before the first of them.
         var here = await NewestStateAsync(states, cancellationToken).ConfigureAwait(false);
         var current = await settings.LoadAsync(cancellationToken).ConfigureAwait(false);
-        if (!current.PersonalSyncEnabled || current.LastKnownSyncSpaceId is null || Until(current) is not { } until || current.RecoverUntilUtc >= until)
+        if (!current.PersonalSyncEnabled || current.LastKnownSyncSpaceId is null || Until(current) is not { } until)
+        {
+            return current;
+        }
+
+        var isNewDatabase = isSync && here == DateTimeOffset.MinValue;
+        if (current.RecoverUntilUtc >= until && !(isNewDatabase && current.OwnFilesMayBeDeleted))
         {
             return current;
         }
@@ -27,7 +37,7 @@ public static class HistoryRecovery
         try
         {
             return await settings.UpdateAsync(
-                latest => latest with { RecoverUntilUtc = until, OwnFilesMayBeDeleted = latest.OwnFilesMayBeDeleted && here > DateTimeOffset.MinValue },
+                latest => latest with { RecoverUntilUtc = until, OwnFilesMayBeDeleted = latest.OwnFilesMayBeDeleted && !isNewDatabase },
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
