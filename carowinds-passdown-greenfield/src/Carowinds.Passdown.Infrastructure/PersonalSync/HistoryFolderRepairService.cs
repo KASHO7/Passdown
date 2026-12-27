@@ -67,7 +67,15 @@ public sealed class HistoryFolderRepairService(
                 }
 
                 var judged = await JudgeAsync(name, root, listing, check, known, cancellationToken).ConfigureAwait(false);
-                var needed = judged.ToKeep.Where(file => !toKeep.Contains(file.Sha256!) && !Has(file.Sha256!)).ToList();
+                var needed = new List<HistoryRepairFile>();
+                foreach (var file in judged.ToKeep.Where(file => !toKeep.Contains(file.Sha256!) && !Has(file.Sha256!)))
+                {
+                    if (!await IsSafeWithItsOwnerAsync(file, judged.Present[file.Name], known, isPreview: true, cancellationToken).ConfigureAwait(false))
+                    {
+                        needed.Add(file);
+                    }
+                }
+
                 if (needed.Sum(file => file.Size) > free)
                 {
                     items.Add(judged.Item with { Files = [], Reason = HistoryRepairReason.NoRoom });
@@ -159,7 +167,7 @@ public sealed class HistoryFolderRepairService(
         {
             Before?.Invoke($"keep {file.Name}");
             var bytes = judged.Present[file.Name];
-            if (await IsSafeWithItsOwnerAsync(file, bytes, known, cancellationToken).ConfigureAwait(false))
+            if (await IsSafeWithItsOwnerAsync(file, bytes, known, isPreview: false, cancellationToken).ConfigureAwait(false))
             {
                 continue;
             }
@@ -270,6 +278,12 @@ public sealed class HistoryFolderRepairService(
                 return No(HistoryRepairReason.OtherComputer, usable.DeviceId);
         }
 
+        // The record file may have gone since: what the check last read of it still says whose place this is.
+        if (record is null && check.Files.GetValueOrDefault(recordName)?.Record is { State: HistoryRecordFileState.Usable } before && (before.Identity != own || before.DeviceId != known.DeviceId))
+        {
+            return before.Identity != own ? No(HistoryRepairReason.OtherVersion) : No(HistoryRepairReason.OtherComputer, before.DeviceId);
+        }
+
         var files = new List<HistoryRepairFile>();
         var bytes = new Dictionary<string, byte[]>();
         if (present is null)
@@ -347,9 +361,9 @@ public sealed class HistoryFolderRepairService(
 
     /// <summary>
     /// True if checksum and size are those of a finalized record or version known here whose own PDF is stored and intact, or could be completed with
-    /// this one. A name, a date or a likeness never shows an owner; then the file is only kept as it is.
+    /// this one; a preview only finds out. A name, a date or a likeness never shows an owner; then the file is only kept as it is.
     /// </summary>
-    private async Task<bool> IsSafeWithItsOwnerAsync(HistoryRepairFile file, byte[] bytes, Known known, CancellationToken cancellationToken)
+    private async Task<bool> IsSafeWithItsOwnerAsync(HistoryRepairFile file, byte[] bytes, Known known, bool isPreview, CancellationToken cancellationToken)
     {
         if (HistoryFolderRules.IsRecord(file.Name))
         {
@@ -369,6 +383,11 @@ public sealed class HistoryFolderRepairService(
             var stored = await versions.GetAsync(version.VersionId, cancellationToken).ConfigureAwait(false);
             if (stored is not null && version.PdfState != FinalizedVersionPdfState.Kept)
             {
+                if (isPreview)
+                {
+                    return true;
+                }
+
                 await versions.KeepAsync(
                     new FinalizedVersionToKeep(version.Identity, stored.PayloadSchemaVersion, stored.PayloadJson, version.PublishedByDeviceId, clock.UtcNow, FinalizedVersionPdfState.Kept, bytes),
                     cancellationToken: cancellationToken).ConfigureAwait(false);

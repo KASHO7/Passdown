@@ -306,7 +306,7 @@ public sealed partial class HistoryFolderCheckTests
     [InlineData("full")]
     [InlineData("can't be written")]
     [InlineData("interrupted")]
-    [InlineData("version can't be completed")]
+    [InlineData("an error")]
     public async Task WithoutASafeCopy_NothingIsReplaced(string why)
     {
         var pc = await SentAsync(days: 1);
@@ -326,7 +326,7 @@ public sealed partial class HistoryFolderCheckTests
         {
             "full" => Repair(pc, limit: Unknown.Length + 3), // room for the PDF, not for both
             "interrupted" => Repair(pc, faults: new StopBeforeNaming()),
-            "version can't be completed" => Repair(pc, before: step => throw new SqliteException("disk full", 13)),
+            "an error" => Repair(pc, before: step => throw new SqliteException("disk full", 13)),
             _ => Repair(pc),
         };
         if (why == "full")
@@ -490,6 +490,106 @@ public sealed partial class HistoryFolderCheckTests
         .Select(path => $"{Path.GetRelativePath(pc.Folder, path)} {Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)))}").ToList();
 
     /// <summary>A valid record file with this record's number and another text.</summary>
+    /// <summary>What was in this place decides, also when only the check still knows it.</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task AnotherValidVersion_IsNotReplaced_AfterItsRecordFileWentAway(bool isOwnNumber, bool pdfStays)
+    {
+        var pc = await SentAsync(days: 1);
+        await CheckAsync(pc);
+        WriteOtherVersion(pc, isOwnNumber ? A : B);
+        await CheckAsync(pc);
+        await LaterAsync(pc);
+        var pdf = Pdf(pc, 0);
+        File.Delete(Json(pc, 0));
+        if (!pdfStays)
+        {
+            File.Delete(pdf);
+        }
+
+        await CheckAsync(pc);
+        await LaterAsync(pc);
+        var before = Contents(pc);
+
+        var plan = await Repair(pc).PreviewAsync(null);
+
+        Assert.Equal(HistoryRepairReason.OtherVersion, Assert.Single(plan.Items).Reason);
+        Assert.Empty(await Repair(pc).RepairAsync(plan));
+        Assert.Equal(before, Contents(pc));
+    }
+
+    [Fact]
+    public async Task APdfThatIsSafeWithItsOwner_NeedsNoRoom()
+    {
+        var pc = await SentAsync(days: 2);
+        await CheckAsync(pc);
+        File.WriteAllBytes(Pdf(pc, 0), File.ReadAllBytes(Pdf(pc, 1)));
+        await ConfirmAsync(pc);
+        var repair = Repair(pc, limit: new FileInfo(Pdf(pc, 0)).Length);
+        Directory.CreateDirectory(KeptFolder(pc));
+        File.WriteAllBytes(Path.Combine(KeptFolder(pc), "earlier.pdf"), [1, 2, 3]);
+
+        var result = Assert.Single(await repair.RepairAsync(await repair.PreviewAsync(null)));
+
+        Assert.Equal((HistoryRepairOutcome.Repaired, 0), (result.Outcome, result.KeptCount));
+    }
+
+    [Fact]
+    public async Task AVersionThatCannotBeCompleted_IsNoSafePlace()
+    {
+        var pc = await SentAsync(days: 1);
+        var other = Record(Text(4) with { OperationalNotes = ["from another computer"] }, 4);
+        await pc.Versions.KeepAsync(new FinalizedVersionToKeep(
+            FinalizedPassdownSyncPayload.FromDomain(other).ToIdentity(), FinalizedPassdownSyncPayload.CurrentSchemaVersion,
+            FinalizedPassdownSyncPayloadSerializer.Serialize(FinalizedPassdownSyncPayload.FromDomain(other)), B, pc.Clock.UtcNow, FinalizedVersionPdfState.Missing, null));
+        await CheckAsync(pc);
+        File.WriteAllBytes(Pdf(pc, 0), other.PdfBytes!);
+        await ConfirmAsync(pc);
+        var before = Contents(pc);
+        using (var connection = new SqliteConnection($"Data Source={pc.Database}"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = string.Concat(new[] { "INSERT", "UPDATE" }.Select(what => $"CREATE TRIGGER refuse_{what} BEFORE {what} ON finalized_passdown_versions BEGIN SELECT RAISE(ABORT, 'synthetic'); END;"));
+            command.ExecuteNonQuery();
+        }
+
+        var result = Assert.Single(await RepairAllAsync(pc));
+
+        Assert.Equal((HistoryRepairOutcome.Refused, HistoryRepairReason.CouldNotKeep), (result.Outcome, result.Reason!.Value));
+        Assert.Equal(before, Contents(pc));
+    }
+
+    /// <summary>A check asked for during the repair waits for it and then only shows the old result. The one after the repair must still look.</summary>
+    [Fact]
+    public async Task TheCheckAfterARepair_LooksAlsoWhenAnotherOneWaits()
+    {
+        var pc = await SentAsync(days: 1);
+        await CheckAsync(pc);
+        File.WriteAllText(Pdf(pc, 0), Unknown);
+        await ConfirmAsync(pc);
+        Task? during = null;
+        using var isWaiting = new ManualResetEventSlim();
+        pc.Service.Changed += (_, _) => isWaiting.Set();
+        var repair = Repair(pc, before: _ =>
+        {
+            if (during is null)
+            {
+                isWaiting.Reset();
+                during = pc.Service.CheckNowAsync();
+                Assert.True(isWaiting.Wait(TimeSpan.FromSeconds(20)));
+            }
+        });
+        Assert.Equal(HistoryRepairOutcome.Repaired, Assert.Single(await repair.RepairAsync(await repair.PreviewAsync(null))).Outcome);
+
+        await pc.Service.CheckAfterRepairAsync().WaitAsync(TimeSpan.FromSeconds(20));
+
+        await during!;
+        Assert.Equal(0, (await pc.Service.GetReportAsync()).ProblemDateCount);
+    }
+
     private static void WriteOtherVersion(Computer pc, Guid device)
     {
         SyncPathService.TryParseHistoryFileName(Path.GetFileNameWithoutExtension(Json(pc, 0)), out _, out var id);

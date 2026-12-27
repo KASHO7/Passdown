@@ -243,7 +243,7 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanCheckFolderAgain))]
     private Task CheckFolderAgainAsync() => _folderCheck!.CheckNowAsync();
 
-    private bool CanCheckFolderAgain() => FolderCheck?.CanCheck == true;
+    private bool CanCheckFolderAgain() => !IsSendingAgain && FolderCheck?.CanCheck == true;
 
     [RelayCommand]
     private Task ToggleAllFolderDatesAsync()

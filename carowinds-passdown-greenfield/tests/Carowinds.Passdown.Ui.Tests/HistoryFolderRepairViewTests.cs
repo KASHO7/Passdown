@@ -24,6 +24,12 @@ public sealed class HistoryFolderRepairViewTests
         var plan = Plan(Item(0, ("pdf", HistoryRepairAction.KeepThenReplace)), Item(1, ("pdf", HistoryRepairAction.Add), ("json", HistoryRepairAction.Add)), Refused(2, HistoryRepairReason.CloudOnly));
         var repair = new FakeHistoryFolderRepairService(plan);
         var (vm, check) = await SettingsAsync(repair);
+        var canCheckMeanwhile = true;
+        repair.Answer = item =>
+        {
+            canCheckMeanwhile &= vm.CheckFolderAgainCommand.CanExecute(null);
+            return new HistoryRepairResult(item, HistoryRepairOutcome.Repaired, null, item.Files.Select(file => file.Name).ToList(), 0);
+        };
 
         await vm.SendAllAgainCommand.ExecuteAsync(null);
 
@@ -42,7 +48,8 @@ public sealed class HistoryFolderRepairViewTests
 
         Assert.Equal(plan.Items, Assert.Single(repair.Confirmed).Items);
         Assert.Equal(("2 records sent again", null, "Close"), (vm.FolderRepair!.Title, vm.FolderRepair.ConfirmText, vm.FolderRepair.CloseText));
-        Assert.Equal(1, check.ManualChecks); // the folder is looked at again
+        Assert.Equal(1, check.ChecksAfterRepair); // the folder is looked at again
+        Assert.Equal((false, true), (canCheckMeanwhile, vm.CheckFolderAgainCommand.CanExecute(null)));
         Assert.StartsWith("1 file kept before being replaced, less than 0.1 of 50 MB.", vm.KeptFilesText, StringComparison.Ordinal);
     }
 
@@ -83,7 +90,7 @@ public sealed class HistoryFolderRepairViewTests
         var (vm, check) = await SettingsAsync(new FakeHistoryFolderRepairService(Plan(Item(0, ("pdf", HistoryRepairAction.Add)))) { Exception = new InvalidOperationException("Synthetic") });
         await vm.SendAllAgainCommand.ExecuteAsync(null);
         await vm.ConfirmSendAgainCommand.ExecuteAsync(null);
-        Assert.Equal(("Sending again ended early", 1, false), (vm.FolderRepair!.Title, check.ManualChecks, vm.IsSendingAgain));
+        Assert.Equal(("Sending again ended early", 1, false), (vm.FolderRepair!.Title, check.ChecksAfterRepair, vm.IsSendingAgain));
     }
 
     [Fact]

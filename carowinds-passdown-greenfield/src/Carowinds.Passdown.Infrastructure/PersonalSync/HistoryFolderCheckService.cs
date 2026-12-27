@@ -112,6 +112,8 @@ public sealed class HistoryFolderCheckService(
 
     public Task CheckNowAsync() => Running = Task.Run(() => CheckAsync(isManual: true, onlySecondLook: false));
 
+    public Task CheckAfterRepairAsync() => Running = Task.Run(() => CheckAsync(isManual: true, onlySecondLook: false, waitsForRunning: true));
+
     public void SyncStarting() => Interlocked.Increment(ref _runningSyncs);
 
     public void SyncEnded(PersonalSyncOutcome? outcome)
@@ -220,9 +222,16 @@ public sealed class HistoryFolderCheckService(
         }
     }
 
-    private async Task CheckAsync(bool isManual, bool onlySecondLook)
+    private async Task CheckAsync(bool isManual, bool onlySecondLook, bool waitsForRunning = false)
     {
-        if (!await _oneCheck.WaitAsync(0).ConfigureAwait(false))
+        try
+        {
+            if (!await _oneCheck.WaitAsync(waitsForRunning ? Timeout.Infinite : 0, _closing.Token).ConfigureAwait(false))
+            {
+                return;
+            }
+        }
+        catch (OperationCanceledException)
         {
             return;
         }

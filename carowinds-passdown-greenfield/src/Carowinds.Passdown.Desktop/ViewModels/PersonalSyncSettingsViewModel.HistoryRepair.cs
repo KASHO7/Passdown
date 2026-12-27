@@ -20,7 +20,7 @@ public partial class PersonalSyncSettingsViewModel
     public partial HistoryRepairPresentation? FolderRepair { get; set; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SendAllAgainCommand), nameof(SendDateAgainCommand), nameof(ConfirmSendAgainCommand), nameof(CloseSendAgainCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SendAllAgainCommand), nameof(SendDateAgainCommand), nameof(ConfirmSendAgainCommand), nameof(CloseSendAgainCommand), nameof(CheckFolderAgainCommand))]
     public partial bool IsSendingAgain { get; set; }
 
     /// <summary>Null while no file was ever kept.</summary>
@@ -84,7 +84,7 @@ public partial class PersonalSyncSettingsViewModel
         await RefreshKeptFilesAsync().ConfigureAwait(true);
         if (_folderCheck is not null)
         {
-            await _folderCheck.CheckNowAsync().ConfigureAwait(true); // only a look at the folder ends a counted problem
+            await _folderCheck.CheckAfterRepairAsync().ConfigureAwait(true); // only a look at the folder ends a counted problem
         }
     }
 

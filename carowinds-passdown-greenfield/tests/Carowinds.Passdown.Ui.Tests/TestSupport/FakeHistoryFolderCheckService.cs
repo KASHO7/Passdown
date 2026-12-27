@@ -29,6 +29,15 @@ internal sealed class FakeHistoryFolderCheckService(HistoryFolderReport report) 
 
     public Task<HistoryFolderReport> GetReportAsync(CancellationToken cancellationToken = default) => Task.FromResult(report);
 
+    public int ChecksAfterRepair { get; private set; }
+
+    public Task CheckAfterRepairAsync()
+    {
+        ChecksAfterRepair++;
+        Set(Next ?? report);
+        return Task.CompletedTask;
+    }
+
     public Task CheckNowAsync()
     {
         ManualChecks++;

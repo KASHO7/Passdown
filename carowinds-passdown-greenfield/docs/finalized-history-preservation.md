@@ -355,7 +355,7 @@ Only records of this computer with a counted problem that is still there, whose 
 | Empty file; PDF that is exactly the beginning of the original (compared byte by byte) | Replaced |
 | PDF whose checksum **and** size are those of a finalized record or version known here | Its owner's stored PDF is read and compared. If the version had none, it gets this one (`KeepAsync`). Then replaced |
 | Any other PDF, also if its owner's stored PDF is damaged; record file that can't be used | The bytes go into the local folder (14.4), then replaced |
-| Valid record that is another version, or another version of the same record known here | Never |
+| Valid record that is another version, also if its record file has gone since the check read it; another version of the same record known here | Never |
 | Record from another computer | Refused; the computer is named |
 | Only in OneDrive, can't be read, too large, newer format, changed since the check | Refused |
 | Sync off or paused, other folder or identity, no stored check, a check running | Nothing is offered |
@@ -364,7 +364,7 @@ When a record file is missing or unusable, its PDF is judged at the same time, b
 
 ### 14.3 One record
 
-`HistoryFolderRepairService` holds the lock of the check. Page and repair use the same judgement (`JudgeAsync`); if it differs from the confirmed one, nothing happens. For each record, in the turn of a transfer: list the folder and compare its identity; judge; make safe everything that must be kept; then for each file, PDF first, look at the folder and the file once more, write through `AtomicFileWriter`, read back and compare. The record file is built by the same code as in the sync. The sync state and History aren't touched; a sync afterwards sends nothing. A new check follows, and only that ends the counted problem.
+`HistoryFolderRepairService` holds the lock of the check. Page and repair use the same judgement (`JudgeAsync`); if it differs from the confirmed one, nothing happens. For each record, in the turn of a transfer: list the folder and compare its identity; judge; make safe everything that must be kept; then for each file, PDF first, look at the folder and the file once more, write through `AtomicFileWriter`, read back and compare. The record file is built by the same code as in the sync. The sync state and History aren't touched; a sync afterwards sends nothing. A new check follows, after any check that is still waiting, and only that ends the counted problem.
 
 Interrupted or failed at any step, the old content is still in the folder or was kept before, and the repair can be repeated. The report tells "not sent" (nothing written) from "not finished" (writing had begun).
 
@@ -386,3 +386,5 @@ Limit 50 MB, counted from the files, so there is no index to lose. The app never
 ### 14.6 Tests
 
 `HistoryFolderCheckTests` (part `Repair`): every row of 14.2, an outdated page, changes and interruptions at every step, no room, a damaged kept copy, a batch with partial success, and a sync afterwards that sends nothing. `HistoryFolderRepairViewTests`: page, confirmation, results and wording. `Phase15ERealWindowLayoutTests`: by keyboard at both window sizes. Pictures: `FR-…` in `tools/visual-fixtures`.
+
+The independent review of the first version (`f6d50cd`) found no way to lose a last copy, and four things that are corrected with tests: another valid version whose record file had gone could be replaced; the check after a repair was left out while another one waited; room was asked for although the PDF was safe with its owner; one test case didn't show what its name said.
