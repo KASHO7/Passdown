@@ -1729,19 +1729,7 @@ public sealed class PersonalSyncService(
             }
 
             var payload = FinalizedPassdownSyncPayload.FromDomain(record);
-            var envelope = new SyncEnvelope
-            {
-                SyncSchemaVersion = SyncEnvelopeSerializer.CurrentSyncSchemaVersion,
-                EntityType = SyncEntityType.FinalizedPassdown,
-                EntityId = entityId,
-                DeviceId = deviceId,
-                Revision = 1,
-                ModifiedUtc = record.FinalizedAtUtc,
-                IsDeleted = false,
-                PayloadSchemaVersion = FinalizedPassdownSyncPayload.CurrentSchemaVersion,
-                Payload = JsonSerializer.SerializeToElement(payload, FinalizedPassdownSyncPayloadSerializer.Options),
-                ContentHash = record.ContentHash,
-            };
+            var envelope = HistoryFileProtection.CreateEnvelope(record, payload, deviceId);
 
             var jsonPath = SyncPathService.GetHistoryJsonFilePath(root, record.PassdownDate, record.Id);
             var pdfPath = SyncPathService.GetHistoryPdfFilePath(root, record.PassdownDate, record.Id);

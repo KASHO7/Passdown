@@ -55,6 +55,10 @@ public static partial class AtomicFileWriter
     public static Task WriteBytesAsync(string path, byte[] content, CancellationToken cancellationToken = default) =>
         WriteAsync(path, content, faults: null, cancellationToken);
 
+    /// <summary>The same, but throws an <see cref="IOException"/> when the file exists by then.</summary>
+    public static Task WriteNewBytesAsync(string path, byte[] content, CancellationToken cancellationToken = default) =>
+        WriteAsync(path, content, faults: null, cancellationToken, overwrite: false);
+
     /// <summary>Synchronous variant for callers that are themselves synchronous (the device-id provider).</summary>
     public static void WriteText(string path, string content) =>
         WriteAsync(path, Utf8NoBom.GetBytes(content), faults: null, CancellationToken.None).GetAwaiter().GetResult();
@@ -74,7 +78,7 @@ public static partial class AtomicFileWriter
     [GeneratedRegex(@"^(?<final>[^\\/]+)\.tmp-[0-9a-f]{32}$", RegexOptions.CultureInvariant)]
     private static partial Regex TempFileNamePattern();
 
-    internal static async Task WriteAsync(string path, ReadOnlyMemory<byte> content, IAtomicWriteFaults? faults, CancellationToken cancellationToken, bool overwrite = true)
+    internal static async Task WriteAsync(string path, ReadOnlyMemory<byte> content, IAtomicWriteFaults? faults, CancellationToken cancellationToken, bool overwrite = true, bool readBack = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         cancellationToken.ThrowIfCancellationRequested();
@@ -110,6 +114,11 @@ public static partial class AtomicFileWriter
 
             faults?.At(AtomicWriteStage.BeforeReplace, tempPath);
             cancellationToken.ThrowIfCancellationRequested();
+            if (readBack && await File.ReadAllBytesAsync(tempPath, cancellationToken).ConfigureAwait(false) is var written && !content.Span.SequenceEqual(written))
+            {
+                throw new IOException("The file read back isn't the one that was written.");
+            }
+
             File.Move(tempPath, path, overwrite);
         }
         catch

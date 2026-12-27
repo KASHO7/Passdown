@@ -216,6 +216,9 @@ public interface IHistoryFolderCheckService
     /// <summary>"Check Again". Never throws; does nothing while a check runs.</summary>
     Task CheckNowAsync();
 
+    /// <summary>The same after files were sent again, but waits for a running check, which may have begun before that. Never throws.</summary>
+    Task CheckAfterRepairAsync();
+
     /// <summary>A sync begins; a running check waits.</summary>
     void SyncStarting();
 

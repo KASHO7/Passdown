@@ -419,6 +419,8 @@ public class PersonalSyncCoordinatorTests
 
         public Task CheckNowAsync() => Task.CompletedTask;
 
+        public Task CheckAfterRepairAsync() => Task.CompletedTask;
+
         public void SyncStarting() => Started++;
 
         public void SyncEnded(PersonalSyncOutcome? outcome)

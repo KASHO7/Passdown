@@ -153,4 +153,49 @@ public partial class Phase15ERealWindowLayoutTests
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         }
     }
+
+    /// <summary>Stage 3B: from "Send All Again…" over the page to the result, by keyboard, at both sizes. The first press can't send anything.</summary>
+    [Theory]
+    [InlineData(1280d, 860d)]
+    [InlineData(960d, 640d)]
+    public async Task SendAgain_IsReachedConfirmedAndClosedByKeyboard(double width, double height)
+    {
+        var check = new FakeHistoryFolderCheckService(FakeHistoryFolderCheckService.Report([.. Enumerable.Range(0, 3).Select(day => FakeHistoryFolderCheckService.Finding(day, HistoryFolderProblem.PdfUnknown))]));
+        var repair = new FakeHistoryFolderRepairService(FakeHistoryFolderRepairService.Plan(
+            FakeHistoryFolderRepairService.Item(0, ("pdf", HistoryRepairAction.KeepThenReplace)), FakeHistoryFolderRepairService.Refused(1, HistoryRepairReason.CloudOnly))) { Kept = new KeptHistoryFilesInfo("/kept", 3, 900_000, 50L * 1024 * 1024) };
+        var settings = new Desktop.ViewModels.PersonalSyncSettingsViewModel(new FakePersonalSyncSettingsService(), new FakeSyncFolderPicker(), new FakePersonalSyncConflictResolutionService(),
+            new FakePersonalSyncCoordinator(), uiDispatcher: new ImmediateUiDispatcher(), folderCheck: check, folderRepair: repair, folderLauncher: repair);
+        await settings.PendingLoad;
+        var window = RealizeInWindow(new PersonalSyncSettingsView { DataContext = settings }, width, height);
+        List<Button> Buttons() => window.GetVisualDescendants().OfType<Button>().Where(button => button.IsEffectivelyVisible).ToList();
+        Assert.Equal(3, Buttons().Count(button => (button.Content as string) == "Send Again…"));
+        AssertNoControlClipsHorizontally(window);
+
+        Press(Buttons().Single(button => (button.Content as string) == "Send All Again…"));
+        var close = Buttons().Single(button => button.Name == "CloseSendAgain");
+        Assert.True(close.IsFocused); // Enter pressed twice closes the page
+        Assert.InRange(Avalonia.VisualExtensions.TranslatePoint(close, default, window)!.Value.Y, 0, height);
+        AssertNoControlClipsHorizontally(window);
+        Assert.Empty(repair.Confirmed);
+
+        Press(Buttons().Single(button => (button.Content as string) == "Send 1 record"));
+        Assert.Single(repair.Confirmed);
+        Assert.Equal(("1 record sent again", true), (settings.FolderRepair!.Title, close.IsFocused));
+        AssertNoControlClipsHorizontally(window);
+        Press(close);
+        Assert.Null(settings.FolderRepair);
+        Assert.True(Buttons().Single(button => button.Name == "CheckFolderAgain").IsFocused);
+        Press(Buttons().Single(button => (button.Content as string) == "Show Kept Files"));
+        Assert.Single(repair.Opened);
+        window.Close();
+
+        void Press(Button button)
+        {
+            Assert.False(string.IsNullOrEmpty(AutomationProperties.GetName(button)));
+            Assert.True(button.Focus());
+            window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        }
+    }
 }

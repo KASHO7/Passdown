@@ -40,7 +40,13 @@ public partial class PersonalSyncSettingsView : UserControl
                 }
                 else
                 {
-                    this.FindControl<Control>(sectionName)?.BringIntoView();
+                    var target = this.FindControl<Control>(sectionName);
+                    if (target is Button button)
+                    {
+                        button.Focus(NavigationMethod.Tab); // the button used last has gone or is switched off
+                    }
+
+                    (target == CloseSendAgain ? SendAgainPanel : target)?.BringIntoView();
                 }
             },
             Avalonia.Threading.DispatcherPriority.Loaded);

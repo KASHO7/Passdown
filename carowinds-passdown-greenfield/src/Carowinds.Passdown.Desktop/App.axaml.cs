@@ -887,6 +887,10 @@ public partial class App : global::Avalonia.Application
         // Looks at the finalized files in the sync folder after a sync and only reads them (docs/finalized-history-preservation.md, Stage 3A).
         services.AddSingleton(_ => new HistoryFolderCheckStore(HistoryFolderCheckStore.DefaultPath));
         services.AddSingleton<IHistoryFolderCheckService, HistoryFolderCheckService>();
+        // Stage 3B: sends finalized records again when the user confirms it, after making safe what it replaces.
+        services.AddSingleton(_ => new KeptHistoryFiles(KeptHistoryFiles.DefaultPath));
+        services.AddSingleton<IHistoryFolderRepairService, HistoryFolderRepairService>();
+        services.AddSingleton<ILocalFolderLauncher, AvaloniaLocalFolderLauncher>();
         services.AddSingleton<IPersonalSyncCoordinator, PersonalSyncCoordinator>();
 
         // Phase 19A: automatic official-data refresh — one coordinator for the interactive app's lifetime

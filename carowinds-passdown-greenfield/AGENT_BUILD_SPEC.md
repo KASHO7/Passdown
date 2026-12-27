@@ -1129,6 +1129,15 @@ Finalized files in the sync folder (Stage 3A, owner decisions of 2026-12-26; not
 - Files that are only in OneDrive are not opened for this, not even by "Check Again". Starting values: one automatic check an hour, 50 MB per check, files read again after 90 days.
 - What the checks remember stays on this computer and holds no texts or PDFs. Losing it changes nothing else.
 
+Sending finalized records again (Stage 3B, owner approval of 2026-12-27; not in RC.17 or earlier):
+
+- For a counted problem the user can send the record of a date, or of all listed dates, again. First a page names every file as added, replaced or refused with its reason. Nothing happens before the confirmation, and never by itself.
+- Only records of this computer whose exact original text and PDF are here are sent. A record of another computer, a valid other version, and files that are only in OneDrive, can't be read, are too large, of a newer format or have changed are refused.
+- A file that may exist nowhere else is made safe on this computer before it is replaced. An owner is recognised only by checksum and size; a PDF without a proven owner is kept unchanged and never attached to a record. An empty file, or a PDF that is exactly the beginning of the original, needs no copy.
+- Folder, identity and files are looked at again after the confirmation. If anything differs from the page, that record isn't touched. What was written is read back.
+- The result names for every record whether it was sent, refused or not finished. Kept copies stay also when a repair fails.
+- The local folder for kept files holds at most 50 MB. The app never removes anything from it; without room the repair is refused. Settings explains the limit and opens the folder. The kept files must be part of the later backup of the operational data.
+
 ### 16.5 Local database protection
 
 The live SQLite database and its associated WAL or SHM files must never reside in a cloud-sync folder.
