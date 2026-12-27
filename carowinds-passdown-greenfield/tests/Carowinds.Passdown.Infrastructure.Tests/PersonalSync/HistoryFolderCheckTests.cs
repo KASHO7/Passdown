@@ -178,15 +178,17 @@ public sealed partial class HistoryFolderCheckTests : IDisposable
     public async Task OwnFilesWithoutTheirRecordHere_AreALineOfTheirOwn_NeverAProblem()
     {
         var pc = await SentAsync(days: 2);
-        var again = Start("a-again", A); // the same computer after its database was lost
-        await SyncAsync(again);
+        var again = WithoutDatabase(pc); // checked before the next sync takes them back
 
         await CheckAsync(again);
         var report = await LaterAsync(again);
 
         Assert.Equal((2, 0, 0), (report.DatesNotHereCount, report.ProblemDateCount, report.Findings.Count));
         Assert.Empty(await again.Records.ListAsync()); // nothing was taken back
-        Assert.Equal(0, (await CheckAsync(pc)).DatesNotHereCount);
+
+        await SyncAsync(again);
+        report = await LaterAsync(again);
+        Assert.Equal((0, 2, true), (report.DatesNotHereCount, report.RecoveredCount, report.IsComplete));
     }
 
     [Fact]
@@ -1070,10 +1072,10 @@ public sealed partial class HistoryFolderCheckTests : IDisposable
         var (clock, uptime, reader) = (new FakeClock(new DateTimeOffset(2026, 9, 10, 12, 0, 0, TimeSpan.Zero)), new long[] { 1_000_000 }, new ImitatedReader());
         var (ids, gate) = (new FixedDeviceId(device), new SyncTransferGate(config));
         var (records, versions, states) = (new SqliteFinalizedPassdownRepository(db), new SqliteFinalizedPassdownVersionRepository(db), new SqliteSyncEntityStateRepository(db));
+        var memoryFile = Path.Combine(_root, "local", $"{name}-check.json");
         var sync = new PersonalSyncService(
             new PersonalSyncSettingsService(config, new SyncFolderValidator(), new NoSuggestions(), ids, clock, transferGate: gate), config, ids, new SqliteAssociateDraftRepository(db), new SqliteOperationalNoteRepository(db),
-            records, states, new SqliteSyncConflictRepository(db), clock, new SqliteMonthlyErtRepository(db), new SqliteErtDateOverrideRepository(db), new SqliteUnitOfWorkFactory(db), transferGate: gate, finalizedVersionRepository: versions);
-        var memoryFile = Path.Combine(_root, "local", $"{name}-check.json");
+            records, states, new SqliteSyncConflictRepository(db), clock, new SqliteMonthlyErtRepository(db), new SqliteErtDateOverrideRepository(db), new SqliteUnitOfWorkFactory(db), transferGate: gate, finalizedVersionRepository: versions, folderCheckStore: new HistoryFolderCheckStore(memoryFile));
         var service = new HistoryFolderCheckService(config, gate, ids, records, versions, states, clock, new HistoryFolderCheckStore(memoryFile), null, reader, limits, () => uptime[0]);
         return new Computer(name, device, folder, database, memoryFile, config, gate, records, versions, sync, service, reader, limits, clock, uptime);
     }

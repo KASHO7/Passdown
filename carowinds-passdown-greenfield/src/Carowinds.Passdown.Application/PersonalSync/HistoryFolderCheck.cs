@@ -164,6 +164,15 @@ public sealed record HistoryFolderReport(HistoryFolderCheckState State)
     /// <summary>Usable files under this computer's own number whose record it doesn't have. The folder is fine then; never a problem of it.</summary>
     public int DatesNotHereCount { get; init; }
 
+    /// <summary>Records of this computer that came back from the folder after its database was lost or replaced by an older copy.</summary>
+    public int RecoveredCount { get; init; }
+
+    /// <summary>The loss was noticed, and no complete sync has taken anything back yet.</summary>
+    public bool IsRecoveryPending { get; init; }
+
+    /// <summary>Dates that aren't finalized automatically because their record may still come back (<see cref="HistoryRecovery"/>).</summary>
+    public IReadOnlyList<DateOnly> DatesHeld { get; init; } = [];
+
     /// <summary>Record files and PDFs whose names say neither date nor record. They aren't checked and not among <see cref="FileCount"/>.</summary>
     public IReadOnlyList<string> UnknownNames { get; init; } = [];
 

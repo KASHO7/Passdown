@@ -48,6 +48,10 @@ public static class PersonalSyncResultPresentation
                 {
                     summary += $" {historySynced} history item{(historySynced == 1 ? "" : "s")} synced.";
                 }
+                if (result.HistoryRecoveredCount > 0)
+                {
+                    summary += $" {result.HistoryRecoveredCount} finalized record{(result.HistoryRecoveredCount == 1 ? "" : "s")} of this computer taken back from the sync folder.";
+                }
                 // What this pass found in the folder: versions with other or the same content, reviewed or not, and PDFs that aren't the declared
                 // ones, also of this computer's own records. What waits for a review is counted from the database (Settings, "Finalized History").
                 if (result.HistoryConflictCount > 0)

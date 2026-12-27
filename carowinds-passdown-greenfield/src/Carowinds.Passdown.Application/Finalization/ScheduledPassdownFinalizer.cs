@@ -1,5 +1,6 @@
 using Carowinds.Passdown.Application.Associate;
 using Carowinds.Passdown.Application.Persistence;
+using Carowinds.Passdown.Application.PersonalSync;
 using Carowinds.Passdown.Application.Time;
 using Microsoft.Extensions.Logging;
 
@@ -10,7 +11,7 @@ public sealed record ScheduledFinalizationEntry(DateOnly PassdownDate, Finalizat
 
 /// <summary>
 /// Result of one <see cref="IScheduledPassdownFinalizer.FinalizeEligibleAsync"/> call (spec Phase 9B
-/// Part R). <see cref="EligibleCount"/> is every saved draft date whose cutoff has passed;
+/// Part R). <see cref="EligibleCount"/> is every saved draft date whose cutoff has passed, without those whose record may still come back (<see cref="PersonalSync.HistoryRecovery"/>);
 /// <see cref="FinalizedCount"/> + <see cref="AlreadyFinalizedCount"/> always sum to it — every
 /// eligible date is either newly finalized this run or was already finalized by an earlier run.
 /// </summary>
@@ -45,7 +46,9 @@ public sealed class ScheduledPassdownFinalizer(
     IFinalizedPassdownRepository finalizedPassdownRepository,
     IFinalizedPassdownFinalizationService finalizationService,
     IClock clock,
-    ILogger<ScheduledPassdownFinalizer> logger) : IScheduledPassdownFinalizer
+    ILogger<ScheduledPassdownFinalizer> logger,
+    ISyncConfigurationStore? syncSettings = null,
+    ISyncEntityStateRepository? syncStates = null) : IScheduledPassdownFinalizer
 {
     public async Task<ScheduledFinalizationSummary> FinalizeEligibleAsync(CancellationToken cancellationToken = default)
     {
@@ -60,6 +63,25 @@ public sealed class ScheduledPassdownFinalizer(
             .Where(date => FinalizationEligibility.EligibleForFinalizationAt(date) <= now)
             .OrderBy(date => date) // chronological: oldest eligible date first (Part F).
             .ToList();
+
+        // After a lost database the originals may still be in the sync folder. Their dates stay open drafts; every other date goes on as always.
+        if (eligibleDates.Count > 0 && syncSettings is not null && syncStates is not null)
+        {
+            var settings = await HistoryRecovery.NoteLossAsync(syncSettings, syncStates, now, isSync: false, cancellationToken).ConfigureAwait(false);
+            var found = eligibleDates.Count;
+            foreach (var date in eligibleDates.Where(date => HistoryRecovery.MayComeBack(settings, date)).ToList())
+            {
+                if (!await finalizedPassdownRepository.ExistsForDateAsync(date, cancellationToken).ConfigureAwait(false))
+                {
+                    eligibleDates.Remove(date);
+                }
+            }
+
+            if (eligibleDates.Count < found)
+            {
+                logger.LogWarning("{Count} past date(s) not finalized: their finalized records may still come back from the sync folder.", found - eligibleDates.Count);
+            }
+        }
 
         var finalized = new List<ScheduledFinalizationEntry>();
         var alreadyFinalizedCount = 0;

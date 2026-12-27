@@ -284,7 +284,7 @@ public partial class PassdownHistoryViewModel : ViewModelBase
 
     public bool ShowVersions => Versions.Any(version => !version.IsRecordInHistory);
 
-    public string VersionsTitle => Versions.Count == 1 ? "Version from another computer" : $"Versions of this date · {Versions.Count}";
+    public string VersionsTitle => Versions.Count == 1 ? Versions[0].Review is { IsFromThisComputer: true } ? "Earlier version from this computer" : "Version from another computer" : $"Versions of this date · {Versions.Count}";
 
     /// <summary>What is known of the shown version's PDF. A stored PDF that turns out not to be the declared one when it is read is not "available".</summary>
     public string? PdfStatusText => SelectedVersion is { IsRecordInHistory: false, HasPdf: true } && SelectedDetail is { Summary.HasFrozenPdf: false } && !IsLoadingDetail

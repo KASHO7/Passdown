@@ -10,10 +10,10 @@ namespace Carowinds.Passdown.Application.PersonalSync;
 /// </summary>
 public enum FinalizedPassdownSyncDecision
 {
-    /// <summary>Self-authored (this device's own <see cref="SyncEnvelope.DeviceId"/>) — nothing to do.</summary>
+    /// <summary>Sent by this device, which has the record — nothing to do.</summary>
     Ignored,
 
-    /// <summary>No local record exists with this id, and no local record exists at all for this operating date — a fresh second device's normal case. Import it as-is, preserving its identity exactly.</summary>
+    /// <summary>No local record exists with this id, and no local record exists at all for this operating date — a fresh second device's normal case, or this one's after it lost its database. Import it as-is, preserving its identity exactly.</summary>
     RemoteOnlyImport,
 
     /// <summary>A local record with this exact id already exists and its <see cref="Persistence.FinalizedPassdown.ContentHash"/> matches the remote's — the same record, seen again. Deduplicate; never rewrite the local PDF.</summary>
@@ -61,7 +61,7 @@ public static class FinalizedPassdownSyncReconciliation
         string? localContentHashForSameId,
         bool localRecordExistsForSameDate)
     {
-        if (envelopeDeviceId == localDeviceId)
+        if (envelopeDeviceId == localDeviceId && localContentHashForSameId is not null)
         {
             // Our own previously exported file, read back during this pass's scan — never a remote change.
             return FinalizedPassdownSyncDecision.Ignored;

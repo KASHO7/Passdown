@@ -3,10 +3,10 @@ namespace Carowinds.Passdown.Application.PersonalSync;
 /// <summary>What a sync pass should do with one incoming remote envelope, given local state (Phase 16C §10-13, Phase 16D §11-§18). Never a "silently pick a winner" outcome.</summary>
 public enum SyncImportDecision
 {
-    /// <summary>Self-authored (this device's own <see cref="SyncEnvelope.DeviceId"/>) or an already-incorporated remote revision — nothing to do.</summary>
+    /// <summary>Sent by this device, as far as its database knows (<see cref="SyncVersions.IsUnknownOwnVersion"/>), or an already-incorporated remote revision — nothing to do.</summary>
     Ignored,
 
-    /// <summary>No local entity exists at all — a fresh second device's normal case. Import it as-is, preserving its identity exactly.</summary>
+    /// <summary>No local entity exists at all — a fresh second device's normal case, or this one's after it lost its database. Import it as-is, preserving its identity exactly.</summary>
     RemoteOnlyImport,
 
     /// <summary>Local content already matches the remote content byte-for-byte after canonicalization — nothing to apply, just record that both sides agree.</summary>
@@ -67,7 +67,7 @@ public static class SyncReconciliation
     {
         ArgumentNullException.ThrowIfNull(envelope);
 
-        if (envelope.DeviceId == localDeviceId)
+        if (envelope.DeviceId == localDeviceId && !SyncVersions.IsUnknownOwnVersion(envelope, localDeviceId, state))
         {
             // Our own previously exported file, read back during this pass's scan — never a remote change.
             return SyncImportDecision.Ignored;
@@ -155,6 +155,11 @@ public static class SyncReconciliation
 
         // An open conflict waits for its decision: a further file is only noted (§10), never applied underneath it.
         bool MayReplaceHeldVersion() =>
-            state!.ConflictState == SyncConflictState.None && SyncVersions.IncludesHeldVersion(envelope, localDeviceId, state);
+            state!.ConflictState == SyncConflictState.None && SyncVersions.IncludesHeldVersion(envelope, localDeviceId, state) && !HasAUsedNumber();
+
+        // This computer's own file, made from the version held here, with a number counted here since: something was saved here too, even if it was
+        // undone, so the user is asked. (A file rejected in a decision has its number noted and doesn't come here.)
+        bool HasAUsedNumber() =>
+            envelope.DeviceId == localDeviceId && state!.LastRemoteDeviceId != localDeviceId && state.SyncedRevision == 0 && envelope.Revision <= state.LocalRevision;
     }
 }

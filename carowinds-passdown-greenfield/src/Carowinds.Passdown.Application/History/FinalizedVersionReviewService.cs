@@ -23,6 +23,9 @@ public sealed record FinalizedVersionReview(FinalizedVersionReviewRow Row, Final
         return new FinalizedVersionReview(row, row.RecordNumberUsedOn is null ? difference : difference with { Relation = FinalizedVersionRelation.Different });
     }
 
+    /// <summary>Sent by this computer itself, before its database was lost or replaced by an older copy.</summary>
+    public bool IsFromThisComputer { get; init; }
+
     public long VersionId => Row.Summary.VersionId;
 
     public DateOnly PassdownDate => Row.Summary.Identity.PassdownDate;
@@ -63,7 +66,7 @@ public interface IFinalizedVersionReviewService
 }
 
 /// <inheritdoc cref="IFinalizedVersionReviewService"/>
-public sealed class FinalizedVersionReviewService(IFinalizedVersionReviewRepository reviews, IFinalizedPassdownVersionRepository versions, IClock clock) : IFinalizedVersionReviewService
+public sealed class FinalizedVersionReviewService(IFinalizedVersionReviewRepository reviews, IFinalizedPassdownVersionRepository versions, IClock clock, IDeviceIdProvider? deviceIdProvider = null) : IFinalizedVersionReviewService
 {
     // Neither text ever changes, so a comparison holds as long as the date has the same record. Only the calculation under the lock uses it.
     private readonly Dictionary<(long VersionId, Guid PrimaryId, string PrimaryHash), FinalizedVersionDifference> _compared = [];
@@ -90,8 +93,12 @@ public sealed class FinalizedVersionReviewService(IFinalizedVersionReviewReposit
                 }
             }
 
+            var thisComputer = deviceIdProvider?.GetOrCreateDeviceId();
             return new FinalizedVersionOverview(rows.ConvertAll(row => FinalizedVersionReview.Of(
-                row, Key(row) is { } key ? _compared.GetValueOrDefault(key, NotCompared) : null)));
+                row, Key(row) is { } key ? _compared.GetValueOrDefault(key, NotCompared) : null) with
+                {
+                    IsFromThisComputer = thisComputer is not null && row.Summary.PublishedByDeviceId == thisComputer,
+                }));
         }
         finally
         {

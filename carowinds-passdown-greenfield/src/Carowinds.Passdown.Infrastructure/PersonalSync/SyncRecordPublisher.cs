@@ -41,7 +41,7 @@ internal static class SyncRecordPublisher
                 return (SyncPublishOutcome.HeldBack, envelope);
             }
 
-            alreadySeen = replaced.Includes?.GetValueOrDefault(envelope.DeviceId) ?? 0;
+            alreadySeen = Math.Max(replaced.Includes?.GetValueOrDefault(envelope.DeviceId) ?? 0, replaced.DeviceId == envelope.DeviceId ? replaced.Revision : 0);
             replaced = null;
         }
 

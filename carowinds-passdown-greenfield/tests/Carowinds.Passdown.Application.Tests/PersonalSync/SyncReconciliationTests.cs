@@ -85,10 +85,44 @@ public class SyncReconciliationTests
     {
         var envelope = Envelope(LocalDeviceId, revision: 5);
 
-        var decision = SyncReconciliation.Decide(LocalDeviceId, envelope, localEntityExists: true, "hashA", state: null, remoteContentHash: "hashB");
+        var decision = SyncReconciliation.Decide(LocalDeviceId, envelope, localEntityExists: true, "hashA", Sent(5), remoteContentHash: "hashB");
 
         Assert.Equal(SyncImportDecision.Ignored, decision);
     }
+
+    /// <summary>The database was lost or replaced by an older copy: the own file is as unknown as another computer's.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(4)]
+    public void Decide_SelfAuthoredButUnknownToTheDatabase_IsNeverIgnored(int? sent)
+    {
+        var state = sent is { } revision ? Sent(revision) : null;
+
+        Assert.Equal(SyncImportDecision.Conflict, SyncReconciliation.Decide(LocalDeviceId, Envelope(LocalDeviceId, revision: 5), true, "edited", state, "sent before"));
+        Assert.Equal(SyncImportDecision.Converged, SyncReconciliation.Decide(LocalDeviceId, Envelope(LocalDeviceId, revision: 5), true, "same", state, "same"));
+        Assert.Equal(SyncImportDecision.RemoteDeletionConflict, SyncReconciliation.Decide(LocalDeviceId, Envelope(LocalDeviceId, revision: 5, isDeleted: true), true, "edited", state, ""));
+        Assert.Equal(
+            state is null ? SyncImportDecision.RemoteOnlyImport : SyncImportDecision.LocalDeletionConflict,
+            SyncReconciliation.Decide(LocalDeviceId, Envelope(LocalDeviceId, revision: 5), false, null, state, "sent before"));
+    }
+
+    /// <summary>A number counted here since means that something was saved here too, even if the text is the held one again.</summary>
+    [Fact]
+    public void Decide_SelfAuthoredWhileAnotherVersionIsHeld()
+    {
+        var held = SyncVersions.Received(null, SyncEntityType.AssociateDraft, "2026-09-09", RemoteDeviceId, 3, "held", DateTimeOffset.UnixEpoch) with { LocalRevision = 9 };
+        var madeFromIt = Envelope(LocalDeviceId, revision: 5) with { Includes = new Dictionary<Guid, int> { [RemoteDeviceId] = 3, [LocalDeviceId] = 5 } };
+
+        Assert.Equal(SyncImportDecision.Conflict, SyncReconciliation.Decide(LocalDeviceId, madeFromIt, true, "held", held, "sent"));
+        Assert.Equal(SyncImportDecision.Conflict, SyncReconciliation.Decide(LocalDeviceId, madeFromIt, true, "edited", held, "sent"));
+        Assert.Equal(SyncImportDecision.SafeRemoteUpdate, SyncReconciliation.Decide(LocalDeviceId, madeFromIt with { Revision = 10 }, true, "held", held, "sent"));
+        Assert.Equal(SyncImportDecision.Ignored, SyncReconciliation.Decide(LocalDeviceId, Envelope(LocalDeviceId, revision: 2), true, "edited", held, "older")); // the folder went back
+    }
+
+    private static SyncEntityState Sent(int revision) => SyncEntityState.CreateNew(SyncEntityType.AssociateDraft, "2026-09-09", DateTimeOffset.UnixEpoch) with
+    {
+        LocalRevision = 20, SyncedRevision = revision, SyncedContentHash = "shared",
+    };
 
     [Fact]
     public void Decide_NoLocalEntity_IsRemoteOnlyImport()
@@ -322,7 +356,7 @@ public class SyncReconciliationTests
     {
         var envelope = Envelope(LocalDeviceId, revision: 3, isDeleted: true);
 
-        var decision = SyncReconciliation.Decide(LocalDeviceId, envelope, localEntityExists: true, "hash", state: null, remoteContentHash: "");
+        var decision = SyncReconciliation.Decide(LocalDeviceId, envelope, localEntityExists: true, "hash", Sent(3), remoteContentHash: "");
 
         Assert.Equal(SyncImportDecision.Ignored, decision);
     }

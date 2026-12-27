@@ -69,7 +69,7 @@ public sealed record HistoryFolderCheckPresentation(string Text, bool NeedsAtten
                         HistoryFolderCheckState.Failed => "Nothing is known about these files yet. This is tried again.",
                         _ => "This happens after the next sync.",
                     },
-                    SetUpAnew(report), Memory(report)),
+                    Recovery(report), SetUpAnew(report), Memory(report)),
             };
         }
 
@@ -84,7 +84,7 @@ public sealed record HistoryFolderCheckPresentation(string Text, bool NeedsAtten
                         + (report.ProblemDateCount > 0 ? $"{Problems(report)}." : $"no problems counted, {Coverage(report)}."),
                     Waiting(report), report.UnavailableDateCount > 0 ? $"{Dates(report.UnavailableDateCount)} couldn't be checked then." : null,
                     report.State == HistoryFolderCheckState.Failed ? "This is tried again." : "Is OneDrive running and signed in? The check goes on by itself when the folder is back.",
-                    SetUpAnew(report), Memory(report)),
+                    Recovery(report), SetUpAnew(report), Memory(report)),
                 ExplanationText = report.ProblemDateCount == 0 ? null : Explanation,
             }.WithList(report, now, showAll, page, first: DatesShown);
         }
@@ -110,12 +110,24 @@ public sealed record HistoryFolderCheckPresentation(string Text, bool NeedsAtten
                 report.NewerVersionCount > 0 ? $"{Files(report.NewerVersionCount, "needs", "need")} a newer version of the app." : null,
                 report.DatesNeverSeenCount > 0 ? $"{Dates(report.DatesNeverSeenCount)}: recorded as synced, but no check has seen the files in this folder. Whether they ever were in it can't be told, so they are listed and not counted." : null,
                 report.UnknownNames.Count > 0 ? $"{Files(report.UnknownNames.Count, "has", "have")} a name that says neither date nor record, and {(report.UnknownNames.Count == 1 ? "isn't" : "aren't")} checked." : null,
-                report.DatesNotHereCount > 0 ? $"{Dates(report.DatesNotHereCount)} {(report.DatesNotHereCount == 1 ? "is" : "are")} in the folder but not on this computer, although this computer sent them. Nothing is taken back by itself." : null,
-                SetUpAnew(report), Memory(report)),
+                report.DatesNotHereCount > 0 ? $"{Dates(report.DatesNotHereCount)} {(report.DatesNotHereCount == 1 ? "is" : "are")} in the folder but not on this computer, although this computer sent them. The next sync takes them back." : null,
+                Recovery(report), SetUpAnew(report), Memory(report)),
             ExplanationText = problems == 0 ? null
                 : (areMostMissing ? "OneDrive may not have finished, or files were moved or deleted; the app can't tell which. " : null)
                     + Explanation,
         }.WithList(report, now, showAll, page, first: areMostMissing ? 0 : DatesShown);
+    }
+
+    /// <summary>Only what is known. Whether everything came back can't be told: what never reached the folder left no trace there.</summary>
+    private static string? Recovery(HistoryFolderReport report)
+    {
+        var held = report.DatesHeld;
+        var text = Join(
+            report.IsRecoveryPending ? "Finalized records that this computer sent may be missing here. The next complete sync takes back what is in the folder. Until then, past dates that may be among them aren't finalized automatically." : null,
+            report.RecoveredCount > 0 ? $"{Dates(report.RecoveredCount)} {(report.RecoveredCount == 1 ? "was" : "were")} taken back from the folder after this computer's data was lost or replaced by an older copy. Records that had never reached the folder can't be." : null,
+            held.Count > 0 ? $"{Dates(held.Count)} had files in the folder whose record couldn't be taken back yet, and {(held.Count == 1 ? "isn't" : "aren't")} finalized again automatically: "
+                + string.Join(", ", held.Take(DatesShown).Select(date => date.ToString("MMMM d, yyyy", PresentationCulture.UnitedStates))) + (held.Count > DatesShown ? $" and {held.Count - DatesShown} more." : ".") : null);
+        return text.Length == 0 ? null : text;
     }
 
     private const string Explanation = "This is about the copies in the sync folder. Nothing in History was changed, and nothing is repaired automatically.";
