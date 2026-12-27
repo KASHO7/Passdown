@@ -67,6 +67,10 @@ switch (args[0])
     case "folder-check":
         InitializeHeadlessSkia();
         return HistoryFolderCheckBenchmark.Run(RequireScratch(args), args.Length > 2 ? args[2] : "season");
+    case "folder-check-processes":
+        return HistoryFolderProcessCheck.Run(RequireScratch(args));
+    case HistoryFolderProcessCheck.ChildCommand:
+        return await HistoryFolderProcessCheck.RunChildAsync(args[1], int.Parse(args[2], CultureInfo.InvariantCulture), int.Parse(args[3], CultureInfo.InvariantCulture));
     case "all":
         var scratch = RequireScratch(args);
         var status = PdfStartupBenchmark.RunSuite(7);

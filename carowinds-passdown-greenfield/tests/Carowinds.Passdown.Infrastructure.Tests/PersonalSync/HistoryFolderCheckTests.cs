@@ -19,7 +19,7 @@ namespace Carowinds.Passdown.Infrastructure.Tests.PersonalSync;
 /// Stage 3A (docs/finalized-history-preservation.md): the check of the finalized files in the sync folder, with real syncs, databases and
 /// folders and made-up records. Every test ends by proving that no check changed anything in the folder.
 /// </summary>
-public sealed class HistoryFolderCheckTests : IDisposable
+public sealed partial class HistoryFolderCheckTests : IDisposable
 {
     private static readonly DateOnly Day = new(2026, 9, 9);
     private static readonly Guid A = Guid.Parse("aaaaaaaa-0000-4000-8000-000000000001");
@@ -152,8 +152,9 @@ public sealed class HistoryFolderCheckTests : IDisposable
 
         Assert.Equal((HistoryFolderProblem.PdfWithoutRecord, HistoryFolderFindingStatus.Confirmed, Day.AddDays(7), true), (finding.Problem, finding.Status, finding.Date, finding.IsOwnerChecked));
         Assert.Equal(isOwnerKnown ? [new HistoryPdfOwner(Day, null)] : Array.Empty<HistoryPdfOwner>(), finding.Owners ?? []);
-        File.Delete(stray); // a stray file that goes away is not missed
-        Assert.True((await LaterAsync(pc)).IsComplete);
+        File.Delete(stray); // a counted problem doesn't end because its file goes away (owner decision of 2026-12-26)
+        Assert.Equal(1, (await LaterAsync(pc)).ProblemDateCount);
+        Assert.True(Assert.Single((await LaterAsync(pc)).Findings) is { Problem: HistoryFolderProblem.PdfWithoutRecord, IsPdfGone: true, Status: HistoryFolderFindingStatus.Confirmed });
     }
 
     [Fact]
@@ -1051,7 +1052,7 @@ public sealed class HistoryFolderCheckTests : IDisposable
 
     private Computer Start(string name, Guid device, HistoryFolderCheckLimits? limits = null)
     {
-        limits ??= new HistoryFolderCheckLimits();
+        limits = (limits ?? new HistoryFolderCheckLimits()) with { WhileCheckedElsewhere = (TimeSpan.FromMilliseconds(50), TimeSpan.FromSeconds(3)) };
         var folder = Directory.CreateDirectory(Path.Combine(_root, "shared")).FullName;
         var database = Path.Combine(_root, $"{name}.db");
         var db = new SqliteConnectionFactory(database);

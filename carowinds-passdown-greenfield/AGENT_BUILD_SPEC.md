@@ -1109,10 +1109,13 @@ Finalized versions of other computers (owner decisions of 2026-12-26; not in RC.
 Finalized files in the sync folder (Stage 3A, owner decisions of 2026-12-26; not in RC.17 or earlier):
 
 - The app checks the finalized files in the sync folder and reports missing, empty, damaged and mismatching ones. It only reads: it repairs, sends, moves, deletes and takes back nothing, and makes no manifest.
-- A problem counts only after two looks at the same thing at least 15 minutes apart. One look that finds the file in order ends it. A file that can't be read is never called damaged, and a missing one never deleted.
-- Whose a PDF is, is said only when its checksum shows it.
-- "No problems found" is shown only when every file was checked. Otherwise Settings says how many were, when, and why others weren't.
-- Affected dates are counted by themselves, apart from versions to review, conflicts and the sync status. History names them in one quiet line and on the page of the date. Records of this computer that are only in the folder are named apart and not counted.
+- A problem counts only after two looks at the same thing at least 15 minutes apart. One look that finds the file in order ends it; a file that goes away or can't be read doesn't. A file that can't be read is never called damaged, and a missing one never deleted.
+- A file is missing only when it was in this folder: a check listed it, or it was synced after the first check of the folder. Otherwise its date is listed as not seen here and not counted (owner decision of 2026-12-26).
+- Whose a PDF is, is said only when its checksum shows it. A date known only from a file name says so.
+- "No problems found" is shown only when every file was checked and none is listed as not seen or without a date. Otherwise Settings says how many were, when, and why others weren't.
+- Affected dates and files are both counted, each file once, apart from versions to review, conflicts and the sync status. History names them in one quiet line and on the page of the date. Records of this computer that are only in the folder are named apart and not counted.
+- Every affected date can be reached in Settings, at most 100 on a page and counted ones first, also while the folder can't be read.
+- Only one window of the app on a computer checks at a time; another one shows its result.
 - Files that are only in OneDrive are not opened for this, not even by "Check Again". Starting values: one automatic check an hour, 50 MB per check, files read again after 90 days.
 - What the checks remember stays on this computer and holds no texts or PDFs. Losing it changes nothing else.
 

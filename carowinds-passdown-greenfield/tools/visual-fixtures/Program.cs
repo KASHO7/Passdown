@@ -427,6 +427,13 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     ("FC-Settings-Anew", () => Folder(Fixtures.FolderFine() with { SetUpAnewAtUtc = Fixtures.Now.AddDays(-3) }), FolderRow),
     ("FC-Settings-Cleared", () => Folder(Fixtures.FolderMismatch(), next: Fixtures.FolderFine()), f => { FolderRow(f); f.Vm.Settings.CheckFolderAgainCommand.Execute(null); Pump(10); }),
     ("FC-Settings-ShowAll", () => Folder(Fixtures.FolderMostMissing()), f => { f.Vm.Settings.ToggleAllFolderDatesCommand.Execute(null); FolderRow(f); }),
+    ("FC-Settings-NeverSeen", () => Folder(Fixtures.FolderNeverSeen()), FolderRow),
+    ("FC-Settings-Many", () => Folder(Fixtures.FolderManyDates()), FolderRow),
+    ("FC-Settings-Many-Page1", () => Folder(Fixtures.FolderManyDates()), f => FolderPage(f, 0)),
+    ("FC-Settings-Many-Page2", () => Folder(Fixtures.FolderManyDates()), f => FolderPage(f, 1)),
+    ("FC-Settings-Many-Page3", () => Folder(Fixtures.FolderManyDates()), f => FolderPage(f, 2)),
+    ("FC-Settings-Many-FolderGone", () => Folder(Fixtures.FolderManyDates() with { State = HistoryFolderCheckState.FolderUnavailable }), f => FolderPage(f, 1)),
+    ("FC-Settings-OtherWindow", () => Folder(Fixtures.FolderMissing() with { IsRunning = true, IsCheckedElsewhere = true }), FolderRow),
     ("FC-History", () => Folder(Fixtures.FolderMismatch()), f => Version(f, 1, 0)),
     ("FC-History-Fine", () => Folder(Fixtures.FolderFine()), f => Version(f, 1, 0)),
     ("P35F-History-Empty", () => new Fixture(emptyHistory: true), f => Go(f, AppSection.History)),
@@ -711,6 +718,17 @@ static Fixture Folder(HistoryFolderReport report, HistoryFolderReport? next = nu
 static void FolderRow(Fixture f)
 {
     Go(f, AppSection.Settings); ShowNamed(f.Window, "HistoryFolderRow");
+}
+
+static void FolderPage(Fixture f, int page)
+{
+    f.Vm.Settings.ToggleAllFolderDatesCommand.Execute(null);
+    for (var i = 0; i < page; i++)
+    {
+        f.Vm.Settings.NextFolderDatesCommand.Execute(null);
+    }
+
+    FolderRow(f); ShowNamed(f.Window, "HistoryFolderPages");
 }
 
 static void Version(Fixture f, int daysBefore, int index)

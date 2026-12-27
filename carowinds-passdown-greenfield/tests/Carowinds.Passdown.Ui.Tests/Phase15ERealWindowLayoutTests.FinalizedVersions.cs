@@ -132,6 +132,19 @@ public partial class Phase15ERealWindowLayoutTests
         Assert.Equal((1, "No problems found"), (check.ManualChecks, settings.FolderCheck!.Text));
         window.Close();
 
+        // More than a hundred dates: page by page, and at either end the keyboard goes on with the other button.
+        check.Set(FakeHistoryFolderCheckService.Report([.. Enumerable.Range(0, 150).Select(day => FakeHistoryFolderCheckService.Finding(day, HistoryFolderProblem.PdfUnknown))]));
+        var again = RealizeInWindow(new PersonalSyncSettingsView { DataContext = settings }, width, height);
+        AssertNoControlClipsHorizontally(again);
+        var (previous, next) = (again.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "PreviousFolderDates"), again.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "NextFolderDates"));
+        Assert.Equal((true, false, true), (next.IsEffectivelyVisible, previous.IsEffectivelyEnabled, next.IsEffectivelyEnabled));
+        Assert.All(new[] { previous, next }, button => Assert.False(string.IsNullOrEmpty(AutomationProperties.GetName(button))));
+        Press(again, next);
+        Assert.Equal(("101–150 of 150 dates", true), (settings.FolderCheck!.PageText, previous.IsFocused));
+        Press(again, previous);
+        Assert.Equal(("1–100 of 150 dates", true), (settings.FolderCheck!.PageText, next.IsFocused));
+        again.Close();
+
         static void Press(Window window, Button button)
         {
             Assert.True(button.Focus());

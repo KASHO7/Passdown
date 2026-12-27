@@ -56,14 +56,14 @@ internal static class HistoryFolderCheckBenchmark
         var uptime = 1_000_000L;
         var setup = Stopwatch.StartNew();
         var (own, other) = (Guid.NewGuid(), Guid.NewGuid());
-        var b = Computer("b", other);
+        var b = Computer(root, folder, clock, "b", other);
         for (var i = 0; i < versions; i++)
         {
             await b.Records.AddAsync(Record(i, $"other {i}"));
         }
 
         await b.Sync.RunAsync();
-        var a = Computer("a", own);
+        var a = Computer(root, folder, clock, "a", own);
         for (var i = 0; i < records; i++)
         {
             await a.Records.AddAsync(Record(i, "own"));
@@ -129,9 +129,12 @@ internal static class HistoryFolderCheckBenchmark
         await check;
         Console.WriteLine($"sync with nothing to do: alone {alone:F0} ms, while the check reads {beside:F0} ms{(isBeside ? "" : " (the check was already over)")}; a sync waits for one file at most: median {Median(reader.Times):F1} ms, longest {reader.Times.Max():F0} ms");
 
+        var lockTimes = Times(200, () => new HistoryFolderCheckStore(memoryFile).TryLock(out _)?.Dispose());
+        Console.WriteLine($"lock of the check, taken and given back: median {Median(lockTimes):F3} ms, longest {lockTimes.Max():F1} ms; reading the stored result: {Median(Times(20, () => new HistoryFolderCheckStore(memoryFile).Load(out _))):F1} ms");
+
         report = await service.GetReportAsync();
         Console.WriteLine($"result for the screen: {Median([.. await TimesAsync(20, () => service.GetReportAsync())]):F2} ms; findings: {report.Findings.Count}");
-        Console.WriteLine($"  text of the first five dates {Median(Times(20, () => HistoryFolderCheckPresentation.Build(report, clock.UtcNow))):F2} ms, of all {Median(Times(20, () => HistoryFolderCheckPresentation.Build(report, clock.UtcNow, showAll: true))):F2} ms");
+        Console.WriteLine($"  text of the first five dates {Median(Times(20, () => HistoryFolderCheckPresentation.Build(report, clock.UtcNow))):F2} ms, of a page of 100 {Median(Times(20, () => HistoryFolderCheckPresentation.Build(report, clock.UtcNow, showAll: true))):F2} ms");
         return report;
 
         async Task<HistoryFolderReport> CheckAsync(string what)
@@ -143,23 +146,32 @@ internal static class HistoryFolderCheckBenchmark
             Console.WriteLine($"{what}: {time:F0} ms, {reader.Looks} files and {reader.Bytes / 1048576.0:F1} MB read, {result.CheckedFileCount} of {result.FileCount} checked, {(GC.GetTotalAllocatedBytes() - allocated) / 1048576.0:F0} MB allocated in passing");
             return result;
         }
+    }
 
-        (SqliteFinalizedPassdownRepository Records, SqliteFinalizedPassdownVersionRepository Versions, SqliteSyncEntityStateRepository States, FileSyncConfigurationStore Config, SyncTransferGate Gate, PersonalSyncService Sync) Computer(string name, Guid device)
+    /// <summary>One computer: its database and settings below <paramref name="root"/>, and the shared folder.</summary>
+    internal static (SqliteFinalizedPassdownRepository Records, SqliteFinalizedPassdownVersionRepository Versions, SqliteSyncEntityStateRepository States, FileSyncConfigurationStore Config, SyncTransferGate Gate, PersonalSyncService Sync) Computer(string root, string folder, IClock clock, string name, Guid device, bool isNew = true)
+    {
+        var db = new SqliteConnectionFactory(Path.Combine(root, $"{name}.db"));
+        if (isNew)
         {
-            var db = new SqliteConnectionFactory(Path.Combine(root, $"{name}.db"));
             var migrations = typeof(IMigration).Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IMigration).IsAssignableFrom(type))
                 .Select(type => (IMigration)Activator.CreateInstance(type)!).OrderBy(migration => migration.Version).ToList();
             new MigrationRunner(db, migrations, NullLogger<MigrationRunner>.Instance).Run();
-            var config = new FileSyncConfigurationStore(Path.Combine(root, $"{name}.json"));
-            config.SaveAsync(new SyncConfiguration(true, folder)).Wait();
-            var gate = new SyncTransferGate(config);
-            var (history, kept, states) = (new SqliteFinalizedPassdownRepository(db), new SqliteFinalizedPassdownVersionRepository(db), new SqliteSyncEntityStateRepository(db));
-            var sync = new PersonalSyncService(
-                new PersonalSyncSettingsService(config, new SyncFolderValidator(), new NoSuggestions(), new Id(device), clock, transferGate: gate), config, new Id(device), new SqliteAssociateDraftRepository(db),
-                new SqliteOperationalNoteRepository(db), history, states, new SqliteSyncConflictRepository(db), clock, new SqliteMonthlyErtRepository(db), new SqliteErtDateOverrideRepository(db),
-                new SqliteUnitOfWorkFactory(db), transferGate: gate, finalizedVersionRepository: kept);
-            return (history, kept, states, config, gate, sync);
         }
+
+        var config = new FileSyncConfigurationStore(Path.Combine(root, $"{name}.json"));
+        if (isNew)
+        {
+            config.SaveAsync(new SyncConfiguration(true, folder)).Wait();
+        }
+
+        var gate = new SyncTransferGate(config);
+        var (history, kept, states) = (new SqliteFinalizedPassdownRepository(db), new SqliteFinalizedPassdownVersionRepository(db), new SqliteSyncEntityStateRepository(db));
+        var sync = new PersonalSyncService(
+            new PersonalSyncSettingsService(config, new SyncFolderValidator(), new NoSuggestions(), new Id(device), clock, transferGate: gate), config, new Id(device), new SqliteAssociateDraftRepository(db),
+            new SqliteOperationalNoteRepository(db), history, states, new SqliteSyncConflictRepository(db), clock, new SqliteMonthlyErtRepository(db), new SqliteErtDateOverrideRepository(db),
+            new SqliteUnitOfWorkFactory(db), transferGate: gate, finalizedVersionRepository: kept);
+        return (history, kept, states, config, gate, sync);
     }
 
     /// <summary>On the thread of the window, as in the app.</summary>
@@ -173,7 +185,17 @@ internal static class HistoryFolderCheckBenchmark
         }
 
         var all = Settings(new FakeHistoryFolderCheckService(report));
-        Show(all, vm => new PersonalSyncSettingsView { DataContext = vm }, () => Console.WriteLine($"  show all {report.Findings.Count}: {Times(1, () => { all.ToggleAllFolderDatesCommand.Execute(null); Dispatcher.UIThread.RunJobs(); })[0]:F0} ms"));
+        Show(all, vm => new PersonalSyncSettingsView { DataContext = vm }, () =>
+        {
+            Console.WriteLine($"  first page of {report.Findings.Select(finding => finding.Date).Distinct().Count()} dates: {Execute(all.ToggleAllFolderDatesCommand)} ms");
+            while (all.NextFolderDatesCommand.CanExecute(null))
+            {
+                Console.WriteLine($"  next page, {all.FolderCheck!.PageText} before: {Execute(all.NextFolderDatesCommand)} ms");
+            }
+        });
+        Console.WriteLine($"line in History: {Median(Times(20, () => HistoryFolderCheckPresentation.HistoryLine(report))):F2} ms, note of a date: {Median(Times(20, () => HistoryFolderCheckPresentation.DateNote(report, First))):F2} ms");
+
+        static string Execute(System.Windows.Input.ICommand command) => $"{Times(1, () => { command.Execute(null); Dispatcher.UIThread.RunJobs(); })[0]:F0}";
     }
 
     private static PersonalSyncSettingsViewModel Settings(IHistoryFolderCheckService? check)
@@ -220,7 +242,7 @@ internal static class HistoryFolderCheckBenchmark
 
     private static double Median(List<double> times) => times.Count == 0 ? 0 : times.Order().ElementAt(times.Count / 2);
 
-    private static FinalizedPassdown Record(int daysBefore, string note)
+    internal static FinalizedPassdown Record(int daysBefore, string note)
     {
         var date = First.AddDays(-daysBefore);
         var text = new FinalizedPassdownSnapshot(
@@ -255,12 +277,12 @@ internal static class HistoryFolderCheckBenchmark
         protected override Stream Open(string path) => Unreadable.Contains(Path.GetFileName(path)) ? throw new IOException("Synthetic") : base.Open(path);
     }
 
-    private sealed class Clock : IClock
+    internal sealed class Clock : IClock
     {
         public DateTimeOffset UtcNow { get; set; } = new(2027, 1, 2, 12, 0, 0, TimeSpan.Zero);
     }
 
-    private sealed class Id(Guid id) : IDeviceIdProvider
+    internal sealed class Id(Guid id) : IDeviceIdProvider
     {
         public Guid GetOrCreateDeviceId() => id;
     }

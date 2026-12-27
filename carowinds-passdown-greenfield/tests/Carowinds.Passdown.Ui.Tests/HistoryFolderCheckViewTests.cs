@@ -26,7 +26,8 @@ public class HistoryFolderCheckViewTests
         [
             Report() with { CheckedFileCount = 423 },
             Report() with { NewerVersionCount = 1 },
-            Report() with { DatesNeverSeenCount = 1 },
+            Report(Finding(0, null, HistoryFolderFindingStatus.NeverSeen)),
+            Report() with { UnknownNames = ["copy.pdf"] },
             Report(Finding(0, HistoryFolderProblem.PdfUnknown, HistoryFolderFindingStatus.Waiting)),
             Report(Finding(0, null, HistoryFolderFindingStatus.Unavailable)),
             Report(Finding(0, HistoryFolderProblem.PdfUnknown)),
@@ -61,7 +62,7 @@ public class HistoryFolderCheckViewTests
             "waiting" => Report(Finding(0, HistoryFolderProblem.PdfUnknown, HistoryFolderFindingStatus.Waiting)),
             "unavailable" => Report(Finding(0, null, HistoryFolderFindingStatus.Unavailable)) with { CheckedFileCount = 423 },
             "not here" => Report() with { DatesNotHereCount = 2 },
-            "never seen" => Report() with { DatesNeverSeenCount = 3 },
+            "never seen" => Report([.. Enumerable.Range(0, 3).Select(day => Finding(day, null, HistoryFolderFindingStatus.NeverSeen))]),
             "anew" => Report() with { SetUpAnewAtUtc = CheckedAt.AddDays(-1) },
             "not saved" => Report() with { MemoryProblem = HistoryFolderMemoryProblem.NotSaved },
             "folder" => Report() with { State = HistoryFolderCheckState.FolderUnavailable },
@@ -94,7 +95,7 @@ public class HistoryFolderCheckViewTests
             Finding(0, HistoryFolderProblem.RecordMissing), Finding(0, HistoryFolderProblem.PdfUnknown), Finding(1, HistoryFolderProblem.PdfIncomplete, HistoryFolderFindingStatus.ConfirmedNotCheckable) with { Reason = HistoryFileUnchecked.Unavailable },
             Finding(2, HistoryFolderProblem.PdfUnknown, HistoryFolderFindingStatus.Waiting), Finding(3, null, HistoryFolderFindingStatus.Unavailable)));
 
-        Assert.Equal(("2 dates with a problem", true, 5), (shown.Text, shown.NeedsAttention, shown.Entries.Count));
+        Assert.Equal(("2 dates with a problem · 3 files", true, 5), (shown.Text, shown.NeedsAttention, shown.Entries.Count));
         Assert.Equal(["Friday, October 16, 2026", null, "Thursday, October 15, 2026", "Wednesday, October 14, 2026", "Tuesday, October 13, 2026"], shown.Entries.Select(entry => entry.DateText));
         Assert.Equal([true, true, true, false, false], shown.Entries.Select(entry => entry.IsCounted));
         Assert.EndsWith("it can't be checked right now.", shown.Entries[2].Text, StringComparison.Ordinal);
@@ -110,7 +111,7 @@ public class HistoryFolderCheckViewTests
         var shown = Build(Report(Finding(0, HistoryFolderProblem.PdfMissing, HistoryFolderFindingStatus.ConfirmedNotCheckable), Finding(0, HistoryFolderProblem.RecordMissing, HistoryFolderFindingStatus.Waiting)));
         Assert.StartsWith("The PDF isn't in the sync folder.", shown.Entries[0].Text, StringComparison.Ordinal);
         Assert.DoesNotContain("can't be checked", shown.Entries[0].Text, StringComparison.Ordinal);
-        Assert.Equal("1 date with a problem", shown.Text);
+        Assert.Equal("1 date with a problem · 1 file", shown.Text);
     }
 
     [Theory]
@@ -140,11 +141,70 @@ public class HistoryFolderCheckViewTests
         Assert.StartsWith("187 of 212 known records are missing.", Build(most).DetailText, StringComparison.Ordinal);
         Assert.Equal(7, Build(most, showAll: true).Entries.Count);
 
-        // A very long list ends at a hundred dates and says so; the count stays whole.
+        // A very long list has pages of a hundred dates; the count stays whole.
         var many = Report([.. Enumerable.Range(0, 412).Select(day => Finding(day, HistoryFolderProblem.PdfMissing))]);
-        Assert.Equal(("412 dates with a problem", "Show the latest 100 of 412 dates", null), (Build(many).Text, Build(many).ShowAllText, Build(many).NotListedText));
+        Assert.Equal(("412 dates with a problem · 412 files", "Show all 412 dates", null), (Build(many).Text, Build(many).ShowAllText, Build(many).PageText));
         var all = Build(many, showAll: true);
-        Assert.Equal((100, "Show fewer", "312 dates before these are counted, but not listed here."), (all.Entries.Count, all.ShowAllText, all.NotListedText));
+        Assert.Equal((100, "Show fewer", "1–100 of 412 dates"), (all.Entries.Count, all.ShowAllText, all.PageText));
+    }
+
+    [Fact]
+    public void EveryDate_IsOnExactlyOnePage_CountedOnesFirst()
+    {
+        // 150 counted dates, all older than 120 that only can't be checked, and two files without a date.
+        var report = Report(
+            [.. Enumerable.Range(0, 120).Select(day => Finding(day, null, HistoryFolderFindingStatus.Unavailable)), .. Enumerable.Range(120, 150).Select(day => Finding(day, HistoryFolderProblem.PdfMissing))])
+            with { UnknownNames = ["2026-10-01 copy.pdf", "notes.json"] };
+        Assert.All(Build(report).Entries, entry => Assert.True(entry.IsCounted)); // also the first five
+
+        var pages = Enumerable.Range(0, 3).Select(page => HistoryFolderCheckPresentation.Build(report, CheckedAt, showAll: true, page)).ToList();
+
+        Assert.Equal(["1–100 of 272 dates and files", "101–200 of 272 dates and files", "201–272 of 272 dates and files"], pages.Select(page => page.PageText));
+        Assert.Equal([(false, true), (true, true), (true, false)], pages.Select(page => (page.HasPreviousPage, page.HasNextPage)));
+        var entries = pages.SelectMany(page => page.Entries).ToList();
+        Assert.Equal((272, 272), (entries.Count, entries.Select(entry => entry.DateText).Distinct().Count()));
+        Assert.Equal((150, true), (entries.TakeWhile(entry => entry.IsCounted).Count(), entries.Skip(150).All(entry => !entry.IsCounted)));
+        Assert.Equal(["2026-10-01 copy.pdf", "notes.json"], entries.TakeLast(2).Select(entry => entry.DateText));
+        Assert.All(pages, page => Assert.Equal("150 dates with a problem · 150 files", page.Text));
+    }
+
+    [Fact]
+    public void SeveralReasonsForOneFile_AreOneFile()
+    {
+        var pdf = Finding(0, HistoryFolderProblem.PdfUnknown);
+        var report = Report(pdf, pdf with { Problem = HistoryFolderProblem.PdfWithoutRecord }, Finding(0, HistoryFolderProblem.RecordMissing), Finding(1, HistoryFolderProblem.PdfMissing, HistoryFolderFindingStatus.Waiting));
+        Assert.Equal((1, 2, 1), (report.ProblemDateCount, report.ProblemFileCount, report.WaitingDateCount));
+    }
+
+    [Fact]
+    public void WhileTheFolderIsUnavailable_EveryCountedDateStaysReachable()
+    {
+        var report = Report([.. Enumerable.Range(0, 150).Select(day => Finding(day, HistoryFolderProblem.PdfMissing))]) with { State = HistoryFolderCheckState.FolderUnavailable };
+        var first = Build(report);
+        Assert.Equal(("Can't be checked right now", 5, "Show all 150 dates"), (first.Text, first.Entries.Count, first.ShowAllText));
+        Assert.Contains("150 dates with a problem · 150 files.", first.DetailText, StringComparison.Ordinal);
+        Assert.Equal(150, Enumerable.Range(0, 2).Sum(page => HistoryFolderCheckPresentation.Build(report, CheckedAt, showAll: true, page).Entries.Count));
+    }
+
+    [Fact]
+    public void WhatIsOnlyKnownFromAName_IsSaidSo()
+    {
+        var never = Assert.Single(Build(Report(Finding(0, null, HistoryFolderFindingStatus.NeverSeen))).Entries);
+        Assert.Equal(("Not seen here", false), (never.TagText, never.IsCounted));
+        Assert.Contains("the app can't tell which", never.Text, StringComparison.Ordinal);
+        foreach (var gone in new[] { false, true })
+        {
+            Assert.Contains("The date comes only from the file name.", Assert.Single(Build(Report(Finding(0, HistoryFolderProblem.PdfWithoutRecord) with { IsPdfGone = gone })).Entries).Text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void AnotherWindowThatChecks_IsNamed()
+    {
+        var shown = Build(Report() with { IsRunning = true, IsCheckedElsewhere = true });
+        Assert.StartsWith("Another window of the app is checking now.", shown.DetailText, StringComparison.Ordinal);
+        Assert.False(shown.CanCheck);
+        Assert.StartsWith("Another window of the app is still checking. This is the last result it stored.", Build(Report() with { IsCheckedElsewhere = true }).DetailText, StringComparison.Ordinal);
     }
 
     // ----- Settings -----
@@ -163,7 +223,7 @@ public class HistoryFolderCheckViewTests
     {
         var check = new FakeHistoryFolderCheckService(Report(Finding(0, HistoryFolderProblem.PdfMissing))) { Next = Report() };
         var vm = await SettingsAsync(check);
-        Assert.Equal(("1 date with a problem", true), (vm.FolderCheck!.Text, vm.CheckFolderAgainCommand.CanExecute(null)));
+        Assert.Equal(("1 date with a problem · 1 file", true), (vm.FolderCheck!.Text, vm.CheckFolderAgainCommand.CanExecute(null)));
 
         await vm.CheckFolderAgainCommand.ExecuteAsync(null);
         Assert.Equal((1, AllFine), (check.ManualChecks, vm.FolderCheck!.Text)); // the problem has cleared
@@ -183,6 +243,30 @@ public class HistoryFolderCheckViewTests
         Assert.Equal(7, vm.FolderCheck!.Entries.Count);
         await vm.ToggleAllFolderDatesCommand.ExecuteAsync(null);
         Assert.Equal(5, vm.FolderCheck!.Entries.Count);
+    }
+
+    [Fact]
+    public async Task Settings_GoThroughThePages_AlsoWhenTheListGetsShorter()
+    {
+        HistoryFolderReport Missing(int dates) => Report([.. Enumerable.Range(0, dates).Select(day => Finding(day, HistoryFolderProblem.PdfMissing))]);
+        var check = new FakeHistoryFolderCheckService(Missing(250));
+        var vm = await SettingsAsync(check);
+        Assert.Equal((false, false), Can());
+        await vm.ToggleAllFolderDatesCommand.ExecuteAsync(null);
+        Assert.Equal((false, true), Can());
+        await vm.NextFolderDatesCommand.ExecuteAsync(null);
+        Assert.Equal(("101–200 of 250 dates", (true, true)), (vm.FolderCheck!.PageText, Can()));
+        await vm.NextFolderDatesCommand.ExecuteAsync(null);
+        Assert.Equal((50, (true, false)), (vm.FolderCheck!.Entries.Count, Can()));
+
+        check.Set(Missing(150)); // a new result while the third page is open
+        Assert.Equal(("101–150 of 150 dates", (true, false)), (vm.FolderCheck!.PageText, Can()));
+        await vm.PreviousFolderDatesCommand.ExecuteAsync(null);
+        Assert.Equal(("1–100 of 150 dates", (false, true)), (vm.FolderCheck!.PageText, Can()));
+        check.Set(Missing(3));
+        Assert.Equal((null, 3, (false, false)), (vm.FolderCheck!.PageText, vm.FolderCheck!.Entries.Count, Can()));
+
+        (bool, bool) Can() => (vm.PreviousFolderDatesCommand.CanExecute(null), vm.NextFolderDatesCommand.CanExecute(null));
     }
 
     [Fact]
@@ -209,14 +293,14 @@ public class HistoryFolderCheckViewTests
         Assert.Equal((null, null), (vm.FolderProblemText, vm.SelectedFolderProblemText));
 
         check.Set(Report(Finding(0, HistoryFolderProblem.PdfUnknown)));
-        Assert.Equal("Sync folder: 1 date with a problem", vm.FolderProblemText);
+        Assert.Equal("Sync folder: 1 date with a problem (1 file)", vm.FolderProblemText);
         Assert.EndsWith("This computer has the original PDF. Nothing in History was changed.", vm.SelectedFolderProblemText, StringComparison.Ordinal);
         Assert.Equal((0, null, true), (vm.ReviewCount?.Text is null ? 0 : 1, vm.DetailErrorMessage, vm.OpenFinalPdfCommand.CanExecute(null)));
 
         vm.SelectedItem = vm.HistoryItems[1];
         Assert.Null(vm.SelectedFolderProblemText);
         check.Set(Report(Finding(1, HistoryFolderProblem.PdfMissing)) with { State = HistoryFolderCheckState.FolderUnavailable });
-        Assert.Equal("Sync folder: 1 date with a problem on Oct 17, can't be checked now", vm.FolderProblemText);
+        Assert.Equal("Sync folder: 1 date with a problem (1 file) on Oct 17, can't be checked now", vm.FolderProblemText);
         Assert.NotNull(vm.SelectedFolderProblemText);
 
         check.Set(Report());

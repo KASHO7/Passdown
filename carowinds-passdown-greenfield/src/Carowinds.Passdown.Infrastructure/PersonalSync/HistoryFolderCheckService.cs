@@ -18,11 +18,15 @@ public sealed record HistoryFolderCheckLimits
 
     /// <summary>Slow files that end a check. The rest has its turn with the next one.</summary>
     public int SlowFiles { get; init; } = 5;
+
+    /// <summary>While another instance checks: how often this one looks whether it has ended, to show its result, and for how long.</summary>
+    public (TimeSpan Every, TimeSpan AtMost) WhileCheckedElsewhere { get; init; } = (TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(5));
 }
 
 /// <summary>
 /// Runs the check of the finalized files in the sync folder (docs/finalized-history-preservation.md, Stage 3A). For each file it takes the same
-/// turn as a transfer, so a change of the settings takes effect before the next file; it waits while a sync runs. One instance for the app.
+/// turn as a transfer, so a change of the settings takes effect before the next file; it waits while a sync runs. One instance for the app, and
+/// one check at a time on the computer (<see cref="HistoryFolderCheckStore.TryLock"/>).
 /// </summary>
 public sealed class HistoryFolderCheckService(
     ISyncConfigurationStore configurationStore,
@@ -56,6 +60,7 @@ public sealed class HistoryFolderCheckService(
     /// <summary>A number, because the next sync can begin before the end of the last one has been told.</summary>
     private int _runningSyncs;
     private volatile bool _isRunning;
+    private volatile bool _isCheckedElsewhere;
     private long? _lastSecondLookMs;
     private long? _lastTriedMs;
 
@@ -93,6 +98,7 @@ public sealed class HistoryFolderCheckService(
                     State = failure ?? last?.State ?? HistoryFolderCheckState.NotCheckedYet,
                     MemoryProblem = _memoryProblem,
                     IsRunning = _isRunning,
+                    IsCheckedElsewhere = _isCheckedElsewhere,
                     SetUpAnewAtUtc = isThisFolder && _memory!.SetUpAnewAtUtc is { } day && clock.UtcNow - day < SetUpAnewIsShownFor ? day : null,
                 };
             }
@@ -147,9 +153,9 @@ public sealed class HistoryFolderCheckService(
         try
         {
             var configuration = await configurationStore.LoadAsync(_closing.Token).ConfigureAwait(false);
-            LoadOnce();
             lock (_lock)
             {
+                Load(); // another window may have checked within the hour
                 var now = _uptime();
                 var isKnown = _memory?.Report is not null && _memory.FolderPath == configuration.SyncRootPath && _memory.SyncSpaceId == configuration.LastKnownSyncSpaceId;
                 isDue = _failure is not null && _failedFolder == configuration.SyncRootPath ? HasWaited(_lastTriedMs) : !isKnown || HasWaited(_memory!.CheckedUptimeMs);
@@ -198,6 +204,11 @@ public sealed class HistoryFolderCheckService(
     {
         var read = store.Load(out var problem);
         _isLoaded = true;
+        if (read is not null && _memory is { } own && own.FolderPath == read.FolderPath && own.SyncSpaceId == read.SyncSpaceId && own.CheckNumber > read.CheckNumber)
+        {
+            return; // the last result couldn't be saved, and this is an older one
+        }
+
         if (read is not null)
         {
             (_memory, _memoryProblem) = (read, HistoryFolderMemoryProblem.None);
@@ -217,10 +228,19 @@ public sealed class HistoryFolderCheckService(
 
         string? root = null;
         _isRunning = true;
-        _lastTriedMs = _uptime();
+        IDisposable? oneOnThisComputer = null;
         try
         {
+            oneOnThisComputer = store.TryLock(out var isBusy);
+            _isCheckedElsewhere = isBusy;
             Changed?.Invoke(this, EventArgs.Empty);
+            if (isBusy)
+            {
+                await ShowResultOfOtherAsync().ConfigureAwait(false);
+                return;
+            }
+
+            _lastTriedMs = _uptime();
             var configuration = await configurationStore.LoadAsync(_closing.Token).ConfigureAwait(false);
             root = configuration.SyncRootPath;
             if (configuration.PersonalSyncEnabled && !string.IsNullOrWhiteSpace(root))
@@ -244,9 +264,35 @@ public sealed class HistoryFolderCheckService(
         }
         finally
         {
+            oneOnThisComputer?.Dispose();
             _isRunning = false;
             _oneCheck.Release();
             Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Doesn't check: waits for the other instance's result and shows it. Nothing of this one is stored, so nothing newer can be replaced.</summary>
+    private async Task ShowResultOfOtherAsync()
+    {
+        for (var waited = TimeSpan.Zero; waited < _limits.WhileCheckedElsewhere.AtMost; waited += _limits.WhileCheckedElsewhere.Every)
+        {
+            await Task.Delay(_limits.WhileCheckedElsewhere.Every, _closing.Token).ConfigureAwait(false);
+            using var ended = store.TryLock(out var isBusy);
+            if (!isBusy)
+            {
+                lock (_lock)
+                {
+                    var before = _memory?.Report?.CheckedAtUtc;
+                    Load();
+                    if (_memory?.Report?.CheckedAtUtc != before)
+                    {
+                        _failure = null; // otherwise the other one had no result either
+                    }
+                }
+
+                _isCheckedElsewhere = false;
+                return;
+            }
         }
     }
 
@@ -261,12 +307,15 @@ public sealed class HistoryFolderCheckService(
         }
 
         var known = await ReadKnownAsync().ConfigureAwait(false);
-        memory.CheckNumber++;
+        var isFirstCheck = memory.CheckNumber++ == 0;
+        HistoryFolderRules.NotePresence(memory, listing.Files, [], isFirstCheck);
         var readNow = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var isAllRead = await ReadFilesAsync(root, listing.Files, memory, known, readNow, isManual, onlySecondLook).ConfigureAwait(false);
         logger?.LogDebug("The check of the sync folder read {Files} files ({Bytes} bytes); everything due was read: {IsAllRead}.", LastRead.Files, LastRead.Bytes, isAllRead);
 
-        // The folder is listed again: a sync can have written meanwhile, and only what is missing now is missing.
+        // The folder is listed again: a sync can have written meanwhile, and only what is missing now is missing. What was exchanged is read
+        // before that: the sync notes it after writing, so its files must be in this listing.
+        var exchanged = (await ReadKnownAsync().ConfigureAwait(false)).Exchanged;
         var after = await ListAsync(root).ConfigureAwait(false);
         if (after.SyncSpaceId != listing.SyncSpaceId)
         {
@@ -275,8 +324,9 @@ public sealed class HistoryFolderCheckService(
 
         known = await ReadKnownAsync().ConfigureAwait(false);
         var now = clock.UtcNow;
-        var files = Forget(memory, after.Files);
-        memory.Report = HistoryFolderRules.Evaluate(memory, files, known, readNow, now, _uptime());
+        HistoryFolderRules.NotePresence(memory, after.Files, exchanged.Keys, isFirstCheck);
+        ForgetContentOfMissingPdfs(memory, after.Files);
+        memory.Report = HistoryFolderRules.Evaluate(memory, after.Files, known, readNow, now, _uptime()) with { UnknownNames = after.UnknownNames };
         if (onlySecondLook)
         {
             _lastSecondLookMs = _uptime();
@@ -313,6 +363,7 @@ public sealed class HistoryFolderCheckService(
                 CheckNumber = last.CheckNumber,
                 CheckedUptimeMs = last.CheckedUptimeMs,
                 Files = new Dictionary<string, HistoryFileMemory>(last.Files, StringComparer.OrdinalIgnoreCase),
+                NotFoundAtFirst = new HashSet<string>(last.NotFoundAtFirst, StringComparer.OrdinalIgnoreCase),
                 Suspicions = new Dictionary<string, HistoryFolderSuspicion>(last.Suspicions, StringComparer.OrdinalIgnoreCase),
             };
         }
@@ -355,14 +406,31 @@ public sealed class HistoryFolderCheckService(
     private async Task<HistoryFolderKnown> ReadKnownAsync()
     {
         var own = await records.ListForSyncAsync(_closing.Token).ConfigureAwait(false);
-        var hashes = own.ToDictionary(record => SyncEntityIdentity.ForFinalizedPassdown(record.Id));
-        var sent = (await states.ListByTypeAsync(SyncEntityType.FinalizedPassdown, _closing.Token).ConfigureAwait(false))
-            .Where(state => state.ConflictState == SyncConflictState.None && hashes.TryGetValue(state.EntityId, out var record) && record.ContentHash == state.SyncedContentHash)
-            .Select(state => hashes[state.EntityId].Id)
-            .ToHashSet();
-        return new HistoryFolderKnown(
-            deviceIdProvider.GetOrCreateDeviceId(), own.Select(record => record.Identity).OfType<FinalizedVersionIdentity>().ToList(),
-            await versions.ListAsync(_closing.Token).ConfigureAwait(false), sent);
+        var kept = await versions.ListAsync(_closing.Token).ConfigureAwait(false);
+        var synced = (await states.ListByTypeAsync(SyncEntityType.FinalizedPassdown, _closing.Token).ConfigureAwait(false)).ToDictionary(state => state.EntityId);
+        var thisComputer = deviceIdProvider.GetOrCreateDeviceId();
+        var exchanged = new Dictionary<string, Guid?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var record in own)
+        {
+            if (record.Identity is { } identity && synced.GetValueOrDefault(SyncEntityIdentity.ForFinalizedPassdown(record.Id)) is { ConflictState: SyncConflictState.None } state
+                && state.SyncedContentHash == record.ContentHash)
+            {
+                exchanged[HistoryFolderRules.StemOf(identity)] = state.LastRemoteDeviceId == thisComputer ? null : state.LastRemoteDeviceId;
+            }
+        }
+
+        // A kept version came from a folder. Its conflict has no computer's number once another folder was chosen; without a conflict (only its
+        // text could be kept) nothing says which folder it was.
+        foreach (var version in kept)
+        {
+            var state = synced.GetValueOrDefault(SyncEntityIdentity.ForFinalizedPassdown(version.Identity.RecordId));
+            if (state is { ConflictState: SyncConflictState.Conflicting } ? state.ConflictRemoteDeviceId is { } from && from != Guid.Empty : version.PdfState != FinalizedVersionPdfState.Kept)
+            {
+                exchanged.TryAdd(HistoryFolderRules.StemOf(version.Identity), version.PublishedByDeviceId == thisComputer ? null : version.PublishedByDeviceId);
+            }
+        }
+
+        return new HistoryFolderKnown(thisComputer, own.Select(record => record.Identity).OfType<FinalizedVersionIdentity>().ToList(), kept, exchanged);
     }
 
     /// <summary>
@@ -437,10 +505,9 @@ public sealed class HistoryFolderCheckService(
                     continue;
                 }
 
-                var before = memory.Files.GetValueOrDefault(file.Name);
                 memory.Files[file.Name] = read with
                 {
-                    ReadAtUtc = clock.UtcNow, LastTried = memory.CheckNumber, WasUsable = read.WasUsable || before?.WasUsable == true,
+                    ReadAtUtc = clock.UtcNow, LastTried = memory.CheckNumber,
                     BeginningOf = await FindOriginalAsync(file.Name, read, known).ConfigureAwait(false),
                 };
                 readNow.Add(file.Name);
@@ -529,16 +596,14 @@ public sealed class HistoryFolderCheckService(
         bool IsBeginning(byte[]? original) => original?.Length > read.Size && Convert.ToHexStringLower(SHA256.HashData(original.AsSpan(0, (int)read.Size))) == read.Sha256;
     }
 
-    /// <summary>What is no longer there is forgotten, except a record file that was usable: its absence is what the check is for.</summary>
-    private static IReadOnlyList<HistoryFolderFile> Forget(HistoryFolderMemory memory, IReadOnlyList<HistoryFolderFile> files)
+    /// <summary>That a file was here is never forgotten. What a PDF contained is: one that comes back is read again.</summary>
+    private static void ForgetContentOfMissingPdfs(HistoryFolderMemory memory, IReadOnlyList<HistoryFolderFile> files)
     {
         var names = files.Select(file => file.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var name in memory.Files.Where(file => !names.Contains(file.Key) && !file.Value.WasUsable).Select(file => file.Key).ToList())
+        foreach (var name in memory.Files.Keys.Where(name => !names.Contains(name) && !HistoryFolderRules.IsRecord(name)).ToList())
         {
-            memory.Files.Remove(name);
+            memory.Files[name] = new HistoryFileMemory { WasHere = true };
         }
-
-        return files;
     }
 
     /// <summary>The folder can't be read, or isn't the one the sync knows: nothing is said about its files.</summary>

@@ -18,7 +18,8 @@ internal sealed class FakeHistoryFolderCheckService(HistoryFolderReport report) 
         new(HistoryFolderCheckState.Done) { CheckedAtUtc = CheckedAt, FileCount = 424, CheckedFileCount = 424, KnownRecordCount = 212, Findings = findings };
 
     public static HistoryFolderFinding Finding(int daysBefore, HistoryFolderProblem? problem, HistoryFolderFindingStatus status = HistoryFolderFindingStatus.Confirmed) =>
-        new(new DateOnly(2026, 10, 16).AddDays(-daysBefore), problem, status, CheckedAt.AddDays(-2), IsAboutPdf: problem is not (HistoryFolderProblem.RecordMissing or HistoryFolderProblem.RecordUnusable), IsPdfHere: true);
+        new(new DateOnly(2026, 10, 16).AddDays(-daysBefore), problem, status, CheckedAt.AddDays(-2), IsAboutPdf: problem is not (HistoryFolderProblem.RecordMissing or HistoryFolderProblem.RecordUnusable), IsPdfHere: true,
+            Files: [$"{daysBefore}{(problem is HistoryFolderProblem.RecordMissing or HistoryFolderProblem.RecordUnusable ? ".json" : ".pdf")}"]);
 
     public void Set(HistoryFolderReport next)
     {

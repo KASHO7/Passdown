@@ -8,7 +8,8 @@ using Carowinds.Passdown.Application.PersonalSync;
 namespace Carowinds.Passdown.Infrastructure.PersonalSync;
 
 /// <param name="SyncSpaceId">The folder's identity from its manifest; empty when it has none yet.</param>
-public sealed record HistoryFolderListing(Guid SyncSpaceId, IReadOnlyList<HistoryFolderFile> Files);
+/// <param name="UnknownNames">Other record files and PDFs, whose names say neither date nor record.</param>
+public sealed record HistoryFolderListing(Guid SyncSpaceId, IReadOnlyList<HistoryFolderFile> Files, IReadOnlyList<string> UnknownNames);
 
 /// <summary>How one look at a file went: either <paramref name="Read"/> or <paramref name="Unchecked"/>.</summary>
 public sealed record HistoryFileLook(HistoryFileMemory? Read, HistoryFileUnchecked? Unchecked, long BytesRead);
@@ -69,13 +70,23 @@ public class HistoryFolderReader : IHistoryFolderReader
         }
 
         var files = new Dictionary<string, HistoryFolderFile>(StringComparer.OrdinalIgnoreCase);
+        var unknown = new List<string>();
         try
         {
             foreach (var file in new DirectoryInfo(SyncPathService.GetHistoryDirectoryPath(root)).EnumerateFiles("*", Everything))
             {
-                if (file.Extension.ToLowerInvariant() is ".json" or ".pdf" && SyncPathService.TryParseHistoryFileName(Path.GetFileNameWithoutExtension(file.Name), out _, out _))
+                if (file.Extension.ToLowerInvariant() is not (".json" or ".pdf"))
+                {
+                    continue;
+                }
+
+                if (SyncPathService.TryParseHistoryFileName(Path.GetFileNameWithoutExtension(file.Name), out _, out _))
                 {
                     files.TryAdd(file.Name, ToFile(file));
+                }
+                else
+                {
+                    unknown.Add(file.Name);
                 }
             }
         }
@@ -84,7 +95,7 @@ public class HistoryFolderReader : IHistoryFolderReader
             // The manifest beside it could be read, so the folder itself is there and has no History in it.
         }
 
-        return new HistoryFolderListing(manifest.SyncSpaceId, files.Values.ToList());
+        return new HistoryFolderListing(manifest.SyncSpaceId, files.Values.ToList(), unknown.Order(StringComparer.OrdinalIgnoreCase).ToList());
     }
 
     public HistoryFileLook Look(string root, HistoryFolderFile file, CancellationToken cancellationToken)
@@ -143,7 +154,7 @@ public class HistoryFolderReader : IHistoryFolderReader
                     Size = file.Size,
                     ModifiedUtc = file.ModifiedUtc,
                     Record = facts,
-                    WasUsable = facts?.State == HistoryRecordFileState.Usable,
+                    WasHere = true,
                     LooksComplete = !isRecord && head.AsSpan().SequenceEqual("%PDF-"u8) && tail.AsSpan().IndexOf("%%EOF"u8) >= 0,
                 },
                 null, bytes);

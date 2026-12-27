@@ -45,6 +45,16 @@ public partial class PersonalSyncSettingsView : UserControl
             },
             Avalonia.Threading.DispatcherPriority.Loaded);
 
+    /// <summary>At the first and last page the button just used is switched off; the keyboard goes on with the other one instead of being lost.</summary>
+    private void OnFolderPageClick(object? sender, RoutedEventArgs e) =>
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (sender is Button { IsEffectivelyEnabled: false } used)
+            {
+                (used == NextFolderDates ? PreviousFolderDates : NextFolderDates).Focus(NavigationMethod.Tab);
+            }
+        });
+
     /// <summary>
     /// Phase 23C: in the Appearance radio group an arrow key moves the selection, as in a native Windows
     /// radio group (Avalonia moves focus only). Presentation only — checking the option runs the same

@@ -349,7 +349,17 @@ internal static partial class Fixtures
         with { FileCount = 50, CheckedFileCount = 50, MissingRecordCount = 187 };
 
     private static HistoryFolderFinding Found(int daysBefore, HistoryFolderProblem? problem, HistoryFolderFindingStatus status = HistoryFolderFindingStatus.Confirmed) =>
-        new(Today.AddDays(-daysBefore), problem, status, Now.AddHours(-2), IsAboutPdf: problem != HistoryFolderProblem.RecordMissing, IsPdfHere: true);
+        new(Today.AddDays(-daysBefore), problem, status, Now.AddHours(-2), IsAboutPdf: problem != HistoryFolderProblem.RecordMissing, IsPdfHere: true,
+            Files: problem == HistoryFolderProblem.RecordMissing ? [$"{daysBefore}.json", $"{daysBefore}.pdf"] : [$"{daysBefore}.pdf"], IsPdfGone: problem == HistoryFolderProblem.RecordMissing);
+
+    /// <summary>Gone before the first check, another computer's among them, and a file whose name says nothing.</summary>
+    public static HistoryFolderReport FolderNeverSeen() => FolderFine(
+        Found(3, null, HistoryFolderFindingStatus.NeverSeen), Found(11, null, HistoryFolderFindingStatus.NeverSeen) with { Computer = ComputerA }) with { FileCount = 420, CheckedFileCount = 420, UnknownNames = ["Synthetic copy.pdf"] };
+
+    /// <summary>150 counted dates, all older than 100 that can't be checked at present.</summary>
+    public static HistoryFolderReport FolderManyDates() => FolderFine([
+        .. Enumerable.Range(1, 100).Select(day => Found(day, null, HistoryFolderFindingStatus.Unavailable) with { Reason = HistoryFileUnchecked.Unavailable }),
+        .. Enumerable.Range(101, 150).Select(day => Found(day, day % 3 == 0 ? HistoryFolderProblem.RecordMissing : HistoryFolderProblem.PdfUnknown))]) with { FileCount = 700, CheckedFileCount = 600, KnownRecordCount = 400 };
 
     public static FakeFinalizedVersionReviewService Versions(bool reviewed = false, bool waiting = true)
     {

@@ -639,6 +639,14 @@
                   <TextBlock Text="{Binding FolderCheck.DetailText}" Classes="muted" TextWrapping="Wrap" />
                   <TextBlock Text="{Binding FolderCheck.ExplanationText}" Classes="muted" TextWrapping="Wrap"
                              IsVisible="{Binding FolderCheck.ExplanationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                  <WrapPanel x:Name="HistoryFolderPages" ItemSpacing="8" LineSpacing="8" Margin="0,6,0,0"
+                             IsVisible="{Binding FolderCheck.PageText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
+                    <Button x:Name="PreviousFolderDates" Content="Previous 100" Classes="secondaryAction" Command="{Binding PreviousFolderDatesCommand}" Click="OnFolderPageClick"
+                            AutomationProperties.Name="Previous 100 of the list of History files in the sync folder" />
+                    <Button x:Name="NextFolderDates" Content="Next 100" Classes="secondaryAction" Command="{Binding NextFolderDatesCommand}" Click="OnFolderPageClick"
+                            AutomationProperties.Name="Next 100 of the list of History files in the sync folder" />
+                    <TextBlock Text="{Binding FolderCheck.PageText}" Classes="muted" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                  </WrapPanel>
                   <Border x:Name="HistoryFolderList" BorderThickness="1,0,1,1" BorderBrush="{DynamicResource PassdownBorderBrush}" CornerRadius="{DynamicResource PassdownRadiusControl}" ClipToBounds="True"
                           Margin="0,6,0,0" IsVisible="{Binding FolderCheck.HasEntries, FallbackValue=False}">
                     <ItemsControl ItemsSource="{Binding FolderCheck.Entries}" AutomationProperties.Name="History files in the sync folder, by date">
@@ -657,8 +665,6 @@
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
                   </Border>
-                  <TextBlock Text="{Binding FolderCheck.NotListedText}" Classes="muted" TextWrapping="Wrap"
-                             IsVisible="{Binding FolderCheck.NotListedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
                   <WrapPanel ItemSpacing="8" LineSpacing="8" Margin="0,4,0,0">
                     <Button Content="Check Again" Classes="secondaryAction" Command="{Binding CheckFolderAgainCommand}"
                             AutomationProperties.Name="Check the History files in the sync folder again"

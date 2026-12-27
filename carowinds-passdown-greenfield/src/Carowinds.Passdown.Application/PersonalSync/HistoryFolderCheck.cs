@@ -78,8 +78,8 @@ public sealed record HistoryFileMemory
 
     public DateTimeOffset? UncheckedSinceUtc { get; init; }
 
-    /// <summary>A usable record file was seen here, so its absence later means something.</summary>
-    public bool WasUsable { get; init; }
+    /// <summary>The file was in this folder: a listing showed it, or the sync put it there or took it from there since the first check. So its absence means something.</summary>
+    public bool WasHere { get; init; }
 }
 
 public enum HistoryFolderFindingStatus
@@ -95,19 +95,29 @@ public enum HistoryFolderFindingStatus
 
     /// <summary>Can't be read. Not counted, and never called damaged.</summary>
     Unavailable,
+
+    /// <summary>The database calls the record exchanged, but nothing shows that its file was ever in this folder. Not counted, and never called missing.</summary>
+    NeverSeen,
 }
 
 /// <summary>A version that declares the PDF that was found. <paramref name="Computer"/> is null for this one.</summary>
 public sealed record HistoryPdfOwner(DateOnly Date, Guid? Computer);
 
+/// <param name="Date">From the file name, which proves nothing about whose the file is.</param>
 /// <param name="Computer">Whose record it is; null for this computer's or when it isn't known.</param>
+/// <param name="Files">The names of the files that are wrong or missing.</param>
+/// <param name="IsPdfGone">The PDF isn't there any more either.</param>
 public sealed record HistoryFolderFinding(
     DateOnly Date, HistoryFolderProblem? Problem, HistoryFolderFindingStatus Status, DateTimeOffset SinceUtc, HistoryFileUnchecked? Reason = null, Guid? Computer = null,
     bool IsAboutPdf = false, bool IsPdfHere = false, bool LooksComplete = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] bool IsOwnerChecked = true, IReadOnlyList<HistoryPdfOwner>? Owners = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] bool IsOwnerChecked = true, IReadOnlyList<HistoryPdfOwner>? Owners = null,
+    IReadOnlyList<string>? Files = null, bool IsPdfGone = false)
+{
+    public bool IsCounted => Status is HistoryFolderFindingStatus.Confirmed or HistoryFolderFindingStatus.ConfirmedNotCheckable;
+}
 
 /// <summary>A problem that was seen, and what would refute it: the missing <paramref name="File"/> being there, or the wrong one being another.</summary>
-/// <param name="Before">A counted problem of the same record that nothing has refuted. It goes on counting until this one does.</param>
+/// <param name="Before">The counted problems of the same record that nothing has refuted, the latest first. They go on counting beside this one.</param>
 /// <param name="FirstUptimeMs">Time since the computer started. The clock can be changed, so it only serves for display.</param>
 public sealed record HistoryFolderSuspicion(
     string Key, string File, bool IsAbsence, long Size, DateTime ModifiedUtc, long FirstUptimeMs, DateTimeOffset FirstAtUtc, bool IsConfirmed, HistoryFolderFinding Finding,
@@ -154,8 +164,8 @@ public sealed record HistoryFolderReport(HistoryFolderCheckState State)
     /// <summary>Usable files under this computer's own number whose record it doesn't have. The folder is fine then; never a problem of it.</summary>
     public int DatesNotHereCount { get; init; }
 
-    /// <summary>Records the sync calls exchanged, whose file no check has seen in this folder.</summary>
-    public int DatesNeverSeenCount { get; init; }
+    /// <summary>Record files and PDFs whose names say neither date nor record. They aren't checked and not among <see cref="FileCount"/>.</summary>
+    public IReadOnlyList<string> UnknownNames { get; init; } = [];
 
     /// <summary>The folder got another identity at this time; nothing is known about what was in it before.</summary>
     public DateTimeOffset? SetUpAnewAtUtc { get; init; }
@@ -168,16 +178,24 @@ public sealed record HistoryFolderReport(HistoryFolderCheckState State)
 
     public bool IsRunning { get; init; }
 
+    /// <summary>Another instance of the app on this computer was checking when this one wanted to. Only one does at a time.</summary>
+    public bool IsCheckedElsewhere { get; init; }
+
     public int ProblemDateCount => DatesWith(HistoryFolderFindingStatus.Confirmed, HistoryFolderFindingStatus.ConfirmedNotCheckable);
+
+    /// <summary>Every file once, whatever and however much is wrong with it.</summary>
+    public int ProblemFileCount => Findings.Where(finding => finding.IsCounted).SelectMany(finding => finding.Files ?? []).Distinct(StringComparer.OrdinalIgnoreCase).Count();
 
     public int WaitingDateCount => DatesWith(HistoryFolderFindingStatus.Waiting);
 
     public int UnavailableDateCount => DatesWith(HistoryFolderFindingStatus.Unavailable);
 
+    public int DatesNeverSeenCount => DatesWith(HistoryFolderFindingStatus.NeverSeen);
+
     public bool AreMostMissing => MissingRecordCount * 2 > KnownRecordCount;
 
     /// <summary>Every file has a current result and nothing is open. Only then may a report without problems say so without a condition.</summary>
-    public bool IsComplete => State == HistoryFolderCheckState.Done && CheckedFileCount == FileCount && NewerVersionCount == 0 && DatesNeverSeenCount == 0
+    public bool IsComplete => State == HistoryFolderCheckState.Done && CheckedFileCount == FileCount && NewerVersionCount == 0 && UnknownNames.Count == 0
         && Findings.All(finding => finding.Status == HistoryFolderFindingStatus.Confirmed);
 
     private int DatesWith(params HistoryFolderFindingStatus[] statuses) => Findings.Where(finding => statuses.Contains(finding.Status)).Select(finding => finding.Date).Distinct().Count();

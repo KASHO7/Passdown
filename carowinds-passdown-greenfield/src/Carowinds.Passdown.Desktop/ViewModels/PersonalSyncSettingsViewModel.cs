@@ -200,10 +200,12 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
 
     /// <summary>The finalized files in the sync folder: the last result of the check, never a look at the folder itself. Null until it is known.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(CheckFolderAgainCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CheckFolderAgainCommand), nameof(PreviousFolderDatesCommand), nameof(NextFolderDatesCommand))]
     public partial HistoryFolderCheckPresentation? FolderCheck { get; set; }
 
     private bool _showAllFolderDates;
+
+    private int _folderDatesPage;
 
     internal Task PendingFolderRefresh { get; private set; } = Task.CompletedTask;
 
@@ -211,7 +213,8 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
     {
         if (_folderCheck is not null)
         {
-            FolderCheck = HistoryFolderCheckPresentation.Build(await _folderCheck.GetReportAsync().ConfigureAwait(true), _clock?.UtcNow ?? DateTimeOffset.UtcNow, _showAllFolderDates); // never throws
+            FolderCheck = HistoryFolderCheckPresentation.Build(await _folderCheck.GetReportAsync().ConfigureAwait(true), _clock?.UtcNow ?? DateTimeOffset.UtcNow, _showAllFolderDates, _folderDatesPage); // never throws
+            _folderDatesPage = FolderCheck.Page; // the list may have become shorter
         }
     }
 
@@ -225,6 +228,22 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
     private Task ToggleAllFolderDatesAsync()
     {
         _showAllFolderDates = !_showAllFolderDates;
+        return ShowFolderDatesAsync(page: 0);
+    }
+
+    [RelayCommand(CanExecute = nameof(HasPreviousFolderDates))]
+    private Task PreviousFolderDatesAsync() => ShowFolderDatesAsync(_folderDatesPage - 1);
+
+    [RelayCommand(CanExecute = nameof(HasNextFolderDates))]
+    private Task NextFolderDatesAsync() => ShowFolderDatesAsync(_folderDatesPage + 1);
+
+    private bool HasPreviousFolderDates() => FolderCheck?.HasPreviousPage == true;
+
+    private bool HasNextFolderDates() => FolderCheck?.HasNextPage == true;
+
+    private Task ShowFolderDatesAsync(int page)
+    {
+        _folderDatesPage = page;
         return PendingFolderRefresh = RefreshFolderCheckAsync();
     }
 
