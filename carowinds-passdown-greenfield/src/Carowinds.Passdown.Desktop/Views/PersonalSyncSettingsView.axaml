@@ -115,6 +115,16 @@
       <Setter Property="Margin" Value="0,1,0,0" />
     </Style>
 
+    <!-- What was found in the sync folder: a rule above each date, none between two findings of one date. -->
+    <Style Selector="Border.folderEntry">
+      <Setter Property="Padding" Value="12,2,12,10" />
+    </Style>
+    <Style Selector="Border.folderEntry.first">
+      <Setter Property="Padding" Value="12,9,12,10" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PassdownDividerBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+    </Style>
+
     <Style Selector="Border.folderPath">
       <Setter Property="Background" Value="{DynamicResource PassdownSurfaceSecondaryBrush}" />
       <Setter Property="BorderThickness" Value="1" />
@@ -550,7 +560,7 @@
               </Grid>
               <Border Classes="divider" />
 
-              <Grid Classes="settingsRows" ColumnDefinitions="175,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+              <Grid Classes="settingsRows" ColumnDefinitions="175,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto">
                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Selected folder" Classes="fieldLabel" />
                 <StackPanel Grid.Row="0" Grid.Column="1" Spacing="8">
                   <Border Classes="folderPath" IsVisible="{Binding SyncRootPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
@@ -617,9 +627,57 @@
                           Command="{Binding OpenHistoryCommand}" AutomationProperties.Name="Open History" />
                 </StackPanel>
 
+                <!-- The copies in the sync folder, as last checked. Its own count: neither versions to review nor sync conflicts nor part of the sync status. -->
+                <TextBlock Grid.Row="5" Grid.Column="0" Text="History files in the sync folder" Classes="fieldLabel"
+                           IsVisible="{Binding FolderCheck, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <StackPanel x:Name="HistoryFolderRow" Grid.Row="5" Grid.Column="1" Spacing="4"
+                            IsVisible="{Binding FolderCheck, Converter={x:Static ObjectConverters.IsNotNull}}">
+                  <Border Classes="statusBadge" Classes.warning="{Binding FolderCheck.NeedsAttention, FallbackValue=False}" HorizontalAlignment="Left">
+                    <TextBlock Text="{Binding FolderCheck.Text}" AutomationProperties.LiveSetting="Polite"
+                               AutomationProperties.Name="{Binding FolderCheck.Text, StringFormat='History files in the sync folder: {0}'}" />
+                  </Border>
+                  <TextBlock Text="{Binding FolderCheck.DetailText}" Classes="muted" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding FolderCheck.ExplanationText}" Classes="muted" TextWrapping="Wrap"
+                             IsVisible="{Binding FolderCheck.ExplanationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                  <WrapPanel x:Name="HistoryFolderPages" ItemSpacing="8" LineSpacing="8" Margin="0,6,0,0"
+                             IsVisible="{Binding FolderCheck.PageText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
+                    <Button x:Name="PreviousFolderDates" Content="Previous 100" Classes="secondaryAction" Command="{Binding PreviousFolderDatesCommand}" Click="OnFolderPageClick"
+                            AutomationProperties.Name="Previous 100 of the list of History files in the sync folder" />
+                    <Button x:Name="NextFolderDates" Content="Next 100" Classes="secondaryAction" Command="{Binding NextFolderDatesCommand}" Click="OnFolderPageClick"
+                            AutomationProperties.Name="Next 100 of the list of History files in the sync folder" />
+                    <TextBlock Text="{Binding FolderCheck.PageText}" Classes="muted" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                  </WrapPanel>
+                  <Border x:Name="HistoryFolderList" BorderThickness="1,0,1,1" BorderBrush="{DynamicResource PassdownBorderBrush}" CornerRadius="{DynamicResource PassdownRadiusControl}" ClipToBounds="True"
+                          Margin="0,6,0,0" IsVisible="{Binding FolderCheck.HasEntries, FallbackValue=False}">
+                    <ItemsControl ItemsSource="{Binding FolderCheck.Entries}" AutomationProperties.Name="History files in the sync folder, by date">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="presentation:HistoryFolderEntryPresentation">
+                          <Border Classes="folderEntry" Classes.first="{Binding DateText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.Name="{Binding AccessibleSummary}">
+                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="4">
+                              <TextBlock Text="{Binding DateText}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                              <Border Grid.Column="1" Classes="statusBadge" Classes.warning="{Binding IsCounted}" VerticalAlignment="Top">
+                                <TextBlock Text="{Binding TagText}" />
+                              </Border>
+                              <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Text}" Classes="muted" TextWrapping="Wrap" />
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </Border>
+                  <WrapPanel ItemSpacing="8" LineSpacing="8" Margin="0,4,0,0">
+                    <Button Content="Check Again" Classes="secondaryAction" Command="{Binding CheckFolderAgainCommand}"
+                            AutomationProperties.Name="Check the History files in the sync folder again"
+                            AutomationProperties.HelpText="Only looks. Nothing in the folder is changed or downloaded." />
+                    <Button Content="{Binding FolderCheck.ShowAllText}" Classes="textAction" Command="{Binding ToggleAllFolderDatesCommand}" VerticalAlignment="Center"
+                            AutomationProperties.Name="{Binding FolderCheck.ShowAllText}"
+                            IsVisible="{Binding FolderCheck.ShowAllText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                  </WrapPanel>
+                </StackPanel>
+
                 <!-- Phase 26: official price history rides the same folder, no extra setup. -->
-                <TextBlock Grid.Row="5" Grid.Column="0" Text="Data integrity" Classes="fieldLabel" />
-                <TextBlock x:Name="OfficialPriceHistoryNote" Grid.Row="5" Grid.Column="1" TextWrapping="Wrap" Classes="muted"
+                <TextBlock Grid.Row="6" Grid.Column="0" Text="Data integrity" Classes="fieldLabel" />
+                <TextBlock x:Name="OfficialPriceHistoryNote" Grid.Row="6" Grid.Column="1" TextWrapping="Wrap" Classes="muted"
                            Text="Official price history is merge-only: verified prices from each computer are combined with their original dates, and nothing is ever removed. Computers on an older app version neither send nor receive it." />
               </Grid>
 

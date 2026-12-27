@@ -350,6 +350,72 @@ public class PersonalSyncCoordinatorTests
         Assert.False(coordinator.CurrentStatus.IsSyncRunning);
     }
 
+    /// <summary>Stage 3A: the check of the History files hears of the end only when the next sync could already begin, and as often as of the start.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheFolderCheck_IsToldAfterTheSyncLetGo(bool throws)
+    {
+        IPersonalSyncService syncService = throws ? new FailingPass() : new FakePersonalSyncService();
+        var check = new RecordingFolderCheck();
+        var coordinator = new PersonalSyncCoordinator(syncService, new FakePersonalSyncConflictResolutionService(), new FakeClock(Now), delayAsync: new ManualDelayScheduler().Delay, historyFolderCheck: check);
+        Task<PersonalSyncResult>? next = null;
+        check.AtFirstEnd = () => next = coordinator.SyncNowAsync(); // only possible when nothing is held any more
+        coordinator.Start();
+        await next!.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal((2, 2), (check.Started, check.Ended.Count));
+        Assert.Equal(!throws, check.Ended.All(outcome => outcome == PersonalSyncOutcome.Completed));
+        Assert.False(check.IsStopped);
+        await coordinator.StopAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(check.IsStopped);
+    }
+
+    [Fact]
+    public async Task ACancelledSync_TellsTheFolderCheckThatItEnded_WithoutAResult()
+    {
+        var check = new RecordingFolderCheck();
+        var coordinator = new PersonalSyncCoordinator(new CancellablePass(), new FakePersonalSyncConflictResolutionService(), new FakeClock(Now), historyFolderCheck: check);
+        coordinator.Start();
+        await coordinator.StopAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        await WaitForAsync(() => check.Ended.Count == 1);
+        Assert.Equal((1, (PersonalSyncOutcome?)null), (check.Started, check.Ended[0]));
+    }
+
+    private sealed class FailingPass : IPersonalSyncService
+    {
+        public Task<PersonalSyncResult> RunAsync(CancellationToken cancellationToken = default) => throw new InvalidOperationException("Synthetic");
+    }
+
+    private sealed class RecordingFolderCheck : IHistoryFolderCheckService
+    {
+        public event EventHandler? Changed { add { } remove { } }
+
+        public int Started { get; private set; }
+
+        public List<PersonalSyncOutcome?> Ended { get; } = [];
+
+        public bool IsStopped { get; private set; }
+
+        public Action? AtFirstEnd { get; set; }
+
+        public Task<HistoryFolderReport> GetReportAsync(CancellationToken cancellationToken = default) => Task.FromResult(new HistoryFolderReport(HistoryFolderCheckState.NotCheckedYet));
+
+        public Task CheckNowAsync() => Task.CompletedTask;
+
+        public void SyncStarting() => Started++;
+
+        public void SyncEnded(PersonalSyncOutcome? outcome)
+        {
+            Ended.Add(outcome);
+            var first = AtFirstEnd;
+            AtFirstEnd = null;
+            first?.Invoke();
+        }
+
+        public void Stop() => IsStopped = true;
+    }
+
     private sealed class CancellablePass : IPersonalSyncService
     {
         public async Task<PersonalSyncResult> RunAsync(CancellationToken cancellationToken = default)

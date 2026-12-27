@@ -322,6 +322,45 @@ internal static partial class Fixtures
         return service;
     }
 
+    /// <summary>Results of the sync folder check (Stage 3A): 212 synthetic dates with a record file and a PDF each.</summary>
+    public static HistoryFolderReport FolderFine(params HistoryFolderFinding[] findings) => new(HistoryFolderCheckState.Done)
+    {
+        CheckedAtUtc = Now.AddMinutes(-10), FileCount = 424, CheckedFileCount = 424, KnownRecordCount = 212, Findings = findings,
+    };
+
+    public static HistoryFolderReport FolderMissing() => FolderFine(
+        Found(1, HistoryFolderProblem.RecordMissing), Found(4, HistoryFolderProblem.PdfMissing), Found(9, HistoryFolderProblem.PdfMissing) with { Computer = ComputerA, IsPdfHere = false })
+        with { FileCount = 420, CheckedFileCount = 420, MissingRecordCount = 1 };
+
+    public static HistoryFolderReport FolderMismatch() => FolderFine(
+        Found(1, HistoryFolderProblem.PdfUnknown) with { LooksComplete = true }, Found(3, HistoryFolderProblem.PdfOfOtherVersion) with { Owners = [new(Today.AddDays(-3), ComputerB)] },
+        Found(6, HistoryFolderProblem.PdfIncomplete), Found(8, HistoryFolderProblem.EmptyFile));
+
+    public static HistoryFolderReport FolderUnavailable() => FolderFine(
+        Found(1, HistoryFolderProblem.PdfUnknown, HistoryFolderFindingStatus.ConfirmedNotCheckable) with { Reason = HistoryFileUnchecked.Unavailable },
+        Found(2, null, HistoryFolderFindingStatus.Unavailable) with { Reason = HistoryFileUnchecked.Unavailable, SinceUtc = Now.AddHours(-1) },
+        Found(5, null, HistoryFolderFindingStatus.Unavailable) with { Reason = HistoryFileUnchecked.TooSlow, SinceUtc = Now.AddHours(-1) }) with { CheckedFileCount = 421 };
+
+    public static HistoryFolderReport FolderWaiting() => FolderFine(Found(1, HistoryFolderProblem.PdfUnknown, HistoryFolderFindingStatus.Waiting) with { IsOwnerChecked = false, SinceUtc = Now.AddMinutes(-10) });
+
+    public static HistoryFolderReport FolderPartial() => FolderFine() with { CheckedFileCount = 236, CloudOnlyCount = 150, TooLargeCount = 1 };
+
+    public static HistoryFolderReport FolderMostMissing() => FolderFine([.. Enumerable.Range(1, 187).Select(day => Found(day, HistoryFolderProblem.RecordMissing))])
+        with { FileCount = 50, CheckedFileCount = 50, MissingRecordCount = 187 };
+
+    private static HistoryFolderFinding Found(int daysBefore, HistoryFolderProblem? problem, HistoryFolderFindingStatus status = HistoryFolderFindingStatus.Confirmed) =>
+        new(Today.AddDays(-daysBefore), problem, status, Now.AddHours(-2), IsAboutPdf: problem != HistoryFolderProblem.RecordMissing, IsPdfHere: true,
+            Files: problem == HistoryFolderProblem.RecordMissing ? [$"{daysBefore}.json", $"{daysBefore}.pdf"] : [$"{daysBefore}.pdf"], IsPdfGone: problem == HistoryFolderProblem.RecordMissing);
+
+    /// <summary>Gone before the first check, another computer's among them, and a file whose name says nothing.</summary>
+    public static HistoryFolderReport FolderNeverSeen() => FolderFine(
+        Found(3, null, HistoryFolderFindingStatus.NeverSeen), Found(11, null, HistoryFolderFindingStatus.NeverSeen) with { Computer = ComputerA }) with { FileCount = 420, CheckedFileCount = 420, UnknownNames = ["Synthetic copy.pdf"] };
+
+    /// <summary>150 counted dates, all older than 100 that can't be checked at present.</summary>
+    public static HistoryFolderReport FolderManyDates() => FolderFine([
+        .. Enumerable.Range(1, 100).Select(day => Found(day, null, HistoryFolderFindingStatus.Unavailable) with { Reason = HistoryFileUnchecked.Unavailable }),
+        .. Enumerable.Range(101, 150).Select(day => Found(day, day % 3 == 0 ? HistoryFolderProblem.RecordMissing : HistoryFolderProblem.PdfUnknown))]) with { FileCount = 700, CheckedFileCount = 600, KnownRecordCount = 400 };
+
     public static FakeFinalizedVersionReviewService Versions(bool reviewed = false, bool waiting = true)
     {
         var service = new FakeFinalizedVersionReviewService();

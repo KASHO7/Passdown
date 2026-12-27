@@ -82,6 +82,8 @@ Repository guards only (seconds; the mechanical part of a documentation-only che
 dotnet test tests/Carowinds.Passdown.Infrastructure.Tests/Carowinds.Passdown.Infrastructure.Tests.csproj -c Release --filter "FullyQualifiedName~.RepositoryGuards."
 ```
 
+`tools/perf-benchmarks folder-check <scratch folder> <season|seasons|large>` measures the check of the finalized files in the sync folder, and `folder-check-processes <scratch folder>` runs it in several processes at once; `tools/visual-fixtures` renders its screens as `FC-…`.
+
 A new real-window test joins one of the six classes as a `partial`; a new run-alone class must be added to `RealWindowPartitionGuardTests` and to both commands above together. `Category=LiveSmoke` tests contact official websites and are opt-in only, never a gate. Known hazards: the UI test host has a 2 GB managed-memory limit (`System.GC.HeapHardLimit` in the Ui.Tests project, checked by `TestHostMemoryLimitTests`), so the known headless text runaway (a blank line in a realized, wrapping `TextBox`, or a `LineBreak` inline) fails with an `OutOfMemoryException` naming the test instead of filling the computer. Fix the test; do not raise the limit. It does not cover native memory: still stop a UI test host whose *footprint* passes about 3 GB (`footprint <pid>`, matching `testhost` on the command line; `ps` RSS leaves out compressed and swapped memory); never use `[MemberData]` in Ui.Tests; `tools/visual-fixtures` renders one scenario per process. Report per-partition counts against the latest phase or release record.
 
 ## Evidence and detailed implementation records

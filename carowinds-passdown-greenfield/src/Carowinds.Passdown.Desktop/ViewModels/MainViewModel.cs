@@ -138,6 +138,11 @@ public partial class MainViewModel : ViewModelBase
         };
         Dashboard.OpenHistoryRequested += (_, _) => ShowHistorySection();
         Settings.OpenHistoryRequested += (_, _) => ShowHistorySection();
+        History.FolderDetailsRequested += (_, _) =>
+        {
+            ShowSettingsSection();
+            Settings.RequestSection("HistoryFolderRow");
+        };
 
         // Phase 22C: "View Pricing" on the Dashboard's Daily Admission tile opens the existing detailed
         // pricing reference — Associate → Products — for today's Eastern date (the Dashboard is today's

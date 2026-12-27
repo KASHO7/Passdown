@@ -6,6 +6,7 @@ using Avalonia.VisualTree;
 using Carowinds.Passdown.Application.PersonalSync;
 using Carowinds.Passdown.Desktop.Presentation;
 using Carowinds.Passdown.Desktop.Views;
+using Carowinds.Passdown.Ui.Tests.TestSupport;
 
 namespace Carowinds.Passdown.Ui.Tests;
 
@@ -89,5 +90,67 @@ public partial class Phase15ERealWindowLayoutTests
         Settle();
         Assert.Equal((null, null, false), (vm.SelectedItem, vm.SelectedDetail, vm.HasSelection));
         window.Close();
+    }
+
+    /// <summary>Stage 3A: from the quiet line in History to the list in Settings, by keyboard, at both sizes.</summary>
+    [Theory]
+    [InlineData(1280d, 860d)]
+    [InlineData(960d, 640d)]
+    public async Task FolderProblems_AreReachedAndReadByKeyboard(double width, double height)
+    {
+        var problems = Enumerable.Range(0, 7).Select(day => FakeHistoryFolderCheckService.Finding(day, HistoryFolderProblem.PdfUnknown)).ToArray();
+        var check = new FakeHistoryFolderCheckService(FakeHistoryFolderCheckService.Report(problems)) { Next = FakeHistoryFolderCheckService.Report() with { CheckedAtUtc = DateTimeOffset.UtcNow } }; // an older result says "when last checked"
+        var screen = new FinalizedVersionReviewViewTests.Screen { FolderCheck = check };
+        screen.AddOwn();
+        var history = await screen.OpenAsync(new DateOnly(2026, 10, 16));
+        var asked = 0;
+        history.FolderDetailsRequested += (_, _) => asked++;
+        var window = RealizeInWindow(new HistoryView { DataContext = history }, width, height);
+        AssertNoControlClipsHorizontally(window);
+        var details = window.GetVisualDescendants().OfType<Button>().Where(button => (button.Content as string) == "Details" && button.IsEffectivelyVisible).ToList();
+        Assert.Equal(2, details.Count); // the line above the list, and the note on the page of the date
+        Assert.All(details, button => Assert.False(string.IsNullOrEmpty(AutomationProperties.GetName(button))));
+        Press(window, details[0]);
+        Assert.Equal(1, asked);
+        window.Close();
+
+        var settings = new Desktop.ViewModels.PersonalSyncSettingsViewModel(new FakePersonalSyncSettingsService(), new FakeSyncFolderPicker(), new FakePersonalSyncConflictResolutionService(),
+            new FakePersonalSyncCoordinator(), uiDispatcher: new ImmediateUiDispatcher(), folderCheck: check);
+        await settings.PendingLoad;
+        window = RealizeInWindow(new PersonalSyncSettingsView { DataContext = settings }, width, height);
+        var row = window.GetVisualDescendants().OfType<StackPanel>().Single(panel => panel.Name == "HistoryFolderRow");
+        settings.RequestSection("HistoryFolderRow");
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var top = Avalonia.VisualExtensions.TranslatePoint(row, default, window)!.Value.Y;
+        Assert.InRange(top, 0, height);
+        AssertNoControlClipsHorizontally(window);
+        Button Named(string content) => row.GetVisualDescendants().OfType<Button>().Single(button => (button.Content as string) == content);
+        Press(window, Named("Show all 7 dates"));
+        Assert.Equal(7, settings.FolderCheck!.Entries.Count);
+        AssertNoControlClipsHorizontally(window);
+        Press(window, Named("Check Again"));
+        Assert.Equal((1, "No problems found"), (check.ManualChecks, settings.FolderCheck!.Text));
+        window.Close();
+
+        // More than a hundred dates: page by page, and at either end the keyboard goes on with the other button.
+        check.Set(FakeHistoryFolderCheckService.Report([.. Enumerable.Range(0, 150).Select(day => FakeHistoryFolderCheckService.Finding(day, HistoryFolderProblem.PdfUnknown))]));
+        var again = RealizeInWindow(new PersonalSyncSettingsView { DataContext = settings }, width, height);
+        AssertNoControlClipsHorizontally(again);
+        var (previous, next) = (again.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "PreviousFolderDates"), again.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "NextFolderDates"));
+        Assert.Equal((true, false, true), (next.IsEffectivelyVisible, previous.IsEffectivelyEnabled, next.IsEffectivelyEnabled));
+        Assert.All(new[] { previous, next }, button => Assert.False(string.IsNullOrEmpty(AutomationProperties.GetName(button))));
+        Press(again, next);
+        Assert.Equal(("101–150 of 150 dates", true), (settings.FolderCheck!.PageText, previous.IsFocused));
+        Press(again, previous);
+        Assert.Equal(("1–100 of 150 dates", true), (settings.FolderCheck!.PageText, next.IsFocused));
+        again.Close();
+
+        static void Press(Window window, Button button)
+        {
+            Assert.True(button.Focus());
+            window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        }
     }
 }

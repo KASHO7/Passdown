@@ -2,6 +2,7 @@ using System.Text.Json;
 using Carowinds.Passdown.Application.Diagnostics;
 using Carowinds.Passdown.Application.History;
 using Carowinds.Passdown.Application.PersonalSync;
+using Carowinds.Passdown.Application.Time;
 using Carowinds.Passdown.Desktop.Presentation;
 using Carowinds.Passdown.Desktop.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -28,6 +29,8 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
     private readonly IPersonalSyncConflictResolutionService _conflictService;
     private readonly IPersonalSyncCoordinator _coordinator;
     private readonly IFinalizedVersionReviewService? _versionReviews;
+    private readonly IHistoryFolderCheckService? _folderCheck;
+    private readonly IClock? _clock;
     private readonly ILogger<PersonalSyncSettingsViewModel>? _logger;
 
     private Task _pendingLoad = Task.CompletedTask;
@@ -160,6 +163,7 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         }
 
         await RefreshFinalizedReviewAsync().ConfigureAwait(true);
+        await RefreshFolderCheckAsync().ConfigureAwait(true);
     }
 
     /// <summary>
@@ -192,6 +196,55 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
             _logger?.LogWarning(ex, "Failed to read the finalized versions of other computers.");
             FinalizedReview = FinalizedReviewCountPresentation.Unknown;
         }
+    }
+
+    /// <summary>The finalized files in the sync folder: the last result of the check, never a look at the folder itself. Null until it is known.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CheckFolderAgainCommand), nameof(PreviousFolderDatesCommand), nameof(NextFolderDatesCommand))]
+    public partial HistoryFolderCheckPresentation? FolderCheck { get; set; }
+
+    private bool _showAllFolderDates;
+
+    private int _folderDatesPage;
+
+    internal Task PendingFolderRefresh { get; private set; } = Task.CompletedTask;
+
+    private async Task RefreshFolderCheckAsync()
+    {
+        if (_folderCheck is not null)
+        {
+            FolderCheck = HistoryFolderCheckPresentation.Build(await _folderCheck.GetReportAsync().ConfigureAwait(true), _clock?.UtcNow ?? DateTimeOffset.UtcNow, _showAllFolderDates, _folderDatesPage); // never throws
+            _folderDatesPage = FolderCheck.Page; // the list may have become shorter
+        }
+    }
+
+    /// <summary>Looks at the folder again without a sync. Nothing in it is changed or downloaded.</summary>
+    [RelayCommand(CanExecute = nameof(CanCheckFolderAgain))]
+    private Task CheckFolderAgainAsync() => _folderCheck!.CheckNowAsync();
+
+    private bool CanCheckFolderAgain() => FolderCheck?.CanCheck == true;
+
+    [RelayCommand]
+    private Task ToggleAllFolderDatesAsync()
+    {
+        _showAllFolderDates = !_showAllFolderDates;
+        return ShowFolderDatesAsync(page: 0);
+    }
+
+    [RelayCommand(CanExecute = nameof(HasPreviousFolderDates))]
+    private Task PreviousFolderDatesAsync() => ShowFolderDatesAsync(_folderDatesPage - 1);
+
+    [RelayCommand(CanExecute = nameof(HasNextFolderDates))]
+    private Task NextFolderDatesAsync() => ShowFolderDatesAsync(_folderDatesPage + 1);
+
+    private bool HasPreviousFolderDates() => FolderCheck?.HasPreviousPage == true;
+
+    private bool HasNextFolderDates() => FolderCheck?.HasNextPage == true;
+
+    private Task ShowFolderDatesAsync(int page)
+    {
+        _folderDatesPage = page;
+        return PendingFolderRefresh = RefreshFolderCheckAsync();
     }
 
     /// <summary>Counts the user's own changes: what was read before the latest one says nothing about it and is not shown.</summary>
@@ -255,6 +308,8 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         {
             IsBusy = false;
         }
+
+        await RefreshFolderCheckAsync().ConfigureAwait(true); // a result of the earlier folder goes away at once
     }
 
     private void ShowChangeFailure(string? message)
@@ -296,7 +351,9 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         IUiDispatcher? uiDispatcher = null,
         PassdownWeatherOutlookSettingsViewModel? weatherOutlook = null,
         AdmissionsRosterSettingsViewModel? admissionsRoster = null,
-        IFinalizedVersionReviewService? versionReviews = null)
+        IFinalizedVersionReviewService? versionReviews = null,
+        IHistoryFolderCheckService? folderCheck = null,
+        IClock? clock = null)
     {
         ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(folderPicker);
@@ -308,6 +365,8 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         _conflictService = conflictService;
         _coordinator = coordinator;
         _versionReviews = versionReviews;
+        _folderCheck = folderCheck;
+        _clock = clock;
         _logger = logger;
         Build = buildIdentity ?? BuildIdentity.Current();
         Diagnostics = diagnostics ?? new DiagnosticsExportViewModel();
@@ -335,6 +394,10 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
                 ShowCurrentConflicts();
             }
         });
+        if (folderCheck is not null)
+        {
+            folderCheck.Changed += (_, _) => dispatcher.Post(() => PendingFolderRefresh = RefreshFolderCheckAsync());
+        }
 
         _pendingLoad = LoadAsync();
     }
@@ -366,6 +429,7 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         }
 
         await RefreshFinalizedReviewAsync().ConfigureAwait(true);
+        await RefreshFolderCheckAsync().ConfigureAwait(true);
     }
 
     /// <summary>Bound two-way to the On/Off control; a user-driven toggle persists immediately. Guarded against re-entrancy: <see cref="Apply"/> setting this same property while replaying a loaded snapshot must never itself trigger a second save.</summary>

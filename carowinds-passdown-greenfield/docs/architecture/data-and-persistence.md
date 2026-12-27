@@ -8,6 +8,8 @@ SQLite schema 19 is the recorded baseline (RC.17: 18); migrations and backups pr
 Personal Sync, identified by all eight things it declares about itself (a row that later became the own record is marked when listed), with its text and, once checked against the declared checksum and size, its PDF. Rows are never deleted and a kept PDF never changes. Lists never load texts or PDFs; a PDF
 is checked again when read. `IFinalizedVersionReviewRepository` (the same class) reads the rows and texts to compare and writes `reviewed_at_utc`, the only column a user action changes; `FinalizedVersionReviewService` counts and compares (singleton, results kept in memory). Record: [finalized-history-preservation.md](../finalized-history-preservation.md).
 
+**Local file `history-folder-check.json`.** What the checks of the sync folder remember (`HistoryFolderCheckStore`, version 1, at most 64 MB, replaced whole): path, folder identity, file names, sizes, times and checksums, and which files were there, no texts or PDFs. A check holds its own lock (`history-folder-check.json.lock`) from reading the file to writing it, so one instance checks at a time; only showing a result reads it without the lock. Bound to one path and identity, never synced, and nothing but the report depends on it; a file of a newer version is left alone.
+
 **Database library.** Microsoft.Data.Sqlite 10.0.13 or later is required: earlier 10.0 versions (10.0.11 in RC.16) could lend one
 pooled connection to two operations that opened at the same moment (dotnet/efcore issue 39008), and one of them then failed with
 "cannot start a transaction within a transaction". Guarded by `SqliteConnectionOwnershipTests`.

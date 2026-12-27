@@ -26,6 +26,7 @@ public class FinalizedVersionReviewViewTests
         public FakeFinalizedPdfLauncher Launcher { get; } = new();
         public FakePdfSaveFilePicker Picker { get; } = new();
         public FakePersonalSyncCoordinator Coordinator { get; } = new();
+        public IHistoryFolderCheckService? FolderCheck { get; set; }
         public PassdownHistoryViewModel Vm { get; private set; } = null!;
 
         public FinalizedPassdownSnapshot AddOwn(int daysBefore = 0)
@@ -42,7 +43,7 @@ public class FinalizedVersionReviewViewTests
 
         public async Task<PassdownHistoryViewModel> OpenAsync(DateOnly? select = null)
         {
-            Vm = new PassdownHistoryViewModel(History, OwnPdfs, null, Picker, Launcher, Versions, Coordinator, Dispatcher);
+            Vm = new PassdownHistoryViewModel(History, OwnPdfs, null, Picker, Launcher, Versions, Coordinator, Dispatcher, FolderCheck);
             await Vm.PendingLoad;
             if (select is { } date)
             {

@@ -884,6 +884,9 @@ public partial class App : global::Avalonia.Application
         // resolved (and therefore never started) by the headless --scheduled-refresh entry point, which
         // reuses this same BuildServiceProvider but has no interactive session to run automatic sync for
         // (spec §31 — Personal Sync operates only while the interactive app is running).
+        // Looks at the finalized files in the sync folder after a sync and only reads them (docs/finalized-history-preservation.md, Stage 3A).
+        services.AddSingleton(_ => new HistoryFolderCheckStore(HistoryFolderCheckStore.DefaultPath));
+        services.AddSingleton<IHistoryFolderCheckService, HistoryFolderCheckService>();
         services.AddSingleton<IPersonalSyncCoordinator, PersonalSyncCoordinator>();
 
         // Phase 19A: automatic official-data refresh — one coordinator for the interactive app's lifetime
