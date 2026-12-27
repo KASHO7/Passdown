@@ -61,7 +61,7 @@ public sealed record HistoryFolderCheckPresentation(string Text, bool NeedsAtten
                 DetailText = Join(
                     Running(report) ?? report.State switch
                     {
-                        HistoryFolderCheckState.FolderUnavailable => "The sync folder can't be read, or it isn't ready yet. Is OneDrive running and signed in?",
+                        HistoryFolderCheckState.FolderUnavailable => "The sync folder can't be used right now. The folder status in Settings says why.",
                         HistoryFolderCheckState.Failed => "Nothing is known about these files yet. This is tried again.",
                         _ => "This happens after the next sync.",
                     },
@@ -76,7 +76,7 @@ public sealed record HistoryFolderCheckPresentation(string Text, bool NeedsAtten
             {
                 DetailText = Join(
                     Running(report),
-                    (report.State == HistoryFolderCheckState.Failed ? "" : "The sync folder can't be read, or it isn't ready. ") + $"Last checked {time}: "
+                    (report.State == HistoryFolderCheckState.Failed ? "" : "The sync folder can't be used right now. ") + $"Last checked {time}: "
                         + (report.ProblemDateCount > 0 ? $"{Problems(report)}." : $"no problems counted, {Coverage(report)}."),
                     Waiting(report), report.UnavailableDateCount > 0 ? $"{Dates(report.UnavailableDateCount)} couldn't be checked then." : null,
                     report.State == HistoryFolderCheckState.Failed ? "This is tried again." : "Is OneDrive running and signed in? The check goes on by itself when the folder is back.",

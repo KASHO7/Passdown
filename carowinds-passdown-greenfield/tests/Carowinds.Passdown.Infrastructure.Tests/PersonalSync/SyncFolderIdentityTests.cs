@@ -294,7 +294,7 @@ public sealed partial class SyncFolderIdentityTests : IDisposable
         config.SaveAsync(new SyncConfiguration(true, root)).Wait();
         var ids = new Id(Guid.Parse($"{number:D8}-0000-4000-8000-000000000001"));
         var gate = new SyncTransferGate(config);
-        var settings = new PersonalSyncSettingsService(config, new SyncFolderValidator(), new None(), ids, clock, gate);
+        var settings = new PersonalSyncSettingsService(config, new SyncFolderValidator(), new None(), ids, clock, gate, new SqliteSyncEntityStateRepository(db));
         var (drafts, notes, history) = (new SqliteAssociateDraftRepository(db), new SqliteOperationalNoteRepository(db), new SqliteFinalizedPassdownRepository(db));
         var (months, days) = (new SqliteMonthlyErtRepository(db), new SqliteErtDateOverrideRepository(db));
         var (states, conflicts, prices) = (new SqliteSyncEntityStateRepository(db), new SqliteSyncConflictRepository(db), new Prices());

@@ -15,7 +15,8 @@ public sealed class PersonalSyncSettingsService(
     IOneDriveLocationSuggestionProvider suggestionProvider,
     IDeviceIdProvider deviceIdProvider,
     IClock clock,
-    SyncTransferGate? transferGate = null) : IPersonalSyncSettingsService
+    SyncTransferGate? transferGate = null,
+    ISyncEntityStateRepository? stateRepository = null) : IPersonalSyncSettingsService
 {
     public Task<PersonalSyncSettingsSnapshot> LoadAsync(CancellationToken cancellationToken = default) => LoadAsync(isSync: false, cancellationToken);
 
@@ -86,6 +87,13 @@ public sealed class PersonalSyncSettingsService(
                 if (manifest.Outcome != SyncManifestOutcome.Ready || manifest.SyncSpaceId != foundSyncSpaceId)
                 {
                     return; // the choice was about what is no longer there
+                }
+
+                if (isSameFolder)
+                {
+                    // First, so that an interruption in between can only cause a question.
+                    await (stateRepository ?? throw new InvalidOperationException("Taking an identity over needs the sync state."))
+                        .ForgetRemoteRevisionsAsync(cancellationToken).ConfigureAwait(false);
                 }
 
                 await configurationStore.UpdateAsync(

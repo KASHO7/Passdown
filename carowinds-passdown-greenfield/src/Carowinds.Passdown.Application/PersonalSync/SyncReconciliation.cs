@@ -81,6 +81,11 @@ public static class SyncReconciliation
             return SyncImportDecision.Ignored;
         }
 
+        if (SyncVersions.IsSharedVersionUnderUnknownNumber(envelope, remoteContentHash, state))
+        {
+            return SyncImportDecision.Ignored;
+        }
+
         if (!localEntityExists)
         {
             if (state is not null)

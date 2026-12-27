@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Carowinds.Passdown.Application.PersonalSync;
 using Carowinds.Passdown.Infrastructure.PersonalSync;
 
@@ -113,6 +114,77 @@ public sealed partial class SyncFolderIdentityTests
         Assert.Equal(isSameFolder, await a.Notes.GetByIdAsync(Note) is null);
         Assert.Equal(isSameFolder ? 1 : 0, result.ExportedCount);
         Assert.Equal(PersonalSyncOutcome.Completed, (await a.Sync.RunAsync()).Outcome); // asked once
+    }
+
+    /// <summary>RC.17 forgets its numbers when it makes a new identity and starts at 1 again. What it sent since then must not be taken for something old.</summary>
+    [Theory]
+    [InlineData("nothing")]
+    [InlineData("an unsent edit")]
+    [InlineData("shared last")]
+    public async Task SameFolder_WhenAnotherComputerHasStartedItsNumbersAnew_LosesNothingOfIt(string here)
+    {
+        var (a, b) = (Start(1, "one"), Start(2, "one"));
+        for (var edit = 1; edit <= 5; edit++)
+        {
+            await DraftAsync(b, edit);
+        }
+
+        await b.Sync.RunAsync();
+        await a.Sync.RunAsync();
+        if (here == "shared last")
+        {
+            await DraftAsync(a, 6);
+            await a.Sync.RunAsync();
+            await b.Sync.RunAsync();
+        }
+
+        var other = Guid.NewGuid();
+        WriteManifest(a.Folder, other);
+        await b.Settings.DecideIdentityAsync(b.Folder, other, isSameFolder: false); // what RC.17 does by itself
+        await b.Sync.RunAsync();
+        await DraftAsync(b, 100);
+        Assert.Equal(1, (await b.Sync.RunAsync()).ExportedCount);
+        if (here == "an unsent edit")
+        {
+            await DraftAsync(a, 200);
+        }
+
+        var file = SyncPathService.GetDraftFilePath(a.Folder, Day);
+        var ofRc17 = JsonSerializer.Deserialize<SyncEnvelope>(File.ReadAllText(file), SyncEnvelopeSerializer.Options)! with { Revision = 2, Includes = null };
+        File.WriteAllText(file, SyncEnvelopeSerializer.Serialize(ofRc17));
+        var sent = File.ReadAllText(file);
+
+        await a.Settings.DecideIdentityAsync(a.Folder, other, isSameFolder: true);
+        await a.Sync.RunAsync();
+        await a.Sync.RunAsync();
+
+        Assert.Equal(sent, File.ReadAllText(file));
+        var conflict = await a.Conflicts.GetAsync(SyncEntityType.AssociateDraft, SyncEntityIdentity.ForDraft(Day));
+        Assert.Contains("100", conflict?.RemotePayloadJson ?? "no question");
+    }
+
+    /// <summary>What the other computer hasn't changed is recognised by its content: no question about it.</summary>
+    [Fact]
+    public async Task SameFolder_SendsAnUnsentEdit_WithoutAQuestion_WhenNothingElseChanged()
+    {
+        var (a, b) = (Start(1, "one"), Start(2, "one"));
+        await FillAsync(b);
+        await b.Sync.RunAsync();
+        await a.Sync.RunAsync();
+        await DraftAsync(a, 200);
+        await DeleteNoteAsync(a);
+        var other = Guid.NewGuid();
+        WriteManifest(a.Folder, other);
+        await a.Settings.DecideIdentityAsync(a.Folder, other, isSameFolder: true);
+
+        Assert.Equal(2, (await a.Sync.RunAsync()).ExportedCount);
+        Assert.Equal(0, (await a.Sync.RunAsync()).ExportedCount);
+        Assert.Empty(await a.Conflicts.ListAsync());
+        await b.Settings.DecideIdentityAsync(b.Folder, other, isSameFolder: true);
+        await b.Sync.RunAsync();
+        Assert.Contains("200", (await b.Drafts.GetAsync(Day))!.PayloadJson);
+        Assert.Null(await b.Notes.GetByIdAsync(Note));
+        Assert.Empty(await b.Conflicts.ListAsync());
     }
 
     [Fact]

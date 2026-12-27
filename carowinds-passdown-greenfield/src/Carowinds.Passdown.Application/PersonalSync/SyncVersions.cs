@@ -6,6 +6,19 @@ namespace Carowinds.Passdown.Application.PersonalSync;
 /// </summary>
 public static class SyncVersions
 {
+    /// <summary>Noted instead of another computer's number when that can't be relied on any more (<see cref="ISyncEntityStateRepository.ForgetRemoteRevisionsAsync"/>). Real ones start at 1.</summary>
+    public const int UnknownRevision = 0;
+
+    /// <summary>
+    /// Whether the file holds exactly what was last shared, seen while its number is unknown: then it is the version taken in before, whatever its number is now.
+    /// </summary>
+    public static bool IsSharedVersionUnderUnknownNumber(SyncEnvelope envelope, string contentHash, SyncEntityState? state)
+    {
+        ArgumentNullException.ThrowIfNull(envelope);
+        return state is { LastRemoteRevision: UnknownRevision, ConflictState: SyncConflictState.None, SyncedContentHash: { } shared }
+            && string.Equals(shared, envelope.IsDeleted ? SyncContentHash.TombstoneMarker : contentHash, StringComparison.Ordinal);
+    }
+
     /// <summary>Whether the file was made from <paramref name="deviceId"/>'s <paramref name="revision"/>, or from a later one, or is it.</summary>
     public static bool IncludesVersion(SyncEnvelope envelope, Guid deviceId, int revision)
     {
@@ -23,7 +36,7 @@ public static class SyncVersions
         ArgumentNullException.ThrowIfNull(state);
         return state.SyncedRevision > 0
             ? IncludesVersion(envelope, localDeviceId, state.SyncedRevision)
-            : state is { LastRemoteDeviceId: { } deviceId, LastRemoteRevision: { } revision } && IncludesVersion(envelope, deviceId, revision);
+            : state is { LastRemoteDeviceId: { } deviceId, LastRemoteRevision: { } revision and not UnknownRevision } && IncludesVersion(envelope, deviceId, revision);
     }
 
     /// <summary>Whether this computer wrote the file or has already taken it in.</summary>

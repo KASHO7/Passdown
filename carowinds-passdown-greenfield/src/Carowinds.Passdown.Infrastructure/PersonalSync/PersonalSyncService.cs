@@ -1749,7 +1749,7 @@ public sealed class PersonalSyncService(
             if (!await HistoryFileProtection.MayWriteAsync(jsonPath, pdfPath, payload, cancellationToken).ConfigureAwait(false))
             {
                 // Another version, or one that can't be judged (its PDF missing, unreadable, newer format). It is never replaced.
-                counters.HeldBackFiles.Add($"{Path.GetFileName(Path.GetDirectoryName(jsonPath))}/{Path.GetFileName(jsonPath)}");
+                counters.HeldBackFiles.Add($"{Path.GetFileName(Path.GetDirectoryName(jsonPath))}/{Path.GetFileName(jsonPath)} (or its PDF)");
                 continue;
             }
 
@@ -1948,6 +1948,14 @@ public sealed class PersonalSyncService(
                 counters.SendAgain.Add(new SyncEntityKey(state.EntityType, state.EntityId));
             }
 
+            return;
+        }
+
+        if (SyncVersions.IsSharedVersionUnderUnknownNumber(envelope, remoteHash, state))
+        {
+            // Recognised by its content; from here on its number counts again, and an unsent change can replace the file.
+            await stateRepository.UpsertAsync(
+                state with { LastRemoteDeviceId = envelope.DeviceId, LastRemoteRevision = envelope.Revision, UpdatedAtUtc = now }, unitOfWork, cancellationToken).ConfigureAwait(false);
             return;
         }
 

@@ -88,6 +88,8 @@ public class SyncChangeTrackerTests
             await UpsertAsync(state is null ? SyncEntityState.CreateNew(entityType, entityId, now) : state with { LocalRevision = state.LocalRevision + 1, UpdatedAtUtc = now }, unitOfWork, cancellationToken);
         }
 
+        public Task ForgetRemoteRevisionsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public Task ClearAllAsync(IUnitOfWork? unitOfWork = null, CancellationToken cancellationToken = default)
         {
             _states.Clear();

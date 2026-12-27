@@ -120,6 +120,16 @@ public sealed class SqliteSyncEntityStateRepository(SqliteConnectionFactory conn
         command.Parameters.AddWithValue("$updatedAtUtc", SqliteConvert.ToText(state.UpdatedAtUtc));
     }
 
+    public async Task ForgetRemoteRevisionsAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE sync_entity_state SET last_remote_revision = $unknown WHERE last_remote_device_id IS NOT NULL AND entity_type <> $finalized;";
+        command.Parameters.AddWithValue("$unknown", SyncVersions.UnknownRevision);
+        command.Parameters.AddWithValue("$finalized", SyncEntityType.FinalizedPassdown.ToString());
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task ClearAllAsync(IUnitOfWork? unitOfWork = null, CancellationToken cancellationToken = default)
     {
         var shared = unitOfWork as SqliteUnitOfWork;
