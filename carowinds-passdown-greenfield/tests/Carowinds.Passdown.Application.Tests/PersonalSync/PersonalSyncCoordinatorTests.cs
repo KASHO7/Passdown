@@ -212,6 +212,22 @@ public class PersonalSyncCoordinatorTests
         Assert.Equal(1, coordinator.CurrentStatus.RetryAttempt);
     }
 
+    // A folder without its identity: OneDrive may still be loading it, so it is looked at again without the user.
+    [Fact]
+    public async Task Paused_IsLookedAtAgain_AndGoesOnByItself()
+    {
+        var syncService = new FakePersonalSyncService { NextResult = PersonalSyncResult.NotReady(PersonalSyncStatus.Paused, "paused") };
+        var scheduler = new ManualDelayScheduler();
+        var coordinator = CreateCoordinator(syncService, scheduler: scheduler, backoff: [TimeSpan.FromSeconds(15)]);
+
+        coordinator.Start();
+        Assert.Equal((PersonalSyncAutomationState.Paused, true), (coordinator.CurrentStatus.State, coordinator.CurrentStatus.HasPendingChanges));
+
+        syncService.NextResult = new PersonalSyncResult(PersonalSyncOutcome.Completed, 0, 0, 0, 0, 0, 0, null);
+        Assert.True(scheduler.Elapse(TimeSpan.FromSeconds(15)));
+        await WaitForAsync(() => coordinator.CurrentStatus.State == PersonalSyncAutomationState.UpToDate);
+    }
+
     // I. Manual Sync Now bypasses debounce.
     [Fact]
     public async Task SyncNowAsync_BypassesDebounce_AndReturnsAFreshResultImmediately()

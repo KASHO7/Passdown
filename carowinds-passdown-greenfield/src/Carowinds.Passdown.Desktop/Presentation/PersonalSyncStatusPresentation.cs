@@ -15,6 +15,7 @@ public sealed record PersonalSyncStatusPresentation(string Text, bool IsProblem 
         PersonalSyncStatus.Ready => new PersonalSyncStatusPresentation("Ready"),
         PersonalSyncStatus.FolderUnavailable => new PersonalSyncStatusPresentation("Folder unavailable", IsProblem: true),
         PersonalSyncStatus.ConfigurationError => new PersonalSyncStatusPresentation("Configuration error", IsProblem: true),
+        PersonalSyncStatus.Paused => new PersonalSyncStatusPresentation("Paused", IsProblem: true),
         _ => throw new ArgumentOutOfRangeException(nameof(status), status, null),
     };
 }

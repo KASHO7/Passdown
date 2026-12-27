@@ -674,7 +674,11 @@ public sealed partial class HistoryFolderCheckTests : IDisposable
         await CheckAsync(pc);
         await LaterAsync(pc);
         File.Move(SyncPathService.GetManifestFilePath(pc.Folder), Path.Combine(_root, "kept"));
-        await SyncAsync(pc); // today's app makes a new manifest, and sends its records again
+        // Another computer (RC.17) made a new manifest, and the user says that it is another folder: the records are sent again.
+        var other = Guid.NewGuid();
+        File.WriteAllText(SyncPathService.GetManifestFilePath(pc.Folder), SyncManifestSerializer.Serialize(new SyncManifest(1, SyncManifest.ProductName, pc.Clock.UtcNow, other)));
+        await pc.Config.UpdateAsync(current => current with { LastKnownSyncRootPath = SyncConfiguration.AnotherFolder });
+        await SyncAsync(pc);
         Assert.Equal((HistoryFolderCheckState.NotCheckedYet, 0), ((await pc.Service.GetReportAsync()).State, (await pc.Service.GetReportAsync()).ProblemDateCount));
 
         var report = await CheckAsync(pc);

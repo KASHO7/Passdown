@@ -116,7 +116,7 @@ public sealed class PersonalSyncService(
         Counters? counters = null;
         try
         {
-            var snapshot = await settingsService.LoadAsync(cancellationToken).ConfigureAwait(false); // takes its own turn
+            var snapshot = await settingsService.LoadForSyncAsync(cancellationToken).ConfigureAwait(false); // takes its own turn
 
             if (!snapshot.PersonalSyncEnabled)
             {
@@ -137,7 +137,7 @@ public sealed class PersonalSyncService(
             using (await _gateToFolder.EnterAsync(root, cancellationToken).ConfigureAwait(false))
             {
                 SyncTempFileCleaner.CleanStaleTempFiles(root);
-                await ReconcileSyncSpaceAsync(snapshot.SyncSpaceId, cancellationToken).ConfigureAwait(false);
+                await ReconcileSyncSpaceAsync(snapshot.SyncSpaceId, root, cancellationToken).ConfigureAwait(false);
                 await RepairConflictStatesAsync(now, cancellationToken).ConfigureAwait(false);
             }
 
@@ -188,25 +188,24 @@ public sealed class PersonalSyncService(
     /// mismatch wipes every entity's sync bookkeeping (Phase 16D's tombstone/conflict state included, but not this computer's own count) so
     /// every record above is re-evaluated fresh against the new folder's actual contents through the
     /// normal reconciliation rules — never a blind re-export, since the new folder may already hold
-    /// equivalent content from another device that used it first.
+    /// equivalent content from another device that used it first. A missing, damaged or unexpected identity in the
+    /// folder this computer already knows never gets here: <see cref="PersonalSyncSettingsService"/> pauses the sync before.
     /// </summary>
-    private async Task ReconcileSyncSpaceAsync(Guid? currentSyncSpaceId, CancellationToken cancellationToken)
+    private async Task ReconcileSyncSpaceAsync(Guid? currentSyncSpaceId, string root, CancellationToken cancellationToken)
     {
         if (currentSyncSpaceId is not { } spaceId || spaceId == Guid.Empty)
         {
-            // Manifest unavailable/still being backfilled this pass — nothing safe to compare yet;
-            // the next successful pass (once EnsureManifestAsync has written a real id) will catch up.
-            return;
+            return; // No identity, nothing safe to compare.
         }
 
         var configuration = await configurationStore.LoadAsync(cancellationToken).ConfigureAwait(false);
 
-        if (configuration.LastKnownSyncSpaceId == spaceId)
+        if (configuration.LastKnownSyncSpaceId == spaceId && configuration.LastKnownSyncRootPath == root)
         {
             return; // Same sync universe as last time — nothing to reconcile.
         }
 
-        if (configuration.LastKnownSyncSpaceId is not null)
+        if (configuration.LastKnownSyncSpaceId is { } last && last != spaceId)
         {
             // A real mismatch, not just "never synced before" — rebase local sync metadata so nothing
             // from the old folder is mistaken for already being shared with the new one. A version still waiting for a decision may exist
@@ -236,8 +235,8 @@ public sealed class PersonalSyncService(
             }
         }
 
-        // Only this field, whatever the user has chosen since: it says which folder the records above were numbered for.
-        await configurationStore.UpdateAsync(current => current with { LastKnownSyncSpaceId = spaceId }, cancellationToken).ConfigureAwait(false);
+        // Only these fields, whatever the user has chosen since: they say which folder the records above were numbered for.
+        await configurationStore.UpdateAsync(current => current with { LastKnownSyncSpaceId = spaceId, LastKnownSyncRootPath = root }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The drafts, notes and Early Ride Time records that exist here. A deleted one isn't among them: its deletion is not announced to another folder.</summary>

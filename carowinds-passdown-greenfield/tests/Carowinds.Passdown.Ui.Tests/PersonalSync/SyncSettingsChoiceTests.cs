@@ -176,6 +176,10 @@ public class SyncSettingsChoiceTests
 
         public Task<PersonalSyncSettingsSnapshot> SetSyncRootAsync(string syncRootPath, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
+        public Task<PersonalSyncSettingsSnapshot> RestoreIdentityAsync(string syncRootPath, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<PersonalSyncSettingsSnapshot> DecideIdentityAsync(string syncRootPath, Guid foundSyncSpaceId, bool isSameFolder, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         private Task<PersonalSyncSettingsSnapshot> Hold()
         {
             Held.Add(new TaskCompletionSource<PersonalSyncSettingsSnapshot>());

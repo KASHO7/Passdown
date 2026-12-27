@@ -432,6 +432,7 @@ public sealed class FolderChoiceAndHistoryTests : IDisposable
     {
         var b = Start(1);
         var own = Finalized("own", Guid.NewGuid());
+        await PassAsync(b); // the folder is set up
         await b.History.AddAsync(own);
         var pdf = SyncPathService.GetHistoryPdfFilePath(Folder("shared"), Date, own.Id);
         Directory.CreateDirectory(Path.GetDirectoryName(pdf)!);
@@ -452,7 +453,7 @@ public sealed class FolderChoiceAndHistoryTests : IDisposable
         Assert.Equal(1, (await PassAsync(b)).HistoryExportedCount);
     }
 
-    /// <summary>Settings reads the folder too, and may create its manifest. A reading that began before the choice must not do that afterwards.</summary>
+    /// <summary>Settings looks at the folder too, with a test file. A reading that began before the choice must not do that afterwards.</summary>
     [Theory]
     [InlineData("other folder")]
     [InlineData("off")]

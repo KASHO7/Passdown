@@ -45,6 +45,28 @@ internal sealed class FakePersonalSyncSettingsService : IPersonalSyncSettingsSer
         return Task.FromResult(BuildSnapshot());
     }
 
+    public List<string> FolderChoices { get; } = [];
+
+    public Exception? FolderChoiceException { get; set; }
+
+    public Task<PersonalSyncSettingsSnapshot> RestoreIdentityAsync(string syncRootPath, CancellationToken cancellationToken = default) => ChooseFolder($"restore {syncRootPath}");
+
+    public Task<PersonalSyncSettingsSnapshot> DecideIdentityAsync(string syncRootPath, Guid foundSyncSpaceId, bool isSameFolder, CancellationToken cancellationToken = default) =>
+        ChooseFolder($"{(isSameFolder ? "same" : "different")} {syncRootPath} {foundSyncSpaceId}");
+
+    private Task<PersonalSyncSettingsSnapshot> ChooseFolder(string choice)
+    {
+        FolderChoices.Add(choice);
+        if (FolderChoiceException is not null)
+        {
+            return Task.FromException<PersonalSyncSettingsSnapshot>(FolderChoiceException);
+        }
+
+        SnapshotFactory = null;
+        Status = PersonalSyncStatus.Ready;
+        return Task.FromResult(BuildSnapshot());
+    }
+
     private PersonalSyncSettingsSnapshot BuildSnapshot() =>
         SnapshotFactory?.Invoke() ?? new PersonalSyncSettingsSnapshot(PersonalSyncEnabled, SyncRootPath, Status, StatusDetail, SuggestedRoots, DeviceId);
 }

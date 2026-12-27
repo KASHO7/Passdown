@@ -442,6 +442,12 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
                     errorMessage = result.Message;
                     break;
 
+                case PersonalSyncOutcome.Paused:
+                    state = PersonalSyncAutomationState.Paused;
+                    isTransient = true; // OneDrive may still be loading the file
+                    errorMessage = result.Message;
+                    break;
+
                 case PersonalSyncOutcome.ConfigurationError:
                     state = PersonalSyncAutomationState.Error;
                     errorMessage = result.Message;
@@ -514,7 +520,7 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
                 IsSyncRunning: false,
                 LastSuccessfulSyncUtc: lastSuccess,
                 LastAttemptUtc: _status.LastAttemptUtc,
-                HasPendingChanges: state is PersonalSyncAutomationState.Pending or PersonalSyncAutomationState.Offline,
+                HasPendingChanges: state is PersonalSyncAutomationState.Pending or PersonalSyncAutomationState.Offline or PersonalSyncAutomationState.Paused,
                 ConflictCount: mutableConflictCount,
                 HistoryConflictCount: historyConflictCount,
                 LastResultSummary: BuildSummary(result),

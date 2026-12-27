@@ -1092,10 +1092,20 @@ Conflict preservation (owner authorization of 2026-12-26):
 - Closing warns once about text that could not be saved, and again only if that text has changed. Two closes in a row always end the app.
 - The user's latest choice of sync folder and on/off always counts, in every window and after a restart; a running sync never changes it back. The choice is stored at once. Only the one record being transferred at that moment may still end in the earlier folder; nothing further goes there (owner authorization of 2026-12-26).
 - A choice that can't be stored is reported, and Settings shows what is stored. When that can't be read, the message says it is uncertain.
-- The file of a different finalized record in a sync folder is never overwritten, also when its PDF is missing or its JSON file is missing or unreadable. The one exception is a PDF beside this computer's own JSON file: it can't be told from a damaged one and is put right.
+- The file of a different finalized record in a sync folder is never overwritten, also when its PDF is missing or its JSON file is missing or unreadable. That includes a PDF that doesn't match beside this computer's own JSON file; only a missing one is written (owner decision of 2026-12-26; before, it was replaced).
 - Choosing another sync folder keeps the versions that wait for a decision, since 2026-12-26 also those of finalized History. A decision that has to be sent waits for the first sync with the new folder, and the message says so.
 - A decision that is interrupted never ends with computers that differ and report agreement.
 - The conflict review shows every kind of difference between two versions of a Passdown, says what each choice does, and decides only the version on screen.
+
+Identity of the sync folder (owner approval of 2026-12-26; not in RC.17 or earlier):
+
+- Opening Settings, switching sync on and choosing a folder never create the file that identifies the folder (`manifest.json`). The first sync creates it, and only in a folder in which the app's part is empty.
+- If the file is missing or damaged in a folder that is in use, sync is paused: nothing is sent, received, changed or forgotten. It is looked at again by itself, and sync goes on when the known identity is back.
+- "Use This Folder Again" is offered only when this computer reliably knows the identity of this folder. It writes back that identity and nothing else; what was synced and deletions not sent yet stay noted. A valid file that has appeared meanwhile is never replaced, and a damaged one is first copied to this computer.
+- If the folder holds data but its identity isn't reliably known, none is made up and none offered. Settings says what can be done.
+- If the folder has another valid identity than the known one, sync is paused until the user chooses, and it may stay paused. "Same Folder" takes the identity over and keeps what was synced and deletions not sent yet. "Different Folder" compares everything anew and forgets deletions not sent yet. Both consequences are shown before the choice.
+- A folder the user has just chosen is another folder without a question.
+- RC.17 and earlier still create a new identity, so all computers have to be updated together.
 
 Finalized versions of other computers (owner decisions of 2026-12-26; not in RC.17 or earlier):
 

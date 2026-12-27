@@ -75,7 +75,7 @@ public class PersonalSyncSettingsServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task LoadAsync_EnabledWithValidFolder_ReturnsReady_AndCreatesManifest()
+    public async Task LoadAsync_EnabledWithValidFolder_ReturnsReady_AndOnlyASyncCreatesTheManifest()
     {
         _configurationStore.Current = new SyncConfiguration(true, _root);
         _folderValidator.NextResult = SyncFolderValidationResult.Valid();
@@ -83,6 +83,10 @@ public class PersonalSyncSettingsServiceTests : IDisposable
         var snapshot = await CreateService().LoadAsync();
 
         Assert.Equal(PersonalSyncStatus.Ready, snapshot.Status);
+        Assert.True(snapshot.IsOtherFolderThanLastSynced); // no decision is sent before the folder is set up
+        Assert.False(File.Exists(SyncPathService.GetManifestFilePath(_root)));
+
+        Assert.NotNull((await CreateService().LoadForSyncAsync()).SyncSpaceId);
         Assert.True(File.Exists(SyncPathService.GetManifestFilePath(_root)));
     }
 

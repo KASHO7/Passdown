@@ -430,6 +430,21 @@ internal static partial class Fixtures
                 settings.SyncRootPath = @"C:\Users\associate.with.a.long.synthetic.account.name\OneDrive - Synthetic Organisation Name For Layout Testing\Shared Operations Folders\Admissions\Guest Services Team Records\Carowinds Operations Sync";
                 coordinator.CurrentStatus = PersonalSyncAutomationSnapshot.Initial with { State = PersonalSyncAutomationState.UpToDate, LastSuccessfulSyncUtc = lastSync, LastAttemptUtc = lastSync };
                 break;
+            case SyncFixture.PausedMissing or SyncFixture.PausedUnknown or SyncFixture.PausedOther:
+                // The texts of PersonalSyncSettingsService.
+                const string missing = "The file that identifies this sync folder (manifest.json) is missing. Nothing is sent, received or changed until it is back. OneDrive may still be loading it; sync then continues by itself.";
+                var (pause, reason) = kind switch
+                {
+                    SyncFixture.PausedMissing => (SyncFolderPause.IdentityCanBeRestored, missing),
+                    SyncFixture.PausedUnknown => (SyncFolderPause.IdentityUnknown, missing
+                        + " This computer can't tell for certain which identity belongs to this folder. If the file doesn't come back, restore it on a computer that has synced with this folder, or choose another folder."),
+                    _ => (SyncFolderPause.OtherIdentity,
+                        "This sync folder has a different identity from the one this computer last synced with. Nothing is sent, received or changed until you choose. It can also stay paused."),
+                };
+                settings.PersonalSyncEnabled = true; settings.SyncRootPath = root;
+                settings.SnapshotFactory = () => new PersonalSyncSettingsSnapshot(true, root, PersonalSyncStatus.Paused, reason, settings.SuggestedRoots, deviceId, Guid.Empty, Pause: pause);
+                coordinator.CurrentStatus = PersonalSyncAutomationSnapshot.Initial with { State = PersonalSyncAutomationState.Paused, LastSuccessfulSyncUtc = lastSync, LastAttemptUtc = Now };
+                break;
             case SyncFixture.Error:
                 settings.PersonalSyncEnabled = true; settings.SyncRootPath = root; settings.Status = PersonalSyncStatus.FolderUnavailable;
                 settings.StatusDetail = "The sync folder can't be reached. Work is saved on this computer and will sync once the folder is back.";

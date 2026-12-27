@@ -665,6 +665,8 @@ No corrupt file is quarantined or deleted — recovery UX is explicitly deferred
 
 ## 16B.12 Manifest
 
+> **Superseded 2026-12-26:** `EnsureManifestAsync` was removed. A missing manifest is written only by a sync and only in an empty folder; see "Identity of the folder" in [architecture/personal-sync.md](architecture/personal-sync.md).
+
 [`SyncManifest`/`SyncManifestSerializer`](../src/Carowinds.Passdown.Application/PersonalSync/SyncManifest.cs)
 (Application, the shape) / [`SyncManifestService`](../src/Carowinds.Passdown.Infrastructure/PersonalSync/SyncManifestService.cs)
 (Infrastructure, `EnsureManifestAsync`). Fields: `SyncSchemaVersion`, `Product` (constant string
@@ -2126,12 +2128,13 @@ Classification happens in `PersonalSyncCoordinator.ApplyResult` (spec §10/§28)
 | `Disabled` | No | `Off` |
 | `NotConfigured` | No | `NotConfigured` |
 | `FolderUnavailable` | **Yes** | `Offline` |
-| `ConfigurationError` (malformed/unsupported manifest) | No | `Error` |
+| `ConfigurationError` (unsupported manifest, invalid folder) | No | `Error` |
+| `Paused` (identity missing, damaged or another one; since 2026-12-26) | **Yes** | `Paused` |
 | `Completed`, history/mutable conflicts present | No | `HistoryConflictAttention` / `ConflictAttention` |
 | `Completed`, `IoFailureCount > 0` (some transient per-file I/O failures) | **Yes** | `Pending` |
 | `Completed`, clean | No | `UpToDate` |
 
-Only the two transient rows schedule a retry — a conflict or a malformed/unsupported configuration will
+Only the transient rows schedule a retry — a conflict or a malformed/unsupported configuration will
 never be fixed by retrying, so retrying would only be noise (spec §10's "do not spam retries indefinitely
 if retry cannot resolve them," §15's "do not repeatedly auto-resolve anything"); those states are instead
 picked up again by the next periodic sweep or an explicit user action (resolve the conflict, fix the
@@ -2252,7 +2255,7 @@ confirmed `Ready`:
   content, so the export loop would wrongly conclude "already shared" against a folder it was never
   actually written to).
 
-> **Superseded 2026-12-26:** versions waiting for a decision are kept when the folder changes; `ISyncConflictRepository.ClearAllAsync` was removed.
+> **Superseded 2026-12-26:** versions waiting for a decision are kept when the folder changes; `ISyncConflictRepository.ClearAllAsync` was removed. A missing, damaged or unexpected identity in the folder this computer knows pauses the sync instead of counting as a mismatch; see [architecture/personal-sync.md](architecture/personal-sync.md).
 
 Verified directly (`PersonalSyncServiceTests`): a first sync adopts the id with no reset; switching to a
 different empty folder re-exports an already-"synced" record instead of skipping it; switching back to

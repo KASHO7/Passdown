@@ -19,6 +19,8 @@ public static class PersonalSyncResultPresentation
                 return "Choose a folder before syncing.";
             case PersonalSyncOutcome.FolderUnavailable:
                 return result.Message is { Length: > 0 } unavailableDetail ? $"Sync folder unavailable: {unavailableDetail}" : "Sync folder unavailable.";
+            case PersonalSyncOutcome.Paused:
+                return "Sync is paused. Nothing was sent or received.";
             case PersonalSyncOutcome.ConfigurationError:
                 return result.Message is { Length: > 0 } configDetail ? $"Sync configuration error: {configDetail}" : "Sync configuration error.";
             case PersonalSyncOutcome.Completed:

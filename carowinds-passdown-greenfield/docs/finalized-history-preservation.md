@@ -110,8 +110,8 @@ remembers nothing also empties the new table, and what happens when it doesn't i
 |---|---|---|
 | 1 | Storage, upgrade, keeping versions | On `main` |
 | 2 | Honest count, list of versions with their PDFs, "Reviewed" (`reviewed_at_utc`), differences only in the creation time apart from real ones | On `main` (pull request 31), section 11 |
-| 3A | Notice and report what is wrong with the finalized files in the folder. Reads only | Implemented locally, section 13 |
-| 3B | Explicit repair and "Send again" | Not started. Needs its own authorization, a decision on the missing manifest (13.8) and one on PDFs that match nothing (13.9) |
+| 3A | Notice and report what is wrong with the finalized files in the folder. Reads only | On `main` (pull request 32), section 13 |
+| 3B | Explicit repair and "Send again" | Not started. Needs its own authorization, the correction of the missing manifest on `main` (13.8) and the preservation of PDFs that match nothing (13.9) |
 | 4 | Recovery after a lost database, with the recovered version beside an existing one | Same |
 | 5 | Validation on Windows and with a real OneDrive | Same |
 
@@ -300,17 +300,25 @@ Measured again after the corrections: with 4000 files a check takes about 0.05 s
 
 `tools/perf-benchmarks folder-check-processes` runs real separate processes on one computer's files: 60 checks asked for by four processes never overlapped and none was lost; after 25 processes killed while checking the local file was usable and the next check free each time; the shared folder was unchanged. Run on the Mac only.
 
-### 13.8 The missing `manifest.json` (examined, not changed)
+### 13.8 The missing `manifest.json` (corrected separately)
 
-With synthetic folders and today's sync (existing behavior, older than Stage 3A):
+Found with synthetic folders and the sync as it was up to Stage 3A:
 
-- If the manifest is missing once, the next sync writes one with a new identity, forgets what was sent, and sends everything again. **This replaces a PDF in the folder that doesn't match, without asking**, and a deletion that wasn't sent yet is lost, so the item comes back.
-- An empty or damaged manifest is not replaced; the sync reports a configuration error.
-- When the old manifest comes back, everything is sent once more.
+- If the manifest was missing once, the next sync wrote one with a new identity, forgot what was sent, and sent everything again. This replaced a PDF in the folder that didn't match, without asking, and a deletion that wasn't sent yet was lost, so the item came back.
+- When the old manifest came back, everything was sent once more.
+- Opening Settings, switching sync on or choosing a folder could write a new manifest too.
 
-The check makes no manifest and doesn't change any of this. **Stage 3B can't begin before this is decided.** Not tried: the other kinds of data, Placement Sync, and two manifests under OneDrive.
+**Corrected on `fix/sync-manifest-identity` (owner approval of 2026-12-26), local, not merged.** An established folder without its identity pauses the sync; the user can restore a reliably known identity or decide about another one; an ordinary sync no longer replaces a PDF that doesn't match. Requirements: `AGENT_BUILD_SPEC.md` §16.4 "Identity of the sync folder"; implementation: [architecture/personal-sync.md](architecture/personal-sync.md). Tests: `SyncFolderIdentityTests`; 13 of its first 14 cases fail on `867de8d`, the other one is the new, empty folder.
 
-It isn't only the sync: from reading the code, opening the Settings page or choosing a folder can write a new manifest too. The correction, required for RC.18 and before Stage 3B, must cover every way in.
+Accepted limits:
+
+- RC.17 and earlier still make new identities; a corrected computer then asks.
+- A PDF that doesn't match stays, and its record is held back and named in Settings when it has to be sent again; repairing is Stage 3B.
+- Until the first sync after the update a computer doesn't know for certain which folder its identity is from. If the manifest is missing just then, it waits but can't restore.
+- A second computer that chooses a folder of which OneDrive shows nothing at all yet takes it for a new one. When the other manifest arrives, it asks.
+- "Use This Folder Again" doesn't bring back other files that are missing. After "Same Folder" the check of 13 starts anew, as for a folder set up anew.
+- Two programs writing the manifest at the same instant can't be excluded entirely while a damaged file is replaced.
+- Windows, OneDrive and Narrator: Stage 5. Placement Sync: when `main` is brought to its branches.
 
 ### 13.9 Open: PDFs that don't match
 
