@@ -32,7 +32,7 @@ public sealed partial class HistoryFolderCheckTests
         var second = await again.Sync.RunAsync();
         Assert.Equal((0, 0, 3), (second.HistoryImportedCount, second.ExportedCount, second.HistoryUnchangedCount));
         Assert.Equal((sent.Count, 0), ((await again.Records.ListAsync()).Count, (await again.Versions.ListAsync()).Count));
-        Assert.Empty(Files(pc.Folder).Except(files).Where(entry => !entry.EndsWith("|folder", StringComparison.Ordinal)));
+        Assert.DoesNotContain(Files(pc.Folder).Except(files), entry => !entry.EndsWith("|folder", StringComparison.Ordinal));
     }
 
     [Fact]
