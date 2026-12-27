@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Carowinds.Passdown.Application.PersonalSync;
+using Carowinds.Passdown.Application.Ert;
+using Carowinds.Passdown.Domain.Ert;
 using Carowinds.Passdown.Infrastructure.PersonalSync;
 
 namespace Carowinds.Passdown.Infrastructure.Tests.PersonalSync;
@@ -150,8 +152,7 @@ public sealed partial class SyncFolderIdentityTests
         }
 
         var file = SyncPathService.GetDraftFilePath(a.Folder, Day);
-        var ofRc17 = JsonSerializer.Deserialize<SyncEnvelope>(File.ReadAllText(file), SyncEnvelopeSerializer.Options)! with { Revision = 2, Includes = null };
-        File.WriteAllText(file, SyncEnvelopeSerializer.Serialize(ofRc17));
+        AsRc17Numbers(file, 2);
         var sent = File.ReadAllText(file);
 
         await a.Settings.DecideIdentityAsync(a.Folder, other, isSameFolder: true);
@@ -161,6 +162,88 @@ public sealed partial class SyncFolderIdentityTests
         Assert.Equal(sent, File.ReadAllText(file));
         var conflict = await a.Conflicts.GetAsync(SyncEntityType.AssociateDraft, SyncEntityIdentity.ForDraft(Day));
         Assert.Contains("100", conflict?.RemotePayloadJson ?? "no question");
+    }
+
+    /// <summary>The same with a question that was open before: the decision is about the version on screen, not about what was sent since.</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task SameFolder_WithAnOpenQuestion_DecidesNothingAboutWhatWasSentSince(bool keepsOwn, bool syncsFirst)
+    {
+        var (a, b) = (Start(1, "one"), Start(2, "one"));
+        await DraftAsync(a, 200);
+        for (var edit = 1; edit <= 5; edit++)
+        {
+            await DraftAsync(b, edit);
+        }
+
+        await b.Sync.RunAsync();
+        await a.Sync.RunAsync();
+        Assert.Single(await a.Conflicts.ListAsync());
+        var other = Guid.NewGuid();
+        WriteManifest(a.Folder, other);
+        await b.Settings.DecideIdentityAsync(b.Folder, other, isSameFolder: false);
+        await DraftAsync(b, 100);
+        await b.Sync.RunAsync();
+        var file = SyncPathService.GetDraftFilePath(a.Folder, Day);
+        AsRc17Numbers(file, 2);
+
+        await a.Settings.DecideIdentityAsync(a.Folder, other, isSameFolder: true);
+        if (syncsFirst)
+        {
+            await a.Sync.RunAsync();
+        }
+
+        var id = SyncEntityIdentity.ForDraft(Day);
+        var decided = keepsOwn ? await a.Decisions.ResolveKeepLocalAsync(SyncEntityType.AssociateDraft, id) : await a.Decisions.ResolveUseRemoteAsync(SyncEntityType.AssociateDraft, id);
+        Assert.Equal(ConflictResolutionOutcome.Resolved, decided.Outcome);
+        await a.Sync.RunAsync();
+
+        if (keepsOwn)
+        {
+            // Sent as decided, but it doesn't claim to include the other edit, so its author is asked.
+            var sent = JsonSerializer.Deserialize<SyncEnvelope>(File.ReadAllText(file), SyncEnvelopeSerializer.Options)!;
+            Assert.NotEqual(b.Id, sent.DeviceId);
+            Assert.False(SyncVersions.IncludesVersion(sent, b.Id, 2));
+        }
+        else
+        {
+            Assert.Contains("100", Assert.Single(await a.Conflicts.ListAsync()).RemotePayloadJson);
+        }
+    }
+
+    [Fact]
+    public async Task SameFolder_AsksAboutEveryKindThatWasChangedUnderAnOldNumber()
+    {
+        var (a, b) = (Start(1, "one"), Start(2, "one"));
+        await FillAsync(b);
+        await b.Sync.RunAsync();
+        await a.Sync.RunAsync();
+        await DraftAsync(b, 100);
+        await MonthAsync(b, "Synthetic Swings");
+        await b.Days.UpsertAsync(new ErtDateOverride(Day, ErtConfigurationState.Configured, new TimeOnly(11, 0), ["Synthetic Swings"], null, Now));
+        await ChangedAsync(b, SyncEntityType.ErtDateOverride, SyncEntityIdentity.ForErtDateOverride(Day));
+        await DeleteNoteAsync(b);
+        Assert.Equal(4, (await b.Sync.RunAsync()).ExportedCount);
+        foreach (var file in new[]
+                 {
+                     SyncPathService.GetDraftFilePath(a.Folder, Day), SyncPathService.GetOperationalNoteFilePath(a.Folder, Note),
+                     SyncPathService.GetMonthlyErtFilePath(a.Folder, Day.Year, Day.Month), SyncPathService.GetErtDateOverrideFilePath(a.Folder, Day),
+                 })
+        {
+            AsRc17Numbers(file, 1);
+        }
+
+        var other = Guid.NewGuid();
+        WriteManifest(a.Folder, other);
+        await a.Settings.DecideIdentityAsync(a.Folder, other, isSameFolder: true);
+
+        Assert.Equal(0, (await a.Sync.RunAsync()).ExportedCount);
+        var asked = await a.Conflicts.ListAsync();
+        Assert.Equal(4, asked.Count);
+        Assert.True(asked.Single(conflict => conflict.EntityType == SyncEntityType.OperationalNote).RemoteIsDeleted);
     }
 
     /// <summary>What the other computer hasn't changed is recognised by its content: no question about it.</summary>
@@ -244,6 +327,12 @@ public sealed partial class SyncFolderIdentityTests
 
         Assert.Equal(PersonalSyncStatus.FolderUnavailable, (await a.Settings.RestoreIdentityAsync(a.Folder)).Status);
         Assert.False(Directory.Exists(a.Folder));
+    }
+
+    private static void AsRc17Numbers(string file, int revision)
+    {
+        var envelope = JsonSerializer.Deserialize<SyncEnvelope>(File.ReadAllText(file), SyncEnvelopeSerializer.Options)! with { Revision = revision, Includes = null };
+        File.WriteAllText(file, SyncEnvelopeSerializer.Serialize(envelope));
     }
 
     private static async Task DeleteNoteAsync(Pc pc)

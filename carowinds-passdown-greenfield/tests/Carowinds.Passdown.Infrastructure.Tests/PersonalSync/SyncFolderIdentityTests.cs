@@ -258,7 +258,8 @@ public sealed partial class SyncFolderIdentityTests : IDisposable
 
     private sealed record Pc(
         string Folder, FileSyncConfigurationStore Config, PersonalSyncSettingsService Settings, PersonalSyncService Sync, SqliteAssociateDraftRepository Drafts, SqliteOperationalNoteRepository Notes,
-        SqliteFinalizedPassdownRepository History, SqliteMonthlyErtRepository Months, SqliteErtDateOverrideRepository Days, SqliteSyncEntityStateRepository States, SqliteSyncConflictRepository Conflicts, Prices Prices);
+        SqliteFinalizedPassdownRepository History, SqliteMonthlyErtRepository Months, SqliteErtDateOverrideRepository Days, SqliteSyncEntityStateRepository States, SqliteSyncConflictRepository Conflicts, Prices Prices,
+        PersonalSyncConflictResolutionService Decisions, Guid Id);
 
     private sealed class Id(Guid id) : IDeviceIdProvider
     {
@@ -300,7 +301,8 @@ public sealed partial class SyncFolderIdentityTests : IDisposable
         var (states, conflicts, prices) = (new SqliteSyncEntityStateRepository(db), new SqliteSyncConflictRepository(db), new Prices());
         var sync = new PersonalSyncService(settings, config, ids, drafts, notes, history, states, conflicts, clock, months, days, new SqliteUnitOfWorkFactory(db),
             officialPriceHistorySync: prices, transferGate: gate, finalizedVersionRepository: new SqliteFinalizedPassdownVersionRepository(db));
-        return new Pc(root, config, settings, sync, drafts, notes, history, months, days, states, conflicts, prices);
+        var decisions = new PersonalSyncConflictResolutionService(settings, ids, drafts, notes, states, conflicts, new SqliteUnitOfWorkFactory(db), clock, months, days, transferGate: gate);
+        return new Pc(root, config, settings, sync, drafts, notes, history, months, days, states, conflicts, prices, decisions, ids.GetOrCreateDeviceId());
     }
 
     private static Task ChangedAsync(Pc pc, SyncEntityType type, string id) => new SyncChangeTracker(pc.States, new FakeClock(Now)).MarkLocalChangeAsync(type, id, unitOfWork: null);

@@ -123,11 +123,21 @@ public sealed class SqliteSyncEntityStateRepository(SqliteConnectionFactory conn
     public async Task ForgetRemoteRevisionsAsync(CancellationToken cancellationToken = default)
     {
         await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE sync_entity_state SET last_remote_revision = $unknown WHERE last_remote_device_id IS NOT NULL AND entity_type <> $finalized;";
+        command.Transaction = transaction;
+        command.CommandText =
+            """
+            UPDATE sync_entity_state SET last_remote_revision = $unknown WHERE last_remote_device_id IS NOT NULL AND entity_type <> $finalized;
+            UPDATE sync_conflicts
+            SET remote_device_id = $nobody, remote_revision = $unknown, newer_remote_device_id = NULL, newer_remote_revision = NULL, newer_remote_detected_at_utc = NULL
+            WHERE entity_type <> $finalized;
+            """;
         command.Parameters.AddWithValue("$unknown", SyncVersions.UnknownRevision);
+        command.Parameters.AddWithValue("$nobody", Guid.Empty.ToString());
         command.Parameters.AddWithValue("$finalized", SyncEntityType.FinalizedPassdown.ToString());
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task ClearAllAsync(IUnitOfWork? unitOfWork = null, CancellationToken cancellationToken = default)

@@ -312,7 +312,7 @@ Found with synthetic folders and the sync as it was up to Stage 3A:
 
 Accepted limits:
 
-- RC.17 and earlier still make new identities and start their numbers anew; a corrected computer then asks. If the earlier manifest returns by itself after that, there is no question, and an edit sent by the older computer in between can be taken for an old one. All computers have to be updated together.
+- RC.17 and earlier still make new identities and start their numbers anew; a corrected computer then asks. If the earlier manifest returns by itself after that, there is no question, and an edit sent by the older computer in between can be taken for an old one. If a corrected computer and such an older one send the same item at the same moment, the older one can take the other version over without asking. All computers have to be updated together.
 - A PDF that doesn't match stays, and its record is held back and named in Settings when it has to be sent again; repairing is Stage 3B.
 - Until the first sync after the update a computer doesn't know for certain which folder its identity is from. If the manifest is missing just then, it waits but can't restore.
 - A second computer that chooses a folder of which OneDrive shows nothing at all yet takes it for a new one. When the other manifest arrives, it asks.
