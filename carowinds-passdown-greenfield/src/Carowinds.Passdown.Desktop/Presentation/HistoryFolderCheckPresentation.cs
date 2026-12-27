@@ -5,7 +5,8 @@ using Carowinds.Passdown.Domain;
 namespace Carowinds.Passdown.Desktop.Presentation;
 
 /// <summary>One thing found about a date, or about a file whose name has none. Only the first of a date has a <paramref name="DateText"/>.</summary>
-public sealed record HistoryFolderEntryPresentation(string? DateText, string TagText, string Text, bool IsCounted, string AccessibleSummary);
+/// <param name="SendDate">Set on the first entry of a date whose record this computer may be able to send again.</param>
+public sealed record HistoryFolderEntryPresentation(string? DateText, string TagText, string Text, bool IsCounted, string AccessibleSummary, DateOnly? SendDate = null);
 
 /// <summary>
 /// The line "History files in the sync folder" of Settings, and what History says of it. A result without problems is only given without a
@@ -39,6 +40,9 @@ public sealed record HistoryFolderCheckPresentation(string Text, bool NeedsAtten
     public string? ShowAllText { get; init; }
 
     public bool HasEntries => Entries.Count > 0;
+
+    /// <summary>A counted problem this computer may be able to repair. Whether it can is only found out when the user asks.</summary>
+    public bool CanSendAgain { get; init; }
 
     public static HistoryFolderCheckPresentation Build(HistoryFolderReport report, DateTimeOffset now, bool showAll = false, int page = 0)
     {
@@ -120,7 +124,8 @@ public sealed record HistoryFolderCheckPresentation(string Text, bool NeedsAtten
     private HistoryFolderCheckPresentation WithList(HistoryFolderReport report, DateTimeOffset now, bool showAll, int page, int first)
     {
         var groups = report.Findings.GroupBy(finding => finding.Date).OrderBy(date => date.Min(Rank)).ThenByDescending(date => date.Key)
-            .Select(date => (Func<IEnumerable<HistoryFolderEntryPresentation>>)(() => date.OrderBy(Rank).Select((finding, index) => Entry(finding, index == 0, now))))
+            .Select(date => (Func<IEnumerable<HistoryFolderEntryPresentation>>)(() => date.OrderBy(Rank).Select((finding, index) =>
+                Entry(finding, index == 0, now) with { SendDate = index == 0 && report.State == HistoryFolderCheckState.Done && date.Any(MayBeSentAgain) ? date.Key : null })))
             .Concat(report.UnknownNames.Select(name => (Func<IEnumerable<HistoryFolderEntryPresentation>>)(() => [WithoutDate(name)])))
             .ToList();
         page = showAll ? Math.Clamp(page, 0, Math.Max(0, (groups.Count - 1) / DatesPerPage)) : 0;
@@ -132,7 +137,10 @@ public sealed record HistoryFolderCheckPresentation(string Text, bool NeedsAtten
             PageText = showAll && groups.Count > DatesPerPage ? $"{page * DatesPerPage + 1}–{Math.Min((page + 1) * DatesPerPage, groups.Count)} of {what}" : null,
             Page = page,
             HasNextPage = showAll && (page + 1) * DatesPerPage < groups.Count,
+            CanSendAgain = report.State == HistoryFolderCheckState.Done && report.Findings.Any(MayBeSentAgain),
         };
+
+        static bool MayBeSentAgain(HistoryFolderFinding finding) => finding is { IsCounted: true, Computer: null, IsPdfHere: true, Problem: not HistoryFolderProblem.OtherVersion };
 
         static int Rank(HistoryFolderFinding finding) => finding.Status switch
         {

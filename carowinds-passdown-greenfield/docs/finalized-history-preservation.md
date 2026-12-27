@@ -111,11 +111,11 @@ remembers nothing also empties the new table, and what happens when it doesn't i
 | 1 | Storage, upgrade, keeping versions | On `main` |
 | 2 | Honest count, list of versions with their PDFs, "Reviewed" (`reviewed_at_utc`), differences only in the creation time apart from real ones | On `main` (pull request 31), section 11 |
 | 3A | Notice and report what is wrong with the finalized files in the folder. Reads only | On `main` (pull request 32), section 13 |
-| 3B | Explicit repair and "Send again" | Not started. Needs its own authorization, the correction of the missing manifest on `main` (13.8) and the preservation of PDFs that match nothing (13.9) |
+| 3B | "Send Again", with files that match nothing kept first | Implemented locally on `fix/finalized-history-repair` (owner approval of 2026-12-27), not pushed, section 14 |
 | 4 | Recovery after a lost database, with the recovered version beside an existing one | Same |
 | 5 | Validation on Windows and with a real OneDrive | Same |
 
-**Open question for Stage 3B:** what happens to PDFs in the folder that match no version's declared checksum (13.9). No further schema change is authorized for it.
+PDFs in the folder that match no version's declared checksum are kept in a local folder before they are replaced (section 14). That needed no schema change.
 
 **OPERATIONAL DATA BACKUP WINS (high priority, separate task, owner decision of 2026-12-26; not started):** before RC.18 is installed on the owner's computers there must be a checked backup of the operational data, database and finalized PDFs included, on another
 disk, and a restoration that was tried. The upgrade can't be undone without losing later work, and its own backup lies on the same disk. No backup screen is part of Stage 1.
@@ -308,21 +308,21 @@ Found with synthetic folders and the sync as it was up to Stage 3A:
 - When the old manifest came back, everything was sent once more.
 - Opening Settings, switching sync on or choosing a folder could write a new manifest too.
 
-**Corrected on `fix/sync-manifest-identity` (owner approval of 2026-12-26), local, not merged.** An established folder without its identity pauses the sync; the user can restore a reliably known identity or decide about another one; an ordinary sync no longer replaces a PDF that doesn't match. Requirements: `AGENT_BUILD_SPEC.md` §16.4 "Identity of the sync folder"; implementation: [architecture/personal-sync.md](architecture/personal-sync.md). Tests: `SyncFolderIdentityTests`; 13 of its first 14 cases fail on `867de8d`, the other one is the new, empty folder.
+**Corrected (owner approval of 2026-12-26); on `main` since pull request 33 (2026-12-27, `02b495e`), not released.** An established folder without its identity pauses the sync; the user can restore a reliably known identity or decide about another one; an ordinary sync no longer replaces a PDF that doesn't match. Requirements: `AGENT_BUILD_SPEC.md` §16.4 "Identity of the sync folder"; implementation: [architecture/personal-sync.md](architecture/personal-sync.md). Tests: `SyncFolderIdentityTests`; 13 of its first 14 cases fail on `867de8d`, the other one is the new, empty folder.
 
 Accepted limits:
 
 - RC.17 and earlier still make new identities and start their numbers anew; a corrected computer then asks. If the earlier manifest returns by itself after that, there is no question, and an edit sent by the older computer in between can be taken for an old one. If a corrected computer and such an older one send the same item at the same moment, the older one can take the other version over without asking. All computers have to be updated together.
-- A PDF that doesn't match stays, and its record is held back and named in Settings when it has to be sent again; repairing is Stage 3B.
+- A PDF that doesn't match stays, and its record is held back and named in Settings when it has to be sent again; repairing is section 14.
 - Until the first sync after the update a computer doesn't know for certain which folder its identity is from. If the manifest is missing just then, it waits but can't restore.
 - A second computer that chooses a folder of which OneDrive shows nothing at all yet takes it for a new one. When the other manifest arrives, it asks.
 - "Use This Folder Again" doesn't bring back other files that are missing. After "Same Folder" the check of 13 starts anew, as for a folder set up anew.
 - Two programs writing the manifest at the same instant can't be excluded entirely while a damaged file is replaced.
 - Windows, OneDrive and Narrator: Stage 5. Placement Sync: when `main` is brought to its branches.
 
-### 13.9 Open: PDFs that don't match
+### 13.9 PDFs that don't match
 
-Listing such a PDF doesn't preserve it. Decided on 2026-12-26: nothing that may be the only copy is removed by itself to make room, and a repair that can't keep such a PDF safely must refuse to replace it. Not implemented; required before Stage 3B.
+Listing such a PDF doesn't preserve it. Decided on 2026-12-26: nothing that may be the only copy is removed by itself to make room, and a repair that can't keep such a PDF safely must refuse to replace it. Implemented with Stage 3B (section 14).
 
 ### 13.10 Tests and known limits
 
@@ -333,4 +333,56 @@ Listing such a PDF doesn't preserve it. Decided on 2026-12-26: nothing that may 
 
 ### 13.11 Not part of 3A
 
-Nothing is repaired, sent, taken back or set aside. Stage 3B, Stage 4 (recovery after a lost database) and Stage 5 (Windows, OneDrive) are open, and so is the hanging print preview, a requirement for the validation of RC.18. The finalized History work is not complete.
+The check repairs, sends, takes back and sets aside nothing. Stage 4 (recovery after a lost database) and Stage 5 (Windows, OneDrive) are open, and so is the hanging print preview, a requirement for the validation of RC.18. The finalized History work is not complete.
+
+## 14. Stage 3B: "Send Again", with files kept first
+
+Owner approval of 2026-12-27. Baseline `02b495e`, branch `fix/finalized-history-repair`, local. Not run on Windows or with OneDrive.
+
+**Why together with the preservation.** Since 13.8 an ordinary sync no longer replaces a PDF that doesn't match. A repair is the only thing in the app that does, so keeping the old file is its first step.
+
+### 14.1 What the user does
+
+The row of 13.5 offers "Send Again…" for a date and "Send All Again…". Both only open a page that names every file: added, replaced with nothing lost, or made safe first; and the records that can't be sent, each with its reason. The button on that page is the confirmation. The result says for each record whether it was sent, refused or not finished. At most 100 records are sent at once; refused ones don't take their places. Nothing starts by itself.
+
+### 14.2 What is repaired
+
+Only records of this computer with a counted problem that is still there, whose text and PDF here match their own checksums.
+
+| In the folder | What happens |
+|---|---|
+| Record file or PDF missing | Written, and only if nothing is there at that moment |
+| Empty file; PDF that is exactly the beginning of the original (compared byte by byte) | Replaced |
+| PDF whose checksum **and** size are those of a finalized record or version known here | Its owner's stored PDF is read and compared. If the version had none, it gets this one (`KeepAsync`). Then replaced |
+| Any other PDF, also if its owner's stored PDF is damaged; record file that can't be used | The bytes go into the local folder (14.4), then replaced |
+| Valid record that is another version, or another version of the same record known here | Never |
+| Record from another computer | Refused; the computer is named |
+| Only in OneDrive, can't be read, too large, newer format, changed since the check | Refused |
+| Sync off or paused, other folder or identity, no stored check, a check running | Nothing is offered |
+
+When a record file is missing or unusable, its PDF is judged at the same time, because the check can't confirm anything about a PDF without a usable record (13.10). It is replaced only if the check had read exactly this content.
+
+### 14.3 One record
+
+`HistoryFolderRepairService` holds the lock of the check. Page and repair use the same judgement (`JudgeAsync`); if it differs from the confirmed one, nothing happens. For each record, in the turn of a transfer: list the folder and compare its identity; judge; make safe everything that must be kept; then for each file, PDF first, look at the folder and the file once more, write through `AtomicFileWriter`, read back and compare. The record file is built by the same code as in the sync. The sync state and History aren't touched; a sync afterwards sends nothing. A new check follows, and only that ends the counted problem.
+
+Interrupted or failed at any step, the old content is still in the folder or was kept before, and the repair can be repeated. The report tells "not sent" (nothing written) from "not finished" (writing had begun).
+
+### 14.4 Kept files
+
+`KeptHistoryFiles`, folder `kept-history-files` in the local application data, never synced. The name is the old file name and the checksum; it says where a file was found, not whose it is, and such a PDF is never attached to a record. Written under a temporary name, flushed, read back, then named without replacing anything. The same content is kept once; an existing copy is read before it is trusted, and a damaged one stays beside the new one.
+
+Limit 50 MB, counted from the files, so there is no index to lose. The app never removes anything there. Without room, or if keeping fails, the repair is refused. Settings names number, size and limit once there is a file, and "Show Kept Files" opens the folder; making room is up to the user.
+
+### 14.5 Accepted limits
+
+- Files are kept when they are repaired, not when they are found. Until then a PDF that doesn't match exists only in the sync folder.
+- Between the last look and the replacement a moment remains in which OneDrive or an older app could write.
+- Records from other computers can only be sent by these. A lost database is Stage 4.
+- The database backups don't contain the kept files. **OPERATIONAL DATA BACKUP WINS must include `kept-history-files`.**
+- A read that the system doesn't return from holds the repair up, as it does a sync.
+- Windows file locks, OneDrive marks and Narrator: Stage 5.
+
+### 14.6 Tests
+
+`HistoryFolderCheckTests` (part `Repair`): every row of 14.2, an outdated page, changes and interruptions at every step, no room, a damaged kept copy, a batch with partial success, and a sync afterwards that sends nothing. `HistoryFolderRepairViewTests`: page, confirmation, results and wording. `Phase15ERealWindowLayoutTests`: by keyboard at both window sizes. Pictures: `FR-…` in `tools/visual-fixtures`.

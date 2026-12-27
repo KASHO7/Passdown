@@ -430,6 +430,11 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     ("FC-Settings-Anew", () => Folder(Fixtures.FolderFine() with { SetUpAnewAtUtc = Fixtures.Now.AddDays(-3) }), FolderRow),
     ("FC-Settings-Cleared", () => Folder(Fixtures.FolderMismatch(), next: Fixtures.FolderFine()), f => { FolderRow(f); f.Vm.Settings.CheckFolderAgainCommand.Execute(null); Pump(10); }),
     ("FC-Settings-ShowAll", () => Folder(Fixtures.FolderMostMissing()), f => { f.Vm.Settings.ToggleAllFolderDatesCommand.Execute(null); FolderRow(f); }),
+    // Stage 3B: "Send Again" as a page to confirm, as a result, and with kept files.
+    ("FR-Settings-Offer", () => Folder(Fixtures.FolderMismatch(), repair: Fixtures.Repair()), FolderRow),
+    ("FR-Settings-Preview", () => Folder(Fixtures.FolderMismatch(), repair: Fixtures.Repair()), f => { FolderRow(f); f.Vm.Settings.SendAllAgainCommand.Execute(null); Pump(12); }),
+    ("FR-Settings-Result", () => Folder(Fixtures.FolderMismatch(), next: Fixtures.FolderPartlyRepaired(), repair: Fixtures.Repair()), f => { FolderRow(f); f.Vm.Settings.SendAllAgainCommand.Execute(null); Pump(6); f.Vm.Settings.ConfirmSendAgainCommand.Execute(null); Pump(12); }),
+    ("FR-Settings-Kept", () => Folder(Fixtures.FolderFine(), repair: Fixtures.Repair()), f => { Go(f, AppSection.Settings); ShowNamed(f.Window, "KeptFilesRow"); }),
     ("FC-Settings-NeverSeen", () => Folder(Fixtures.FolderNeverSeen()), FolderRow),
     ("FC-Settings-Many", () => Folder(Fixtures.FolderManyDates()), FolderRow),
     ("FC-Settings-Many-Page1", () => Folder(Fixtures.FolderManyDates()), f => FolderPage(f, 0)),
@@ -715,8 +720,8 @@ static void ShowNamed(Window window, string name)
     window.GetVisualDescendants().OfType<Control>().First(control => control.Name == name).BringIntoView(new Rect(0, -260, 10, 520)); Pump(12);
 }
 
-static Fixture Folder(HistoryFolderReport report, HistoryFolderReport? next = null) =>
-    new(sync: SyncFixture.UpToDate, versions: Fixtures.Versions(), folderCheck: new FakeHistoryFolderCheckService(report) { Next = next });
+static Fixture Folder(HistoryFolderReport report, HistoryFolderReport? next = null, FakeHistoryFolderRepairService? repair = null) =>
+    new(sync: SyncFixture.UpToDate, versions: Fixtures.Versions(), folderCheck: new FakeHistoryFolderCheckService(report) { Next = next }, folderRepair: repair);
 
 static void FolderRow(Fixture f)
 {
@@ -985,7 +990,8 @@ internal sealed class Fixture
         Carowinds.Passdown.Application.Placement.AdmissionsRoster? roster = null,
         Func<DateOnly, Carowinds.Passdown.Application.Shows.ShowScheduleView>? associateShows = null,
         FakeFinalizedVersionReviewService? versions = null,
-        FakeHistoryFolderCheckService? folderCheck = null)
+        FakeHistoryFolderCheckService? folderCheck = null,
+        FakeHistoryFolderRepairService? folderRepair = null)
     {
         var clock = new FakeClock(Fixtures.Now);
         var rosterState = new Carowinds.Passdown.Desktop.Services.AdmissionsRosterState(new Phase40Fixtures.MemoryRosterStore(roster ?? Phase40Fixtures.Roster()));
@@ -1072,7 +1078,7 @@ internal sealed class Fixture
             new PersonalSyncSettingsViewModel(settingsService, new FakeSyncFolderPicker(), conflicts, coordinator, buildIdentity: build, diagnostics: diagnostics,
                 appearance: new AppearanceSettingsViewModel(Appearance, motion), calendarDisplay: calendarDisplay,
                 // Phase 40D: an in-memory synthetic roster (never the real profile's file).
-                admissionsRoster: new AdmissionsRosterSettingsViewModel(rosterState), versionReviews: versions, folderCheck: folderCheck, clock: clock),
+                admissionsRoster: new AdmissionsRosterSettingsViewModel(rosterState), versionReviews: versions, folderCheck: folderCheck, clock: clock, folderRepair: folderRepair, folderLauncher: folderRepair),
             new PriceHistoryViewModel(priceHistory),
             whatsNew: null,
             // Phase 40: the Placement section over an in-memory synthetic store (never the real profile's file).

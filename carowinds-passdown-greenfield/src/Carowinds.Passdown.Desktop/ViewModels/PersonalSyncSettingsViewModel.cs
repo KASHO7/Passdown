@@ -216,7 +216,7 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
 
     /// <summary>The finalized files in the sync folder: the last result of the check, never a look at the folder itself. Null until it is known.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(CheckFolderAgainCommand), nameof(PreviousFolderDatesCommand), nameof(NextFolderDatesCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CheckFolderAgainCommand), nameof(PreviousFolderDatesCommand), nameof(NextFolderDatesCommand), nameof(SendAllAgainCommand), nameof(SendDateAgainCommand))]
     public partial HistoryFolderCheckPresentation? FolderCheck { get; set; }
 
     private bool _showAllFolderDates;
@@ -230,6 +230,11 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         if (_folderCheck is not null)
         {
             FolderCheck = HistoryFolderCheckPresentation.Build(await _folderCheck.GetReportAsync().ConfigureAwait(true), _clock?.UtcNow ?? DateTimeOffset.UtcNow, _showAllFolderDates, _folderDatesPage); // never throws
+            if (_folderRepair is null)
+            {
+                FolderCheck = FolderCheck with { CanSendAgain = false };
+            }
+
             _folderDatesPage = FolderCheck.Page; // the list may have become shorter
         }
     }
@@ -369,7 +374,9 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         AdmissionsRosterSettingsViewModel? admissionsRoster = null,
         IFinalizedVersionReviewService? versionReviews = null,
         IHistoryFolderCheckService? folderCheck = null,
-        IClock? clock = null)
+        IClock? clock = null,
+        IHistoryFolderRepairService? folderRepair = null,
+        ILocalFolderLauncher? folderLauncher = null)
     {
         ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(folderPicker);
@@ -383,6 +390,8 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         _versionReviews = versionReviews;
         _folderCheck = folderCheck;
         _clock = clock;
+        _folderRepair = folderRepair;
+        _folderLauncher = folderLauncher;
         _logger = logger;
         Build = buildIdentity ?? BuildIdentity.Current();
         Diagnostics = diagnostics ?? new DiagnosticsExportViewModel();
@@ -446,6 +455,7 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
 
         await RefreshFinalizedReviewAsync().ConfigureAwait(true);
         await RefreshFolderCheckAsync().ConfigureAwait(true);
+        await RefreshKeptFilesAsync().ConfigureAwait(true);
     }
 
     /// <summary>Bound two-way to the On/Off control; a user-driven toggle persists immediately. Guarded against re-entrancy: <see cref="Apply"/> setting this same property while replaying a loaded snapshot must never itself trigger a second save.</summary>

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using Carowinds.Passdown.Application.Persistence;
 using Carowinds.Passdown.Application.PersonalSync;
 
 namespace Carowinds.Passdown.Infrastructure.PersonalSync;
@@ -10,6 +11,21 @@ namespace Carowinds.Passdown.Infrastructure.PersonalSync;
 /// </summary>
 internal static class HistoryFileProtection
 {
+    /// <summary>The record file of a finalized record of this computer. The same record always gives the same file.</summary>
+    public static SyncEnvelope CreateEnvelope(FinalizedPassdown record, FinalizedPassdownSyncPayload payload, Guid deviceId) => new()
+    {
+        SyncSchemaVersion = SyncEnvelopeSerializer.CurrentSyncSchemaVersion,
+        EntityType = SyncEntityType.FinalizedPassdown,
+        EntityId = SyncEntityIdentity.ForFinalizedPassdown(record.Id),
+        DeviceId = deviceId,
+        Revision = 1,
+        ModifiedUtc = record.FinalizedAtUtc,
+        IsDeleted = false,
+        PayloadSchemaVersion = FinalizedPassdownSyncPayload.CurrentSchemaVersion,
+        Payload = JsonSerializer.SerializeToElement(payload, FinalizedPassdownSyncPayloadSerializer.Options),
+        ContentHash = record.ContentHash,
+    };
+
     public static async Task<bool> MayWriteAsync(string jsonPath, string pdfPath, FinalizedPassdownSyncPayload own, CancellationToken cancellationToken)
     {
         var file = await SyncFileReader.ReadJsonAsync<SyncEnvelope>(

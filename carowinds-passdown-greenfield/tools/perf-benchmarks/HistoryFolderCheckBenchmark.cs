@@ -264,10 +264,10 @@ internal static class HistoryFolderCheckBenchmark
 
         public HashSet<string> Unreadable { get; } = [];
 
-        HistoryFileLook IHistoryFolderReader.Look(string root, HistoryFolderFile file, CancellationToken cancellationToken)
+        HistoryFileLook IHistoryFolderReader.Look(string root, HistoryFolderFile file, CancellationToken cancellationToken, MemoryStream? content)
         {
             var watch = Stopwatch.StartNew();
-            var look = Look(root, file, cancellationToken);
+            var look = Look(root, file, cancellationToken, content);
             Times.Add(watch.Elapsed.TotalMilliseconds);
             Looks++;
             Bytes += look.BytesRead;

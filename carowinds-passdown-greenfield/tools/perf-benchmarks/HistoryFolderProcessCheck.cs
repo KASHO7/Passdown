@@ -185,10 +185,10 @@ internal static class HistoryFolderProcessCheck
             return listing;
         }
 
-        HistoryFileLook IHistoryFolderReader.Look(string root, HistoryFolderFile file, CancellationToken cancellationToken)
+        HistoryFileLook IHistoryFolderReader.Look(string root, HistoryFolderFile file, CancellationToken cancellationToken, MemoryStream? content)
         {
             Thread.Sleep(slowMs);
-            return Look(root, file, cancellationToken);
+            return Look(root, file, cancellationToken, content);
         }
     }
 }

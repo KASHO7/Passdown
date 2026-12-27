@@ -21,7 +21,8 @@ public interface IHistoryFolderReader
     HistoryFolderListing List(string root);
 
     /// <summary>One complete look at a file. Doesn't throw for what can happen to a file.</summary>
-    HistoryFileLook Look(string root, HistoryFolderFile file, CancellationToken cancellationToken);
+    /// <param name="content">Gets what was read. Only to be used when the look has a result.</param>
+    HistoryFileLook Look(string root, HistoryFolderFile file, CancellationToken cancellationToken, MemoryStream? content = null);
 }
 
 public class HistoryFolderReader : IHistoryFolderReader
@@ -98,7 +99,7 @@ public class HistoryFolderReader : IHistoryFolderReader
         return new HistoryFolderListing(manifest.SyncSpaceId, files.Values.ToList(), unknown.Order(StringComparer.OrdinalIgnoreCase).ToList());
     }
 
-    public HistoryFileLook Look(string root, HistoryFolderFile file, CancellationToken cancellationToken)
+    public HistoryFileLook Look(string root, HistoryFolderFile file, CancellationToken cancellationToken, MemoryStream? content = null)
     {
         var path = Path.Combine(SyncPathService.GetHistoryDirectoryPath(root), file.Name);
         var isRecord = HistoryFolderRules.IsRecord(file.Name);
@@ -118,7 +119,7 @@ public class HistoryFolderReader : IHistoryFolderReader
             }
 
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            using var text = isRecord ? new MemoryStream((int)file.Size) : null;
+            var text = content ?? (isRecord ? new MemoryStream((int)file.Size) : null);
             var head = new byte[5];
             var tail = new byte[1024];
             using (var stream = Open(path))
@@ -146,7 +147,7 @@ public class HistoryFolderReader : IHistoryFolderReader
                 return new HistoryFileLook(null, HistoryFileUnchecked.Changing, bytes);
             }
 
-            var facts = text is null ? null : ReadRecord(text.GetBuffer().AsMemory(0, (int)text.Length), file.Name);
+            var facts = !isRecord ? null : ReadRecord(text!.GetBuffer().AsMemory(0, (int)text.Length), file.Name);
             return new HistoryFileLook(
                 new HistoryFileMemory
                 {

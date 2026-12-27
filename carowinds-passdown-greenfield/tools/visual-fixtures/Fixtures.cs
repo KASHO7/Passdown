@@ -336,6 +336,20 @@ internal static partial class Fixtures
         Found(1, HistoryFolderProblem.PdfUnknown) with { LooksComplete = true }, Found(3, HistoryFolderProblem.PdfOfOtherVersion) with { Owners = [new(Today.AddDays(-3), ComputerB)] },
         Found(6, HistoryFolderProblem.PdfIncomplete), Found(8, HistoryFolderProblem.EmptyFile));
 
+    /// <summary>For <see cref="FolderMismatch"/>: one refused before the confirmation, one that changes afterwards.</summary>
+    public static FakeHistoryFolderRepairService Repair() => new(FakeHistoryFolderRepairService.Plan(
+        Send(1, HistoryRepairAction.KeepThenReplace), Send(3, HistoryRepairAction.KeepThenReplace), Send(6, HistoryRepairAction.Replace),
+        new HistoryRepairItem("8", Today.AddDays(-8), [], HistoryRepairReason.CloudOnly)))
+    {
+        Kept = new KeptHistoryFilesInfo("/synthetic", 3, 551_000, 50L * 1024 * 1024),
+        Answer = item => item.Name == "3" ? new HistoryRepairResult(item, HistoryRepairOutcome.Refused, HistoryRepairReason.Changed, [], 0)
+            : new HistoryRepairResult(item, HistoryRepairOutcome.Repaired, null, item.Files.Select(file => file.Name).ToList(), item.Name == "1" ? 1 : 0),
+    };
+
+    public static HistoryFolderReport FolderPartlyRepaired() => FolderFine(FolderMismatch().Findings.Where(finding => finding.Date == Today.AddDays(-3) || finding.Date == Today.AddDays(-8)).ToArray());
+
+    private static HistoryRepairItem Send(int daysBefore, HistoryRepairAction action) => new($"{daysBefore}", Today.AddDays(-daysBefore), [new HistoryRepairFile($"{daysBefore}.pdf", action, "00", 1)]);
+
     public static HistoryFolderReport FolderUnavailable() => FolderFine(
         Found(1, HistoryFolderProblem.PdfUnknown, HistoryFolderFindingStatus.ConfirmedNotCheckable) with { Reason = HistoryFileUnchecked.Unavailable },
         Found(2, null, HistoryFolderFindingStatus.Unavailable) with { Reason = HistoryFileUnchecked.Unavailable, SinceUtc = Now.AddHours(-1) },
