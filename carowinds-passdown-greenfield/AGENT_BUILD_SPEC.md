@@ -1099,7 +1099,7 @@ Conflict preservation (owner authorization of 2026-12-26):
 
 Identity of the sync folder (owner approval of 2026-12-26; not in RC.17 or earlier):
 
-- Opening Settings, switching sync on and choosing a folder never create the file that identifies the folder (`manifest.json`). The first sync creates it, and only in a folder in which the app's part is empty. (A valid file of an early version that holds no identity is given one by a sync, unless this computer knows one for the folder.)
+- Opening Settings, switching sync on and choosing a folder never create the file that identifies the folder (`manifest.json`). The first sync creates it, and only in a folder in which the app's part is empty. (A valid file that holds no identity, as early development versions wrote it, is given one by a sync only if nothing else is in the app's part and this computer knows none for the folder. Otherwise it counts as damaged; owner decision of 2026-12-27.)
 - If the file is missing or damaged in a folder that is in use, sync is paused: nothing is sent, received, changed or forgotten. It is looked at again by itself, and sync goes on when the known identity is back.
 - "Use This Folder Again" is offered only when this computer reliably knows the identity of this folder. It writes back that identity and nothing else; what was synced and deletions not sent yet stay noted. A valid file that has appeared meanwhile is never replaced, and a damaged one is first copied to this computer.
 - If the folder holds data but its identity isn't reliably known, none is made up and none offered. Settings says what can be done.

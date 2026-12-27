@@ -26,6 +26,7 @@ public sealed partial class SyncFolderIdentityTests : IDisposable
     private static readonly DateTimeOffset Now = new(2026, 9, 10, 12, 0, 0, TimeSpan.Zero);
     private static readonly DateOnly Day = new(2026, 9, 9);
     private static readonly Guid Note = Guid.Parse("11111111-0000-4000-8000-000000000001");
+    private const string WithoutIdentity = """{"SyncSchemaVersion":1,"Product":"Carowinds Passdown Personal Sync","CreatedUtc":"2026-09-10T12:00:00+00:00"}""";
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"carowinds-folder-identity-{Guid.NewGuid():N}");
 
     public void Dispose()
@@ -228,7 +229,7 @@ public sealed partial class SyncFolderIdentityTests : IDisposable
     /// <summary>A readable manifest that has lost its identity is a damaged one for a computer that knows it.</summary>
     [Theory]
     [InlineData("{}")]
-    [InlineData("""{"SyncSchemaVersion":1,"Product":"Carowinds Passdown Personal Sync","CreatedUtc":"2026-09-10T12:00:00+00:00"}""")]
+    [InlineData(WithoutIdentity)]
     public async Task AManifestThatLostItsIdentity_IsNotGivenAnotherOne(string content)
     {
         var a = Start(1);
@@ -240,6 +241,67 @@ public sealed partial class SyncFolderIdentityTests : IDisposable
         await a.Sync.RunAsync();
 
         Assert.Equal(before, Files(a.Folder));
+    }
+
+    /// <summary>The same file where no identity is known: with data in the folder none is made up; a computer that knows the identity can write it back.</summary>
+    [Fact]
+    public async Task AManifestWithoutIdentity_BesideData_UnknownToThisComputer_GetsNone()
+    {
+        var (a, b) = (Start(1, "one"), Start(2, "one"));
+        await DraftAsync(a, 1);
+        await a.Sync.RunAsync();
+        var identity = Identity(a.Folder);
+        File.WriteAllText(Manifest(a), WithoutIdentity);
+        await NoteAsync(b);
+        var before = Files(b.Folder);
+
+        await b.Sync.RunAsync();
+        var shown = await b.Settings.LoadAsync();
+
+        Assert.Equal(before, Files(b.Folder));
+        Assert.Equal((PersonalSyncStatus.Paused, SyncFolderPause.IdentityUnknown), (shown.Status, shown.Pause));
+        Assert.Null((await b.Config.LoadAsync()).LastKnownSyncSpaceId);
+
+        await a.Settings.RestoreIdentityAsync(a.Folder);
+        Assert.Equal(PersonalSyncOutcome.Completed, (await b.Sync.RunAsync()).Outcome);
+        Assert.Equal(identity, Identity(b.Folder));
+        Assert.NotNull(await b.Drafts.GetAsync(Day));
+    }
+
+    [Theory]
+    [InlineData("price-history/x.json")]
+    [InlineData("of-a-later-version/x")]
+    [InlineData("manifest-LAPTOP.json")]
+    public async Task AManifestWithoutIdentity_BesideAnyOtherFile_GetsNone(string file)
+    {
+        var a = Start(1);
+        await FillAsync(a);
+        WriteEarly(a, file);
+        var before = Files(a.Folder);
+
+        await a.Sync.RunAsync();
+
+        Assert.Equal(before, Files(a.Folder));
+        Assert.Equal(SyncFolderPause.IdentityUnknown, (await a.Settings.LoadAsync()).Pause);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("desktop.ini")]
+    public async Task AManifestWithoutIdentity_InAFolderWithNothingElse_IsCompletedByTheFirstSync(string? file)
+    {
+        var a = Start(1);
+        await FillAsync(a);
+        WriteEarly(a, file);
+
+        Assert.Equal(PersonalSyncStatus.Ready, (await a.Settings.LoadAsync()).Status);
+        Assert.Equal(WithoutIdentity, File.ReadAllText(Manifest(a))); // Settings only look
+
+        var result = await a.Sync.RunAsync();
+
+        Assert.Equal((PersonalSyncOutcome.Completed, 5), (result.Outcome, result.ExportedCount));
+        Assert.NotEqual(Guid.Empty, Identity(a.Folder));
+        Assert.Equal(Identity(a.Folder), (await a.Config.LoadAsync()).LastKnownSyncSpaceId);
     }
 
     [Fact]
@@ -341,6 +403,17 @@ public sealed partial class SyncFolderIdentityTests : IDisposable
     }
 
     private static string Manifest(Pc pc) => SyncPathService.GetManifestFilePath(pc.Folder);
+
+    private static void WriteEarly(Pc pc, string? besides)
+    {
+        var folder = Directory.CreateDirectory(SyncPathService.GetSyncFolderPath(pc.Folder)).FullName;
+        File.WriteAllText(Manifest(pc), WithoutIdentity);
+        if (besides is not null)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(folder, besides))!);
+            File.WriteAllText(Path.Combine(folder, besides), "x");
+        }
+    }
 
     private static string TakeManifest(Pc pc)
     {

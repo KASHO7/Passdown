@@ -207,11 +207,11 @@ public sealed class PersonalSyncSettingsService(
         var manifest = await SyncManifestService.ReadAsync(root, cancellationToken).ConfigureAwait(false);
         var isUnclear = manifest.Outcome == SyncManifestOutcome.Malformed
             || (manifest.Outcome is SyncManifestOutcome.Missing or SyncManifestOutcome.WithoutIdentity && mayBeKnownFolder);
-        if (manifest.Outcome == SyncManifestOutcome.Missing && !isUnclear)
+        if (manifest.Outcome is SyncManifestOutcome.Missing or SyncManifestOutcome.WithoutIdentity && !isUnclear)
         {
             try
             {
-                isUnclear = !SyncManifestService.IsEmptySyncFolder(root);
+                isUnclear = !SyncManifestService.IsEmptySyncFolder(root, besidesManifest: manifest.Outcome == SyncManifestOutcome.WithoutIdentity);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -230,7 +230,7 @@ public sealed class PersonalSyncSettingsService(
                 Pause: isKnownFolder ? SyncFolderPause.IdentityCanBeRestored : SyncFolderPause.IdentityUnknown);
         }
 
-        if (manifest.Outcome is SyncManifestOutcome.Missing or SyncManifestOutcome.WithoutIdentity) // new, or from before folders had an identity
+        if (manifest.Outcome is SyncManifestOutcome.Missing or SyncManifestOutcome.WithoutIdentity) // new, or set up before folders had an identity and never used
         {
             if (!isSync)
             {

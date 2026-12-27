@@ -116,6 +116,21 @@ public class SyncManifestServiceTests : IDisposable
         Assert.Equal((Now, One), (stored!.CreatedUtc, stored.SyncSpaceId));
     }
 
+    /// <summary>Data that appears between the judgement and the writing: only a known identity is written beside it.</summary>
+    [Fact]
+    public async Task WriteIdentityAsync_WithoutIdentity_BesideOtherData_WritesOnlyAKnownIdentity()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(ManifestPath)!);
+        var content = SyncManifestSerializer.Serialize(new SyncManifest(SyncManifestSerializer.CurrentSyncSchemaVersion, SyncManifest.ProductName, Now));
+        File.WriteAllText(ManifestPath, content);
+        Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(ManifestPath)!, "drafts"));
+
+        Assert.Equal(SyncManifestOutcome.WithoutIdentity, (await SyncManifestService.WriteIdentityAsync(_root, One, Now)).Outcome);
+        Assert.Equal(content, File.ReadAllText(ManifestPath));
+
+        Assert.Equal(Two, (await SyncManifestService.WriteIdentityAsync(_root, Two, Now, _ => Task.CompletedTask)).SyncSpaceId);
+    }
+
     [Theory]
     [InlineData(null, true)]
     [InlineData(".sync-probe-0123456789abcdef0123456789abcdef.tmp", true)]

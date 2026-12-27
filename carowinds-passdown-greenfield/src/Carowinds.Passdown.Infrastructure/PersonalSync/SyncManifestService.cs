@@ -45,7 +45,10 @@ public static class SyncManifestService
     /// <summary>
     /// Writes an identity where there is none. Looks again right before: a valid manifest, or one of a newer app, is never replaced but returned.
     /// </summary>
-    /// <param name="keepDamaged">Keeps a copy of the damaged file at this path before it is replaced. Without it a damaged file stays.</param>
+    /// <param name="keepDamaged">
+    /// Only for writing back a known identity: keeps a copy of the damaged file at this path before it is replaced. Without it a damaged file
+    /// stays, and so does one without an identity beside other data.
+    /// </param>
     public static async Task<SyncManifestResult> WriteIdentityAsync(
         string selectedRootPath, Guid identity, DateTimeOffset nowUtc, Func<string, Task>? keepDamaged = null, CancellationToken cancellationToken = default)
     {
@@ -60,7 +63,7 @@ public static class SyncManifestService
                     await AtomicFileWriter.WriteNewTextAsync(path, New(), cancellationToken).ConfigureAwait(false);
                     break;
 
-                case SyncManifestOutcome.WithoutIdentity:
+                case SyncManifestOutcome.WithoutIdentity when keepDamaged is not null || IsEmptySyncFolder(selectedRootPath, besidesManifest: true):
                     await AtomicFileWriter.WriteTextAsync(path, SyncManifestSerializer.Serialize(manifest! with { SyncSpaceId = identity }), cancellationToken).ConfigureAwait(false);
                     break;
 
@@ -100,13 +103,16 @@ public static class SyncManifestService
     /// Whether nothing at all is in the app's folder yet. Any file or subfolder, also one this version doesn't know, shows that the folder is in use.
     /// Throws when it can't be listed.
     /// </summary>
-    public static bool IsEmptySyncFolder(string selectedRootPath)
+    /// <param name="besidesManifest">Whether nothing but <c>manifest.json</c> is in it.</param>
+    public static bool IsEmptySyncFolder(string selectedRootPath, bool besidesManifest = false)
     {
         var folder = SyncPathService.GetSyncFolderPath(selectedRootPath);
+        var manifest = Path.GetFileName(SyncPathService.GetManifestFilePath(selectedRootPath));
         return !Directory.Exists(folder)
             || Directory.EnumerateFileSystemEntries(folder).Select(entry => Path.GetFileName(entry)!).All(name =>
                 name.StartsWith(".sync-probe-", StringComparison.Ordinal) // the folder check of this or another computer
-                || (AtomicFileWriter.TryParseTempFileName(name, out var final) && final == Path.GetFileName(SyncPathService.GetManifestFilePath(selectedRootPath)))
+                || (AtomicFileWriter.TryParseTempFileName(name, out var final) && final == manifest)
+                || (besidesManifest && name == manifest)
                 || name is "desktop.ini" or "Thumbs.db" or ".DS_Store");
     }
 
