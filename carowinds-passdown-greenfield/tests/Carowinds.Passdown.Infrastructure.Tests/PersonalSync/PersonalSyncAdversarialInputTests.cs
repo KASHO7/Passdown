@@ -57,6 +57,7 @@ public class PersonalSyncAdversarialInputTests : IDisposable
 
     private TestDevice CreateLocalDevice()
     {
+        SyncManifestService.WriteIdentityAsync(_sharedRoot, Guid.NewGuid(), BaseNow).Wait(); // a folder in use
         var clock = new FakeClock(BaseNow);
         var connectionFactory = new SqliteConnectionFactory(Path.Combine(_tempDataRoot, "local.db"));
         IReadOnlyList<IMigration> migrations =

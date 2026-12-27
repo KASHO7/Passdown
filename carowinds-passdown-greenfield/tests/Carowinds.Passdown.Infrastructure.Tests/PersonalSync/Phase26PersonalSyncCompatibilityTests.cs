@@ -195,6 +195,7 @@ public sealed class Phase26PersonalSyncCompatibilityTests : IDisposable
         var a = CreateDevice("a", phase26: true);
         var folder = SyncPathService.GetOfficialPriceHistoryDirectoryPath(Root);
         Directory.CreateDirectory(folder);
+        await SyncManifestService.WriteIdentityAsync(Root, Guid.NewGuid(), DateTimeOffset.UnixEpoch); // a folder in use
         await File.WriteAllTextAsync(Path.Combine(folder, $"{Guid.NewGuid():D}.json"), "{ truncated");
 
         var result = await a.Sync.RunAsync();
