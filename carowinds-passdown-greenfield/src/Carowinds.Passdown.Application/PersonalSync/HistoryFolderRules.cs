@@ -6,9 +6,13 @@ namespace Carowinds.Passdown.Application.PersonalSync;
 /// <summary>What this computer has, for comparing.</summary>
 /// <param name="Records">Its finalized records that have a PDF.</param>
 /// <param name="Versions">The versions of other computers it keeps.</param>
-/// <param name="Exchanged">The records the sync calls sent or received, own and kept, by file name without its ending; with their computer, or null for this one.</param>
+/// <param name="Exchanged">The records the sync calls sent or received, own and kept, by file name without its ending.</param>
 public sealed record HistoryFolderKnown(
-    Guid DeviceId, IReadOnlyList<FinalizedVersionIdentity> Records, IReadOnlyList<FinalizedVersionSummary> Versions, IReadOnlyDictionary<string, Guid?> Exchanged);
+    Guid DeviceId, IReadOnlyList<FinalizedVersionIdentity> Records, IReadOnlyList<FinalizedVersionSummary> Versions, IReadOnlyDictionary<string, HistoryExchange> Exchanged);
+
+/// <param name="Computer">Whose record it is; null for this one's.</param>
+/// <param name="WithPdf">Its PDF was sent or received too.</param>
+public readonly record struct HistoryExchange(Guid? Computer, bool WithPdf);
 
 /// <summary>
 /// From what was seen to what is said, without any file access. A problem counts only after two looks at the same thing at least
@@ -65,31 +69,31 @@ public static class HistoryFolderRules
         foreach (var record in records)
         {
             var last = memory.Suspicions.GetValueOrDefault(record.Stem);
-            var counted = Unroll(last).Where(seen => seen.IsConfirmed && !IsRefuted(seen, memory, byName, now)).ToList();
+            var open = Unroll(last).Select(seen => WhatIsLeft(seen, memory, byName, now)).OfType<HistoryFolderSuspicion>().ToList();
+            var counted = open.Where(seen => seen.IsConfirmed).ToList();
             if (record.Problem is { } problem)
             {
                 var finding = record.Finding! with { Problem = problem, Date = record.Date };
                 var isNewLook = record.IsAbsence || readNow.Contains(record.File!);
-                var seen = last?.Key == record.Key ? last! with { Before = null } : counted.FirstOrDefault(earlier => earlier.Key == record.Key);
+                var seen = counted.FirstOrDefault(earlier => IsSame(earlier, record)) ?? open.FirstOrDefault(earlier => IsSame(earlier, record));
                 if (seen is not null)
                 {
-                    seen = seen with { IsConfirmed = seen.IsConfirmed || (isNewLook && HasPassed(SecondLookAfter, seen.FirstUptimeMs, uptimeMs)) };
+                    seen = seen with { Key = record.Key!, IsConfirmed = seen.IsConfirmed || (isNewLook && HasPassed(SecondLookAfter, seen.FirstUptimeMs, uptimeMs)) };
                 }
                 else if (isNewLook)
                 {
-                    var file = record.IsAbsence ? null : byName[record.File!];
-                    seen = new HistoryFolderSuspicion(record.Key!, record.File!, record.IsAbsence, file?.Size ?? 0, file?.ModifiedUtc ?? default, uptimeMs, now, IsConfirmed: false, finding);
+                    seen = new HistoryFolderSuspicion(record.Key!, record.File!, record.IsAbsence, uptimeMs, now, IsConfirmed: false, finding);
                 }
 
                 finding = finding with { SinceUtc = seen?.FirstAtUtc ?? now, Status = seen?.IsConfirmed == true ? HistoryFolderFindingStatus.Confirmed : HistoryFolderFindingStatus.Waiting };
                 findings.Add(finding);
-                counted.RemoveAll(earlier => earlier.Key == record.Key);
+                counted.RemoveAll(earlier => IsSame(earlier, record));
                 AddCounted(counted, reason: null, said: finding.IsCounted ? finding.Files : null);
                 Note(record.Stem, seen is null ? counted : [seen with { Finding = finding }, .. counted]);
             }
             else if (record.Unchecked is not null || record.IsNewerVersion)
             {
-                var waiting = last is { IsConfirmed: false } && !IsRefuted(last, memory, byName, now) ? last with { Before = null } : null;
+                var waiting = open.FirstOrDefault(seen => !seen.IsConfirmed);
                 Note(record.Stem, waiting is null ? counted : [waiting, .. counted]);
                 if (counted.Count > 0)
                 {
@@ -111,11 +115,11 @@ public static class HistoryFolderRules
         }
 
         var derived = records.Select(record => record.Stem).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var (stem, computer) in known.Exchanged.Where(record => memory.NotFoundAtFirst.Contains(record.Key) && !derived.Contains(record.Key)))
+        foreach (var (stem, exchange) in known.Exchanged.Where(record => memory.NotFoundAtFirst.Contains(record.Key) && !derived.Contains(record.Key)))
         {
             if (SyncPathService.TryParseHistoryFileName(stem, out var date, out _))
             {
-                findings.Add(new HistoryFolderFinding(date, null, HistoryFolderFindingStatus.NeverSeen, now, Computer: computer));
+                findings.Add(new HistoryFolderFinding(date, null, HistoryFolderFindingStatus.NeverSeen, now, Computer: exchange.Computer));
             }
         }
 
@@ -172,7 +176,7 @@ public static class HistoryFolderRules
     /// </summary>
     /// <param name="listed">What a complete listing of this check showed; exchanged records are looked for in it.</param>
     /// <param name="exchanged">Read before that listing, so that nothing is missed that was only just sent.</param>
-    public static void NotePresence(HistoryFolderMemory memory, IReadOnlyList<HistoryFolderFile> listed, IEnumerable<string> exchanged, bool isFirstCheck)
+    public static void NotePresence(HistoryFolderMemory memory, IReadOnlyList<HistoryFolderFile> listed, IReadOnlyDictionary<string, HistoryExchange> exchanged, bool isFirstCheck)
     {
         ArgumentNullException.ThrowIfNull(memory);
         ArgumentNullException.ThrowIfNull(listed);
@@ -186,7 +190,7 @@ public static class HistoryFolderRules
             }
         }
 
-        foreach (var stem in exchanged.Where(stem => memory.Files.GetValueOrDefault(stem + ".json") is not { WasHere: true }))
+        foreach (var (stem, exchange) in exchanged.Where(record => memory.Files.GetValueOrDefault(record.Key + ".json") is not { WasHere: true }))
         {
             if (isFirstCheck)
             {
@@ -195,7 +199,10 @@ public static class HistoryFolderRules
             else if (!memory.NotFoundAtFirst.Contains(stem))
             {
                 NoteHere(stem + ".json");
-                NoteHere(stem + ".pdf"); // the sync writes and takes both
+                if (exchange.WithPdf)
+                {
+                    NoteHere(stem + ".pdf");
+                }
             }
         }
 
@@ -208,19 +215,46 @@ public static class HistoryFolderRules
         }
     }
 
+    /// <summary>The same thing seen again: the same content, or the same file still missing.</summary>
+    private static bool IsSame(HistoryFolderSuspicion earlier, Files record) => earlier.Key == record.Key
+        || (earlier.IsAbsence && record.IsAbsence && earlier.File == record.File && (earlier.Finding.IsPdfGone || !record.Finding!.IsPdfGone));
+
     /// <summary>
-    /// What was seen is certainly not so any more. A wrong file is refuted by reading something else in its place, not by its absence and not by a
-    /// change nobody could read.
+    /// What was seen, without what is certainly not so any more; null when nothing is left. A wrong file is refuted by reading something else in its
+    /// place, not by its absence and not by a change nobody could read. Of two missing files, one that comes back says nothing about the other.
     /// </summary>
-    private static bool IsRefuted(HistoryFolderSuspicion seen, HistoryFolderMemory memory, Dictionary<string, HistoryFolderFile> files, DateTimeOffset now)
+    private static HistoryFolderSuspicion? WhatIsLeft(HistoryFolderSuspicion seen, HistoryFolderMemory memory, Dictionary<string, HistoryFolderFile> files, DateTimeOffset now)
     {
-        if (seen.IsAbsence)
+        if (!seen.IsAbsence)
         {
-            return files.ContainsKey(seen.File) || (seen.Finding.IsPdfGone && files.ContainsKey(Path.ChangeExtension(seen.File, ".pdf")));
+            return files.TryGetValue(seen.File, out var file) && memory.Files.GetValueOrDefault(file.Name) is var read && IsCurrent(read, file, now)
+                && !seen.Key.StartsWith(ContentKey(read), StringComparison.Ordinal) ? null : seen;
         }
 
-        return files.TryGetValue(seen.File, out var file) && (file.Size != seen.Size || file.ModifiedUtc != seen.ModifiedUtc) && IsCurrent(memory.Files.GetValueOrDefault(file.Name), file, now);
+        var isBack = files.ContainsKey(seen.File);
+        if (!seen.Finding.IsPdfGone)
+        {
+            return isBack ? null : seen;
+        }
+
+        var pdf = Path.ChangeExtension(seen.File, ".pdf");
+        return (isBack, files.ContainsKey(pdf)) switch
+        {
+            (true, true) => null,
+            (true, false) => seen with
+            {
+                Key = "no pdf", File = pdf, Finding = seen.Finding with { Problem = HistoryFolderProblem.PdfMissing, Files = [pdf], IsAboutPdf = true, IsPdfGone = false },
+            },
+            (false, true) => seen with
+            {
+                Key = "no record", Finding = seen.Finding with { Files = [seen.Finding.Problem == HistoryFolderProblem.RecordMissing ? seen.File : pdf], IsPdfGone = false },
+            },
+            _ => seen,
+        };
     }
+
+    /// <summary>The beginning of the key of a wrong file. Its time is no part of it: the same content written again is as wrong as before.</summary>
+    private static string ContentKey(HistoryFileMemory read) => $"{read.Sha256} {read.Size} ";
 
     private static HistoryFileUnchecked Reason(HistoryFolderMemory memory, HistoryFolderFile file) =>
         file.IsCloudOnly ? HistoryFileUnchecked.CloudOnly : memory.Files.GetValueOrDefault(file.Name)?.Unchecked ?? HistoryFileUnchecked.NotReached;
@@ -296,7 +330,7 @@ public static class HistoryFolderRules
             {
                 var wasHere = remembered is { WasHere: true }; // whatever it was or became before it went away
                 var declared = wasHere && remembered!.Record?.Identity is not null ? remembered.Record : null;
-                var isPdfGone = !isPdfListed && (declared is not null || memory.Files.GetValueOrDefault(pdfName) is { WasHere: true });
+                var isPdfGone = !isPdfListed && memory.Files.GetValueOrDefault(pdfName) is { WasHere: true };
                 return state with
                 {
                     Problem = wasHere ? HistoryFolderProblem.RecordMissing : HistoryFolderProblem.PdfWithoutRecord,
@@ -370,7 +404,7 @@ public static class HistoryFolderRules
 
             Files Wrong(HistoryFolderProblem what, HistoryFolderFile file, HistoryFileMemory read, HistoryFolderFinding finding, string? expected = null) => state with
             {
-                Problem = what, Key = $"{read.Sha256} {read.Size} {read.ModifiedUtc.Ticks} {expected}", File = file.Name, Finding = finding with { Files = [file.Name] },
+                Problem = what, Key = ContentKey(read) + expected, File = file.Name, Finding = finding with { Files = [file.Name] },
             };
 
             Files Open(HistoryFolderFile file, bool isAboutPdf) => state with
@@ -379,7 +413,7 @@ public static class HistoryFolderRules
             };
 
             HistoryFolderFinding About(HistoryRecordFacts? whose, bool isAboutPdf) => new(date, null, HistoryFolderFindingStatus.Waiting, now, IsAboutPdf: isAboutPdf,
-                Computer: whose is null ? known.Exchanged.GetValueOrDefault(stem) : whose.DeviceId == known.DeviceId ? null : whose.DeviceId,
+                Computer: whose is null ? known.Exchanged.GetValueOrDefault(stem).Computer : whose.DeviceId == known.DeviceId ? null : whose.DeviceId,
                 IsPdfHere: whose?.Identity is { } version ? pdfsHere.Contains(version) : pdfsHere.Any(some => some.RecordId == id && some.PassdownDate == date));
         }
 

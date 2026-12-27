@@ -228,7 +228,7 @@ public sealed record HistoryFolderCheckPresentation(string Text, bool NeedsAtten
     private const string DateByName = " The date comes only from the file name.";
 
     private static string? Running(HistoryFolderReport report) => report.IsCheckedElsewhere
-        ? report.IsRunning ? "Another window of the app is checking now. Its result is shown when it is done." : "Another window of the app is still checking. This is the last result it stored."
+        ? report.IsRunning ? "Another window of the app is checking now. Its result is shown when it is done." : "Another window of the app was still checking after some minutes, so this one stopped waiting. This is the last result that was stored."
         : report.IsRunning ? "Checking now…" : null;
 
     private static string Problems(HistoryFolderReport report) => $"{Dates(report.ProblemDateCount)} with a problem · {FileCount(report)}";

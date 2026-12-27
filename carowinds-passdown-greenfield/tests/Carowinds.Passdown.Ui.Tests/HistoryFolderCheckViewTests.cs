@@ -204,7 +204,7 @@ public class HistoryFolderCheckViewTests
         var shown = Build(Report() with { IsRunning = true, IsCheckedElsewhere = true });
         Assert.StartsWith("Another window of the app is checking now.", shown.DetailText, StringComparison.Ordinal);
         Assert.False(shown.CanCheck);
-        Assert.StartsWith("Another window of the app is still checking. This is the last result it stored.", Build(Report() with { IsCheckedElsewhere = true }).DetailText, StringComparison.Ordinal);
+        Assert.StartsWith("Another window of the app was still checking after some minutes, so this one stopped waiting.", Build(Report() with { IsCheckedElsewhere = true }).DetailText, StringComparison.Ordinal);
     }
 
     // ----- Settings -----

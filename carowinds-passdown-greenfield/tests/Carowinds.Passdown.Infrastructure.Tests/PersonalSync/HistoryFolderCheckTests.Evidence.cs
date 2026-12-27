@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Carowinds.Passdown.Application.Persistence;
 using Carowinds.Passdown.Application.PersonalSync;
 using Carowinds.Passdown.Infrastructure.PersonalSync;
 using Carowinds.Passdown.Infrastructure.Tests.TestSupport;
@@ -175,6 +176,63 @@ public sealed partial class HistoryFolderCheckTests
     }
 
     [Fact]
+    public async Task AVersionKeptAsTextOnly_SaysNothingAboutAnyFolder()
+    {
+        var b = Start("b", B);
+        await b.Records.AddAsync(Record(Text(1), 1));
+        await SyncAsync(b);
+        await CheckAsync(b);
+        var (first, second) = (b.Folder, Directory.CreateDirectory(Path.Combine(_root, "second")).FullName);
+        await MoveToAsync(second);
+        await ReceiveRecordWithoutPdfAsync(second);
+        await SyncAsync(b); // not checked
+        Assert.NotEqual(FinalizedVersionPdfState.Kept, Assert.Single(await b.Versions.ListAsync()).PdfState);
+
+        await MoveToAsync(first); // where it never was
+        await CheckAsync(b);
+        Assert.True((await LaterAsync(b)).IsComplete);
+
+        await MoveToAsync(Directory.CreateDirectory(Path.Combine(_root, "third")).FullName);
+        Assert.True((await CheckAsync(b)).IsComplete);
+
+        async Task MoveToAsync(string folder)
+        {
+            await b.Config.UpdateAsync(current => current with { SyncRootPath = folder });
+            await SyncAsync(b);
+        }
+    }
+
+    [Fact]
+    public async Task APdfThatNeverCame_IsNotSaidToHaveGone()
+    {
+        var b = Start("b", B);
+        await b.Records.AddAsync(Record(Text(1), 1));
+        await SyncAsync(b);
+        await CheckAsync(b);
+        var json = await ReceiveRecordWithoutPdfAsync(b.Folder);
+        await CheckAsync(b);
+        File.Delete(json);
+
+        var finding = await AssertCountsAfterASecondLookAsync(b, HistoryFolderProblem.RecordMissing);
+        Assert.False(finding.IsPdfGone);
+        Assert.Equal([Path.GetFileName(json)], finding.Files);
+    }
+
+    /// <summary>A's record file arrives in the folder without its PDF.</summary>
+    private async Task<string> ReceiveRecordWithoutPdfAsync(string folder)
+    {
+        var a = Start("a", A);
+        var elsewhere = Directory.CreateDirectory(Path.Combine(_root, "elsewhere")).FullName;
+        await a.Config.SaveAsync(new SyncConfiguration(true, elsewhere));
+        await a.Records.AddAsync(Record(Text(7), 7));
+        await SyncAsync(a);
+        var id = Assert.Single(await a.Records.ListForSyncAsync()).Id;
+        var target = SyncPathService.GetHistoryJsonFilePath(folder, Day.AddDays(7), id);
+        File.Copy(SyncPathService.GetHistoryJsonFilePath(elsewhere, Day.AddDays(7), id), target);
+        return target;
+    }
+
+    [Fact]
     public async Task ANameWithoutDate_IsNamed_NeitherCheckedNorCounted()
     {
         var pc = await SentAsync(days: 1);
@@ -242,6 +300,76 @@ public sealed partial class HistoryFolderCheckTests
             var report = await LaterAsync(pc);
             Assert.Equal((1, files, 0), (report.ProblemDateCount, report.ProblemFileCount, report.WaitingDateCount));
         }
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task OfTwoMissingFiles_TheOneThatIsStillGone_StaysCounted(bool isRecordBack, bool isBackUnreadable)
+    {
+        var pc = await SentAsync(days: 3);
+        await CheckAsync(pc);
+        var (json, pdf) = (Json(pc, 0), Pdf(pc, 0));
+        var (record, original) = (File.ReadAllBytes(json), File.ReadAllBytes(pdf));
+        Remove(pc, 0, record: true, pdf: true);
+        await CheckAsync(pc);
+        Assert.Equal((1, 2), await FilesAsync());
+        if (isBackUnreadable)
+        {
+            pc.Reader.CloudOnly.Add(Path.GetFileName(json));
+        }
+
+        File.WriteAllBytes(isRecordBack ? json : pdf, isRecordBack ? record : original); // OneDrive brings them one by one
+        for (var check = 0; check < 3; check++)
+        {
+            Assert.Equal((1, 1), await FilesAsync());
+            var finding = Assert.Single((await pc.Service.GetReportAsync()).Findings);
+            Assert.Equal((isRecordBack ? HistoryFolderProblem.PdfMissing : HistoryFolderProblem.RecordMissing, false), (finding.Problem, finding.IsPdfGone));
+        }
+
+        pc.Reader.CloudOnly.Clear();
+        File.WriteAllBytes(isRecordBack ? pdf : json, isRecordBack ? original : record);
+        Assert.True((await CheckAsync(pc)).IsComplete);
+        Assert.Empty(Stored(pc).Suspicions);
+
+        async Task<(int, int)> FilesAsync() => await LaterAsync(pc) is var report ? (report.ProblemDateCount, report.ProblemFileCount) : default;
+    }
+
+    [Fact]
+    public async Task ThePdfGoingAfterItsRecord_HasItsOwnTwoLooks()
+    {
+        var pc = await SentAsync(days: 2);
+        await CheckAsync(pc);
+        File.Delete(Json(pc, 0));
+        await CheckAsync(pc);
+        await LaterAsync(pc);
+        var kept = File.ReadAllBytes(Directory.GetFiles(SyncPathService.GetHistoryDirectoryPath(pc.Folder), $"{Day:yyyy-MM-dd}*.pdf").Single());
+        var pdf = Directory.GetFiles(SyncPathService.GetHistoryDirectoryPath(pc.Folder), $"{Day:yyyy-MM-dd}*.pdf").Single();
+        File.Delete(pdf);
+        var report = await CheckAsync(pc);
+        Assert.Equal((1, 1), (report.ProblemDateCount, report.ProblemFileCount));
+
+        File.WriteAllBytes(pdf, kept); // back before the second look: only the record is counted, as before
+        report = await CheckAsync(pc);
+        Assert.Equal((1, 1, 0), (report.ProblemDateCount, report.ProblemFileCount, report.WaitingDateCount));
+        File.Delete(pdf);
+        await CheckAsync(pc);
+        Assert.Equal(2, (await LaterAsync(pc)).ProblemFileCount);
+    }
+
+    [Fact]
+    public async Task TheSameWrongContentWrittenAgain_StaysCounted()
+    {
+        var pc = await SentAsync(days: 2);
+        File.WriteAllText(Pdf(pc, 0), "wrong");
+        await CheckAsync(pc);
+        await LaterAsync(pc);
+        File.SetLastWriteTimeUtc(Pdf(pc, 0), new DateTime(2027, 5, 5, 0, 0, 0, DateTimeKind.Utc));
+
+        var report = await LaterAsync(pc);
+        Assert.Equal((1, 0), Counts(report));
+        Assert.Equal(HistoryFolderFindingStatus.Confirmed, Assert.Single(report.Findings).Status);
     }
 
     [Fact]
@@ -406,6 +534,28 @@ public sealed partial class HistoryFolderCheckTests
         File.WriteAllBytes(pc.MemoryFile, older); // as if it had not been saved
 
         Assert.Equal((1, 0), Counts(await LaterAsync(pc)));
+    }
+
+    [Fact]
+    public async Task ManyUnsavedResults_DoNotReplaceANewerOneOfAnotherWindow()
+    {
+        var one = await SentAsync(days: 2);
+        await CheckAsync(one);
+        var stored = File.ReadAllBytes(one.MemoryFile);
+        for (var check = 0; check < 4; check++)
+        {
+            await CheckAsync(one);
+            File.WriteAllBytes(one.MemoryFile, stored); // as if it had not been saved
+        }
+
+        File.WriteAllText(Pdf(one, 0), "wrong");
+        var two = Restart(one);
+        await CheckAsync(two);
+        Assert.Equal((1, 0), Counts(await LaterAsync(two)));
+
+        Pass(one, TimeSpan.FromMinutes(16));
+        Assert.Equal((1, 0), Counts(await CheckAsync(one)));
+        Assert.Equal((1, 0), Counts(Stored(one).Report!));
     }
 
     [Theory]

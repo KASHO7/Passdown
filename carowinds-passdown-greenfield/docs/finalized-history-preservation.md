@@ -237,7 +237,7 @@ Corrected on 2026-12-26 after the focused checks of `cdc4342` (owner's authoriza
 | Recorded as synced, never seen | The database says so, but the file wasn't there at the first check of this folder. Listed by date, not counted | No |
 | Name without date or record | A `.json` or `.pdf` whose name can't be read. Listed by its name at the end; not checked | No |
 
-**What shows that a file was in this folder:** a listing of a check (also when the file was only in OneDrive, not reached or unreadable), or the sync calling its record exchanged after the first check of this folder, which covers both files of the record and the versions kept from other computers. It holds for one path and one identity. That a record is finalized here shows nothing, and neither does being called exchanged at the first check: after lost settings that may have been another folder. Such a record is listed as "Not seen here" until its file is seen, and it prevents "No problems found". After choosing a new folder the sync forgets what it exchanged, so nothing of the earlier folder is missed there.
+**What shows that a file was in this folder:** a listing of a check (also when the file was only in OneDrive, not reached or unreadable), or the sync calling its record exchanged after the first check of this folder, which covers the record's files and the versions kept from other computers beside a record here. A version of which only the text could be kept doesn't say which folder it came from, so for it only a listing counts. It holds for one path and one identity. That a record is finalized here shows nothing, and neither does being called exchanged at the first check: after lost settings that may have been another folder. Such a record is listed as "Not seen here" until its file is seen, and it prevents "No problems found". After choosing a new folder the sync forgets what it exchanged, so nothing of the earlier folder is missed there.
 
 The count is of dates and of files, every file once however much is wrong with it ("3 dates with a problem · 4 files"). It is apart from versions to review, sync conflicts, the sync status and "Last synced". A missing file is never called deleted.
 
@@ -247,7 +247,7 @@ The count is of dates and of files, every file once however much is wrong with i
 - The interval is measured in time since the computer started, not with the clock. After a restart the new running time must itself reach 15 minutes.
 - A look that fails is none. A file that changes while it is read says nothing.
 - While a second look isn't possible (only in OneDrive, too large, a newer format), none is promised.
-- One look that finds the file in order ends the problem. So does reading something else in its place, which is judged anew. **A file that goes away ends nothing**, and neither does a change that couldn't be read.
+- One look that finds the file in order ends the problem. So does reading something else in its place, which is judged anew. **A file that goes away ends nothing**, and neither does a change that couldn't be read, or the same content written again. When a record file and its PDF were both missing and one comes back, the other stays counted.
 - A counted problem that can't be checked at present stays counted and says "it can't be checked right now". If something else goes wrong with the same record, what was counted goes on counting beside it, unless both are about the same files.
 
 ### 13.3 What is remembered

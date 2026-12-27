@@ -204,7 +204,8 @@ public sealed class HistoryFolderCheckService(
     {
         var read = store.Load(out var problem);
         _isLoaded = true;
-        if (read is not null && _memory is { } own && own.FolderPath == read.FolderPath && own.SyncSpaceId == read.SyncSpaceId && own.CheckNumber > read.CheckNumber)
+        if (read is not null && _memory is { } own && own.FolderPath == read.FolderPath && own.SyncSpaceId == read.SyncSpaceId
+            && (own.Report?.CheckedAtUtc ?? default, own.CheckNumber).CompareTo((read.Report?.CheckedAtUtc ?? default, read.CheckNumber)) > 0)
         {
             return; // the last result couldn't be saved, and this is an older one
         }
@@ -308,7 +309,7 @@ public sealed class HistoryFolderCheckService(
 
         var known = await ReadKnownAsync().ConfigureAwait(false);
         var isFirstCheck = memory.CheckNumber++ == 0;
-        HistoryFolderRules.NotePresence(memory, listing.Files, [], isFirstCheck);
+        HistoryFolderRules.NotePresence(memory, listing.Files, new Dictionary<string, HistoryExchange>(), isFirstCheck);
         var readNow = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var isAllRead = await ReadFilesAsync(root, listing.Files, memory, known, readNow, isManual, onlySecondLook).ConfigureAwait(false);
         logger?.LogDebug("The check of the sync folder read {Files} files ({Bytes} bytes); everything due was read: {IsAllRead}.", LastRead.Files, LastRead.Bytes, isAllRead);
@@ -324,7 +325,7 @@ public sealed class HistoryFolderCheckService(
 
         known = await ReadKnownAsync().ConfigureAwait(false);
         var now = clock.UtcNow;
-        HistoryFolderRules.NotePresence(memory, after.Files, exchanged.Keys, isFirstCheck);
+        HistoryFolderRules.NotePresence(memory, after.Files, exchanged, isFirstCheck);
         ForgetContentOfMissingPdfs(memory, after.Files);
         memory.Report = HistoryFolderRules.Evaluate(memory, after.Files, known, readNow, now, _uptime()) with { UnknownNames = after.UnknownNames };
         if (onlySecondLook)
@@ -409,24 +410,24 @@ public sealed class HistoryFolderCheckService(
         var kept = await versions.ListAsync(_closing.Token).ConfigureAwait(false);
         var synced = (await states.ListByTypeAsync(SyncEntityType.FinalizedPassdown, _closing.Token).ConfigureAwait(false)).ToDictionary(state => state.EntityId);
         var thisComputer = deviceIdProvider.GetOrCreateDeviceId();
-        var exchanged = new Dictionary<string, Guid?>(StringComparer.OrdinalIgnoreCase);
+        var exchanged = new Dictionary<string, HistoryExchange>(StringComparer.OrdinalIgnoreCase);
         foreach (var record in own)
         {
             if (record.Identity is { } identity && synced.GetValueOrDefault(SyncEntityIdentity.ForFinalizedPassdown(record.Id)) is { ConflictState: SyncConflictState.None } state
                 && state.SyncedContentHash == record.ContentHash)
             {
-                exchanged[HistoryFolderRules.StemOf(identity)] = state.LastRemoteDeviceId == thisComputer ? null : state.LastRemoteDeviceId;
+                exchanged[HistoryFolderRules.StemOf(identity)] = new HistoryExchange(state.LastRemoteDeviceId == thisComputer ? null : state.LastRemoteDeviceId, WithPdf: true);
             }
         }
 
-        // A kept version came from a folder. Its conflict has no computer's number once another folder was chosen; without a conflict (only its
-        // text could be kept) nothing says which folder it was.
+        // A kept version came from a folder, but only its conflict says that it was this one: that has no computer's number any more once another
+        // folder was chosen. Without a conflict (only its text could be kept) nothing says so, and only a listing shows that its file was here.
         foreach (var version in kept)
         {
             var state = synced.GetValueOrDefault(SyncEntityIdentity.ForFinalizedPassdown(version.Identity.RecordId));
-            if (state is { ConflictState: SyncConflictState.Conflicting } ? state.ConflictRemoteDeviceId is { } from && from != Guid.Empty : version.PdfState != FinalizedVersionPdfState.Kept)
+            if (state is { ConflictState: SyncConflictState.Conflicting, ConflictRemoteDeviceId: { } from } && from != Guid.Empty)
             {
-                exchanged.TryAdd(HistoryFolderRules.StemOf(version.Identity), version.PublishedByDeviceId == thisComputer ? null : version.PublishedByDeviceId);
+                exchanged.TryAdd(HistoryFolderRules.StemOf(version.Identity), new HistoryExchange(version.PublishedByDeviceId == thisComputer ? null : version.PublishedByDeviceId, version.PdfState == FinalizedVersionPdfState.Kept));
             }
         }
 

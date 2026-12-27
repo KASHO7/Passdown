@@ -120,7 +120,7 @@ public sealed record HistoryFolderFinding(
 /// <param name="Before">The counted problems of the same record that nothing has refuted, the latest first. They go on counting beside this one.</param>
 /// <param name="FirstUptimeMs">Time since the computer started. The clock can be changed, so it only serves for display.</param>
 public sealed record HistoryFolderSuspicion(
-    string Key, string File, bool IsAbsence, long Size, DateTime ModifiedUtc, long FirstUptimeMs, DateTimeOffset FirstAtUtc, bool IsConfirmed, HistoryFolderFinding Finding,
+    string Key, string File, bool IsAbsence, long FirstUptimeMs, DateTimeOffset FirstAtUtc, bool IsConfirmed, HistoryFolderFinding Finding,
     HistoryFolderSuspicion? Before = null);
 
 public enum HistoryFolderCheckState
