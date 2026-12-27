@@ -158,7 +158,7 @@ public static class SyncReconciliation
             state!.ConflictState == SyncConflictState.None && SyncVersions.IncludesHeldVersion(envelope, localDeviceId, state) && !HasAUsedNumber();
 
         // This computer's own file, made from the version held here, with a number counted here since: something was saved here too, even if it was
-        // undone. Or RC.17 sent the file without noting it, and the held version was chosen afterwards. Nobody can tell, so the user is asked.
+        // undone, so the user is asked. (A file rejected in a decision has its number noted and doesn't come here.)
         bool HasAUsedNumber() =>
             envelope.DeviceId == localDeviceId && state!.LastRemoteDeviceId != localDeviceId && state.SyncedRevision == 0 && envelope.Revision <= state.LocalRevision;
     }

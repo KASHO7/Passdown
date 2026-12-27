@@ -405,6 +405,7 @@ public sealed class PersonalSyncConflictResolutionService(
         }
 
         var now = clock.UtcNow;
+        var rejected = await RejectedFileAsync(conflict, cancellationToken).ConfigureAwait(false);
         await using var unitOfWork = await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false);
         if (!await IsStillWaitingAsync(conflict, cancellationToken).ConfigureAwait(false))
         {
@@ -446,7 +447,7 @@ public sealed class PersonalSyncConflictResolutionService(
         }
 
         await stateRepository.UpsertAsync(
-            TakenOver(state, conflict, conflict.RemoteContentHash, now),
+            TakenOver(state, conflict, conflict.RemoteContentHash, rejected, now),
             unitOfWork, cancellationToken).ConfigureAwait(false);
         await conflictRepository.DeleteAsync(entityType, entityId, unitOfWork, cancellationToken).ConfigureAwait(false);
         await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -478,6 +479,7 @@ public sealed class PersonalSyncConflictResolutionService(
         }
 
         var now = clock.UtcNow;
+        var rejected = await RejectedFileAsync(conflict, cancellationToken).ConfigureAwait(false);
         await using var unitOfWork = await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false);
         if (!await IsStillWaitingAsync(conflict, cancellationToken).ConfigureAwait(false))
         {
@@ -508,7 +510,7 @@ public sealed class PersonalSyncConflictResolutionService(
         }
 
         await stateRepository.UpsertAsync(
-            TakenOver(state, conflict, SyncContentHash.TombstoneMarker, now),
+            TakenOver(state, conflict, SyncContentHash.TombstoneMarker, rejected, now),
             unitOfWork, cancellationToken).ConfigureAwait(false);
         await conflictRepository.DeleteAsync(entityType, entityId, unitOfWork, cancellationToken).ConfigureAwait(false);
         await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -742,14 +744,64 @@ public sealed class PersonalSyncConflictResolutionService(
     }
 
     /// <summary>
+    /// The number of this computer's own file if it is exactly the version the user is rejecting now: "Keep This Device" had sent it, and the app
+    /// ended before noting that. Noted with the decision, it is a known file, and the chosen version replaces it without another question. Any
+    /// other own file wasn't part of what the user saw. 0 when there is none.
+    /// </summary>
+    private async Task<int> RejectedFileAsync(SyncConflictRecord conflict, CancellationToken cancellationToken)
+    {
+        var deviceId = deviceIdProvider.GetOrCreateDeviceId();
+        var snapshot = await settingsService.LoadAsync(cancellationToken).ConfigureAwait(false);
+        if (conflict.RemoteDeviceId == Guid.Empty || conflict.RemoteDeviceId == deviceId || snapshot is not { Status: PersonalSyncStatus.Ready, IsOtherFolderThanLastSynced: false, SyncRootPath: { } root })
+        {
+            return 0;
+        }
+
+        var (path, local) = await LocalVersionAsync(root, conflict, cancellationToken).ConfigureAwait(false);
+        var file = (await SyncFileReader.ReadJsonAsync<SyncEnvelope>(
+            path, SyncEnvelopeSerializer.Options, found => found.SyncSchemaVersion <= SyncEnvelopeSerializer.CurrentSyncSchemaVersion, cancellationToken).ConfigureAwait(false)).Value;
+        return file is not null && file.DeviceId == deviceId && SyncVersions.IncludesVersion(file, conflict.RemoteDeviceId, conflict.RemoteRevision)
+            && (file.IsDeleted ? local is null : local is { } here && JsonElement.DeepEquals(here, file.Payload)) ? file.Revision : 0;
+    }
+
+    /// <summary>Where the record's file is, and what would be sent for the version stored here; null when it is deleted.</summary>
+    private async Task<(string Path, JsonElement? Payload)> LocalVersionAsync(string root, SyncConflictRecord conflict, CancellationToken cancellationToken)
+    {
+        switch (conflict.EntityType)
+        {
+            case SyncEntityType.AssociateDraft:
+                SyncEntityIdentity.TryParseDraftId(conflict.EntityId, out var draftDate);
+                var draft = await draftRepository.GetAsync(draftDate, cancellationToken).ConfigureAwait(false);
+                return (SyncPathService.GetDraftFilePath(root, draftDate),
+                    draft is null ? null : JsonSerializer.SerializeToElement(AssociateDraftPayloadSerializer.Deserialize(draft.PayloadJson), DraftPayloadWriteOptions));
+            case SyncEntityType.OperationalNote:
+                SyncEntityIdentity.TryParseNoteId(conflict.EntityId, out var noteId);
+                var note = await noteRepository.GetByIdAsync(noteId, cancellationToken).ConfigureAwait(false);
+                return (SyncPathService.GetOperationalNoteFilePath(root, noteId),
+                    note is null ? null : JsonSerializer.SerializeToElement(OperationalNoteSyncPayload.FromDomain(note), OperationalNoteSyncPayloadSerializer.Options));
+            case SyncEntityType.MonthlyErt:
+                SyncEntityIdentity.TryParseMonthlyErtId(conflict.EntityId, out var year, out var month);
+                var monthly = await monthlyErtRepository.GetAsync(year, month, cancellationToken).ConfigureAwait(false);
+                return (SyncPathService.GetMonthlyErtFilePath(root, year, month),
+                    monthly is null ? null : JsonSerializer.SerializeToElement(MonthlyErtSyncPayload.FromDomain(monthly), MonthlyErtSyncPayloadSerializer.Options));
+            default:
+                SyncEntityIdentity.TryParseErtDateOverrideId(conflict.EntityId, out var ertDate);
+                var ert = await ertDateOverrideRepository.GetAsync(ertDate, cancellationToken).ConfigureAwait(false);
+                return (SyncPathService.GetErtDateOverrideFilePath(root, ertDate),
+                    ert is null ? null : JsonSerializer.SerializeToElement(ErtDateOverrideSyncPayload.FromDomain(ert), ErtDateOverrideSyncPayloadSerializer.Options));
+        }
+    }
+
+    /// <summary>
     /// The state after the other version was taken over. One without a number from this folder (it waited there since another sync folder was used, or
     /// didn't come from sync) isn't known to be in the folder, so it counts as a change made here and goes out.
     /// </summary>
-    private static SyncEntityState TakenOver(SyncEntityState? state, SyncConflictRecord conflict, string? contentHash, DateTimeOffset now)
+    private static SyncEntityState TakenOver(SyncEntityState? state, SyncConflictRecord conflict, string? contentHash, int rejected, DateTimeOffset now)
     {
         if (conflict.RemoteDeviceId != Guid.Empty)
         {
-            return SyncVersions.Received(state, conflict.EntityType, conflict.EntityId, conflict.RemoteDeviceId, conflict.RemoteRevision, contentHash, now);
+            var received = SyncVersions.Received(state, conflict.EntityType, conflict.EntityId, conflict.RemoteDeviceId, conflict.RemoteRevision, contentHash, now);
+            return received with { LocalRevision = Math.Max(received.LocalRevision, rejected), SyncedRevision = rejected };
         }
 
         var current = state ?? SyncEntityState.CreateNew(conflict.EntityType, conflict.EntityId, now);

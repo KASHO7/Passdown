@@ -241,6 +241,41 @@ public sealed class LostDatabaseRecoveryTests : IDisposable
         Assert.Equal(file, File.ReadAllText(after.FileOf(kind)));
     }
 
+    /// <summary>
+    /// "Keep This Device" reached the folder, the app ended, and the user then chose the other version. The file is the one just rejected, so
+    /// this isn't the case above: nobody is asked again, and both computers get the choice.
+    /// </summary>
+    [Theory]
+    [InlineData((int)SyncEntityType.AssociateDraft, false)]
+    [InlineData((int)SyncEntityType.OperationalNote, false)]
+    [InlineData((int)SyncEntityType.MonthlyErt, false)]
+    [InlineData((int)SyncEntityType.ErtDateOverride, false)]
+    [InlineData((int)SyncEntityType.OperationalNote, true)]
+    public async Task AfterAnInterruptedKeep_TheOtherChoiceIsFinal(int type, bool otherDeleted)
+    {
+        var (a, kind) = await SentAsync(type, 100);
+        var b = Open("b", B);
+        await b.Sync.RunAsync();
+        await (otherDeleted ? DeleteNoteAsync(b) : b.SaveAsync(kind, 200));
+        await b.Sync.RunAsync();
+        await a.SaveAsync(kind, 300);
+        Assert.Equal((0, 1), Counts(await a.Sync.RunAsync()));
+        var id = Assert.Single(await a.Conflicts.ListAsync()).EntityId;
+        Sql("a", "CREATE TRIGGER g BEFORE UPDATE ON sync_entity_state WHEN NEW.synced_revision <> OLD.synced_revision BEGIN SELECT RAISE(FAIL, 'synthetic'); END;");
+        await Assert.ThrowsAsync<SqliteException>(() => a.Resolution.ResolveKeepLocalAsync(kind, id));
+        Sql("a", "DROP TRIGGER g;");
+        Assert.Contains("300", File.ReadAllText(a.FileOf(kind)), StringComparison.Ordinal);
+
+        await (otherDeleted ? a.Resolution.ResolveAcceptDeletionAsync(kind, id) : a.Resolution.ResolveUseRemoteAsync(kind, id));
+        foreach (var pc in new[] { a, b, a, b })
+        {
+            Assert.Equal(0, Counts(await pc.Sync.RunAsync()).Conflicts);
+        }
+
+        int? expected = otherDeleted ? null : 200;
+        Assert.Equal((expected, expected), (await a.ReadAsync(kind), await b.ReadAsync(kind)));
+    }
+
     /// <summary>Back in the first folder, its own file is one this database sent: an edit made meanwhile replaces it as before.</summary>
     [Theory]
     [MemberData(nameof(Types))]
@@ -284,11 +319,16 @@ public sealed class LostDatabaseRecoveryTests : IDisposable
 
     private string CopyOf(string name)
     {
+        Sql(name, $"VACUUM INTO '{Path.Combine(_root, $"{name}-copy.db")}';");
+        return $"{name}-copy";
+    }
+
+    private void Sql(string name, string text)
+    {
         using var connection = new SqliteConnection($"Data Source={Path.Combine(_root, $"{name}.db")}");
         connection.Open();
         using var command = connection.CreateCommand();
-        command.CommandText = $"VACUUM INTO '{Path.Combine(_root, $"{name}-copy.db")}';";
+        command.CommandText = text;
         command.ExecuteNonQuery();
-        return $"{name}-copy";
     }
 }
