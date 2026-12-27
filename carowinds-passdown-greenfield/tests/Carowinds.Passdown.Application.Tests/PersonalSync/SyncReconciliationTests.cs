@@ -106,14 +106,14 @@ public class SyncReconciliationTests
             SyncReconciliation.Decide(LocalDeviceId, Envelope(LocalDeviceId, revision: 5), false, null, state, "sent before"));
     }
 
-    /// <summary>RC.17 could send a version made from the other computer's without recording it. Nothing was edited since, so nothing is lost: it is known.</summary>
+    /// <summary>A number counted here since means that something was saved here too, even if the text is the held one again.</summary>
     [Fact]
     public void Decide_SelfAuthoredWhileAnotherVersionIsHeld()
     {
         var held = SyncVersions.Received(null, SyncEntityType.AssociateDraft, "2026-09-09", RemoteDeviceId, 3, "held", DateTimeOffset.UnixEpoch) with { LocalRevision = 9 };
         var madeFromIt = Envelope(LocalDeviceId, revision: 5) with { Includes = new Dictionary<Guid, int> { [RemoteDeviceId] = 3, [LocalDeviceId] = 5 } };
 
-        Assert.Equal(SyncImportDecision.Ignored, SyncReconciliation.Decide(LocalDeviceId, madeFromIt, true, "held", held, "sent"));
+        Assert.Equal(SyncImportDecision.Conflict, SyncReconciliation.Decide(LocalDeviceId, madeFromIt, true, "held", held, "sent"));
         Assert.Equal(SyncImportDecision.Conflict, SyncReconciliation.Decide(LocalDeviceId, madeFromIt, true, "edited", held, "sent"));
         Assert.Equal(SyncImportDecision.SafeRemoteUpdate, SyncReconciliation.Decide(LocalDeviceId, madeFromIt with { Revision = 10 }, true, "held", held, "sent"));
         Assert.Equal(SyncImportDecision.Ignored, SyncReconciliation.Decide(LocalDeviceId, Envelope(LocalDeviceId, revision: 2), true, "edited", held, "older")); // the folder went back

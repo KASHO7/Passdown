@@ -67,7 +67,7 @@ public static class SyncReconciliation
     {
         ArgumentNullException.ThrowIfNull(envelope);
 
-        if (envelope.DeviceId == localDeviceId && !SyncVersions.IsUnknownOwnVersion(envelope, localDeviceId, state, localContentHash))
+        if (envelope.DeviceId == localDeviceId && !SyncVersions.IsUnknownOwnVersion(envelope, localDeviceId, state))
         {
             // Our own previously exported file, read back during this pass's scan — never a remote change.
             return SyncImportDecision.Ignored;
@@ -155,6 +155,11 @@ public static class SyncReconciliation
 
         // An open conflict waits for its decision: a further file is only noted (§10), never applied underneath it.
         bool MayReplaceHeldVersion() =>
-            state!.ConflictState == SyncConflictState.None && SyncVersions.IncludesHeldVersion(envelope, localDeviceId, state);
+            state!.ConflictState == SyncConflictState.None && SyncVersions.IncludesHeldVersion(envelope, localDeviceId, state) && !HasAUsedNumber();
+
+        // This computer's own file, made from the version held here, with a number counted here since: something was saved here too, even if it was
+        // undone. Or RC.17 sent the file without noting it, and the held version was chosen afterwards. Nobody can tell, so the user is asked.
+        bool HasAUsedNumber() =>
+            envelope.DeviceId == localDeviceId && state!.LastRemoteDeviceId != localDeviceId && state.SyncedRevision == 0 && envelope.Revision <= state.LocalRevision;
     }
 }

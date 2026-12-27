@@ -26,7 +26,9 @@ public static class HistoryRecovery
 
         try
         {
-            return await settings.UpdateAsync(latest => latest with { RecoverUntilUtc = until }, cancellationToken).ConfigureAwait(false);
+            return await settings.UpdateAsync(
+                latest => latest with { RecoverUntilUtc = until, OwnFilesMayBeDeleted = latest.OwnFilesMayBeDeleted && here > DateTimeOffset.MinValue },
+                cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -139,7 +139,7 @@ public sealed class PersonalSyncService(
             {
                 SyncTempFileCleaner.CleanStaleTempFiles(root);
                 await HistoryRecovery.NoteLossAsync(configurationStore, stateRepository, now, cancellationToken).ConfigureAwait(false); // before anything is taken back or cleared
-                counters.IsBackFromAnotherFolder = await ReconcileSyncSpaceAsync(snapshot.SyncSpaceId, root, deviceId, cancellationToken).ConfigureAwait(false);
+                counters.OwnFilesMayBeDeleted = await ReconcileSyncSpaceAsync(snapshot.SyncSpaceId, root, deviceId, cancellationToken).ConfigureAwait(false);
                 await RepairConflictStatesAsync(now, cancellationToken).ConfigureAwait(false);
             }
 
@@ -198,22 +198,25 @@ public sealed class PersonalSyncService(
     {
         if (currentSyncSpaceId is not { } spaceId || spaceId == Guid.Empty)
         {
-            return false; // No identity, nothing safe to compare.
+            return true; // No identity, nothing safe to compare.
         }
 
         var configuration = await configurationStore.LoadAsync(cancellationToken).ConfigureAwait(false);
 
         if (configuration.LastKnownSyncSpaceId == spaceId && configuration.LastKnownSyncRootPath == root)
         {
-            return false; // Same sync universe as last time — nothing to reconcile.
+            return configuration.OwnFilesMayBeDeleted; // Same sync universe as last time — nothing to reconcile.
         }
 
-        var hadStates = false;
         if (configuration.LastKnownSyncSpaceId is { } last && last != spaceId)
         {
             // A real mismatch, not just "never synced before" — rebase local sync metadata so nothing
             // from the old folder is mistaken for already being shared with the new one. A version still waiting for a decision may exist
             // nowhere else and stays, a finalized one too (with its PDF in finalized_passdown_versions). Its number doesn't: the computers count from the start again in the new folder.
+            // The settings first: an interruption must neither look like a lost database (HistoryRecovery) nor let deleted records return.
+            var hadStates = await HasStatesAsync(cancellationToken).ConfigureAwait(false);
+            await configurationStore.UpdateAsync(
+                current => current with { NewestHistoryStateUtc = DateTimeOffset.MinValue, OwnFilesMayBeDeleted = current.OwnFilesMayBeDeleted || hadStates }, cancellationToken).ConfigureAwait(false);
             await using var unitOfWork = unitOfWorkFactory is null ? null : await unitOfWorkFactory.BeginAsync(cancellationToken).ConfigureAwait(false);
             foreach (var waiting in await conflictRepository.ListAsync(cancellationToken).ConfigureAwait(false))
             {
@@ -225,7 +228,6 @@ public sealed class PersonalSyncService(
             // This computer's own count goes on for everything it still has: back in a folder it has used before, a number starting from the
             // beginning would be one the other computers have already seen, and they would ignore the edit as old.
             var held = await ListHeldStatesAsync(cancellationToken).ConfigureAwait(false);
-            hadStates = held.Count > 0 || await HasStatesAsync(cancellationToken).ConfigureAwait(false);
             await stateRepository.ClearAllAsync(unitOfWork, cancellationToken).ConfigureAwait(false);
             foreach (var state in held)
             {
@@ -248,16 +250,7 @@ public sealed class PersonalSyncService(
         }
 
         // Only these fields, whatever the user has chosen since: they say which folder the records above were numbered for.
-        // What was noted for the other folder is cleared; an interruption from here on must not look like a lost database (HistoryRecovery).
-        await configurationStore.UpdateAsync(
-            current => current with
-            {
-                LastKnownSyncSpaceId = spaceId,
-                LastKnownSyncRootPath = root,
-                NewestHistoryStateUtc = current.LastKnownSyncSpaceId is { } before && before != spaceId ? DateTimeOffset.MinValue : current.NewestHistoryStateUtc,
-            },
-            cancellationToken).ConfigureAwait(false);
-        return hadStates;
+        return (await configurationStore.UpdateAsync(current => current with { LastKnownSyncSpaceId = spaceId, LastKnownSyncRootPath = root }, cancellationToken).ConfigureAwait(false)).OwnFilesMayBeDeleted;
     }
 
     /// <summary>
@@ -267,6 +260,11 @@ public sealed class PersonalSyncService(
     private async Task NoteRecoveredAsync(string root, Guid? syncSpaceId, Counters counters, CancellationToken cancellationToken)
     {
         var configuration = await configurationStore.LoadAsync(cancellationToken).ConfigureAwait(false);
+        if (!configuration.PersonalSyncEnabled) // can't be read just now
+        {
+            return;
+        }
+
         if (configuration is { RecoverUntilUtc: not null } && counters.HistoryFileNames is null && configuration.NewestHistoryStateUtc > DateTimeOffset.MinValue)
         {
             return;
@@ -291,7 +289,14 @@ public sealed class PersonalSyncService(
         var newest = await HistoryRecovery.NewestStateAsync(stateRepository, cancellationToken).ConfigureAwait(false);
         if (configuration is { RecoverUntilUtc: not null } or { RecoverDates: not null } || configuration.NewestHistoryStateUtc != newest)
         {
-            await configurationStore.UpdateAsync(current => HistoryRecovery.AfterSync(current, notHere, newest), cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await configurationStore.UpdateAsync(current => HistoryRecovery.AfterSync(current, notHere, newest), cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The sync itself is complete. What was noted before stays: the dates wait on, and the next sync notes this again.
+            }
         }
     }
 
@@ -1953,7 +1958,7 @@ public sealed class PersonalSyncService(
     private async Task PublishAsync(
         string path, SyncEnvelope envelope, string contentHash, SyncEntityState? state, DateTimeOffset now, Counters counters, CancellationToken cancellationToken)
     {
-        var (outcome, published) = await SyncRecordPublisher.PublishAsync(path, envelope, contentHash, state, reviewed: null, cancellationToken).ConfigureAwait(false);
+        var (outcome, published) = await SyncRecordPublisher.PublishAsync(path, envelope, state, reviewed: null, cancellationToken).ConfigureAwait(false);
         if (outcome == SyncPublishOutcome.HeldBack)
         {
             counters.HeldBackFiles.Add($"{Path.GetFileName(Path.GetDirectoryName(path))}/{Path.GetFileName(path)}"); // Still pending; the next pass takes the file in first.
@@ -2000,7 +2005,7 @@ public sealed class PersonalSyncService(
         }
 
         var isWhatWasShared = string.Equals(state.SyncedContentHash, envelope.IsDeleted ? SyncContentHash.TombstoneMarker : remoteHash, StringComparison.Ordinal);
-        if (envelope.DeviceId == deviceId)
+        if (envelope.DeviceId == deviceId && !(state.LastRemoteDeviceId == deviceId && SyncVersions.IsSharedVersionUnderUnknownNumber(envelope, remoteHash, state)))
         {
             // The second case: this computer's own file has other content than the version taken over since. RC.17 left that behind when "Keep
             // This Device" was sent but not recorded and the other version was chosen afterwards; both computers then said they agree.
@@ -2139,12 +2144,12 @@ public sealed class PersonalSyncService(
 
     private sealed class Counters
     {
-        /// <summary>The database is the one used before, and only the folder is another: what this computer sent there and no longer has, it deleted.</summary>
-        public bool IsBackFromAnotherFolder;
+        /// <summary><see cref="SyncConfiguration.OwnFilesMayBeDeleted"/> for this pass.</summary>
+        public bool OwnFilesMayBeDeleted;
 
         /// <summary>A record deleted here while another folder was in use doesn't come back unasked from this computer's own old file.</summary>
         public SyncImportDecision OwnWhereDeleted(SyncEnvelope envelope, Guid deviceId, SyncImportDecision decision) =>
-            IsBackFromAnotherFolder && envelope.DeviceId == deviceId && decision == SyncImportDecision.RemoteOnlyImport ? SyncImportDecision.LocalDeletionConflict : decision;
+            OwnFilesMayBeDeleted && envelope.DeviceId == deviceId && decision == SyncImportDecision.RemoteOnlyImport ? SyncImportDecision.LocalDeletionConflict : decision;
 
         public int Imported;
         public int Exported;

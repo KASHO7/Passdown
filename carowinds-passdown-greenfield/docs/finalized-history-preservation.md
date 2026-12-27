@@ -410,9 +410,9 @@ This needs no question because it only adds: History has no deletion.
 
 ### 15.2 Drafts, notes and Early Ride Times
 
-`SyncVersions.IsUnknownOwnVersion` decides whether the database knows this computer's own file. It does if the number is one it noted as sent or taken back. While it holds another computer's version, a file made from that version is later and unknown, except in the one case RC.17 could leave behind (sent, not noted, nothing edited since). The count of edits is no proof. An unknown own file is treated like another computer's: taken over if nothing is here or the held version is an earlier one, agreed if the same, otherwise the existing question. A deletion in the folder is applied or asked about in the same way. `SyncRecordPublisher` uses the same rule before it replaces a file.
+`SyncVersions.IsUnknownOwnVersion` decides whether the database knows this computer's own file. It does if the number is one it noted as sent or taken back. While it holds another computer's version, a file made from that version is later and unknown. The count of edits is no proof. An unknown own file is treated like another computer's: taken over if nothing is here or the held version is an unedited earlier one, agreed if the same, otherwise the existing question. If the file's number was counted here too since, the user is asked even if the text looks unedited: an edit may have been undone, or RC.17 sent the file without noting it. Nobody can tell the two apart. A deletion in the folder is applied or asked about in the same way. `SyncRecordPublisher` uses the same rule before it replaces a file.
 
-After a change of the folder nothing was lost. The numbers sent so far are carried along, so an edit made meanwhile replaces the own old file in a folder used before, as it did until now. A record deleted while the other folder was in use doesn't come back from that file; the user is asked.
+After a change of the folder nothing was lost. The numbers sent so far are carried along, so an edit made meanwhile replaces the own old file in a folder used before, as it did until now. A draft, note or Early Ride Time deleted while the other folder was in use doesn't come back from that file; the user is asked. `sync-config.json` keeps that (`OwnFilesMayBeDeleted`), because the first sync back may not see the file yet. It ends when a new database is noticed.
 
 ### 15.3 Automatic finalization
 
@@ -427,11 +427,13 @@ At a start, and in the daily scheduled run, past drafts are finalized without wa
 
 ### 15.4 What is said
 
-The row of 13.5 says that a loss was noticed, how many dates were taken back, and which dates have files whose record couldn't be. Missing files are named only if they were seen in this folder (13). It always says beside the number that records which never reached the folder can't come back. "Sync Now" names the number taken back. A conflict with an own earlier version says so.
+The row of 13.5 says that records may be missing, how many dates were taken back, and which dates have files whose record couldn't be. Missing files are named only if they were seen in this folder (13). It always says beside the number that records which never reached the folder can't come back. "Sync Now" names the number taken back. A conflict with an own earlier version says so.
 
 ### 15.5 Accepted limits
 
 - Only what had reached the folder comes back. "Reviewed" marks, kept files (14.4) and settings don't; that is OPERATIONAL DATA BACKUP WINS, as is a damaged database that keeps the app from starting.
+- On a computer that has used several folders and never sent a finalized record, a new database isn't noticed: drafts, notes and Early Ride Times return after a question each instead of by themselves.
+- An Early Ride Time entered again with the same rides in another order is sent once more.
 - If the number is lost too, the records return as another computer's, as before, and "Send Again" refuses them.
 - A question can appear where a file was replaced silently before: when the app ended between writing a file and noting it, and the record was edited since.
 - The daily scheduled run and the check read the same settings file. If it can't be read for three seconds, sync counts as off for that run, as everywhere.
@@ -441,3 +443,5 @@ The row of 13.5 says that a loss was noticed, how many dates were taken back, an
 ### 15.6 Tests
 
 `LostDatabaseRecoveryTests`: all four record types with a lost database and with an older copy, edited and not, answered both ways with a second computer, deletions, and a change of the folder and back. `HistoryFolderCheckTests` (part `Recovery`): finalized records, PDFs, a taken date, damaged files, repeated syncs, and the finalization before and after. `SyncReconciliationTests`: the rule itself. 30 cases fail on `b855b93`; the finalization cases fail when the waiting rule is taken out.
+
+The independent review of the first version (`f86b092`) found three gaps, reproduced by nine failing cases and corrected: a record deleted under another folder could return with a later sync; a record taken back could not be sent after the folder had been confirmed as the same one; an undone edit in an older copy could replace a later file. Also corrected: a finished sync failed if the settings file couldn't be written, unreadable settings could end the waiting, and three texts said more than is known.

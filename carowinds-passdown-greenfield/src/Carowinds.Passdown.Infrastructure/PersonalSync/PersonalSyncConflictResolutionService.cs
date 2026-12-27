@@ -728,7 +728,7 @@ public sealed class PersonalSyncConflictResolutionService(
         await conflictRepository.DeleteAsync(envelope.EntityType, envelope.EntityId, unitOfWork, cancellationToken).ConfigureAwait(false);
 
         var (outcome, published) = await SyncRecordPublisher.PublishAsync(
-            path, envelope, contentHash, decided, (conflict.RemoteDeviceId, conflict.RemoteRevision), cancellationToken).ConfigureAwait(false);
+            path, envelope, decided, (conflict.RemoteDeviceId, conflict.RemoteRevision), cancellationToken).ConfigureAwait(false);
         if (outcome != SyncPublishOutcome.Published)
         {
             return outcome == SyncPublishOutcome.HeldBack ? ConflictResolutionResult.FileNotReplaceable() : ConflictResolutionResult.ExportUnavailable();

@@ -32,6 +32,12 @@ public sealed record SyncConfiguration(bool PersonalSyncEnabled, string? SyncRoo
     /// <summary>What remains of that after a complete sync: the dates whose files are known and whose record could not be taken back yet.</summary>
     public IReadOnlyList<DateOnly>? RecoverDates { get; init; }
 
+    /// <summary>
+    /// This database has used more than one folder. What this computer once sent to this one and doesn't have may have been deleted meanwhile, so
+    /// drafts, notes and Early Ride Times return only after a question. Ends when a new database is noticed.
+    /// </summary>
+    public bool OwnFilesMayBeDeleted { get; init; }
+
     /// <summary>The default when no configuration has ever been saved — sync stays off until a user explicitly turns it on (spec: "Sync disabled must remain the default").</summary>
     public static SyncConfiguration Disabled { get; } = new(false, null);
 }

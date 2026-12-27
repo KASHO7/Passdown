@@ -39,7 +39,7 @@ public sealed record ConflictDetailPresentation(
     /// <summary>"This item was deleted on another device, but changed on this device." (spec §15) for a delete-vs-edit conflict; a neutral description otherwise.</summary>
     public string Explanation => HasNoKnownDevice
         ? "Another version of this item is waiting for your decision. It was saved or deleted in another window, or was already waiting when the sync folder was changed."
-        : IsFromThisComputer ? "The sync folder has a version of this item that this computer sent earlier and no longer knows. That happens after its data was lost or restored from an older copy, or after an item was deleted while another sync folder was used. Use Other Device takes that version."
+        : IsFromThisComputer ? $"The sync folder has {(IsRemoteDeletion ? "a deletion" : "a version")} of this item that this computer sent earlier and no longer knows. That happens after its data was lost or restored from an older copy, or after an item was deleted while another sync folder was used."
         : (IsRemoteDeletion, IsLocalDeletion) switch
     {
         (true, _) => "This item was deleted on another device, but changed on this device.",

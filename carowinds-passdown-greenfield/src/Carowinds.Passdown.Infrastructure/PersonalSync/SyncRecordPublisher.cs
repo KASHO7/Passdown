@@ -21,10 +21,9 @@ internal enum SyncPublishOutcome
 internal static class SyncRecordPublisher
 {
     /// <param name="envelope">Complete except for <see cref="SyncEnvelope.Revision"/> and <see cref="SyncEnvelope.Includes"/>.</param>
-    /// <param name="contentHash">Of the version that is published.</param>
     /// <param name="reviewed">Set when the user has just decided a conflict: that decision goes out even if a still newer file has arrived.</param>
     public static async Task<(SyncPublishOutcome Outcome, SyncEnvelope Envelope)> PublishAsync(
-        string path, SyncEnvelope envelope, string? contentHash, SyncEntityState? state, (Guid DeviceId, int Revision)? reviewed, CancellationToken cancellationToken)
+        string path, SyncEnvelope envelope, SyncEntityState? state, (Guid DeviceId, int Revision)? reviewed, CancellationToken cancellationToken)
     {
         var current = await SyncFileReader.ReadJsonAsync<SyncEnvelope>(
             path, SyncEnvelopeSerializer.Options, file => file.SyncSchemaVersion <= SyncEnvelopeSerializer.CurrentSyncSchemaVersion, cancellationToken).ConfigureAwait(false);
@@ -35,7 +34,7 @@ internal static class SyncRecordPublisher
 
         var replaced = current.Value;
         var alreadySeen = 0;
-        if (replaced is not null && !SyncVersions.IsTakenIn(replaced, envelope.DeviceId, state, contentHash) && (replaced.DeviceId, replaced.Revision) != reviewed)
+        if (replaced is not null && !SyncVersions.IsTakenIn(replaced, envelope.DeviceId, state) && (replaced.DeviceId, replaced.Revision) != reviewed)
         {
             if (reviewed is null)
             {

@@ -123,9 +123,9 @@ public sealed record HistoryFolderCheckPresentation(string Text, bool NeedsAtten
     {
         var held = report.DatesHeld;
         var text = Join(
-            report.IsRecoveryPending ? "This computer's data was lost or replaced by an older copy. Finalized records it had sent are taken back with the next complete sync. Until then, dates from before that aren't finalized automatically." : null,
+            report.IsRecoveryPending ? "Finalized records that this computer sent may be missing here. The next complete sync takes back what is in the folder. Until then, past dates that may be among them aren't finalized automatically." : null,
             report.RecoveredCount > 0 ? $"{Dates(report.RecoveredCount)} {(report.RecoveredCount == 1 ? "was" : "were")} taken back from the folder after this computer's data was lost or replaced by an older copy. Records that had never reached the folder can't be." : null,
-            held.Count > 0 ? $"{Dates(held.Count)} {(held.Count == 1 ? "has" : "have")} files whose record couldn't be taken back yet, and {(held.Count == 1 ? "isn't" : "aren't")} finalized again automatically: "
+            held.Count > 0 ? $"{Dates(held.Count)} had files in the folder whose record couldn't be taken back yet, and {(held.Count == 1 ? "isn't" : "aren't")} finalized again automatically: "
                 + string.Join(", ", held.Take(DatesShown).Select(date => date.ToString("MMMM d, yyyy", PresentationCulture.UnitedStates))) + (held.Count > DatesShown ? $" and {held.Count - DatesShown} more." : ".") : null);
         return text.Length == 0 ? null : text;
     }

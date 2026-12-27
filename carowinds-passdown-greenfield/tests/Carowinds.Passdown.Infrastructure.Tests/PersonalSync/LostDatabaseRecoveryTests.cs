@@ -179,6 +179,68 @@ public sealed class LostDatabaseRecoveryTests : IDisposable
         Assert.Null(await pc.ReadAsync(kind));
     }
 
+    /// <summary>The first sync back in the folder may not see the file yet. Later ones, also after a restart, still know that it could be a deleted one.</summary>
+    [Fact]
+    public async Task DeletedWhileAnotherFolderWasUsed_DoesNotReturnLaterEither()
+    {
+        var (pc, kind) = await SentAsync((int)SyncEntityType.OperationalNote, 100);
+        var (first, file) = (pc.Folder, pc.FileOf(kind));
+        pc.Configuration.Current = pc.Configuration.Current with { SyncRootPath = Directory.CreateDirectory(Path.Combine(_root, "second")).FullName };
+        await pc.Sync.RunAsync();
+        await DeleteNoteAsync(pc);
+        await pc.Sync.RunAsync();
+
+        File.Move(file, file + ".away");
+        pc.Configuration.Current = pc.Configuration.Current with { SyncRootPath = first };
+        await pc.Sync.RunAsync();
+        File.Move(file + ".away", file);
+
+        var restarted = Open("a", restarted: pc);
+        Assert.Equal(1, Counts(await restarted.Sync.RunAsync()).Conflicts);
+        Assert.Null(await restarted.ReadAsync(kind));
+    }
+
+    /// <summary>The user said that a folder with another identity is still the same one. A record taken back before that can be edited and sent as usual.</summary>
+    [Theory]
+    [MemberData(nameof(Types))]
+    public async Task TakenBack_ThenTheFolderConfirmedAsTheSame_AnEditStillGoesOut(int type)
+    {
+        var (before, kind) = await SentAsync(type, 100);
+        var after = Open("a-new", restarted: before);
+        await after.Sync.RunAsync();
+        await after.States.ForgetRemoteRevisionsAsync();
+
+        await after.SaveAsync(kind, 200);
+        await after.Sync.RunAsync();
+        await after.Sync.RunAsync();
+        Assert.Contains("200", File.ReadAllText(after.FileOf(kind)), StringComparison.Ordinal);
+        Assert.Equal((0, 0), Counts(await after.Sync.RunAsync()));
+    }
+
+    /// <summary>An edit that was undone looks like none, but its number says that something was saved here since the copy.</summary>
+    [Theory]
+    [MemberData(nameof(Types))]
+    public async Task AnOlderCopy_WithAnEditThatWasUndone_DoesNotReplaceTheLaterVersion(int type)
+    {
+        var (_, kind) = await SentAsync(type, 100, B);
+        var before = Open("a2");
+        await before.Sync.RunAsync();
+        var copy = CopyOf("a2");
+        await before.SaveAsync(kind, 200);
+        await before.Sync.RunAsync();
+        var file = File.ReadAllText(before.FileOf(kind));
+
+        var after = Open(copy, restarted: before);
+        foreach (var value in new[] { 3, 5, 100 })
+        {
+            await after.SaveAsync(kind, value);
+        }
+
+        await after.Sync.RunAsync();
+        await after.Sync.RunAsync();
+        Assert.Equal(file, File.ReadAllText(after.FileOf(kind)));
+    }
+
     /// <summary>Back in the first folder, its own file is one this database sent: an edit made meanwhile replaces it as before.</summary>
     [Theory]
     [MemberData(nameof(Types))]
