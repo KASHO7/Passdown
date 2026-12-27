@@ -435,6 +435,8 @@ The row of 13.5 says that records may be missing, how many dates were taken back
 - On a computer that has used several folders and never sent a finalized record, a new database isn't noticed: drafts, notes and Early Ride Times return after a question each instead of by themselves.
 - The same questions come after an older copy that knows a finalized record, if the computer has used several folders before.
 - If the finalization reads the database in the very moment of a folder change and the settings only after that sync has ended, it can take the change for a loss. The next complete sync ends that; a record deleted under the other folder could then return. Reading the database twice would only move the gap to where a real loss is missed.
+- "Use Other Device" and "Accept Deletion" read the record's file in the folder first. Without it they go on; a read that the system doesn't return from holds the decision up, as it does a sync.
+- If "Save Edited Rides" was interrupted after its file was written and the other version is chosen then, the user is asked once more.
 - An Early Ride Time entered again with the same rides in another order is sent once more.
 - If the number is lost too, the records return as another computer's, as before, and "Send Again" refuses them.
 - A question can appear where a file was replaced silently before: when the app ended between writing a file and noting it, and the record was edited since.
