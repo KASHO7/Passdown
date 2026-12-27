@@ -18,6 +18,9 @@ public enum PersonalSyncOutcome
     /// <summary>The configured folder or its manifest is structurally invalid/unsupported.</summary>
     ConfigurationError,
 
+    /// <summary>The folder's identity is missing, damaged or another one — nothing was touched (<see cref="SyncFolderPause"/>).</summary>
+    Paused,
+
     /// <summary>Another sync pass was already running in this process — this call did nothing (Phase 16C §27).</summary>
     AlreadyRunning,
 }
@@ -79,6 +82,7 @@ public sealed record PersonalSyncResult(
             PersonalSyncStatus.NotConfigured => PersonalSyncOutcome.NotConfigured,
             PersonalSyncStatus.FolderUnavailable => PersonalSyncOutcome.FolderUnavailable,
             PersonalSyncStatus.ConfigurationError => PersonalSyncOutcome.ConfigurationError,
+            PersonalSyncStatus.Paused => PersonalSyncOutcome.Paused,
             _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Expected a not-ready Personal Sync status."),
         };
 

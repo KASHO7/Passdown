@@ -27,6 +27,7 @@ public sealed record PersonalSyncAutomationStatusPresentation(string Text, strin
             PersonalSyncAutomationState.UpToDate => "Up to date",
             PersonalSyncAutomationState.Pending => "Changes pending",
             PersonalSyncAutomationState.Offline => "Sync unavailable",
+            PersonalSyncAutomationState.Paused => "Paused",
             PersonalSyncAutomationState.ConflictAttention => "Attention needed",
             PersonalSyncAutomationState.HistoryConflictAttention => "History sync conflict",
             PersonalSyncAutomationState.Error => "Sync error",
@@ -36,6 +37,7 @@ public sealed record PersonalSyncAutomationStatusPresentation(string Text, strin
         var detail = snapshot.State switch
         {
             PersonalSyncAutomationState.Offline => "Changes are saved locally and will sync automatically once the folder is reachable again.",
+            PersonalSyncAutomationState.Paused => "Changes are saved on this computer. The folder status says why sync is paused.",
             PersonalSyncAutomationState.ConflictAttention => snapshot.ConflictCount == 1
                 ? "1 item needs attention."
                 : $"{snapshot.ConflictCount} items need attention.",
@@ -47,6 +49,7 @@ public sealed record PersonalSyncAutomationStatusPresentation(string Text, strin
         return new PersonalSyncAutomationStatusPresentation(text, detail)
         {
             IsProblem = snapshot.State is PersonalSyncAutomationState.Error
+                or PersonalSyncAutomationState.Paused
                 or PersonalSyncAutomationState.ConflictAttention
                 or PersonalSyncAutomationState.HistoryConflictAttention,
         };

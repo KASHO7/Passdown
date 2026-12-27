@@ -419,6 +419,9 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     ("FC-Settings-Missing", () => Folder(Fixtures.FolderMissing()), FolderRow),
     ("FC-Settings-Mismatch", () => Folder(Fixtures.FolderMismatch()), FolderRow),
     ("FC-Settings-Unavailable", () => Folder(Fixtures.FolderUnavailable()), FolderRow),
+    ("SI-Settings-Missing", () => new(sync: SyncFixture.PausedMissing), PausedRow),
+    ("SI-Settings-Unknown", () => new(sync: SyncFixture.PausedUnknown), PausedRow),
+    ("SI-Settings-Other", () => new(sync: SyncFixture.PausedOther), PausedRow),
     ("FC-Settings-FolderGone", () => Folder(Fixtures.FolderMissing() with { State = HistoryFolderCheckState.FolderUnavailable }), FolderRow),
     ("FC-Settings-Waiting", () => Folder(Fixtures.FolderWaiting()), FolderRow),
     ("FC-Settings-Partial", () => Folder(Fixtures.FolderPartial()), FolderRow),
@@ -720,6 +723,11 @@ static void FolderRow(Fixture f)
     Go(f, AppSection.Settings); ShowNamed(f.Window, "HistoryFolderRow");
 }
 
+static void PausedRow(Fixture f)
+{
+    Go(f, AppSection.Settings); ScrollToName(f.Window, "Sync Now");
+}
+
 static void FolderPage(Fixture f, int page)
 {
     f.Vm.Settings.ToggleAllFolderDatesCommand.Execute(null);
@@ -926,7 +934,7 @@ static void Pump(int n)
     }
 }
 
-internal enum SyncFixture { Off, UpToDate, Conflict, Error, LongPath }
+internal enum SyncFixture { Off, UpToDate, Conflict, Error, LongPath, PausedMissing, PausedUnknown, PausedOther }
 
 /// <summary>One isolated app shell over fakes — no database, no network, no real profile.</summary>
 /// <summary>Phase 35A: an Interface animations controller with an in-memory choice and a simulated OS setting.</summary>

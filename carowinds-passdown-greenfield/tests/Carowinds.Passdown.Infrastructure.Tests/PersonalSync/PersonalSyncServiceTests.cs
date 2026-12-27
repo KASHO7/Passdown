@@ -466,6 +466,8 @@ public class PersonalSyncServiceTests : IDisposable
         await SaveDraftAsync(a, OperatingDate, AssociateDraftPayload.CreateDefault() with { ProjectedAttendance = 1 });
         await SaveDraftAsync(a, OperatingDate.AddDays(1), AssociateDraftPayload.CreateDefault() with { ProjectedAttendance = 2 });
 
+        await SyncManifestService.WriteIdentityAsync(_sharedRoot, Guid.NewGuid(), BaseNow); // a folder in use
+
         // Obstruct the first date's export target by pre-creating a directory at its exact file path —
         // AtomicFileWriter's rename-into-place will fail with an IOException.
         var obstructedPath = SyncPathService.GetDraftFilePath(_sharedRoot, OperatingDate);
@@ -1345,6 +1347,7 @@ public class PersonalSyncServiceTests : IDisposable
             ContentHash = record.ContentHash,
         };
         var jsonPath = SyncPathService.GetHistoryJsonFilePath(_sharedRoot, record.PassdownDate, record.Id);
+        await SyncManifestService.WriteIdentityAsync(_sharedRoot, Guid.NewGuid(), BaseNow); // the other computer's first sync did
         Directory.CreateDirectory(Path.GetDirectoryName(jsonPath)!);
         await File.WriteAllTextAsync(jsonPath, SyncEnvelopeSerializer.Serialize(envelope));
 

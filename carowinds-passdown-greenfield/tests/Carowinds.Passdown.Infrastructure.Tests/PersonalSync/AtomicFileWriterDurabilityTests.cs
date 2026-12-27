@@ -16,7 +16,7 @@ public partial class AtomicFileWriterDurabilityTests
 
         Assert.Contains("internal static bool FlushToDisk { get; set; } = true;", source, StringComparison.Ordinal);
         var flush = source.IndexOf("stream.Flush(flushToDisk: true);", StringComparison.Ordinal);
-        Assert.InRange(flush, 0, source.IndexOf("File.Move(tempPath, path, overwrite: true);", StringComparison.Ordinal));
+        Assert.InRange(flush, 0, source.IndexOf("File.Move(tempPath, path, overwrite);", StringComparison.Ordinal));
     }
 
     [Fact]

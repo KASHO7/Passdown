@@ -106,6 +106,7 @@ public class Phase22FSettingsAccessibilityTests
     [InlineData(PersonalSyncStatus.Ready, false)]
     [InlineData(PersonalSyncStatus.FolderUnavailable, true)]
     [InlineData(PersonalSyncStatus.ConfigurationError, true)]
+    [InlineData(PersonalSyncStatus.Paused, true)]
     public void FolderStatus_IsAProblem_OnlyWhenUnreachableOrMisconfigured(PersonalSyncStatus status, bool problem)
     {
         Assert.Equal(problem, PersonalSyncStatusPresentation.Build(status).IsProblem);

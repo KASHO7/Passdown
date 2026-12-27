@@ -50,6 +50,9 @@ public enum PersonalSyncAutomationState
     /// <summary>The configured folder is unreachable right now; local work is unaffected and a retry is scheduled.</summary>
     Offline,
 
+    /// <summary>The folder's identity is missing, damaged or another one; local work is unaffected and it is looked at again.</summary>
+    Paused,
+
     /// <summary>One or more mutable (draft/note) conflicts need an explicit Keep Mine/Use Theirs choice.</summary>
     ConflictAttention,
 

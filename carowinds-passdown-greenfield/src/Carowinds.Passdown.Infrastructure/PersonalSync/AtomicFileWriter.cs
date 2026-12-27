@@ -48,6 +48,10 @@ public static partial class AtomicFileWriter
     public static Task WriteTextAsync(string path, string content, CancellationToken cancellationToken = default) =>
         WriteAsync(path, Utf8NoBom.GetBytes(content), faults: null, cancellationToken);
 
+    /// <summary>The same, but throws an <see cref="IOException"/> when the file exists by then.</summary>
+    public static Task WriteNewTextAsync(string path, string content, CancellationToken cancellationToken = default) =>
+        WriteAsync(path, Utf8NoBom.GetBytes(content), faults: null, cancellationToken, overwrite: false);
+
     public static Task WriteBytesAsync(string path, byte[] content, CancellationToken cancellationToken = default) =>
         WriteAsync(path, content, faults: null, cancellationToken);
 
@@ -70,7 +74,7 @@ public static partial class AtomicFileWriter
     [GeneratedRegex(@"^(?<final>[^\\/]+)\.tmp-[0-9a-f]{32}$", RegexOptions.CultureInvariant)]
     private static partial Regex TempFileNamePattern();
 
-    internal static async Task WriteAsync(string path, ReadOnlyMemory<byte> content, IAtomicWriteFaults? faults, CancellationToken cancellationToken)
+    internal static async Task WriteAsync(string path, ReadOnlyMemory<byte> content, IAtomicWriteFaults? faults, CancellationToken cancellationToken, bool overwrite = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         cancellationToken.ThrowIfCancellationRequested();
@@ -106,7 +110,7 @@ public static partial class AtomicFileWriter
 
             faults?.At(AtomicWriteStage.BeforeReplace, tempPath);
             cancellationToken.ThrowIfCancellationRequested();
-            File.Move(tempPath, path, overwrite: true);
+            File.Move(tempPath, path, overwrite);
         }
         catch
         {

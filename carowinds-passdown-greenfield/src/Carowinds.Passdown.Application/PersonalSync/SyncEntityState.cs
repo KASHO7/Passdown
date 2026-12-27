@@ -98,6 +98,14 @@ public interface ISyncEntityStateRepository
     Task CountLocalChangeAsync(SyncEntityType entityType, string entityId, DateTimeOffset now, IUnitOfWork? unitOfWork = null, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// The user said a folder with another identity is still the same one. The other computers may have started their numbers anew (RC.17 does),
+    /// so the noted ones become <see cref="SyncVersions.UnknownRevision"/>. Everything else stays: what was shared, unsent changes and deletions.
+    /// A version waiting for a decision stays too, without its number, as after a change of the folder; the next pass recognises it by its content.
+    /// Finalized records don't go by numbers and are left out.
+    /// </summary>
+    Task ForgetRemoteRevisionsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Deletes every row, across every entity type (Phase 16F §19/§20) — used only when a sync pass
     /// discovers the configured folder's <see cref="SyncManifest.SyncSpaceId"/> no longer matches the
     /// one this device last reconciled against (a folder switch to a different sync universe), so no

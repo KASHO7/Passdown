@@ -118,6 +118,7 @@ public sealed class RetiredMorningMessageCompatibilityTests : IDisposable
     public async Task SharedFolderWithRetiredMorningMessageFiles_StillSyncsNotesAndPriceHistory_AndLeavesThoseFilesUntouched()
     {
         SeedRetiredSyncFolder();
+        await SyncManifestService.WriteIdentityAsync(Root, Guid.NewGuid(), Now); // a folder in use
         var before = Snapshot(RetiredSyncFolder);
         var a = CreateDevice("a");
         var b = CreateDevice("b");

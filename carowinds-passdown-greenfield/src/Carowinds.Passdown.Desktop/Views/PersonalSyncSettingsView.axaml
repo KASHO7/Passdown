@@ -584,8 +584,28 @@
                     <TextBlock Text="{Binding StatusPresentation.Text}"
                                AutomationProperties.Name="{Binding StatusPresentation.Text, StringFormat='Folder status: {0}'}" />
                   </Border>
-                  <TextBlock Text="{Binding StatusDetail}" Classes="muted" TextWrapping="Wrap"
+                  <TextBlock Text="{Binding StatusDetail}" Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
                              IsVisible="{Binding StatusDetail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  <!-- The folder's identity is gone or another one. Each choice says what it does before it is made; none has to be made. -->
+                  <StackPanel x:Name="RestoreIdentityChoice" Spacing="4" Margin="0,6,0,0" IsVisible="{Binding CanRestoreIdentity}">
+                    <TextBlock x:Name="RestoreIdentityText" TextWrapping="Wrap"
+                               Text="If the file doesn't come back, this computer can restore the folder's identity. Nothing already synced is sent again, so other files missing from the folder don't come back. Deletions not sent yet are kept." />
+                    <Button Content="Use This Folder Again" Classes="secondaryAction" HorizontalAlignment="Left" Margin="0,4,0,0"
+                            Command="{Binding UseFolderAgainCommand}" AutomationProperties.Name="Use This Folder Again"
+                            AutomationProperties.HelpText="{Binding #RestoreIdentityText.Text}" />
+                  </StackPanel>
+                  <StackPanel x:Name="OtherIdentityChoice" Spacing="4" Margin="0,6,0,0" IsVisible="{Binding CanDecideIdentity}">
+                    <TextBlock x:Name="SameFolderText" TextWrapping="Wrap"
+                               Text="Choose Same Folder if this is the folder you have been using and only its identity file was replaced. Sync continues where it stopped: nothing already synced is sent again, and deletions not sent yet are kept. You may be asked about items another computer changed meanwhile." />
+                    <Button Content="Same Folder" Classes="secondaryAction" HorizontalAlignment="Left" Margin="0,4,0,8"
+                            Command="{Binding SameFolderCommand}" AutomationProperties.Name="Same Folder"
+                            AutomationProperties.HelpText="{Binding #SameFolderText.Text}" />
+                    <TextBlock x:Name="DifferentFolderText" TextWrapping="Wrap"
+                               Text="Choose Different Folder if other sync files are here now. Everything on this computer is compared with them and sent where needed. Deletions not sent yet are forgotten, so an item you deleted can come back if it is still in this folder." />
+                    <Button Content="Different Folder" Classes="secondaryAction" HorizontalAlignment="Left" Margin="0,4,0,0"
+                            Command="{Binding DifferentFolderCommand}" AutomationProperties.Name="Different Folder"
+                            AutomationProperties.HelpText="{Binding #DifferentFolderText.Text}" />
+                  </StackPanel>
                 </StackPanel>
 
                 <!-- Phase 16F §12/§13/§17: the automatic-sync status, layered on top of (never replacing) the folder

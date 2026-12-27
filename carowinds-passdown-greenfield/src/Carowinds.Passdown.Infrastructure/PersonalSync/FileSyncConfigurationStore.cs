@@ -53,6 +53,13 @@ public sealed class FileSyncConfigurationStore(string configFilePath) : ISyncCon
         return UpdateAsync(_ => configuration, cancellationToken);
     }
 
+    public Task KeepDamagedManifestAsync(string manifestPath, CancellationToken cancellationToken = default)
+    {
+        var copy = Path.Combine(Path.GetDirectoryName(ConfigFilePath) ?? string.Empty, $"damaged-sync-manifest-{Guid.NewGuid():N}.json");
+        File.Copy(manifestPath, copy, overwrite: false);
+        return Task.CompletedTask;
+    }
+
     public async Task<SyncConfiguration> UpdateAsync(Func<SyncConfiguration, SyncConfiguration> change, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(change);

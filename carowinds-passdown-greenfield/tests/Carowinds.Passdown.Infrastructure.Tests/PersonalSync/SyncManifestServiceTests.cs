@@ -3,7 +3,7 @@ using Carowinds.Passdown.Infrastructure.PersonalSync;
 
 namespace Carowinds.Passdown.Infrastructure.Tests.PersonalSync;
 
-/// <summary>Phase 16B §12: manifest.json bootstrap — created only when missing, never silently repaired if present but malformed/newer.</summary>
+/// <summary>Phase 16B §12: reading manifest.json never writes; an identity is written only where there is no valid one.</summary>
 public class SyncManifestServiceTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"carowinds-passdown-manifest-tests-{Guid.NewGuid():N}");
@@ -17,107 +17,137 @@ public class SyncManifestServiceTests : IDisposable
         }
     }
 
-    [Fact]
-    public async Task EnsureManifestAsync_NoManifestYet_WritesOne_AndReportsReady()
-    {
-        var result = await SyncManifestService.EnsureManifestAsync(_root, Now);
+    private string ManifestPath => SyncPathService.GetManifestFilePath(_root);
 
-        Assert.Equal(SyncManifestEnsureOutcome.Ready, result.Outcome);
-        Assert.True(File.Exists(SyncPathService.GetManifestFilePath(_root)));
+    private static readonly Guid One = Guid.Parse("22222222-0000-4000-8000-000000000001");
+    private static readonly Guid Two = Guid.Parse("22222222-0000-4000-8000-000000000002");
+
+    private void Write(string content)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(ManifestPath)!);
+        File.WriteAllText(ManifestPath, content);
     }
 
     [Fact]
-    public async Task EnsureManifestAsync_WrittenManifest_HasCurrentSchemaVersionAndProductName()
+    public async Task ReadAsync_NoManifest_ReportsMissing_AndWritesNothing()
     {
-        await SyncManifestService.EnsureManifestAsync(_root, Now);
+        Assert.Equal(SyncManifestOutcome.Missing, (await SyncManifestService.ReadAsync(_root)).Outcome);
+        Assert.False(Directory.Exists(_root));
+    }
 
-        var json = await File.ReadAllTextAsync(SyncPathService.GetManifestFilePath(_root));
+    [Fact]
+    public async Task WriteIdentityAsync_NoManifest_WritesOne_WithCurrentSchemaVersionAndProductName()
+    {
+        var written = await SyncManifestService.WriteIdentityAsync(_root, One, Now);
 
+        Assert.Equal(new SyncManifestResult(SyncManifestOutcome.Ready, SyncSpaceId: One), written);
+        Assert.Equal(written, await SyncManifestService.ReadAsync(_root));
+        var json = await File.ReadAllTextAsync(ManifestPath);
         Assert.Contains($"\"SyncSchemaVersion\": {SyncManifestSerializer.CurrentSyncSchemaVersion}", json);
         Assert.Contains(SyncManifest.ProductName, json);
     }
 
     [Fact]
-    public async Task EnsureManifestAsync_ExistingValidManifest_ReportsReady_AndDoesNotRewriteIt()
+    public async Task WriteIdentityAsync_AValidManifestIsThere_ReturnsItsIdentity_AndLeavesTheFileAlone()
     {
-        await SyncManifestService.EnsureManifestAsync(_root, Now);
-        var manifestPath = SyncPathService.GetManifestFilePath(_root);
-        var originalJson = await File.ReadAllTextAsync(manifestPath);
+        await SyncManifestService.WriteIdentityAsync(_root, One, Now);
+        var before = await File.ReadAllTextAsync(ManifestPath);
 
-        var result = await SyncManifestService.EnsureManifestAsync(_root, Now.AddDays(1));
+        var result = await SyncManifestService.WriteIdentityAsync(_root, Two, Now.AddDays(1), _ => throw new InvalidOperationException("nothing is damaged"));
 
-        Assert.Equal(SyncManifestEnsureOutcome.Ready, result.Outcome);
-        Assert.Equal(originalJson, await File.ReadAllTextAsync(manifestPath));
+        Assert.Equal((SyncManifestOutcome.Ready, One), (result.Outcome, result.SyncSpaceId));
+        Assert.Equal(before, await File.ReadAllTextAsync(ManifestPath));
+    }
+
+    [Theory]
+    [InlineData("{ not valid json")]
+    [InlineData("")]
+    [InlineData("{}")]
+    public async Task ADamagedManifest_IsNotReplaced_UnlessACopyIsKept(string content)
+    {
+        Write(content);
+
+        Assert.Equal(SyncManifestOutcome.Malformed, (await SyncManifestService.ReadAsync(_root)).Outcome);
+        Assert.Equal(SyncManifestOutcome.Malformed, (await SyncManifestService.WriteIdentityAsync(_root, One, Now)).Outcome);
+        Assert.Equal(SyncManifestOutcome.Unavailable, (await SyncManifestService.WriteIdentityAsync(_root, One, Now, _ => throw new IOException("synthetic"))).Outcome);
+        Assert.Equal(content, await File.ReadAllTextAsync(ManifestPath));
+
+        string? kept = null;
+        var result = await SyncManifestService.WriteIdentityAsync(_root, One, Now, path => { kept = File.ReadAllText(path); return Task.CompletedTask; });
+        Assert.Equal((SyncManifestOutcome.Ready, content), (result.Outcome, kept));
     }
 
     [Fact]
-    public async Task EnsureManifestAsync_MalformedManifest_ReportsMalformed_AndDoesNotOverwriteIt()
+    public async Task WriteIdentityAsync_AValidManifestArrivesAtTheLastMoment_IsNotReplaced()
     {
-        var manifestPath = SyncPathService.GetManifestFilePath(_root);
-        Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
-        await File.WriteAllTextAsync(manifestPath, "{ not valid json");
+        Write("{");
 
-        var result = await SyncManifestService.EnsureManifestAsync(_root, Now);
+        var result = await SyncManifestService.WriteIdentityAsync(_root, One, Now, _ =>
+        {
+            Write(SyncManifestSerializer.Serialize(new SyncManifest(1, SyncManifest.ProductName, Now, Two)));
+            return Task.CompletedTask;
+        });
 
-        Assert.Equal(SyncManifestEnsureOutcome.Malformed, result.Outcome);
-        Assert.Equal("{ not valid json", await File.ReadAllTextAsync(manifestPath));
+        Assert.Equal((SyncManifestOutcome.Ready, Two), (result.Outcome, result.SyncSpaceId));
+        Assert.Equal(Two, (await SyncManifestService.ReadAsync(_root)).SyncSpaceId);
     }
 
     [Fact]
-    public async Task EnsureManifestAsync_NewerUnsupportedSchemaVersion_ReportsUnsupportedVersion()
+    public async Task ANewerSchemaVersion_IsReported_AndNeverReplaced()
     {
-        var manifestPath = SyncPathService.GetManifestFilePath(_root);
-        Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
-        var futureManifest = new SyncManifest(SyncManifestSerializer.CurrentSyncSchemaVersion + 1, SyncManifest.ProductName, Now);
-        await File.WriteAllTextAsync(manifestPath, SyncManifestSerializer.Serialize(futureManifest));
+        var newer = SyncManifestSerializer.Serialize(new SyncManifest(SyncManifestSerializer.CurrentSyncSchemaVersion + 1, SyncManifest.ProductName, Now));
+        Write(newer);
 
-        var result = await SyncManifestService.EnsureManifestAsync(_root, Now);
-
-        Assert.Equal(SyncManifestEnsureOutcome.UnsupportedVersion, result.Outcome);
-    }
-
-    // ------------------------------------------------------------------
-    // Phase 16F §20: SyncSpaceId — folder identity.
-    // ------------------------------------------------------------------
-
-    [Fact]
-    public async Task EnsureManifestAsync_NewManifest_GetsANonEmptySyncSpaceId()
-    {
-        var result = await SyncManifestService.EnsureManifestAsync(_root, Now);
-
-        Assert.Equal(SyncManifestEnsureOutcome.Ready, result.Outcome);
-        Assert.NotNull(result.SyncSpaceId);
-        Assert.NotEqual(Guid.Empty, result.SyncSpaceId!.Value);
+        Assert.Equal(SyncManifestOutcome.UnsupportedVersion, (await SyncManifestService.ReadAsync(_root)).Outcome);
+        Assert.Equal(SyncManifestOutcome.UnsupportedVersion, (await SyncManifestService.WriteIdentityAsync(_root, One, Now, _ => Task.CompletedTask)).Outcome);
+        Assert.Equal(newer, await File.ReadAllTextAsync(ManifestPath));
     }
 
     [Fact]
-    public async Task EnsureManifestAsync_ExistingManifestWithSyncSpaceId_ReturnsTheSameIdOnEveryCall()
+    public async Task AManifestFromBeforePhase16F_GetsAnIdentityOnce_AndKeepsCreatedUtc()
     {
-        var first = await SyncManifestService.EnsureManifestAsync(_root, Now);
-        var second = await SyncManifestService.EnsureManifestAsync(_root, Now.AddDays(1));
+        Write(SyncManifestSerializer.Serialize(new SyncManifest(SyncManifestSerializer.CurrentSyncSchemaVersion, SyncManifest.ProductName, Now)));
+        Assert.Equal(SyncManifestOutcome.WithoutIdentity, (await SyncManifestService.ReadAsync(_root)).Outcome);
 
-        Assert.Equal(first.SyncSpaceId, second.SyncSpaceId);
+        Assert.Equal(One, (await SyncManifestService.WriteIdentityAsync(_root, One, Now.AddDays(1))).SyncSpaceId);
+        Assert.Equal(One, (await SyncManifestService.WriteIdentityAsync(_root, Two, Now.AddDays(2))).SyncSpaceId);
+
+        var stored = System.Text.Json.JsonSerializer.Deserialize<SyncManifest>(await File.ReadAllTextAsync(ManifestPath), SyncManifestSerializer.Options);
+        Assert.Equal((Now, One), (stored!.CreatedUtc, stored.SyncSpaceId));
     }
 
+    /// <summary>Data that appears between the judgement and the writing: only a known identity is written beside it.</summary>
     [Fact]
-    public async Task EnsureManifestAsync_Pre16FManifestWithNoSyncSpaceId_IsBackfilledOnce_PreservingCreatedUtc()
+    public async Task WriteIdentityAsync_WithoutIdentity_BesideOtherData_WritesOnlyAKnownIdentity()
     {
-        var manifestPath = SyncPathService.GetManifestFilePath(_root);
-        Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
-        var legacyManifest = new SyncManifest(SyncManifestSerializer.CurrentSyncSchemaVersion, SyncManifest.ProductName, Now);
-        await File.WriteAllTextAsync(manifestPath, SyncManifestSerializer.Serialize(legacyManifest));
+        Directory.CreateDirectory(Path.GetDirectoryName(ManifestPath)!);
+        var content = SyncManifestSerializer.Serialize(new SyncManifest(SyncManifestSerializer.CurrentSyncSchemaVersion, SyncManifest.ProductName, Now));
+        File.WriteAllText(ManifestPath, content);
+        Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(ManifestPath)!, "drafts"));
 
-        var result = await SyncManifestService.EnsureManifestAsync(_root, Now.AddDays(1));
+        Assert.Equal(SyncManifestOutcome.WithoutIdentity, (await SyncManifestService.WriteIdentityAsync(_root, One, Now)).Outcome);
+        Assert.Equal(content, File.ReadAllText(ManifestPath));
 
-        Assert.Equal(SyncManifestEnsureOutcome.Ready, result.Outcome);
-        Assert.NotNull(result.SyncSpaceId);
-        Assert.NotEqual(Guid.Empty, result.SyncSpaceId!.Value);
+        Assert.Equal(Two, (await SyncManifestService.WriteIdentityAsync(_root, Two, Now, _ => Task.CompletedTask)).SyncSpaceId);
+    }
 
-        var json = await File.ReadAllTextAsync(manifestPath);
-        var backfilled = System.Text.Json.JsonSerializer.Deserialize<SyncManifest>(json, SyncManifestSerializer.Options);
-        Assert.Equal(Now, backfilled!.CreatedUtc); // CreatedUtc preserved, not reset to the second call's "now".
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(".sync-probe-0123456789abcdef0123456789abcdef.tmp", true)]
+    [InlineData("manifest.json.tmp-0123456789abcdef0123456789abcdef", true)]
+    [InlineData("desktop.ini", true)]
+    [InlineData("manifest-LAPTOP.json", false)]
+    [InlineData("drafts/2026-09-09.json", false)]
+    [InlineData("of-a-later-version/x", false)]
+    public void IsEmptySyncFolder_AnythingOfASync_ShowsThatTheFolderIsInUse(string? file, bool isEmpty)
+    {
+        var folder = Directory.CreateDirectory(SyncPathService.GetSyncFolderPath(_root)).FullName;
+        if (file is not null)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(folder, file))!);
+            File.WriteAllText(Path.Combine(folder, file), "x");
+        }
 
-        var second = await SyncManifestService.EnsureManifestAsync(_root, Now.AddDays(2));
-        Assert.Equal(result.SyncSpaceId, second.SyncSpaceId); // Backfilled exactly once, then stable.
+        Assert.Equal(isEmpty, SyncManifestService.IsEmptySyncFolder(_root));
     }
 }

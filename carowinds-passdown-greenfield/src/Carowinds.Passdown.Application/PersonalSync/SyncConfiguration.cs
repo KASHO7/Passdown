@@ -15,8 +15,14 @@ namespace Carowinds.Passdown.Application.PersonalSync;
 /// <c>PersonalSyncService</c>'s folder-switch reconciliation. Itself local/device state — never
 /// synced, exactly like <see cref="SyncRootPath"/> (Phase 16A §A).
 /// </param>
-public sealed record SyncConfiguration(bool PersonalSyncEnabled, string? SyncRootPath, Guid? LastKnownSyncSpaceId = null)
+/// <param name="LastKnownSyncRootPath">
+/// The folder <paramref name="LastKnownSyncSpaceId"/> was found in, so that a missing or other identity there isn't taken for a new folder.
+/// Null in settings of RC.17 and earlier until the next sync; <see cref="AnotherFolder"/> when the identity doesn't belong to the chosen folder.
+/// </param>
+public sealed record SyncConfiguration(bool PersonalSyncEnabled, string? SyncRootPath, Guid? LastKnownSyncSpaceId = null, string? LastKnownSyncRootPath = null)
 {
+    public const string AnotherFolder = "";
+
     /// <summary>The default when no configuration has ever been saved — sync stays off until a user explicitly turns it on (spec: "Sync disabled must remain the default").</summary>
     public static SyncConfiguration Disabled { get; } = new(false, null);
 }
@@ -28,6 +34,9 @@ public interface ISyncConfigurationStore
     Task<SyncConfiguration> LoadAsync(CancellationToken cancellationToken = default);
 
     Task SaveAsync(SyncConfiguration configuration, CancellationToken cancellationToken = default);
+
+    /// <summary>Copies a damaged manifest beside the settings file before it is replaced. Stores held in memory keep nothing.</summary>
+    Task KeepDamagedManifestAsync(string manifestPath, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     /// <summary>
     /// Changes only what <paramref name="change"/> changes in the configuration stored at that moment. The user's choices and the sync pass's own

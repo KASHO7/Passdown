@@ -6,7 +6,7 @@ namespace Carowinds.Passdown.Infrastructure.PersonalSync;
 
 /// <summary>
 /// Finalized records never change, so a file pair with this record's id in the sync folder is either the same record or somebody else's.
-/// Only a missing file, or one that already is this record, may be written.
+/// Only a missing file, or one that already is this record or its PDF, may be written.
 /// </summary>
 internal static class HistoryFileProtection
 {
@@ -16,8 +16,8 @@ internal static class HistoryFileProtection
             jsonPath, SyncEnvelopeSerializer.Options, envelope => envelope.SyncSchemaVersion <= SyncEnvelopeSerializer.CurrentSyncSchemaVersion, cancellationToken).ConfigureAwait(false);
         if (file.Status == SyncFileReadStatus.Success)
         {
-            // It declares exactly our record and our PDF, so a missing or damaged PDF beside it may be put right.
-            return IsSameRecord(file.Value!, own);
+            // Also beside our own record only a missing PDF is written: another one may exist nowhere else.
+            return IsSameRecord(file.Value!, own) && await IsMissingOrOursAsync(pdfPath, own, cancellationToken).ConfigureAwait(false);
         }
 
         // A PDF alone: the other half may still be on its way.

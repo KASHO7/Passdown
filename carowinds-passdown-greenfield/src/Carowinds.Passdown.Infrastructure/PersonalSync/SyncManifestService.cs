@@ -2,13 +2,18 @@ using Carowinds.Passdown.Application.PersonalSync;
 
 namespace Carowinds.Passdown.Infrastructure.PersonalSync;
 
-/// <summary>Outcome of <see cref="SyncManifestService.EnsureManifestAsync"/> (Phase 16B §12).</summary>
-public enum SyncManifestEnsureOutcome
+/// <summary>What <c>manifest.json</c> says about a sync folder (Phase 16B §12).</summary>
+public enum SyncManifestOutcome
 {
-    /// <summary>A valid manifest now exists — either it already did, or one was just written.</summary>
+    /// <summary>A valid manifest with an identity.</summary>
     Ready,
 
-    /// <summary>manifest.json exists but is not valid JSON for <see cref="SyncManifest"/> — never auto-repaired (that recovery UX is deferred to a later phase).</summary>
+    Missing,
+
+    /// <summary>A valid manifest from before folders had an identity (Phase 16F §20).</summary>
+    WithoutIdentity,
+
+    /// <summary>manifest.json exists but isn't a manifest.</summary>
     Malformed,
 
     /// <summary>manifest.json declares a <see cref="SyncManifest.SyncSchemaVersion"/> newer than this app understands.</summary>
@@ -18,23 +23,13 @@ public enum SyncManifestEnsureOutcome
     Unavailable,
 }
 
-/// <param name="SyncSpaceId">Populated only when <see cref="Outcome"/> is <see cref="SyncManifestEnsureOutcome.Ready"/> (Phase 16F §20) — the manifest's stable folder identity, freshly generated for a brand-new manifest and backfilled once for a pre-16F manifest that predates this field.</param>
-public sealed record SyncManifestEnsureResult(SyncManifestEnsureOutcome Outcome, string? Message, Guid? SyncSpaceId = null)
-{
-    public static SyncManifestEnsureResult Ready(Guid syncSpaceId) => new(SyncManifestEnsureOutcome.Ready, null, syncSpaceId);
-
-    public static SyncManifestEnsureResult Malformed(string message) => new(SyncManifestEnsureOutcome.Malformed, message);
-
-    public static SyncManifestEnsureResult UnsupportedVersion(string message) => new(SyncManifestEnsureOutcome.UnsupportedVersion, message);
-
-    public static SyncManifestEnsureResult Unavailable(string message) => new(SyncManifestEnsureOutcome.Unavailable, message);
-}
+/// <param name="SyncSpaceId">The folder's identity; only with <see cref="SyncManifestOutcome.Ready"/>.</param>
+public sealed record SyncManifestResult(SyncManifestOutcome Outcome, string? Message = null, Guid? SyncSpaceId = null);
 
 /// <summary>
-/// Creates or validates <c>manifest.json</c> — the minimum file identifying a folder as a Carowinds
-/// Passdown sync folder (Phase 16B §12). Only ever called once Personal Sync is explicitly enabled
-/// with a folder that already passed <see cref="ISyncFolderValidator"/> — never during normal
-/// startup with sync disabled (spec §12).
+/// Reads and writes <c>manifest.json</c>, the file that identifies a folder as a Carowinds Passdown sync folder (Phase 16B §12). Reading never
+/// writes. Whether a folder may get an identity is the caller's decision (<see cref="PersonalSyncSettingsService"/>): a missing file alone
+/// doesn't make a folder new.
 /// </summary>
 public static class SyncManifestService
 {
@@ -44,88 +39,95 @@ public static class SyncManifestService
     /// </summary>
     private static readonly SemaphoreSlim Turn = new(1, 1);
 
-    public static async Task<SyncManifestEnsureResult> EnsureManifestAsync(
-        string selectedRootPath, DateTimeOffset nowUtc, CancellationToken cancellationToken = default)
+    public static async Task<SyncManifestResult> ReadAsync(string selectedRootPath, CancellationToken cancellationToken = default) =>
+        (await ReadFileAsync(SyncPathService.GetManifestFilePath(selectedRootPath), cancellationToken).ConfigureAwait(false)).Result;
+
+    /// <summary>
+    /// Writes an identity where there is none. Looks again right before: a valid manifest, or one of a newer app, is never replaced but returned.
+    /// </summary>
+    /// <param name="keepDamaged">
+    /// Only for writing back a known identity: keeps a copy of the damaged file at this path before it is replaced. Without it a damaged file
+    /// stays, and so does one without an identity beside other data.
+    /// </param>
+    public static async Task<SyncManifestResult> WriteIdentityAsync(
+        string selectedRootPath, Guid identity, DateTimeOffset nowUtc, Func<string, Task>? keepDamaged = null, CancellationToken cancellationToken = default)
     {
+        var path = SyncPathService.GetManifestFilePath(selectedRootPath);
         await Turn.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await EnsureInTurnAsync(selectedRootPath, nowUtc, cancellationToken).ConfigureAwait(false);
+            var (found, manifest) = await ReadFileAsync(path, cancellationToken).ConfigureAwait(false);
+            switch (found.Outcome)
+            {
+                case SyncManifestOutcome.Missing:
+                    await AtomicFileWriter.WriteNewTextAsync(path, New(), cancellationToken).ConfigureAwait(false);
+                    break;
+
+                case SyncManifestOutcome.WithoutIdentity when keepDamaged is not null || IsEmptySyncFolder(selectedRootPath, besidesManifest: true):
+                    await AtomicFileWriter.WriteTextAsync(path, SyncManifestSerializer.Serialize(manifest! with { SyncSpaceId = identity }), cancellationToken).ConfigureAwait(false);
+                    break;
+
+                case SyncManifestOutcome.Malformed when keepDamaged is not null:
+                    var before = Stamp();
+                    await keepDamaged(path).ConfigureAwait(false);
+                    var (again, _) = await ReadFileAsync(path, cancellationToken).ConfigureAwait(false);
+                    if (again.Outcome != SyncManifestOutcome.Malformed || Stamp() != before)
+                    {
+                        return again;
+                    }
+
+                    await AtomicFileWriter.WriteTextAsync(path, New(), cancellationToken).ConfigureAwait(false);
+                    break;
+
+                default:
+                    return found;
+            }
+
+            return new SyncManifestResult(SyncManifestOutcome.Ready, SyncSpaceId: identity);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new SyncManifestResult(SyncManifestOutcome.Unavailable, ex.Message);
         }
         finally
         {
             Turn.Release();
         }
+
+        string New() => SyncManifestSerializer.Serialize(new SyncManifest(SyncManifestSerializer.CurrentSyncSchemaVersion, SyncManifest.ProductName, nowUtc, identity));
+
+        (long, DateTime) Stamp() => new FileInfo(path) is { Exists: true } file ? (file.Length, file.LastWriteTimeUtc) : default;
     }
 
-    private static async Task<SyncManifestEnsureResult> EnsureInTurnAsync(string selectedRootPath, DateTimeOffset nowUtc, CancellationToken cancellationToken)
+    /// <summary>
+    /// Whether nothing at all is in the app's folder yet. Any file or subfolder, also one this version doesn't know, shows that the folder is in use.
+    /// Throws when it can't be listed.
+    /// </summary>
+    /// <param name="besidesManifest">Whether nothing but <c>manifest.json</c> is in it.</param>
+    public static bool IsEmptySyncFolder(string selectedRootPath, bool besidesManifest = false)
     {
-        var manifestPath = SyncPathService.GetManifestFilePath(selectedRootPath);
-
-        var readResult = await SyncFileReader.ReadJsonAsync<SyncManifest>(
-            manifestPath,
-            SyncManifestSerializer.Options,
-            manifest => manifest.SyncSchemaVersion <= SyncManifestSerializer.CurrentSyncSchemaVersion,
-            cancellationToken).ConfigureAwait(false);
-
-        switch (readResult.Status)
-        {
-            case SyncFileReadStatus.Success:
-                var manifest = readResult.Value!;
-                if (manifest.SyncSpaceId != Guid.Empty)
-                {
-                    return SyncManifestEnsureResult.Ready(manifest.SyncSpaceId);
-                }
-
-                // Phase 16F §20: a manifest written before this field existed — backfill it once, in
-                // place, preserving everything else (never treated as Malformed/rewritten from scratch).
-                return await BackfillSyncSpaceIdAsync(manifestPath, manifest, cancellationToken).ConfigureAwait(false);
-
-            case SyncFileReadStatus.Missing:
-                return await WriteNewManifestAsync(manifestPath, nowUtc, cancellationToken).ConfigureAwait(false);
-
-            case SyncFileReadStatus.Malformed:
-                return SyncManifestEnsureResult.Malformed(readResult.ErrorMessage ?? "manifest.json is corrupted.");
-
-            case SyncFileReadStatus.UnsupportedVersion:
-                return SyncManifestEnsureResult.UnsupportedVersion(
-                    readResult.ErrorMessage ?? "manifest.json was created by a newer version of this app.");
-
-            case SyncFileReadStatus.IoError:
-                return SyncManifestEnsureResult.Unavailable(readResult.ErrorMessage ?? "The sync folder is not available right now.");
-
-            default:
-                throw new InvalidOperationException($"Unhandled {nameof(SyncFileReadStatus)}: {readResult.Status}");
-        }
+        var folder = SyncPathService.GetSyncFolderPath(selectedRootPath);
+        var manifest = Path.GetFileName(SyncPathService.GetManifestFilePath(selectedRootPath));
+        return !Directory.Exists(folder)
+            || Directory.EnumerateFileSystemEntries(folder).Select(entry => Path.GetFileName(entry)!).All(name =>
+                name.StartsWith(".sync-probe-", StringComparison.Ordinal) // the folder check of this or another computer
+                || (AtomicFileWriter.TryParseTempFileName(name, out var final) && final == manifest)
+                || (besidesManifest && name == manifest)
+                || name is "desktop.ini" or "Thumbs.db" or ".DS_Store");
     }
 
-    private static async Task<SyncManifestEnsureResult> WriteNewManifestAsync(
-        string manifestPath, DateTimeOffset nowUtc, CancellationToken cancellationToken)
+    private static async Task<(SyncManifestResult Result, SyncManifest? Manifest)> ReadFileAsync(string path, CancellationToken cancellationToken)
     {
-        var manifest = new SyncManifest(SyncManifestSerializer.CurrentSyncSchemaVersion, SyncManifest.ProductName, nowUtc, Guid.NewGuid());
-        return await WriteAsync(manifestPath, manifest, cancellationToken).ConfigureAwait(false);
-    }
-
-    private static async Task<SyncManifestEnsureResult> BackfillSyncSpaceIdAsync(
-        string manifestPath, SyncManifest existing, CancellationToken cancellationToken) =>
-        await WriteAsync(manifestPath, existing with { SyncSpaceId = Guid.NewGuid() }, cancellationToken).ConfigureAwait(false);
-
-    private static async Task<SyncManifestEnsureResult> WriteAsync(string manifestPath, SyncManifest manifest, CancellationToken cancellationToken)
-    {
-        var json = SyncManifestSerializer.Serialize(manifest);
-
-        try
+        var read = await SyncFileReader.ReadJsonAsync<SyncManifest>(
+            path, SyncManifestSerializer.Options, manifest => manifest.SyncSchemaVersion <= SyncManifestSerializer.CurrentSyncSchemaVersion, cancellationToken).ConfigureAwait(false);
+        return (read.Status switch
         {
-            await AtomicFileWriter.WriteTextAsync(manifestPath, json, cancellationToken).ConfigureAwait(false);
-            return SyncManifestEnsureResult.Ready(manifest.SyncSpaceId);
-        }
-        catch (IOException ex)
-        {
-            return SyncManifestEnsureResult.Unavailable(ex.Message);
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            return SyncManifestEnsureResult.Unavailable(ex.Message);
-        }
+            SyncFileReadStatus.Success when read.Value!.SyncSpaceId != Guid.Empty => new SyncManifestResult(SyncManifestOutcome.Ready, SyncSpaceId: read.Value.SyncSpaceId),
+            SyncFileReadStatus.Success when read.Value!.Product == SyncManifest.ProductName => new SyncManifestResult(SyncManifestOutcome.WithoutIdentity),
+            SyncFileReadStatus.Success or SyncFileReadStatus.Malformed => new SyncManifestResult(SyncManifestOutcome.Malformed),
+            SyncFileReadStatus.Missing => new SyncManifestResult(SyncManifestOutcome.Missing),
+            SyncFileReadStatus.UnsupportedVersion => new SyncManifestResult(SyncManifestOutcome.UnsupportedVersion, "This sync folder was set up by a newer version of the app. Update the app on this computer."),
+            _ => new SyncManifestResult(SyncManifestOutcome.Unavailable, read.ErrorMessage ?? "The sync folder is not available right now."),
+        }, read.Value);
     }
 }

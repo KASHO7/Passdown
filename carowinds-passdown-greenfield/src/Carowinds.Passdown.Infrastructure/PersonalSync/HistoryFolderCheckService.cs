@@ -122,7 +122,7 @@ public sealed class HistoryFolderCheckService(
             return;
         }
 
-        if (outcome is PersonalSyncOutcome.FolderUnavailable or PersonalSyncOutcome.ConfigurationError)
+        if (outcome is PersonalSyncOutcome.FolderUnavailable or PersonalSyncOutcome.ConfigurationError or PersonalSyncOutcome.Paused)
         {
             Running = Task.Run(NoteUnavailableAsync);
         }

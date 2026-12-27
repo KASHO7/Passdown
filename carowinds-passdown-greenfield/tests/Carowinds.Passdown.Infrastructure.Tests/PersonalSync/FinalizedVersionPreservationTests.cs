@@ -544,6 +544,7 @@ public sealed class FinalizedVersionPreservationTests : IDisposable
             Payload = JsonSerializer.SerializeToElement(FinalizedPassdownSyncPayload.FromDomain(record), FinalizedPassdownSyncPayloadSerializer.Options),
             ContentHash = record.ContentHash,
         };
+        SyncManifestService.WriteIdentityAsync(Folder(folder), Guid.NewGuid(), Now).Wait(); // the other computer's first sync did; one that is there stays
         Directory.CreateDirectory(SyncPathService.GetHistoryDirectoryPath(Folder(folder)));
         File.WriteAllBytes(PdfPath(folder, record), record.PdfBytes!);
         File.WriteAllText(SyncPathService.GetHistoryJsonFilePath(Folder(folder), record.PassdownDate, record.Id), SyncEnvelopeSerializer.Serialize(envelope));

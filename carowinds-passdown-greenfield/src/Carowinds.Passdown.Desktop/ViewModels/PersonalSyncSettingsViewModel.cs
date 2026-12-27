@@ -98,6 +98,19 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
     [ObservableProperty]
     public partial string? StatusDetail { get; set; }
 
+    /// <summary>Why the sync is paused, and with it which choice is shown.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRestoreIdentity))]
+    [NotifyPropertyChangedFor(nameof(CanDecideIdentity))]
+    public partial SyncFolderPause FolderPause { get; set; }
+
+    public bool CanRestoreIdentity => FolderPause == SyncFolderPause.IdentityCanBeRestored;
+
+    public bool CanDecideIdentity => FolderPause == SyncFolderPause.OtherIdentity;
+
+    /// <summary>The identity on screen: a choice is about this one and no other.</summary>
+    private Guid? _foundIdentity;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSuggestedRoots))]
     [NotifyPropertyChangedFor(nameof(FirstSuggestedRoot))]
@@ -108,6 +121,9 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ChooseFolderCommand))]
+    [NotifyCanExecuteChangedFor(nameof(UseFolderAgainCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SameFolderCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DifferentFolderCommand))]
     [NotifyCanExecuteChangedFor(nameof(SyncNowCommand))]
     public partial bool IsBusy { get; set; }
 
@@ -466,6 +482,22 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
 
     private bool CanChooseFolder() => !IsBusy;
 
+    /// <summary>Puts back the identity this computer knows for the folder. Nothing else changes; the next sync goes on where it stopped.</summary>
+    [RelayCommand(CanExecute = nameof(CanChooseFolder))]
+    private Task UseFolderAgainAsync() => CanRestoreIdentity && SyncRootPath is { } folder
+        ? ChangeAsync(() => _service.RestoreIdentityAsync(folder), stored => stored.Pause != SyncFolderPause.IdentityCanBeRestored, "The sync folder could not be restored. Sync stays paused. Please try again.")
+        : Task.CompletedTask;
+
+    [RelayCommand(CanExecute = nameof(CanChooseFolder))]
+    private Task SameFolderAsync() => DecideIdentityAsync(isSameFolder: true);
+
+    [RelayCommand(CanExecute = nameof(CanChooseFolder))]
+    private Task DifferentFolderAsync() => DecideIdentityAsync(isSameFolder: false);
+
+    private Task DecideIdentityAsync(bool isSameFolder) => CanDecideIdentity && SyncRootPath is { } folder && _foundIdentity is { } found
+        ? ChangeAsync(() => _service.DecideIdentityAsync(folder, found, isSameFolder), stored => stored.Pause != SyncFolderPause.OtherIdentity, "Your choice could not be stored. Sync stays paused. Please try again.")
+        : Task.CompletedTask;
+
     /// <summary>
     /// Phase 16C §25/§26, Phase 16F §27: the manual trigger — routed through <see cref="IPersonalSyncCoordinator.SyncNowAsync"/>
     /// rather than calling <see cref="Carowinds.Passdown.Application.PersonalSync.IPersonalSyncService"/>
@@ -702,6 +734,8 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
             SyncRootPath = snapshot.SyncRootPath;
             Status = snapshot.Status;
             StatusDetail = snapshot.StatusDetail;
+            FolderPause = snapshot.Pause;
+            _foundIdentity = snapshot.SyncSpaceId;
             SuggestedRoots = snapshot.SuggestedRoots;
             DeviceId = snapshot.DeviceId;
         }
