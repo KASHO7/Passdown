@@ -28,6 +28,36 @@ public sealed partial class HistoryFolderCheckTests
     }
 
     [Fact]
+    public async Task SentAfterTheFirstCheck_AndGoneOneByOne_AreTwoFiles()
+    {
+        var pc = await SentAsync(days: 2);
+        await CheckAsync(pc);
+        await pc.Records.AddAsync(Record(Text(5), 5));
+        await SyncAsync(pc);
+        Remove(pc, 5, record: false, pdf: true); // before any check has listed it
+        await CheckAsync(pc);
+        Remove(pc, 5, record: true, pdf: false);
+        await LaterAsync(pc);
+
+        var report = await LaterAsync(pc);
+        Assert.Equal((1, 2), (report.ProblemDateCount, report.ProblemFileCount));
+    }
+
+    [Fact]
+    public async Task ARecordNotFoundAtFirst_ThatTurnsUp_SaysNothingAboutItsPdf()
+    {
+        var pc = await SentAsync(days: 2);
+        var (json, record) = (Json(pc, 0), File.ReadAllBytes(Json(pc, 0)));
+        Remove(pc, 0, record: true, pdf: true);
+        await CheckAsync(pc);
+        File.WriteAllBytes(json, record);
+        await CheckAsync(pc);
+        File.Delete(json);
+
+        Assert.False((await AssertCountsAfterASecondLookAsync(pc, HistoryFolderProblem.RecordMissing)).IsPdfGone);
+    }
+
+    [Fact]
     public async Task ReceivedAfterTheFirstCheck_AndGoneBeforeTheNext_IsMissing()
     {
         var (a, b) = (Start("a", A), Start("b", B));
@@ -556,6 +586,23 @@ public sealed partial class HistoryFolderCheckTests
         Pass(one, TimeSpan.FromMinutes(16));
         Assert.Equal((1, 0), Counts(await CheckAsync(one)));
         Assert.Equal((1, 0), Counts(Stored(one).Report!));
+    }
+
+    [Fact]
+    public async Task AClockThatWasAhead_DoesNotMakeAnOlderResultTheNewerOne()
+    {
+        var one = await SentAsync(days: 2);
+        one.Clock.UtcNow += TimeSpan.FromDays(1);
+        await CheckAsync(one);
+        one.Clock.UtcNow -= TimeSpan.FromDays(1);
+        File.WriteAllText(Pdf(one, 0), "wrong");
+        var two = Restart(one);
+        two.Clock.UtcNow = one.Clock.UtcNow;
+        await CheckAsync(two);
+        Assert.Equal((1, 0), Counts(await LaterAsync(two)));
+
+        Pass(one, TimeSpan.FromMinutes(16));
+        Assert.Equal((1, 0), Counts(await CheckAsync(one)));
     }
 
     [Theory]

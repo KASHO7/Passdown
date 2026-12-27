@@ -175,12 +175,13 @@ public static class HistoryFolderRules
     /// what is called exchanged then and isn't there may as well have gone to another folder before the settings were lost.
     /// </summary>
     /// <param name="listed">What a complete listing of this check showed; exchanged records are looked for in it.</param>
-    /// <param name="exchanged">Read before that listing, so that nothing is missed that was only just sent.</param>
+    /// <param name="exchanged">At the first check read before that listing, so that nothing counts as not found that was only just sent.</param>
     public static void NotePresence(HistoryFolderMemory memory, IReadOnlyList<HistoryFolderFile> listed, IReadOnlyDictionary<string, HistoryExchange> exchanged, bool isFirstCheck)
     {
         ArgumentNullException.ThrowIfNull(memory);
         ArgumentNullException.ThrowIfNull(listed);
         ArgumentNullException.ThrowIfNull(exchanged);
+        var isNew = exchanged.Where(record => !IsKnownHere(record.Key) && !memory.NotFoundAtFirst.Contains(record.Key)).ToList(); // before the listing: a new record tells of its PDF too
         foreach (var file in listed)
         {
             NoteHere(file.Name);
@@ -190,21 +191,22 @@ public static class HistoryFolderRules
             }
         }
 
-        foreach (var (stem, exchange) in exchanged.Where(record => memory.Files.GetValueOrDefault(record.Key + ".json") is not { WasHere: true }))
+        if (isFirstCheck)
         {
-            if (isFirstCheck)
+            memory.NotFoundAtFirst.UnionWith(isNew.Select(record => record.Key).Where(stem => !IsKnownHere(stem)));
+            return;
+        }
+
+        foreach (var (stem, exchange) in isNew)
+        {
+            NoteHere(stem + ".json");
+            if (exchange.WithPdf)
             {
-                memory.NotFoundAtFirst.Add(stem);
-            }
-            else if (!memory.NotFoundAtFirst.Contains(stem))
-            {
-                NoteHere(stem + ".json");
-                if (exchange.WithPdf)
-                {
-                    NoteHere(stem + ".pdf");
-                }
+                NoteHere(stem + ".pdf");
             }
         }
+
+        bool IsKnownHere(string stem) => memory.Files.GetValueOrDefault(stem + ".json") is { WasHere: true };
 
         void NoteHere(string name)
         {

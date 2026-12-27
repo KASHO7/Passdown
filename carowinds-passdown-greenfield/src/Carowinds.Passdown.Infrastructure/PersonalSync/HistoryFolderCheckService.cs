@@ -205,7 +205,7 @@ public sealed class HistoryFolderCheckService(
         var read = store.Load(out var problem);
         _isLoaded = true;
         if (read is not null && _memory is { } own && own.FolderPath == read.FolderPath && own.SyncSpaceId == read.SyncSpaceId
-            && (own.Report?.CheckedAtUtc ?? default, own.CheckNumber).CompareTo((read.Report?.CheckedAtUtc ?? default, read.CheckNumber)) > 0)
+            && own.CheckNumber > read.CheckNumber && own.Report?.CheckedAtUtc >= read.Report?.CheckedAtUtc)
         {
             return; // the last result couldn't be saved, and this is an older one
         }
@@ -309,7 +309,7 @@ public sealed class HistoryFolderCheckService(
 
         var known = await ReadKnownAsync().ConfigureAwait(false);
         var isFirstCheck = memory.CheckNumber++ == 0;
-        HistoryFolderRules.NotePresence(memory, listing.Files, new Dictionary<string, HistoryExchange>(), isFirstCheck);
+        HistoryFolderRules.NotePresence(memory, listing.Files, isFirstCheck ? new Dictionary<string, HistoryExchange>() : known.Exchanged, isFirstCheck);
         var readNow = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var isAllRead = await ReadFilesAsync(root, listing.Files, memory, known, readNow, isManual, onlySecondLook).ConfigureAwait(false);
         logger?.LogDebug("The check of the sync folder read {Files} files ({Bytes} bytes); everything due was read: {IsAllRead}.", LastRead.Files, LastRead.Bytes, isAllRead);
