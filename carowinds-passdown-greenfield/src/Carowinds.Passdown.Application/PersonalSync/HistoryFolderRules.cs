@@ -8,7 +8,11 @@ namespace Carowinds.Passdown.Application.PersonalSync;
 /// <param name="Versions">The versions of other computers it keeps.</param>
 /// <param name="Exchanged">The records the sync calls sent or received, own and kept, by file name without its ending.</param>
 public sealed record HistoryFolderKnown(
-    Guid DeviceId, IReadOnlyList<FinalizedVersionIdentity> Records, IReadOnlyList<FinalizedVersionSummary> Versions, IReadOnlyDictionary<string, HistoryExchange> Exchanged);
+    Guid DeviceId, IReadOnlyList<FinalizedVersionIdentity> Records, IReadOnlyList<FinalizedVersionSummary> Versions, IReadOnlyDictionary<string, HistoryExchange> Exchanged)
+{
+    /// <summary>Records of this computer that came back from the folder.</summary>
+    public int RecoveredCount { get; init; }
+}
 
 /// <param name="Computer">Whose record it is; null for this one's.</param>
 /// <param name="WithPdf">Its PDF was sent or received too.</param>
@@ -133,6 +137,7 @@ public static class HistoryFolderRules
             CloudOnlyCount = isChecked[false].Count(file => Reason(memory, file) == HistoryFileUnchecked.CloudOnly),
             TooLargeCount = isChecked[false].Count(file => Reason(memory, file) == HistoryFileUnchecked.TooLarge),
             NewerVersionCount = records.Count(record => record.IsNewerVersion),
+            RecoveredCount = known.RecoveredCount,
             DatesNotHereCount = records.Where(record => record.IsNotHere).Select(record => record.Date).Distinct().Count(),
             MissingRecordCount = findings.Count(finding => finding is { Problem: HistoryFolderProblem.RecordMissing, Status: HistoryFolderFindingStatus.Confirmed }),
             KnownRecordCount = memory.Files.Count(file => file.Value.WasHere && IsRecord(file.Key)),

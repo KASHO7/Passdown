@@ -39,11 +39,37 @@ public static class SyncVersions
             : state is { LastRemoteDeviceId: { } deviceId, LastRemoteRevision: { } revision and not UnknownRevision } && IncludesVersion(envelope, deviceId, revision);
     }
 
-    /// <summary>Whether this computer wrote the file or has already taken it in.</summary>
-    public static bool IsTakenIn(SyncEnvelope envelope, Guid localDeviceId, SyncEntityState? state)
+    /// <summary>
+    /// Whether the file is from this computer, but not from what its database knows: the database was lost, or replaced by an older copy. It is
+    /// then an unknown version like another computer's. A count of edits proves nothing here, they may all have been made since.
+    /// </summary>
+    /// <param name="localContentHash">The content held here now; null when there is none.</param>
+    public static bool IsUnknownOwnVersion(SyncEnvelope envelope, Guid localDeviceId, SyncEntityState? state, string? localContentHash)
     {
         ArgumentNullException.ThrowIfNull(envelope);
-        return envelope.DeviceId == localDeviceId
+        if (envelope.DeviceId != localDeviceId)
+        {
+            return false;
+        }
+
+        return state switch
+        {
+            { SyncedRevision: > 0 } => envelope.Revision > state.SyncedRevision,
+            { LastRemoteDeviceId: { } from, LastRemoteRevision: { } revision } when from == localDeviceId => envelope.Revision > revision,
+
+            // Another computer's version is held. A file made from it is later; one that wasn't is this computer's earlier one, back in the
+            // folder. RC.17 could send a version made from it without recording that; then nothing was edited since, and the number is one already counted.
+            { LastRemoteDeviceId: { } from, LastRemoteRevision: { } revision } => IncludesVersion(envelope, from, revision)
+                && (envelope.Revision > state.LocalRevision || !string.Equals(state.SyncedContentHash, localContentHash, StringComparison.Ordinal)),
+            _ => true,
+        };
+    }
+
+    /// <summary>Whether this computer knows the file: it sent it, or has already taken it in.</summary>
+    public static bool IsTakenIn(SyncEnvelope envelope, Guid localDeviceId, SyncEntityState? state, string? localContentHash)
+    {
+        ArgumentNullException.ThrowIfNull(envelope);
+        return (envelope.DeviceId == localDeviceId && !IsUnknownOwnVersion(envelope, localDeviceId, state, localContentHash))
             || (state is { LastRemoteDeviceId: { } deviceId, LastRemoteRevision: { } revision } && deviceId == envelope.DeviceId && envelope.Revision <= revision);
     }
 

@@ -15,10 +15,16 @@ public class FinalizedPassdownSyncReconciliationTests
     public void Decide_SelfAuthoredEnvelope_IsIgnored()
     {
         var decision = FinalizedPassdownSyncReconciliation.Decide(
-            LocalDeviceId, LocalDeviceId, remoteContentHash: "hash-a", localContentHashForSameId: null, localRecordExistsForSameDate: true);
+            LocalDeviceId, LocalDeviceId, remoteContentHash: "hash-a", localContentHashForSameId: "hash-b", localRecordExistsForSameDate: true);
 
         Assert.Equal(FinalizedPassdownSyncDecision.Ignored, decision);
     }
+
+    [Theory]
+    [InlineData(false, FinalizedPassdownSyncDecision.RemoteOnlyImport)]
+    [InlineData(true, FinalizedPassdownSyncDecision.DualFinalizationConflict)]
+    public void Decide_SelfAuthoredWithoutItsRecordHere_IsTakenLikeAnyOther(bool isDateTaken, FinalizedPassdownSyncDecision expected) =>
+        Assert.Equal(expected, FinalizedPassdownSyncReconciliation.Decide(LocalDeviceId, LocalDeviceId, "hash-a", null, isDateTaken));
 
     [Fact]
     public void Decide_NoLocalRecordAtAllForThisIdOrDate_IsRemoteOnlyImport()

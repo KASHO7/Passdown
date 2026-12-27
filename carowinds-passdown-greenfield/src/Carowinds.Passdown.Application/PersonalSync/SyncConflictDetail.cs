@@ -16,7 +16,11 @@ public sealed record SyncConflictSummary(
     int RemoteRevision,
     DateTimeOffset RemoteModifiedUtc,
     DateTimeOffset DetectedAtUtc,
-    bool HasNewerRemoteActivity);
+    bool HasNewerRemoteActivity)
+{
+    /// <summary>The other version was sent by this computer itself, before its data was lost or replaced by an older copy.</summary>
+    public bool IsFromThisComputer { get; init; }
+}
 
 /// <summary>One labeled field for a conflict's local-vs-remote comparison (Phase 16D §5/§6) — a summarized comparison, not a raw JSON dump.</summary>
 public sealed record ConflictFieldComparison(string Label, string LocalValue, string RemoteValue)

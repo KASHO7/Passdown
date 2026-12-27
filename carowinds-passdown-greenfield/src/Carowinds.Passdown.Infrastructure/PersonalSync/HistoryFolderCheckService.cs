@@ -98,6 +98,8 @@ public sealed class HistoryFolderCheckService(
                     State = failure ?? last?.State ?? HistoryFolderCheckState.NotCheckedYet,
                     MemoryProblem = _memoryProblem,
                     IsRunning = _isRunning,
+                    IsRecoveryPending = configuration.RecoverUntilUtc is not null,
+                    DatesHeld = configuration.RecoverDates ?? [],
                     IsCheckedElsewhere = _isCheckedElsewhere,
                     SetUpAnewAtUtc = isThisFolder && _memory!.SetUpAnewAtUtc is { } day && clock.UtcNow - day < SetUpAnewIsShownFor ? day : null,
                 };
@@ -440,7 +442,10 @@ public sealed class HistoryFolderCheckService(
             }
         }
 
-        return new HistoryFolderKnown(thisComputer, own.Select(record => record.Identity).OfType<FinalizedVersionIdentity>().ToList(), kept, exchanged);
+        return new HistoryFolderKnown(thisComputer, own.Select(record => record.Identity).OfType<FinalizedVersionIdentity>().ToList(), kept, exchanged)
+        {
+            RecoveredCount = own.Count(record => synced.GetValueOrDefault(SyncEntityIdentity.ForFinalizedPassdown(record.Id))?.LastRemoteDeviceId == thisComputer),
+        };
     }
 
     /// <summary>

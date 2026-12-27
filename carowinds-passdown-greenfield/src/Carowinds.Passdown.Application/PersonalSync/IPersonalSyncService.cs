@@ -63,6 +63,9 @@ public sealed record PersonalSyncResult(
     /// <summary>SQLite's error code if the database refused a finalized version of another computer (counted in <see cref="IoFailureCount"/>); for the log.</summary>
     public int? DatabaseErrorCode { get; init; }
 
+    /// <summary>Finalized records this computer had sent itself and no longer had; included in <see cref="HistoryImportedCount"/>.</summary>
+    public int HistoryRecoveredCount { get; init; }
+
     public int HeldBackCount => HeldBackFiles.Count;
 
     public string HeldBackText =>

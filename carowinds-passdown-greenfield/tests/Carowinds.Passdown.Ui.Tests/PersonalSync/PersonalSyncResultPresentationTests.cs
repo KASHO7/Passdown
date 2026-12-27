@@ -16,6 +16,25 @@ public class PersonalSyncResultPresentationTests
     }
 
     [Fact]
+    public void Format_RecordsTakenBack_AreNamed() => Assert.Contains(
+        "2 finalized records of this computer taken back from the sync folder.",
+        PersonalSyncResultPresentation.Format(new PersonalSyncResult(PersonalSyncOutcome.Completed, 0, 0, 0, 0, 0, 0, null, HistoryImportedCount: 2) { HistoryRecoveredCount = 2 }));
+
+    /// <summary>After a lost database the other version isn't another device's.</summary>
+    [Theory]
+    [InlineData(true, "Changed on this computer on", "this computer sent earlier and no longer knows")]
+    [InlineData(false, "Changed on another device on", "changed on another device at the same time")]
+    public void AConflict_SaysWhoseVersionWaits(bool isOwn, string activity, string explanation)
+    {
+        var (id, at) = (Guid.NewGuid(), new DateTimeOffset(2026, 9, 9, 12, 0, 0, TimeSpan.Zero));
+        var shown = ConflictDetailPresentation.ForNote(
+            new SyncConflictSummary(SyncEntityType.OperationalNote, "note", "Synthetic", false, false, id, 1, at, at, false) { IsFromThisComputer = isOwn },
+            new NoteConflictDetail(Guid.NewGuid(), null, null, false, false, id, at, false));
+        Assert.StartsWith(activity, shown.RemoteActivityLabel, StringComparison.Ordinal);
+        Assert.Contains(explanation, shown.Explanation, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Format_OneHistoryItemSynced_UsesSingularWording()
     {
         var result = new PersonalSyncResult(PersonalSyncOutcome.Completed, 0, 0, 0, 0, 0, 0, null,

@@ -129,7 +129,7 @@ public sealed class PersonalSyncConflictResolutionService(
             record.RemoteRevision,
             record.RemoteModifiedUtc,
             record.DetectedAtUtc,
-            record.NewerRemoteDeviceId is not null);
+            record.NewerRemoteDeviceId is not null) { IsFromThisComputer = record.RemoteDeviceId == deviceIdProvider.GetOrCreateDeviceId() };
     }
 
     public async Task<DraftConflictDetail?> GetDraftConflictDetailAsync(DateOnly operatingDate, CancellationToken cancellationToken = default)
@@ -728,7 +728,7 @@ public sealed class PersonalSyncConflictResolutionService(
         await conflictRepository.DeleteAsync(envelope.EntityType, envelope.EntityId, unitOfWork, cancellationToken).ConfigureAwait(false);
 
         var (outcome, published) = await SyncRecordPublisher.PublishAsync(
-            path, envelope, decided, (conflict.RemoteDeviceId, conflict.RemoteRevision), cancellationToken).ConfigureAwait(false);
+            path, envelope, contentHash, decided, (conflict.RemoteDeviceId, conflict.RemoteRevision), cancellationToken).ConfigureAwait(false);
         if (outcome != SyncPublishOutcome.Published)
         {
             return outcome == SyncPublishOutcome.HeldBack ? ConflictResolutionResult.FileNotReplaceable() : ConflictResolutionResult.ExportUnavailable();

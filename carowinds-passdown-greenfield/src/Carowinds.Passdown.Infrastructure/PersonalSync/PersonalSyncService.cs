@@ -43,7 +43,8 @@ public sealed class PersonalSyncService(
     ISyncLocalChangeNotifier? changeNotifier = null,
     IOfficialPriceHistorySync? officialPriceHistorySync = null,
     SyncTransferGate? transferGate = null,
-    IFinalizedPassdownVersionRepository? finalizedVersionRepository = null) : IPersonalSyncService
+    IFinalizedPassdownVersionRepository? finalizedVersionRepository = null,
+    HistoryFolderCheckStore? folderCheckStore = null) : IPersonalSyncService
 {
     /// <summary>A version and the conflict that goes with it are stored together or not at all.</summary>
     private readonly IUnitOfWorkFactory? _versionUnitOfWork = finalizedVersionRepository is null || unitOfWorkFactory is not null
@@ -137,7 +138,8 @@ public sealed class PersonalSyncService(
             using (await _gateToFolder.EnterAsync(root, cancellationToken).ConfigureAwait(false))
             {
                 SyncTempFileCleaner.CleanStaleTempFiles(root);
-                await ReconcileSyncSpaceAsync(snapshot.SyncSpaceId, root, cancellationToken).ConfigureAwait(false);
+                await HistoryRecovery.NoteLossAsync(configurationStore, stateRepository, now, cancellationToken).ConfigureAwait(false); // before anything is taken back or cleared
+                counters.IsBackFromAnotherFolder = await ReconcileSyncSpaceAsync(snapshot.SyncSpaceId, root, deviceId, cancellationToken).ConfigureAwait(false);
                 await RepairConflictStatesAsync(now, cancellationToken).ConfigureAwait(false);
             }
 
@@ -159,6 +161,7 @@ public sealed class PersonalSyncService(
             using (await _gateToFolder.EnterAsync(root, cancellationToken).ConfigureAwait(false))
             {
                 // A change during the last record: this result would describe the wrong folder.
+                await NoteRecoveredAsync(root, snapshot.SyncSpaceId, counters, cancellationToken).ConfigureAwait(false);
             }
 
             LastPassHistoryPdfBytesRead = counters.HistoryPdfBytesRead;
@@ -191,20 +194,21 @@ public sealed class PersonalSyncService(
     /// equivalent content from another device that used it first. A missing, damaged or unexpected identity in the
     /// folder this computer already knows never gets here: <see cref="PersonalSyncSettingsService"/> pauses the sync before.
     /// </summary>
-    private async Task ReconcileSyncSpaceAsync(Guid? currentSyncSpaceId, string root, CancellationToken cancellationToken)
+    private async Task<bool> ReconcileSyncSpaceAsync(Guid? currentSyncSpaceId, string root, Guid deviceId, CancellationToken cancellationToken)
     {
         if (currentSyncSpaceId is not { } spaceId || spaceId == Guid.Empty)
         {
-            return; // No identity, nothing safe to compare.
+            return false; // No identity, nothing safe to compare.
         }
 
         var configuration = await configurationStore.LoadAsync(cancellationToken).ConfigureAwait(false);
 
         if (configuration.LastKnownSyncSpaceId == spaceId && configuration.LastKnownSyncRootPath == root)
         {
-            return; // Same sync universe as last time — nothing to reconcile.
+            return false; // Same sync universe as last time — nothing to reconcile.
         }
 
+        var hadStates = false;
         if (configuration.LastKnownSyncSpaceId is { } last && last != spaceId)
         {
             // A real mismatch, not just "never synced before" — rebase local sync metadata so nothing
@@ -221,11 +225,19 @@ public sealed class PersonalSyncService(
             // This computer's own count goes on for everything it still has: back in a folder it has used before, a number starting from the
             // beginning would be one the other computers have already seen, and they would ignore the edit as old.
             var held = await ListHeldStatesAsync(cancellationToken).ConfigureAwait(false);
+            hadStates = held.Count > 0 || await HasStatesAsync(cancellationToken).ConfigureAwait(false);
             await stateRepository.ClearAllAsync(unitOfWork, cancellationToken).ConfigureAwait(false);
             foreach (var state in held)
             {
+                // The numbers sent so far are noted too: in a folder used before, this computer's own file with one of them is known.
+                var sent = state.SyncedRevision > 0 ? state.SyncedRevision : state.LastRemoteDeviceId is null ? (int?)null : state.LocalRevision;
                 await stateRepository.UpsertAsync(
-                    SyncEntityState.CreateNew(state.EntityType, state.EntityId, state.UpdatedAtUtc) with { LocalRevision = Math.Max(state.LocalRevision, state.SyncedRevision) + 1 },
+                    SyncEntityState.CreateNew(state.EntityType, state.EntityId, state.UpdatedAtUtc) with
+                    {
+                        LocalRevision = Math.Max(state.LocalRevision, state.SyncedRevision) + 1,
+                        LastRemoteDeviceId = sent is null ? null : deviceId,
+                        LastRemoteRevision = sent,
+                    },
                     unitOfWork, cancellationToken).ConfigureAwait(false);
             }
 
@@ -236,7 +248,64 @@ public sealed class PersonalSyncService(
         }
 
         // Only these fields, whatever the user has chosen since: they say which folder the records above were numbered for.
-        await configurationStore.UpdateAsync(current => current with { LastKnownSyncSpaceId = spaceId, LastKnownSyncRootPath = root }, cancellationToken).ConfigureAwait(false);
+        // What was noted for the other folder is cleared; an interruption from here on must not look like a lost database (HistoryRecovery).
+        await configurationStore.UpdateAsync(
+            current => current with
+            {
+                LastKnownSyncSpaceId = spaceId,
+                LastKnownSyncRootPath = root,
+                NewestHistoryStateUtc = current.LastKnownSyncSpaceId is { } before && before != spaceId ? DateTimeOffset.MinValue : current.NewestHistoryStateUtc,
+            },
+            cancellationToken).ConfigureAwait(false);
+        return hadStates;
+    }
+
+    /// <summary>
+    /// The files this pass saw are taken back, except those listed here by their date. Without a history folder nothing was seen: while records are
+    /// known to have been sent, it may not have arrived yet, and the dates go on waiting.
+    /// </summary>
+    private async Task NoteRecoveredAsync(string root, Guid? syncSpaceId, Counters counters, CancellationToken cancellationToken)
+    {
+        var configuration = await configurationStore.LoadAsync(cancellationToken).ConfigureAwait(false);
+        if (configuration is { RecoverUntilUtc: not null } && counters.HistoryFileNames is null && configuration.NewestHistoryStateUtc > DateTimeOffset.MinValue)
+        {
+            return;
+        }
+
+        var notHere = new HashSet<DateOnly>();
+        if (configuration is { RecoverUntilUtc: not null } or { RecoverDates: not null })
+        {
+            var known = folderCheckStore?.Load(out _) is { } memory && memory.FolderPath == root && memory.SyncSpaceId == syncSpaceId
+                ? memory.Files.Where(file => file.Value.WasHere).Select(file => file.Key) : [];
+            foreach (var name in (counters.HistoryFileNames ?? []).Concat(known))
+            {
+                if (SyncPathService.TryParseHistoryFileName(Path.GetFileNameWithoutExtension(name), out var date, out _))
+                {
+                    notHere.Add(date);
+                }
+            }
+
+            notHere.ExceptWith((await finalizedPassdownRepository.ListForSyncAsync(cancellationToken).ConfigureAwait(false)).Select(record => record.PassdownDate));
+        }
+
+        var newest = await HistoryRecovery.NewestStateAsync(stateRepository, cancellationToken).ConfigureAwait(false);
+        if (configuration is { RecoverUntilUtc: not null } or { RecoverDates: not null } || configuration.NewestHistoryStateUtc != newest)
+        {
+            await configurationStore.UpdateAsync(current => HistoryRecovery.AfterSync(current, notHere, newest), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<bool> HasStatesAsync(CancellationToken cancellationToken)
+    {
+        foreach (var entityType in Enum.GetValues<SyncEntityType>())
+        {
+            if ((await stateRepository.ListByTypeAsync(entityType, cancellationToken).ConfigureAwait(false)).Count > 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>The drafts, notes and Early Ride Time records that exist here. A deleted one isn't among them: its deletion is not announced to another folder.</summary>
@@ -446,7 +515,7 @@ public sealed class PersonalSyncService(
 
         var localHash = localDraft is null ? null : SyncContentHash.ComputeDraftHash(AssociateDraftPayloadSerializer.Deserialize(localDraft.PayloadJson));
 
-        var decision = SyncReconciliation.Decide(deviceId, envelope, localDraft is not null, localHash, state, remoteHash);
+        var decision = counters.OwnWhereDeleted(envelope, deviceId, SyncReconciliation.Decide(deviceId, envelope, localDraft is not null, localHash, state, remoteHash));
 
         switch (decision)
         {
@@ -673,7 +742,7 @@ public sealed class PersonalSyncService(
 
         var localHash = localNote is null ? null : SyncContentHash.ComputeNoteHash(OperationalNoteSyncPayload.FromDomain(localNote));
 
-        var decision = SyncReconciliation.Decide(deviceId, envelope, localNote is not null, localHash, state, remoteHash);
+        var decision = counters.OwnWhereDeleted(envelope, deviceId, SyncReconciliation.Decide(deviceId, envelope, localNote is not null, localHash, state, remoteHash));
 
         switch (decision)
         {
@@ -891,7 +960,7 @@ public sealed class PersonalSyncService(
         var localSemanticHash = localConfiguration is null ? null : SyncContentHash.ComputeMonthlyErtSemanticHash(MonthlyErtSyncPayload.FromDomain(localConfiguration));
         var remoteSemanticHash = remotePayload is null ? null : SyncContentHash.ComputeMonthlyErtSemanticHash(remotePayload);
 
-        var decision = SyncReconciliation.Decide(deviceId, envelope, localConfiguration is not null, localHash, state, remoteHash, localSemanticHash, remoteSemanticHash);
+        var decision = counters.OwnWhereDeleted(envelope, deviceId, SyncReconciliation.Decide(deviceId, envelope, localConfiguration is not null, localHash, state, remoteHash, localSemanticHash, remoteSemanticHash));
 
         switch (decision)
         {
@@ -1113,7 +1182,7 @@ public sealed class PersonalSyncService(
         var localSemanticHash = localOverride is null ? null : SyncContentHash.ComputeErtDateOverrideSemanticHash(ErtDateOverrideSyncPayload.FromDomain(localOverride));
         var remoteSemanticHash = remotePayload is null ? null : SyncContentHash.ComputeErtDateOverrideSemanticHash(remotePayload);
 
-        var decision = SyncReconciliation.Decide(deviceId, envelope, localOverride is not null, localHash, state, remoteHash, localSemanticHash, remoteSemanticHash);
+        var decision = counters.OwnWhereDeleted(envelope, deviceId, SyncReconciliation.Decide(deviceId, envelope, localOverride is not null, localHash, state, remoteHash, localSemanticHash, remoteSemanticHash));
 
         switch (decision)
         {
@@ -1256,6 +1325,8 @@ public sealed class PersonalSyncService(
             return;
         }
 
+        counters.HistoryFileNames = Directory.GetFiles(directory);
+
         // Phase 18B PERF-001: one blob-free metadata query per pass (never pdf_bytes), used only to
         // decide whether an already-held record's remote PDF must be re-read.
         var localMetadataById = (await finalizedPassdownRepository.ListForSyncAsync(cancellationToken).ConfigureAwait(false))
@@ -1318,9 +1389,10 @@ public sealed class PersonalSyncService(
             return;
         }
 
-        if (envelope.DeviceId == deviceId)
+        if (envelope.DeviceId == deviceId && localMetadataById.ContainsKey(fileId))
         {
-            // Our own previously exported pair, read back during this pass's scan — never a remote change.
+            // Our own previously exported pair, read back during this pass's scan — never a remote change. Without its record here it is taken back
+            // like another computer's: the database was lost, or replaced by an older copy. History knows no deletion, so nothing deleted returns.
             counters.HistoryUnchanged++;
             counters.Unchanged++;
             return;
@@ -1465,6 +1537,7 @@ public sealed class PersonalSyncService(
                     },
                     cancellationToken: cancellationToken).ConfigureAwait(false);
                 counters.HistoryImported++;
+                counters.HistoryRecovered += envelope.DeviceId == deviceId ? 1 : 0;
                 counters.Imported++;
                 break;
             }
@@ -1880,7 +1953,7 @@ public sealed class PersonalSyncService(
     private async Task PublishAsync(
         string path, SyncEnvelope envelope, string contentHash, SyncEntityState? state, DateTimeOffset now, Counters counters, CancellationToken cancellationToken)
     {
-        var (outcome, published) = await SyncRecordPublisher.PublishAsync(path, envelope, state, reviewed: null, cancellationToken).ConfigureAwait(false);
+        var (outcome, published) = await SyncRecordPublisher.PublishAsync(path, envelope, contentHash, state, reviewed: null, cancellationToken).ConfigureAwait(false);
         if (outcome == SyncPublishOutcome.HeldBack)
         {
             counters.HeldBackFiles.Add($"{Path.GetFileName(Path.GetDirectoryName(path))}/{Path.GetFileName(path)}"); // Still pending; the next pass takes the file in first.
@@ -2066,6 +2139,13 @@ public sealed class PersonalSyncService(
 
     private sealed class Counters
     {
+        /// <summary>The database is the one used before, and only the folder is another: what this computer sent there and no longer has, it deleted.</summary>
+        public bool IsBackFromAnotherFolder;
+
+        /// <summary>A record deleted here while another folder was in use doesn't come back unasked from this computer's own old file.</summary>
+        public SyncImportDecision OwnWhereDeleted(SyncEnvelope envelope, Guid deviceId, SyncImportDecision decision) =>
+            IsBackFromAnotherFolder && envelope.DeviceId == deviceId && decision == SyncImportDecision.RemoteOnlyImport ? SyncImportDecision.LocalDeletionConflict : decision;
+
         public int Imported;
         public int Exported;
         public int Unchanged;
@@ -2077,6 +2157,10 @@ public sealed class PersonalSyncService(
         /// <summary>Phase 43S2: records not published because the file in the folder can't be read, or arrived a moment ago.</summary>
         public List<string> HeldBackFiles { get; } = [];
         public int HistoryImported;
+        public int HistoryRecovered;
+
+        /// <summary>What the pass saw in the history folder; null if there was none.</summary>
+        public string[]? HistoryFileNames;
         public int HistoryExported;
         public int HistoryUnchanged;
         public int HistoryConflicts;
@@ -2095,6 +2179,6 @@ public sealed class PersonalSyncService(
             PersonalSyncOutcome.Completed, Imported, Exported, Unchanged, Conflicts, Malformed, IoFailures, null,
             HistoryImported, HistoryExported, HistoryUnchanged, HistoryConflicts, HistoryIncomplete,
             PriceHistory?.ObservationsMerged ?? 0, (PriceHistory?.ObservationsRejected ?? 0) + (PriceHistory?.IntegrityConflicts ?? 0),
-            IncludesOfficialPriceHistory: PriceHistory is not null) { HeldBackFiles = HeldBackFiles, DatabaseErrorCode = DatabaseErrorCode };
+            IncludesOfficialPriceHistory: PriceHistory is not null) { HeldBackFiles = HeldBackFiles, DatabaseErrorCode = DatabaseErrorCode, HistoryRecoveredCount = HistoryRecovered };
     }
 }

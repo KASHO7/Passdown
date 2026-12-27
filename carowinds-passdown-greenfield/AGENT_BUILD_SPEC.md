@@ -1138,6 +1138,14 @@ Sending finalized records again (Stage 3B, owner approval of 2026-12-27; not in 
 - The result names for every record whether it was sent, refused or not finished. Kept copies stay also when a repair fails.
 - The local folder for kept files holds at most 50 MB. The app never removes anything from it; without room the repair is refused. Settings explains the limit and opens the folder. The kept files must be part of the later backup of the operational data.
 
+After this computer's database was lost or replaced by an older copy (Stage 4, owner approval of 2026-12-27; not in RC.17 or earlier):
+
+- What this computer had sent and its database doesn't know is treated like another computer's version. The ordinary sync takes finalized records with their verified original PDFs, drafts, notes and Early Ride Times back by itself. Taking back sends nothing.
+- A recovered finalized record never replaces one in History; it is kept beside it. Without its right PDF its text is kept, and the record follows when the PDF is there.
+- A draft, note or Early Ride Time that differs is the usual conflict. Neither the local nor the shared version is replaced without a decision. Deleted records stay deleted, also when they were deleted while another sync folder was in use.
+- While finalized records may still come back, their dates are not finalized automatically, for however long that takes. Their drafts stay available. Later dates are finalized as always, and with Personal Sync off nothing waits.
+- Settings says what was taken back, for which dates a record could not be, and that records which never reached the folder can't come back. Files are called missing only if they were seen in the folder.
+
 ### 16.5 Local database protection
 
 The live SQLite database and its associated WAL or SHM files must never reside in a cloud-sync folder.

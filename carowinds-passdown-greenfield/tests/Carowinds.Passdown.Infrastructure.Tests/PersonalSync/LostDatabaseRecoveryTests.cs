@@ -1,0 +1,232 @@
+using Carowinds.Passdown.Application.PersonalSync;
+using Carowinds.Passdown.Infrastructure.PersonalSync;
+using Microsoft.Data.Sqlite;
+using Computer = Carowinds.Passdown.Infrastructure.Tests.PersonalSync.Phase43S1LostEditTests.Computer;
+
+namespace Carowinds.Passdown.Infrastructure.Tests.PersonalSync;
+
+/// <summary>
+/// Drafts, notes and Early Ride Times after this computer lost its database, or got an older copy of it back, and kept its number and settings.
+/// What it once sent is then an unknown version: taken back, or a question, never replaced unasked.
+/// </summary>
+public sealed class LostDatabaseRecoveryTests : IDisposable
+{
+    private static readonly Guid A = Guid.Parse("aaaaaaaa-4354-0000-0000-00000000000a");
+    private static readonly Guid B = Guid.Parse("bbbbbbbb-4354-0000-0000-00000000000b");
+    private readonly string _root = Directory.CreateTempSubdirectory("carowinds-lost-database-").FullName;
+
+    public static TheoryData<int> Types => [(int)SyncEntityType.AssociateDraft, (int)SyncEntityType.OperationalNote, (int)SyncEntityType.MonthlyErt, (int)SyncEntityType.ErtDateOverride];
+
+    public void Dispose()
+    {
+        SqliteConnection.ClearAllPools();
+        Directory.Delete(_root, recursive: true);
+    }
+
+    [Theory]
+    [MemberData(nameof(Types))]
+    public async Task WhatWasSent_ComesBack_AndIsNotSentAgain(int type)
+    {
+        var (before, kind) = await SentAsync(type, 100);
+        var file = File.ReadAllText(before.FileOf(kind));
+
+        var after = Open("a-new", restarted: before);
+        var first = await after.Sync.RunAsync();
+        Assert.Equal((1, 0, 0), (first.ImportedCount, first.ExportedCount, first.ConflictCount));
+        Assert.Equal(100, await after.ReadAsync(kind));
+
+        var second = await after.Sync.RunAsync();
+        Assert.Equal((0, 0, 0), (second.ImportedCount, second.ExportedCount, second.ConflictCount));
+        Assert.Equal(file, File.ReadAllText(after.FileOf(kind)));
+    }
+
+    [Theory]
+    [MemberData(nameof(Types))]
+    public async Task FilledInAgainBeforeTheSync_IsAQuestion_AndTheFileStays(int type)
+    {
+        var (before, kind) = await SentAsync(type, 100);
+        var file = File.ReadAllText(before.FileOf(kind));
+        var after = Open("a-new", restarted: before);
+        foreach (var value in new[] { 3, 5, 7 })
+        {
+            await after.SaveAsync(kind, value); // more edits than the file has numbers: the count alone proves nothing
+        }
+
+        Assert.Equal((0, 1), Counts(await after.Sync.RunAsync()));
+        Assert.Equal((0, 1), Counts(await after.Sync.RunAsync())); // it goes on waiting
+        Assert.Equal(7, await after.ReadAsync(kind));
+        Assert.Equal(file, File.ReadAllText(after.FileOf(kind)));
+        Assert.Contains("100", Assert.Single(await after.Conflicts.ListAsync()).RemotePayloadJson, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheAnswer_GoesOutOnce_AndAnotherComputerTakesItOverUnasked(bool keepsNew)
+    {
+        var (before, kind) = await SentAsync((int)SyncEntityType.AssociateDraft, 100);
+        var other = Open("b", B);
+        await other.Sync.RunAsync();
+        var after = Open("a-new", restarted: before);
+        await after.SaveAsync(kind, 7);
+        await after.Sync.RunAsync();
+        var id = Assert.Single(await after.Conflicts.ListAsync()).EntityId;
+
+        await (keepsNew ? after.Resolution.ResolveKeepLocalAsync(kind, id) : after.Resolution.ResolveUseRemoteAsync(kind, id));
+
+        Assert.Equal((0, 0), Counts(await after.Sync.RunAsync()));
+        Assert.Equal((0, 0), Counts(await other.Sync.RunAsync()));
+        var expected = keepsNew ? 7 : 100;
+        Assert.Equal((expected, expected), (await after.ReadAsync(kind), await other.ReadAsync(kind)));
+
+        await after.SaveAsync(kind, 8); // and ordinary work goes on
+        Assert.Equal((1, 0), Counts(await after.Sync.RunAsync()));
+        Assert.Equal((0, 0), Counts(await other.Sync.RunAsync()));
+        Assert.Equal(8, await other.ReadAsync(kind));
+    }
+
+    [Theory]
+    [MemberData(nameof(Types))]
+    public async Task AnOlderCopy_GetsTheLaterVersion(int type)
+    {
+        var (before, kind) = await SentAsync(type, 100);
+        var copy = CopyOf("a");
+        await before.SaveAsync(kind, 200);
+        await before.Sync.RunAsync();
+
+        var after = Open(copy, restarted: before);
+        Assert.Equal((0, 0), Counts(await after.Sync.RunAsync()));
+        Assert.Equal(200, await after.ReadAsync(kind));
+        Assert.Equal((0, 0), Counts(await after.Sync.RunAsync()));
+    }
+
+    [Theory]
+    [MemberData(nameof(Types))]
+    public async Task AnOlderCopy_ThatWasEdited_IsAQuestion(int type)
+    {
+        var (before, kind) = await SentAsync(type, 100);
+        var copy = CopyOf("a");
+        await before.SaveAsync(kind, 200);
+        await before.Sync.RunAsync();
+        var file = File.ReadAllText(before.FileOf(kind));
+
+        var after = Open(copy, restarted: before);
+        foreach (var value in new[] { 3, 5, 7 })
+        {
+            await after.SaveAsync(kind, value);
+        }
+
+        Assert.Equal((0, 1), Counts(await after.Sync.RunAsync()));
+        Assert.Equal((7, file), (await after.ReadAsync(kind), File.ReadAllText(after.FileOf(kind))));
+    }
+
+    /// <summary>The older copy holds the other computer's version, which this one had already changed and sent.</summary>
+    [Theory]
+    [MemberData(nameof(Types))]
+    public async Task AnOlderCopy_WithAVersionThatWasReceived_IsNotTakenForTheLatest(int type)
+    {
+        var (other, kind) = await SentAsync(type, 100, B);
+        var before = Open("a2");
+        await before.Sync.RunAsync();
+        var copy = CopyOf("a2");
+        await before.SaveAsync(kind, 200);
+        await before.Sync.RunAsync();
+        var file = File.ReadAllText(before.FileOf(kind));
+
+        var edited = Open(copy, restarted: before);
+        foreach (var value in new[] { 3, 5, 7 })
+        {
+            await edited.SaveAsync(kind, value);
+        }
+
+        Assert.Equal((0, 1), Counts(await edited.Sync.RunAsync()));
+        Assert.Equal(file, File.ReadAllText(other.FileOf(kind)));
+    }
+
+    [Fact]
+    public async Task ADeletedRecord_StaysDeleted()
+    {
+        var (before, kind) = await SentAsync((int)SyncEntityType.OperationalNote, 100);
+        var copy = CopyOf("a");
+        await DeleteNoteAsync(before);
+        await before.Sync.RunAsync();
+        var file = File.ReadAllText(before.FileOf(kind));
+
+        foreach (var after in new[] { Open("a-new", restarted: before), Open(copy, restarted: before) })
+        {
+            Assert.Equal((0, 0), Counts(await after.Sync.RunAsync()));
+            Assert.Equal((0, 0), Counts(await after.Sync.RunAsync()));
+            Assert.Null(await after.ReadAsync(kind));
+            Assert.Equal(file, File.ReadAllText(after.FileOf(kind)));
+        }
+    }
+
+    /// <summary>No database was lost here: a record deleted while another folder was in use is still in the first one.</summary>
+    [Fact]
+    public async Task DeletedWhileAnotherFolderWasUsed_DoesNotReturnByItself()
+    {
+        var (pc, kind) = await SentAsync((int)SyncEntityType.OperationalNote, 100);
+        var first = pc.Folder;
+        await pc.SaveAsync(SyncEntityType.AssociateDraft, 1);
+        await pc.Sync.RunAsync();
+        pc.Configuration.Current = pc.Configuration.Current with { SyncRootPath = Directory.CreateDirectory(Path.Combine(_root, "second")).FullName };
+        await pc.Sync.RunAsync();
+        await DeleteNoteAsync(pc);
+        await pc.Sync.RunAsync();
+
+        pc.Configuration.Current = pc.Configuration.Current with { SyncRootPath = first };
+        Assert.Equal(1, Counts(await pc.Sync.RunAsync()).Conflicts); // the user is asked
+        Assert.Null(await pc.ReadAsync(kind));
+    }
+
+    /// <summary>Back in the first folder, its own file is one this database sent: an edit made meanwhile replaces it as before.</summary>
+    [Theory]
+    [MemberData(nameof(Types))]
+    public async Task EditedWhileAnotherFolderWasUsed_NeedsNoQuestion(int type)
+    {
+        var (pc, kind) = await SentAsync(type, 100);
+        var first = pc.Folder;
+        pc.Configuration.Current = pc.Configuration.Current with { SyncRootPath = Directory.CreateDirectory(Path.Combine(_root, "second")).FullName };
+        await pc.Sync.RunAsync();
+        await pc.SaveAsync(kind, 200);
+        await pc.Sync.RunAsync();
+
+        pc.Configuration.Current = pc.Configuration.Current with { SyncRootPath = first };
+        Assert.Equal((1, 0), Counts(await pc.Sync.RunAsync()));
+        Assert.Equal(200, await pc.ReadAsync(kind));
+    }
+
+    private static (int Exported, int Conflicts) Counts(PersonalSyncResult result)
+    {
+        Assert.Equal(PersonalSyncOutcome.Completed, result.Outcome);
+        return (result.ExportedCount, result.ConflictCount);
+    }
+
+    private static async Task DeleteNoteAsync(Computer pc)
+    {
+        var note = Assert.Single(await pc.Notes.ListAsync());
+        await pc.Notes.DeleteAsync(note.Id);
+        await pc.Tracker.MarkLocalChangeAsync(SyncEntityType.OperationalNote, SyncEntityIdentity.ForNote(note.Id), unitOfWork: null);
+    }
+
+    private async Task<(Computer, SyncEntityType)> SentAsync(int type, int value, Guid? device = null)
+    {
+        var pc = Open(device is null ? "a" : "b", device);
+        await pc.SaveAsync((SyncEntityType)type, value);
+        Assert.Equal((1, 0), Counts(await pc.Sync.RunAsync()));
+        return (pc, (SyncEntityType)type);
+    }
+
+    private Computer Open(string name, Guid? device = null, Computer? restarted = null) =>
+        Phase43S1LostEditTests.CreateComputer(Path.Combine(_root, $"{name}.db"), Path.Combine(_root, "shared"), device ?? A, restarted: restarted);
+
+    private string CopyOf(string name)
+    {
+        using var connection = new SqliteConnection($"Data Source={Path.Combine(_root, $"{name}.db")}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"VACUUM INTO '{Path.Combine(_root, $"{name}-copy.db")}';";
+        command.ExecuteNonQuery();
+        return $"{name}-copy";
+    }
+}

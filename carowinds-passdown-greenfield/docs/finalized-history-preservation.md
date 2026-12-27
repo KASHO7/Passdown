@@ -1,6 +1,6 @@
 # Finalized History: keeping other versions and their PDFs
 
-Status: **Stage 1 (storage and upgrade) is on `main` since pull request 30 (2026-12-26, `a1c53af`). Stage 2 (count, list, "Reviewed", section 11) is implemented on the local branch `fix/finalized-history-review`, baseline `a1c53af`; not pushed.** Neither is released or was run on
+Status: **Stages 1 to 3B are on `main` (pull requests 30, 31, 32 and 34; 34 merged on 2026-12-27, `b855b93`). Stage 4 (section 15) is implemented on the local branch `fix/sync-database-recovery`, not pushed.** Nothing of it is released or was run on
 Windows. Approved scope: owner decisions of 2026-12-26 on the finalized History audit and on the Stage 2 proposal. Sections 1 to 9 describe Stage 1.
 
 ## 1. Problem
@@ -58,7 +58,7 @@ A `Kept` version whose date or ID is taken isn't read from the folder again; the
 
 If a date is finalized here at the very moment another computer's record for it is taken in, the import fails for that file and the next pass treats it as the conflict it is.
 
-Files published under this computer's own number are still skipped (Stage 4). Counting, list, review, repair and recovery are Stages 2 to 4.
+Files published under this computer's own number were skipped until Stage 4 (section 15). Counting, list, review, repair and recovery are Stages 2 to 4.
 
 ## 5. Upgrade 18 to 19
 
@@ -111,9 +111,9 @@ remembers nothing also empties the new table, and what happens when it doesn't i
 | 1 | Storage, upgrade, keeping versions | On `main` |
 | 2 | Honest count, list of versions with their PDFs, "Reviewed" (`reviewed_at_utc`), differences only in the creation time apart from real ones | On `main` (pull request 31), section 11 |
 | 3A | Notice and report what is wrong with the finalized files in the folder. Reads only | On `main` (pull request 32), section 13 |
-| 3B | "Send Again", with files that match nothing kept first | Implemented locally on `fix/finalized-history-repair` (owner approval of 2026-12-27), not pushed, section 14 |
-| 4 | Recovery after a lost database, with the recovered version beside an existing one | Same |
-| 5 | Validation on Windows and with a real OneDrive | Same |
+| 3B | "Send Again", with files that match nothing kept first | On `main` (pull request 34), section 14 |
+| 4 | Recovery after a lost database, with the recovered version beside an existing one | Implemented locally on `fix/sync-database-recovery` (owner approval of 2026-12-27), not pushed, section 15 |
+| 5 | Validation on Windows and with a real OneDrive | Open; needs its own approval |
 
 PDFs in the folder that match no version's declared checksum are kept in a local folder before they are replaced (section 14). That needed no schema change.
 
@@ -233,7 +233,7 @@ Corrected on 2026-12-26 after the focused checks of `cdc4342` (owner's authoriza
 | Another version of this computer's record | Valid, under its number, but not its record and not kept here | Yes |
 | Can't be opened, too slow | However long it lasts, it isn't called damaged | No |
 | Only in OneDrive, too large, newer format, not reached yet, changing | | No |
-| In the folder but not on this computer | Under this computer's own number. Nothing is taken back (Stage 4) | No |
+| In the folder but not on this computer | Under this computer's own number. The next sync takes it back (section 15) | No |
 | Recorded as synced, never seen | The database says so, but the file wasn't there at the first check of this folder. Listed by date, not counted | No |
 | Name without date or record | A `.json` or `.pdf` whose name can't be read. Listed by its name at the end; not checked | No |
 
@@ -333,11 +333,11 @@ Listing such a PDF doesn't preserve it. Decided on 2026-12-26: nothing that may 
 
 ### 13.11 Not part of 3A
 
-The check repairs, sends, takes back and sets aside nothing. Stage 4 (recovery after a lost database) and Stage 5 (Windows, OneDrive) are open, and so is the hanging print preview, a requirement for the validation of RC.18. The finalized History work is not complete.
+The check repairs, sends, takes back and sets aside nothing. Recovery is Stage 4 (section 15); Stage 5 (Windows, OneDrive) is open, and so is the hanging print preview, a requirement for the validation of RC.18. The finalized History work is not complete.
 
 ## 14. Stage 3B: "Send Again", with files kept first
 
-Owner approval of 2026-12-27. Baseline `02b495e`, branch `fix/finalized-history-repair`, local. Not run on Windows or with OneDrive.
+Owner approval of 2026-12-27. Baseline `02b495e`, on `main` since pull request 34. Not run on Windows or with OneDrive.
 
 **Why together with the preservation.** Since 13.8 an ordinary sync no longer replaces a PDF that doesn't match. A repair is the only thing in the app that does, so keeping the old file is its first step.
 
@@ -378,7 +378,7 @@ Limit 50 MB, counted from the files, so there is no index to lose. The app never
 
 - Files are kept when they are repaired, not when they are found. Until then a PDF that doesn't match exists only in the sync folder.
 - Between the last look and the replacement a moment remains in which OneDrive or an older app could write.
-- Records from other computers can only be sent by these. A lost database is Stage 4.
+- Records from other computers can only be sent by these. A lost database is section 15.
 - The database backups don't contain the kept files. **OPERATIONAL DATA BACKUP WINS must include `kept-history-files`.**
 - A read that the system doesn't return from holds the repair up, as it does a sync.
 - Windows file locks, OneDrive marks and Narrator: Stage 5.
@@ -388,3 +388,56 @@ Limit 50 MB, counted from the files, so there is no index to lose. The app never
 `HistoryFolderCheckTests` (part `Repair`): every row of 14.2, an outdated page, changes and interruptions at every step, no room, a damaged kept copy, a batch with partial success, and a sync afterwards that sends nothing. `HistoryFolderRepairViewTests`: page, confirmation, results and wording. `Phase15ERealWindowLayoutTests`: by keyboard at both window sizes. Pictures: `FR-…` in `tools/visual-fixtures`.
 
 The independent review of the first version (`f6d50cd`) found no way to lose a last copy, and four things that are corrected with tests: another valid version whose record file had gone could be replaced; the check after a repair was left out while another one waited; room was asked for although the PDF was safe with its owner; one test case didn't show what its name said.
+
+## 15. Stage 4: after a lost database
+
+Owner approval of 2026-12-27 (parts A to D, automatic). Baseline `b855b93`, branch `fix/sync-database-recovery`, local. Not run on Windows or with OneDrive.
+
+**Cause.** The computer's number and the sync settings are files beside the database and usually survive it. Everything in the folder under the own number counted as "sent by me, nothing to do". So finalized records never came back; and a draft, note or Early Ride Time filled in again replaced its older file in the folder without a question. Both were reproduced before the correction, also for a database replaced by an older copy.
+
+### 15.1 Finalized records
+
+A file under the own number is skipped only if a record with its number is here. Otherwise it takes the ordinary import with all its checks: identity, text checksum, PDF checksum and size.
+
+| Here | What happens |
+|---|---|
+| Date free | The record is in History again with its number, times and PDF. It counts as already sent and as this computer's: nothing is sent, and "Send Again" works for it |
+| Date taken by another record | Kept as a version with its PDF, called "From this computer, earlier". The record in History stays |
+| PDF missing or not the declared one | The text is kept as a waiting version; the record follows when the right PDF is there |
+| Record number known with another text | Nothing; the check reports it (13) |
+
+This needs no question because it only adds: History has no deletion.
+
+### 15.2 Drafts, notes and Early Ride Times
+
+`SyncVersions.IsUnknownOwnVersion` decides whether the database knows this computer's own file. It does if the number is one it noted as sent or taken back. While it holds another computer's version, a file made from that version is later and unknown, except in the one case RC.17 could leave behind (sent, not noted, nothing edited since). The count of edits is no proof. An unknown own file is treated like another computer's: taken over if nothing is here or the held version is an earlier one, agreed if the same, otherwise the existing question. A deletion in the folder is applied or asked about in the same way. `SyncRecordPublisher` uses the same rule before it replaces a file.
+
+After a change of the folder nothing was lost. The numbers sent so far are carried along, so an edit made meanwhile replaces the own old file in a folder used before, as it did until now. A record deleted while the other folder was in use doesn't come back from that file; the user is asked.
+
+### 15.3 Automatic finalization
+
+At a start, and in the daily scheduled run, past drafts are finalized without waiting for a sync. After a loss that could make a new record for a date whose original is still in the folder. `HistoryRecovery` prevents it without a new table: `sync-config.json` notes when the sync last recorded anything about a finalized record (`NewestHistoryStateUtc`). A database that knows only of earlier times isn't the one that did (`RecoverUntilUtc`).
+
+- Dates that had ended by then aren't finalized automatically. **No time limit ends that**; the approved one-day limit isn't needed, because later dates can't be in the folder and are finalized as always, also without a sync.
+- A complete sync ends it, except for dates with a file seen in the folder, by this sync or by an earlier check (13), whose record still isn't here (`RecoverDates`). Without a `history` folder nothing ends while records are known to have been sent.
+- The drafts of these dates stay open for work and printing. The app has no button to finalize a date. With Personal Sync switched off they are finalized at the next start or daily run.
+- After the sync, dates that turned out to have no original are finalized at the next start or daily run.
+- A change of the folder clears what was noted for the old one, and the noted time with it. It doesn't count as a loss.
+- Settings of RC.17 have no time. There, a database that knows of no finalized record waits for one sync.
+
+### 15.4 What is said
+
+The row of 13.5 says that a loss was noticed, how many dates were taken back, and which dates have files whose record couldn't be. Missing files are named only if they were seen in this folder (13). It always says beside the number that records which never reached the folder can't come back. "Sync Now" names the number taken back. A conflict with an own earlier version says so.
+
+### 15.5 Accepted limits
+
+- Only what had reached the folder comes back. "Reviewed" marks, kept files (14.4) and settings don't; that is OPERATIONAL DATA BACKUP WINS, as is a damaged database that keeps the app from starting.
+- If the number is lost too, the records return as another computer's, as before, and "Send Again" refuses them.
+- A question can appear where a file was replaced silently before: when the app ended between writing a file and noting it, and the record was edited since.
+- The daily scheduled run and the check read the same settings file. If it can't be read for three seconds, sync counts as off for that run, as everywhere.
+- An older copy restored while RC.17 settings are still in place isn't noticed for the finalization; its records are taken back all the same.
+- RC.17 computers read and write as before. An RC.17 app used again on this computer drops the noted time; the next sync notes it anew.
+
+### 15.6 Tests
+
+`LostDatabaseRecoveryTests`: all four record types with a lost database and with an older copy, edited and not, answered both ways with a second computer, deletions, and a change of the folder and back. `HistoryFolderCheckTests` (part `Recovery`): finalized records, PDFs, a taken date, damaged files, repeated syncs, and the finalization before and after. `SyncReconciliationTests`: the rule itself. 30 cases fail on `b855b93`; the finalization cases fail when the waiting rule is taken out.

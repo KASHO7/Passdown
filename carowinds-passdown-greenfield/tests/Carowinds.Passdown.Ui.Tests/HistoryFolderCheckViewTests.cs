@@ -47,7 +47,10 @@ public class HistoryFolderCheckViewTests
     [InlineData("cloud", "No problems in the files checked so far", "304 files are only in OneDrive and not opened, so that nothing is downloaded.")]
     [InlineData("waiting", "Being checked again", "1 date looked wrong once.")]
     [InlineData("unavailable", "No problems in the files checked so far", "1 date can't be checked right now.")]
-    [InlineData("not here", AllFine, "2 dates are in the folder but not on this computer, although this computer sent them. Nothing is taken back by itself.")]
+    [InlineData("not here", AllFine, "2 dates are in the folder but not on this computer, although this computer sent them. The next sync takes them back.")]
+    [InlineData("taken back", AllFine, "3 dates were taken back from the folder after this computer's data was lost or replaced by an older copy. Records that had never reached the folder can't be.")]
+    [InlineData("held", AllFine, "2 dates have files whose record couldn't be taken back yet, and aren't finalized again automatically: October 1, 2026, October 2, 2026.")]
+    [InlineData("pending", "Can't be checked right now", "Until then, dates from before that aren't finalized automatically.")]
     [InlineData("never seen", "No problems in the files checked so far", "3 dates: recorded as synced, but no check has seen the files in this folder.")]
     [InlineData("anew", AllFine, "The sync folder was set up anew on Oct 16. What was in it before can't be checked.")]
     [InlineData("not saved", AllFine, "This result could not be saved on this computer.")]
@@ -62,6 +65,9 @@ public class HistoryFolderCheckViewTests
             "waiting" => Report(Finding(0, HistoryFolderProblem.PdfUnknown, HistoryFolderFindingStatus.Waiting)),
             "unavailable" => Report(Finding(0, null, HistoryFolderFindingStatus.Unavailable)) with { CheckedFileCount = 423 },
             "not here" => Report() with { DatesNotHereCount = 2 },
+            "taken back" => Report() with { RecoveredCount = 3 },
+            "held" => Report() with { DatesHeld = [new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 2)] },
+            "pending" => new HistoryFolderReport(HistoryFolderCheckState.FolderUnavailable) { IsRecoveryPending = true },
             "never seen" => Report([.. Enumerable.Range(0, 3).Select(day => Finding(day, null, HistoryFolderFindingStatus.NeverSeen))]),
             "anew" => Report() with { SetUpAnewAtUtc = CheckedAt.AddDays(-1) },
             "not saved" => Report() with { MemoryProblem = HistoryFolderMemoryProblem.NotSaved },

@@ -78,7 +78,7 @@ public sealed record FinalizedVersionPresentation(FinalizedVersionReview? Review
         var summary = review.Row.Summary;
         var identity = summary.Identity;
         var computer = summary.PublishedByDeviceId?.ToString();
-        var name = computer is null ? "Computer not known" : $"From computer {computer[..8]}";
+        var name = computer is null ? "Computer not known" : review.IsFromThisComputer ? "From this computer, earlier" : $"From computer {computer[..8]}";
         var state = review.IsToReview ? "To review" : review.IsReviewed ? "Reviewed" : review.IsWaiting ? null : "Same content";
         var hasPdf = summary.PdfState == FinalizedVersionPdfState.Kept;
         var usedOn = review.Row.RecordNumberUsedOn?.ToString("MMMM d, yyyy", PresentationCulture.UnitedStates);
