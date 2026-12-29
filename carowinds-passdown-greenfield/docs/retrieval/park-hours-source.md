@@ -261,3 +261,11 @@ Updated status table rows:
 | Open flag, no hours, inside a published season (e.g. 01/01–01/02/2027) | `isParkClosed: false`, `operatings: []` | **NotPublished** (the official page renders "Closed"; this app does not infer closure) |
 
 See `docs/phase22e1-published-park-schedule-coverage.md`.
+
+## 2026-12-29 — an early closing (one request, approved by the owner)
+
+The park closed early on Sunday, December 27, 2026. Asked for on 2026-12-29 03:58 UTC, the single-date answer for that day has the main gate
+from 12:00 to **14:00** and `isParkClosed: false`. The schedule stored on 2026-10-17 had 12:00 to 20:00. The file was last modified on 2026-12-28 04:55 UTC
+(11:55 PM Eastern on the 27th). Rides and most venues were still listed until 20:00.
+
+So the source kept the revised closing of the main gate and did not mark the day as closed. One date only; when the revision was first published is not known.

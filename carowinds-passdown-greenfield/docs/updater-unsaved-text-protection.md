@@ -1,0 +1,75 @@
+# Unsaved text when updating or closing
+
+Status: implemented locally on `fix/updater-unsaved-text-protection` (from `main` `e2eb885`), not merged, not released, not checked on Windows.
+Approved by the product owner on 2026-12-29 (parts A, B and C, including ordinary closing). Reviewed source baseline: `e2eb885`.
+
+## What went wrong
+
+| | Situation | Before |
+|---|---|---|
+| 1 | Something typed while Restart and Install worked, whose save failed | The app closed anyway and the text was lost without a word |
+| 2 | Placement could not be saved, or held a name that isn't allowed | Ignored: the update and closing went on |
+| 3 | Values typed in the Early Ride Time panel, not saved | Counted as saved unless a save had already failed |
+| 4 | Morning Message could not be saved | Never checked when the app ended; after closing the overlay the text was gone |
+| 5 | A roster name typed but not added, a pasted list, an open rename | Never checked |
+| 6 | Placement entries that could not be saved, screen left and opened again | The stored placement replaced them |
+
+## Correction
+
+- **A. No input while the update is prepared.** The window's content is disabled from Restart and Install until the app ends or the
+  update is postponed for any reason, including an unexpected error.
+- **B. One check for everything typed** (`MainViewModel.FlushPendingEditsAsync`): Passdown, Morning Message and Placement are saved, a running
+  save is waited for and its result counts. Early Ride Time values, location changes and roster names that still need their own Save or Add are not saved on the
+  user's behalf. While anything is left, the update is postponed and `UnsavedPlaces` names where. The text stays as typed.
+- **C. The app stays open when the last save fails.** Personal Sync and the check of the History files start again. The updater is a separate
+  program and by then already waits for the app to end. The message says until when: closing the app before that installs the update; afterwards nothing is
+  installed until Restart and Install is chosen again. A retry uses the waiting updater and never starts a second one; in the
+  last seconds, when it is unclear whether it still waits, the user is asked to try again in a minute. The updater itself is unchanged.
+- **Ordinary closing** uses the same check. The first close shows the first place that holds unsaved text, names the others and says
+  that closing again **discards** it, and also when a waiting update is then installed. A second close with the same text always ends the app. Different text is warned about again.
+
+Unchanged: updater program, database schema, shared files, dependencies, version, finalized records, autosave times.
+
+## The update from RC.17 to RC.18
+
+It is started by RC.17 and still closes the way RC.17 does; none of this protects it. **Before that update: save everything, close every open editor
+(Early Ride Time, notes, roster, locations), wait for "Saved", and leave the app alone until it restarts.** The protection applies to updates started from RC.18 on.
+A checked backup and a tried restoration on each operational computer remain required before RC.18 is installed ([operational-data-backup.md](operational-data-backup.md)).
+
+## Limits
+
+- A new or changed operational note that was typed but never saved is not warned about on ordinary closing, as before. A note whose save failed is. An update can't be
+  started while a note is being edited.
+- Counts or times that aren't valid are marked and not saved, as before. They stay on screen when an update is postponed.
+- A forced end (Windows shutting down, a crash, Task Manager) doesn't ask.
+- After a postponed update, closing the app within the time stated installs it, also after **Not Now**.
+
+## Tests
+
+`UnsavedTextProtectionTests` (30, real update panel, shell, shutdown handler and editors; made-up data), and additions to
+`PersonalSyncCoordinatorTests` and `HistoryFolderCheckTests` for the restart of Personal Sync. Against the source of `e2eb885`, with a shim that
+only makes them compile, 29 of the 30 failed; one of these (the updater's waiting time) fails there only because the value didn't exist.
+
+## Carried into the combined RC.18 validation
+
+No package of its own. On Windows, about ten minutes, in the test account with made-up names:
+
+| # | Do | You should see |
+|---|---|---|
+| 1 | In Settings → Admissions Roster type a name without adding it. Close the app. Close it again. | First: the app stays open, shows the name, and says that closing again discards it. Then it closes. |
+| 2 | Open Early Ride Time in Passdown and change the rides without saving. When an update is offered, choose Restart and Install. | The update is postponed, the message names Early Ride Time, the text is still there, and everything can be used. |
+| 3 | Save or cancel that change. Choose Restart and Install again. | The app closes, updates and starts again. Your entries are there. |
+
+Checks 2 and 3 need an update started from RC.18 or a later test build. Also carried over:
+
+- the five checks of [park hours and pricing](windows-checklist-park-hours.md);
+- keeping verified **future** hours on an answer without hours, marked as older (owner preference of 2026-12-28, not implemented);
+- two test problems that stay open: `FolderUnavailable_SchedulesRetry_WithIncreasingBackoff_CappedAtScheduleEnd` fails now and then, and a print preview test can hang.
+
+**When the Placement branches are integrated, check this again:** they change the shell, the shutdown handler and the Placement screen, and Placement Sync must also
+start again after a postponed update.
+
+## Maintenance
+
+**Product specification:** Updated — §10.8 and §20.3 (owner approval of 2026-12-29).
+**Architecture documentation:** Updated — `application-lifecycle.md` and `updates-and-release.md`.
