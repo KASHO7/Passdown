@@ -44,6 +44,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
     private CancellationTokenSource? _pendingSaveDelay;
     private Task _saving = Task.CompletedTask;
     private int _editVersion;
+    private bool _isCloseWarning;
     private int _openGeneration;
 
     public MorningMessageViewModel(
@@ -412,6 +413,18 @@ public sealed partial class MorningMessageViewModel : ObservableObject
     {
         StatusMessage = message;
         StatusIsError = isError;
+        _isCloseWarning = false;
+    }
+
+    /// <summary>The close warning goes as soon as nothing here is unsaved any more: it would announce a loss that can't happen.</summary>
+    private void ClearCloseWarning()
+    {
+        if (_isCloseWarning)
+        {
+            StatusMessage = null;
+            StatusIsError = false;
+            _isCloseWarning = false;
+        }
     }
 
     partial void OnGreetingChanged(string value) => OnPreferenceEdited();
@@ -492,6 +505,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
     {
         IsOpen = true;
         SetStatus(message, isError: true);
+        _isCloseWarning = true;
     }
 
     /// <summary>Cancels a pending debounce and saves whatever is unsaved now. False when something is still unsaved.</summary>
@@ -539,6 +553,11 @@ public sealed partial class MorningMessageViewModel : ObservableObject
             _preferencesDirty |= savingPreferences;
             _logger?.LogError("Morning Message could not be saved ({ExceptionType}).", ex.GetType().Name);
             SetStatus("Couldn't save the Morning Message on this computer. Your text is still here.", isError: true);
+        }
+
+        if (!_contentDirty && !_preferencesDirty)
+        {
+            ClearCloseWarning();
         }
     }
 }

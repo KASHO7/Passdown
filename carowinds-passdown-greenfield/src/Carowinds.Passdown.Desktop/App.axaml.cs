@@ -318,6 +318,7 @@ public partial class App : global::Avalonia.Application
     {
         var flushed = false;
         var flushRunning = false;
+        var warningFailed = false;
         Task<bool>? ending = null; // what is running now, or ran last: true when it ended the app
 
         desktop.ShutdownRequested += (_, e) =>
@@ -337,10 +338,25 @@ public partial class App : global::Avalonia.Application
             ending = FlushThenShutdownAsync();
         };
 
+        bool Hold()
+        {
+            try
+            {
+                return mainViewModel.HoldCloseForUnsavedText();
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "The warning about unsaved changes could not be shown.");
+                var isFirst = !warningFailed;
+                warningFailed = true;
+                return isFirst; // the window stays open once, and can still be closed
+            }
+        }
+
         async Task<bool> FlushThenShutdownAsync()
         {
             var saved = await FlushPendingAutosaveBeforeShutdownAsync(mainViewModel, logger).ConfigureAwait(true);
-            if (!saved && mainViewModel.HoldCloseForUnsavedText())
+            if (!saved && Hold())
             {
                 flushRunning = false;
                 logger.LogWarning("Close held back once: there are changes that could not be saved.");

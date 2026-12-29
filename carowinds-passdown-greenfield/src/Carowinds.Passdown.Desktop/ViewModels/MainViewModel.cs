@@ -339,7 +339,7 @@ public partial class MainViewModel : ViewModelBase
     internal IReadOnlyList<string> UnsavedPlaces => new[]
     {
         Notes.HoldsRefusedText ? NotePlace : null,
-        Associate.HasUnsavedEdits ? PassdownPlace : null,
+        Associate.HasUnsavedEdits || Associate.RejectedText is not null ? PassdownPlace : null,
         Associate.EarlyRideTimeEditor.IsDirty ? EarlyRideTimePlace : null,
         Associate.MorningMessage.HasUnsavedText ? MorningMessagePlace : null,
         Placement?.HasUnsavedEntries == true ? PlacementPlace : null,
@@ -357,7 +357,7 @@ public partial class MainViewModel : ViewModelBase
     /// </summary>
     internal bool HoldCloseForUnsavedText()
     {
-        var text = (Associate.EditorVersion, Associate.EarlyRideTimeEditor.UnsavedText, Notes.RefusedText,
+        var text = (Associate.EditorVersion, Associate.RejectedText, Associate.EarlyRideTimeEditor.UnsavedText, Notes.RefusedText,
             Associate.MorningMessage.EditVersion, Placement?.UnsavedKey, Settings.AdmissionsRoster.UnsavedKey);
         if (text.Equals(_textWarnedAbout))
         {
@@ -568,7 +568,7 @@ public partial class MainViewModel : ViewModelBase
         {
             SelectedSection = AppSection.OperationalNotes;
             Notes.ShowCloseBlocked(OperationalNotesViewModel.CloseBlockedMessage + Others(NotePlace));
-            if (!Associate.IsSaveFailed && !Associate.EarlyRideTimeEditor.IsDirty)
+            if (!Associate.IsSaveFailed && Associate.RejectedText is null && !Associate.EarlyRideTimeEditor.IsDirty)
             {
                 return;
             }

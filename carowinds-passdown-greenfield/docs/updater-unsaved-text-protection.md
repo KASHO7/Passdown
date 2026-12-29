@@ -12,7 +12,8 @@ Approved by the product owner on 2026-12-29 (parts A, B and C, including ordinar
 | 3 | Values typed in the Early Ride Time panel, not saved | Counted as saved unless a save had already failed |
 | 4 | Morning Message could not be saved | Never checked when the app ended; after closing the overlay the text was gone |
 | 5 | A roster name typed but not added, a pasted list, an open rename | Never checked |
-| 6 | Placement entries that could not be saved, screen left and opened again | The stored placement replaced them |
+| 6 | A count or time in the Passdown that isn't valid | Marked, but dropped without a word when the app ended |
+| 7 | Placement entries that could not be saved, screen left and opened again | The stored placement replaced them |
 
 ## Correction
 
@@ -20,13 +21,13 @@ Approved by the product owner on 2026-12-29 (parts A, B and C, including ordinar
   update is postponed for any reason, including an unexpected error.
 - **B. One check for everything typed** (`MainViewModel.FlushPendingEditsAsync`): Passdown, Morning Message and Placement are saved, a running
   save is waited for and its result counts. Early Ride Time values, location changes and roster names that still need their own Save or Add are not saved on the
-  user's behalf. While anything is left, the update is postponed and `UnsavedPlaces` names where. The text stays as typed.
+  user's behalf, and a count or time that isn't valid can't be. While anything is left, the update is postponed and `UnsavedPlaces` names where. The text stays as typed.
 - **C. The app stays open when the last save fails.** Personal Sync and the check of the History files start again. The updater is a separate
   program and by then already waits for the app to end. The message says until when: closing the app before that installs the update; afterwards nothing is
   installed until Restart and Install is chosen again. A retry uses the waiting updater and never starts a second one; in the
   last seconds, when it is unclear whether it still waits, the user is asked to try again in a minute. The updater itself is unchanged.
 - **Ordinary closing** uses the same check. The first close shows the first place that holds unsaved text, names the others and says
-  that closing again **discards** it, and also when a waiting update is then installed. A second close with the same text always ends the app. Different text is warned about again.
+  that closing again **discards** it, and also when a waiting update is then installed. A second close with the same text always ends the app. Different text is warned about again. The warning goes as soon as nothing is unsaved there any more.
 
 Unchanged: updater program, database schema, shared files, dependencies, version, finalized records, autosave times.
 
@@ -40,15 +41,20 @@ A checked backup and a tried restoration on each operational computer remain req
 
 - A new or changed operational note that was typed but never saved is not warned about on ordinary closing, as before. A note whose save failed is. An update can't be
   started while a note is being edited.
-- Counts or times that aren't valid are marked and not saved, as before. They stay on screen when an update is postponed.
+- A price typed in the small price window and not saved is discarded when that window closes, as before.
 - A forced end (Windows shutting down, a crash, Task Manager) doesn't ask.
 - After a postponed update, closing the app within the time stated installs it, also after **Not Now**.
 
 ## Tests
 
-`UnsavedTextProtectionTests` (30, real update panel, shell, shutdown handler and editors; made-up data), and additions to
-`PersonalSyncCoordinatorTests` and `HistoryFolderCheckTests` for the restart of Personal Sync. Against the source of `e2eb885`, with a shim that
-only makes them compile, 29 of the 30 failed; one of these (the updater's waiting time) fails there only because the value didn't exist.
+`UnsavedTextProtectionTests` (43, real update panel, shell, shutdown handler and editors; made-up data), and additions to
+`PersonalSyncCoordinatorTests` and `HistoryFolderCheckTests` for the restart of Personal Sync. Its first 30 tests also ran against the source of `e2eb885`, with a shim that
+only makes them compile: 29 failed; one of these (the updater's waiting time) fails there only because the value didn't exist.
+
+The independent review (2026-12-29) found no loss in Placement, Early Ride Time, Morning Message or the roster, and five smaller defects in the first version: an invalid count was still
+dropped; the close warning stayed after the text was saved; Early Ride Time text typed and erased counted as unsaved; the first sync after a postponed
+update could be missing when a stopped sync was stuck; an error while showing the warning could have kept the app from closing. All are corrected. The first four were shown by
+the review's own tests and have regression tests now; the last was found by reading.
 
 ## Carried into the combined RC.18 validation
 

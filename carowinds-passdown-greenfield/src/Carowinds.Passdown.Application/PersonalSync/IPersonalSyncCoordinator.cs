@@ -188,7 +188,25 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
             }
 
             await _runGate.WaitAsync().ConfigureAwait(false); // held for as long as a pass runs
-            _runGate.Release();
+            LetGo();
+        }
+    }
+
+    /// <summary>Ends a turn. A pass asked for meanwhile, for example by a new start after a stop that the running pass outlasted, runs now.</summary>
+    private void LetGo(Action? beforeNext = null)
+    {
+        bool again;
+        lock (_lock)
+        {
+            again = _started && _runRequestedAgain;
+            _runRequestedAgain &= !again;
+        }
+
+        _runGate.Release();
+        beforeNext?.Invoke();
+        if (again)
+        {
+            _ = TriggerRunAsync(SyncTriggerReason.LocalChange);
         }
     }
 
@@ -238,20 +256,7 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
         }
         finally
         {
-            bool again;
-            lock (_lock)
-            {
-                again = _runRequestedAgain;
-                _runRequestedAgain = false;
-            }
-
-            _runGate.Release();
-            _historyFolderCheck?.SyncEnded(result?.Outcome);
-
-            if (again)
-            {
-                _ = TriggerRunAsync(SyncTriggerReason.LocalChange);
-            }
+            LetGo(() => _historyFolderCheck?.SyncEnded(result?.Outcome));
         }
     }
 
@@ -336,8 +341,7 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
         }
         finally
         {
-            _runGate.Release();
-            _historyFolderCheck?.SyncEnded(result?.Outcome); // after everything is let go, so that no sync and no closing waits for the check
+            LetGo(() => _historyFolderCheck?.SyncEnded(result?.Outcome)); // after everything is let go, so that no sync and no closing waits for the check
         }
     }
 

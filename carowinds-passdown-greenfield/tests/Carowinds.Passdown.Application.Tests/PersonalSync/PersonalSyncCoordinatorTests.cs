@@ -404,6 +404,36 @@ public class PersonalSyncCoordinatorTests
         Assert.Equal((1, (PersonalSyncOutcome?)null), (check.Started, check.Ended[0]));
     }
 
+    /// <summary>Stopped for an update that was then postponed, while a pass was stuck in the folder: the sync of the new start is not lost.</summary>
+    [Fact]
+    public async Task AStartWhileTheStoppedPassStillRuns_IsFollowedByASync()
+    {
+        var pass = new StuckPass();
+        var coordinator = new PersonalSyncCoordinator(pass, new FakePersonalSyncConflictResolutionService(), new FakeClock(Now), delayAsync: new ManualDelayScheduler().Delay, closingLimit: TimeSpan.FromMilliseconds(20));
+        coordinator.Start();
+        await WaitForAsync(() => pass.Runs == 1);
+        await coordinator.StopAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        coordinator.Start();
+        pass.Release.SetResult();
+        await WaitForAsync(() => pass.Runs == 2);
+        await coordinator.StopAsync().WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    private sealed class StuckPass : IPersonalSyncService
+    {
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int Runs { get; private set; }
+
+        public async Task<PersonalSyncResult> RunAsync(CancellationToken cancellationToken = default)
+        {
+            Runs++;
+            await Release.Task;
+            cancellationToken.ThrowIfCancellationRequested();
+            return PersonalSyncResult.AlreadyRunning();
+        }
+    }
+
     private sealed class FailingPass : IPersonalSyncService
     {
         public Task<PersonalSyncResult> RunAsync(CancellationToken cancellationToken = default) => throw new InvalidOperationException("Synthetic");

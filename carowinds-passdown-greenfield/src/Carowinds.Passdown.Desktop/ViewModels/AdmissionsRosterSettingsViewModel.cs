@@ -130,8 +130,26 @@ public sealed partial class AdmissionsRosterSettingsViewModel : ViewModelBase
     internal string? UnsavedKey => HasUnsavedNames ? string.Join('\n', [NewName, BulkText, .. Renames().Select(r => $"{r.Id}|{r.EditName}")]) : null;
 
     /// <summary>Closing the app found names here that are not saved: says so, and what closing again does.</summary>
-    internal void ShowCloseBlocked(string closingAgain) =>
+    internal void ShowCloseBlocked(string closingAgain)
+    {
         SetMessage("You typed a roster name that is not saved yet. Add or rename it, or clear or cancel it. " + closingAgain, isError: true);
+        _isCloseWarning = true;
+    }
+
+    private bool _isCloseWarning;
+
+    /// <summary>The close warning goes as soon as no typed name is left: it would announce a loss that can't happen.</summary>
+    internal void OnTypedNamesChanged()
+    {
+        if (_isCloseWarning && string.IsNullOrWhiteSpace(NewName) && string.IsNullOrWhiteSpace(BulkText) && !Renames().Any())
+        {
+            Message = null;
+            MessageIsError = false;
+            _isCloseWarning = false;
+        }
+    }
+
+    partial void OnNewNameChanged(string value) => OnTypedNamesChanged();
 
     private IEnumerable<AdmissionsRosterMemberViewModel> Renames() => Supervisors.Concat(TeamLeads).Where(r => r.HasTypedName);
 
@@ -145,7 +163,11 @@ public sealed partial class AdmissionsRosterSettingsViewModel : ViewModelBase
 
     partial void OnShowInactiveChanged(bool value) => Rebuild();
 
-    partial void OnBulkTextChanged(string value) => ClearBulkPreview();
+    partial void OnBulkTextChanged(string value)
+    {
+        ClearBulkPreview();
+        OnTypedNamesChanged();
+    }
 
     partial void OnIsBulkSupervisorChanged(bool value) => UpdateBulkSummary();
 
@@ -352,6 +374,7 @@ public sealed partial class AdmissionsRosterSettingsViewModel : ViewModelBase
     {
         Message = message;
         MessageIsError = isError;
+        _isCloseWarning = false;
     }
 }
 
@@ -401,6 +424,22 @@ public sealed partial class AdmissionsRosterMemberViewModel : ObservableObject
 
     /// <summary>A name was typed for this person and not saved.</summary>
     internal bool HasTypedName => IsEditing && !string.Equals(AdmissionsRoster.Clean(EditName), Name, StringComparison.Ordinal);
+
+    partial void OnEditNameChanged(string value)
+    {
+        if (IsEditing)
+        {
+            _owner.OnTypedNamesChanged();
+        }
+    }
+
+    partial void OnIsEditingChanged(bool value)
+    {
+        if (!value)
+        {
+            _owner.OnTypedNamesChanged();
+        }
+    }
 
     internal void ContinueRename(string name)
     {

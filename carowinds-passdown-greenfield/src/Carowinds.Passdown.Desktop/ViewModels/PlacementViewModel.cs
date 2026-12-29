@@ -49,6 +49,7 @@ public sealed partial class PlacementViewModel : ObservableObject
     private Task<bool> _saving = Task.FromResult(true);
     private int _editVersion;
     private string? _unsavedReason;
+    private bool _isCloseWarning;
     private CancellationTokenSource? _pendingPreviewDelay;
     private string? _importPath;
     private PlacementWorkbookReadResult? _importResult;
@@ -1799,9 +1800,13 @@ public sealed partial class PlacementViewModel : ObservableObject
         : (_editVersion, HasUnsavedLocations ? string.Join('\n', LocationEditors.Select(e => $"{e.Id}|{e.Name}|{e.IsHidden}|{e.RuleSummary}")) : null);
 
     /// <summary>Closing the app found entries here that are not saved: says why, and what closing again does.</summary>
-    internal void ShowCloseBlocked(string closingAgain) => SetStatus(
-        (HasUnsavedLocations ? "Your changes to the locations are not saved yet. Save or cancel them." : _unsavedReason ?? "The placement is not saved yet.") + " " + closingAgain,
-        isError: true);
+    internal void ShowCloseBlocked(string closingAgain)
+    {
+        SetStatus(
+            (HasUnsavedLocations ? "Your changes to the locations are not saved yet. Save or cancel them." : _unsavedReason ?? "The placement is not saved yet.") + " " + closingAgain,
+            isError: true);
+        _isCloseWarning = true;
+    }
 
     /// <summary>One save at a time, so that a flush also learns how a save that was already running ended.</summary>
     private Task<bool> SaveNowAsync() => _saving = SaveAfterAsync(_saving);
@@ -1831,6 +1836,10 @@ public sealed partial class PlacementViewModel : ObservableObject
         {
             SetStatus("Couldn't save the placement on this computer. Your entries are still here.", isError: true);
         }
+        else if (!HasUnsavedLocations && !_editors.Any(e => e.IsDirty || e.HasBlockedEntries))
+        {
+            ClearCloseWarning();
+        }
 
         return ok;
     }
@@ -1856,6 +1865,18 @@ public sealed partial class PlacementViewModel : ObservableObject
     {
         StatusMessage = message;
         StatusIsError = isError;
+        _isCloseWarning = false;
+    }
+
+    /// <summary>The close warning goes as soon as nothing here is unsaved any more: it would announce a loss that can't happen.</summary>
+    private void ClearCloseWarning()
+    {
+        if (_isCloseWarning)
+        {
+            StatusMessage = null;
+            StatusIsError = false;
+            _isCloseWarning = false;
+        }
     }
 
     internal static DateOnly MondayOf(DateOnly date) => date.AddDays(-(((int)date.DayOfWeek + 6) % 7));

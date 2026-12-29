@@ -53,6 +53,8 @@ public sealed class UnsavedTextProtectionTests
     [InlineData("roster list", "Admissions Roster (in Settings)")]
     [InlineData("roster rename", "Admissions Roster (in Settings)")]
     [InlineData("passdown", "Passdown")]
+    [InlineData("invalid count", "Passdown")]
+    [InlineData("invalid time", "Passdown")]
     public Task UnsavedText_PostponesTheUpdate_NamesThePlace_AndIsKept(string kind, string place) => UiThreadPump.RunAsync(async () =>
     {
         var app = await OpenAsync();
@@ -149,6 +151,8 @@ public sealed class UnsavedTextProtectionTests
     [InlineData("roster add", "Settings")]
     [InlineData("roster rename", "Settings")]
     [InlineData("passdown", "AssociatePassdown")]
+    [InlineData("invalid count", "AssociatePassdown")]
+    [InlineData("invalid time", "AssociatePassdown")]
     public Task Closing_WarnsWhereTheTextIs_AndClosingAgainDiscardsIt(string kind, string section) => UiThreadPump.RunAsync(async () =>
     {
         var app = await OpenAsync();
@@ -167,6 +171,39 @@ public sealed class UnsavedTextProtectionTests
         app.RequestClose();
         await app.Idle();
         Assert.Equal(1, app.Ended);
+    });
+
+    [Theory]
+    [InlineData("placement")]
+    [InlineData("placement location")]
+    [InlineData("message")]
+    [InlineData("roster add")]
+    [InlineData("roster rename")]
+    [InlineData("passdown")]
+    [InlineData("invalid count")]
+    [InlineData("ride time")]
+    public Task TheWarning_GoesWhenNothingIsUnsavedAnyMore(string kind) => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        await app.TypeUnsavedAsync(kind);
+        app.RequestClose();
+        await app.Idle();
+        Assert.Contains("discard", app.WarningFor(kind), StringComparison.Ordinal);
+        await app.SettleAsync(kind);
+        Assert.True(await app.Main.FlushPendingEditsAsync());
+        Assert.DoesNotContain("discard", app.WarningFor(kind) ?? "", StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public Task TextTypedAndErasedAgain_IsNotUnsaved() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        await app.TypeUnsavedAsync("ride time");
+        app.Associate.EarlyRideTimeEditor.MonthlyErtRidesText = "";
+        await app.TypeUnsavedAsync("roster rename");
+        app.Roster.TeamLeads[0].EditName = app.Roster.TeamLeads[0].Name;
+        await app.Placement.EditLocationsCommand.ExecuteAsync(null);
+        Assert.True(await app.Main.FlushPendingEditsAsync());
     });
 
     [Fact]
@@ -508,6 +545,12 @@ public sealed class UnsavedTextProtectionTests
                 case "passdown":
                     FailPassdown("38,500");
                     break;
+                case "invalid count":
+                    Associate.PreSoldsText = Typed;
+                    break;
+                case "invalid time":
+                    Associate.NorthGateOverrideText = Typed;
+                    break;
                 case "placement":
                     Placement.DayEditor!.Breakers[2].Name = Typed;
                     Placements.FailSavesWith = new IOException("synthetic");
@@ -543,6 +586,8 @@ public sealed class UnsavedTextProtectionTests
         public void AssertStillTyped(string kind) => Assert.Equal(kind == "passdown" ? "38,500" : Typed, kind switch
         {
             "passdown" => Associate.ProjectedAttendanceText,
+            "invalid count" => Associate.PreSoldsText,
+            "invalid time" => Associate.NorthGateOverrideText,
             "placement" => Placement.DayEditor!.Breakers[2].Name,
             "placement location" => Placement.LocationEditors[0].Name,
             "ride time" => Associate.EarlyRideTimeEditor.MonthlyErtRidesText,
@@ -574,7 +619,11 @@ public sealed class UnsavedTextProtectionTests
                 _ => Task.CompletedTask,
             };
             await done;
-            if (kind == "ride time")
+            if (kind.StartsWith("invalid", StringComparison.Ordinal))
+            {
+                Associate.PreSoldsText = Associate.NorthGateOverrideText = null;
+            }
+            else if (kind == "ride time")
             {
                 Associate.EarlyRideTimeEditor.CancelErtEditorCommand.Execute(null);
             }

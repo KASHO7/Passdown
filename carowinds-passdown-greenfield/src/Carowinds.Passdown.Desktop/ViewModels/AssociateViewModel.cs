@@ -133,6 +133,19 @@ public partial class AssociateViewModel : ViewModelBase
     /// <summary>True while an edit of the open Passdown is not confirmed saved.</summary>
     internal bool HasUnsavedEdits => _isDirty || _saveInFlight;
 
+    /// <summary>The entries that are marked as not a valid time or number, as typed: they are in no draft. Null when there are none.</summary>
+    internal string? RejectedText => string.Join('\n', new[]
+    {
+        _manualOpeningTimeParseError is null ? null : ManualOpeningTimeText,
+        _manualClosingTimeParseError is null ? null : ManualClosingTimeText,
+        _privateBuyoutOpeningTimeParseError is null ? null : PrivateBuyoutOpeningTimeText,
+        _privateBuyoutClosingTimeParseError is null ? null : PrivateBuyoutClosingTimeText,
+        _northGateOverrideParseError is null ? null : NorthGateOverrideText,
+        _avenueOverrideParseError is null ? null : AvenueOverrideText,
+        ProjectedAttendanceError is null ? null : ProjectedAttendanceText,
+        PreSoldsError is null ? null : PreSoldsText,
+    }) is var typed && typed.Trim('\n').Length > 0 ? typed : null;
+
     // The latest Early Ride Time refresh: an older one finishing later never shows its older value.
     private int _ertRefreshVersion;
 
@@ -176,6 +189,9 @@ public partial class AssociateViewModel : ViewModelBase
 
     internal const string CloseBlockedByErtMessage =
         "Your Early Ride Time changes are not saved yet. Save them, or close the app again to discard them and exit.";
+
+    internal const string CloseBlockedByRejectedEntryMessage =
+        "An entry marked in this Passdown is not a valid time or number, so it is not saved. Correct it, or close the app again to discard it and exit.";
 
     internal const string CloseBlockedMessage =
         "Your latest changes could not be saved on this computer. Select Retry Save, or close the app again to discard them and exit.";
@@ -3580,7 +3596,10 @@ public partial class AssociateViewModel : ViewModelBase
 
     /// <summary>Phase 23A: shown once when closing could not save the edits on screen (see <c>App.AttachShutdownFlush</c>).</summary>
     internal void ShowCloseBlockedBySaveFailure(string? more = null) =>
-        SaveBlockedMessage = (!IsSaveFailed && !HasUnsavedEdits && EarlyRideTimeEditor.IsDirty ? CloseBlockedByErtMessage : CloseBlockedMessage) + more;
+        SaveBlockedMessage = (IsSaveFailed || HasUnsavedEdits ? CloseBlockedMessage
+            : RejectedText is not null ? CloseBlockedByRejectedEntryMessage
+            : EarlyRideTimeEditor.IsDirty ? CloseBlockedByErtMessage
+            : CloseBlockedMessage) + more;
 
     /// <summary>
     /// Phase 22D: when a count field loses focus, shows its valid value with thousands separators

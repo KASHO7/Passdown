@@ -369,6 +369,7 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
     private static (ErtConfigurationState State, IReadOnlyList<string> Rides) BuildErtDraftFields(bool noErt, string? ridesText) =>
         noErt ? (ErtConfigurationState.NoErt, []) : (ErtConfigurationState.Configured, EditorText.ParseLines(ridesText));
 
+    /// <summary>A field that was typed in and emptied again equals one that was never touched.</summary>
     private ErtEditorFields CurrentErtEditorFields() =>
-        new(MonthlyErtNoErt, MonthlyErtRidesText, MonthlyErtNoteText, ErtUseOverrideForDate, OverrideNoErt, OverrideRidesText, OverrideReasonText);
+        new(MonthlyErtNoErt, MonthlyErtRidesText ?? "", MonthlyErtNoteText ?? "", ErtUseOverrideForDate, OverrideNoErt, OverrideRidesText ?? "", OverrideReasonText ?? "");
 }
