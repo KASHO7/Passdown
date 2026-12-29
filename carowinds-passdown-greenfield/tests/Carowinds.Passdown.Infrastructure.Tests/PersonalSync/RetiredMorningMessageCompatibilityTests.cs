@@ -137,6 +137,71 @@ public sealed class RetiredMorningMessageCompatibilityTests : IDisposable
         AssertUnchanged(before, RetiredSyncFolder);
     }
 
+    /// <summary>
+    /// Phase 43D3A (owner decision 5): Placement and Personal Sync are on or off independently. Each one's files appear only when it is on,
+    /// and neither changes the other's setting, records or files. Placement uses the folder only because Placement was confirmed for it.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Placement_and_personal_sync_are_on_or_off_independently(bool isPersonalOn, bool isPlacementOn)
+    {
+        var configuration = new FakeSyncConfigurationStore { Current = new SyncConfiguration(isPersonalOn, Root) };
+        var device = CreateDevice("a", configuration);
+        await device.Notes.CreateAsync(new OperationalNoteDraft("Gate 3 scanner down", "Body.", OperationalNoteCategory.General, OperationalNotePriority.Normal, OperatingDate, null));
+        var placement = new Infrastructure.Tests.Placement.Sync.SimulatedComputer(Path.Combine(_workspace, "placement")) { Folder = Root };
+        await placement.SetAsync(OperatingDate, Application.Placement.PlacementField.Open("sales"), "Synthetic A");
+        var workflow = new Infrastructure.Placement.PlacementSyncWorkflow(
+            placement.Placement, placement.Rules, placement.Roster, placement.Local, placement.State, Path.Combine(placement.Local, "placement-backups"), placement);
+
+        SqliteConnection.ClearAllPools();
+        var database = Snapshot(device.Directory);
+        if (isPlacementOn)
+        {
+            Assert.Equal(Application.Placement.Sync.PlacementSyncStatus.Completed, (await workflow.ConfirmAsync(await workflow.CompareAsync(Root))).Status);
+        }
+
+        AssertUnchanged(database, device.Directory); // no draft, note, time or acknowledgement was read into or marked by Placement
+        Assert.Equal(new SyncConfiguration(isPersonalOn, Root), configuration.Current);
+        Assert.Equal(isPlacementOn, (await workflow.LookAsync(Root)).IsJoined);
+        string[] PersonalFiles() => !System.IO.Directory.Exists(SyncPathService.GetSyncFolderPath(Root)) ? []
+            : [.. System.IO.Directory.GetFiles(SyncPathService.GetSyncFolderPath(Root), "*.json", SearchOption.AllDirectories).Where(f => !f.StartsWith(placement.Exchange, StringComparison.Ordinal) && f != SyncPathService.GetManifestFilePath(Root))];
+        Assert.Empty(PersonalFiles());
+
+        Assert.Equal(isPersonalOn ? PersonalSyncOutcome.Completed : PersonalSyncOutcome.Disabled, (await device.Sync.RunAsync()).Outcome);
+        Assert.Equal(isPersonalOn, PersonalFiles().Length > 0);
+        Assert.Equal(isPlacementOn, (await workflow.LookAsync(Root)).IsJoined); // Personal Sync didn't turn it on or off
+        Assert.Equal(isPlacementOn, System.IO.Directory.Exists(placement.Exchange));
+    }
+
+    /// <summary>Phase 43D2B: the Placement exchange lives beside Personal Sync in the same folder. Neither touches or reports the other's files.</summary>
+    [Fact]
+    public async Task PlacementExchangeFiles_AreNeverTouchedByPersonalSync_AndTheOtherWayRound()
+    {
+        var placement = new Infrastructure.Tests.Placement.Sync.SimulatedComputer(Path.Combine(_workspace, "placement")) { Folder = Root };
+        await placement.SetAsync(OperatingDate, Application.Placement.PlacementField.Open("sales"), "Synthetic A");
+        await SyncManifestService.WriteIdentityAsync(Root, Guid.NewGuid(), DateTimeOffset.UnixEpoch); // as turning on Placement Sync does
+        await placement.JoinAsync();
+        File.WriteAllText(Path.Combine(placement.Exchange, placement.Id, "2026-10-LAPTOP.json"), "{ partial");
+        var exchange = Snapshot(placement.Exchange);
+
+        var (a, b) = (CreateDevice("a"), CreateDevice("b"));
+        await a.Notes.CreateAsync(new OperationalNoteDraft("Gate 3 scanner down", "Body.", OperationalNoteCategory.General, OperationalNotePriority.Normal, OperatingDate, null));
+        await a.Sync.RunAsync();
+        var imported = await b.Sync.RunAsync();
+        Assert.Equal((PersonalSyncOutcome.Completed, 1, 0), (imported.Outcome, imported.ImportedCount, imported.MalformedCount + imported.IoFailureCount + imported.ConflictCount));
+        AssertUnchanged(exchange, placement.Exchange);
+
+        Dictionary<string, (byte[] Bytes, DateTime Written)> Others() => Snapshot(Root).Where(f => !f.Key.Contains("admissions-placement", StringComparison.Ordinal)).ToDictionary();
+        var others = Others();
+        Assert.NotEmpty(others);
+        await placement.SetAsync(OperatingDate, Application.Placement.PlacementField.Open("sales"), "Synthetic B");
+        Assert.Equal(1, (await placement.SyncAsync()).Published);
+        Assert.Equal(others.Select(o => (o.Key, o.Value.Written)), Others().Select(o => (o.Key, o.Value.Written)));
+    }
+
     [Fact]
     public async Task SyncConfigWrittenByAPhase30Build_StillLoads_AndSyncRuns()
     {

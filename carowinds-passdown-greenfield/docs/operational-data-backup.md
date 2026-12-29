@@ -53,4 +53,4 @@ They also work without the app beside them: the two `.cmd` files with the `tools
 - Windows may answer the check of the copy from memory instead of the drive. A test restore after connecting the drive again really reads it.
 - Whether two drive letters are the same physical disk isn't recognised.
 - A power loss during a restore was not tried. By design the present data is complete at every moment, in its place or set aside.
-- Placement: its files are copied like all others. That a restored older state is recognised by Placement Sync must be verified during the Placement integration.
+- Placement: its files are copied like all others. A restored older state is recognised by Placement Sync: it stops and asks for a comparison instead of publishing old values (`Rc18DataSafetyTests`, 2026-12-29, real helper with made-up data on the Mac; not yet on Windows).

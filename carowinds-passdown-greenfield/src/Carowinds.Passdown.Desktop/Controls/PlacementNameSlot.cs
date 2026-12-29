@@ -121,7 +121,7 @@ public sealed class PlacementNameSlot : Border
             return;
         }
 
-        var editor = new AutoCompleteBox
+        var editor = new PlacementNameBox
         {
             Tag = Tag,
             ItemsSource = Suggestions,

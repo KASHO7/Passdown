@@ -985,7 +985,8 @@ public partial class AssociateViewModel : ViewModelBase
         IImageClipboardWriter? imageClipboardWriter = null,
         IOperationsCalendarService? calendarService = null,
         IPlacementRulesStore? placementRulesStore = null,
-        IGuestShowSchedulePdfGenerator? guestShowsPdfGenerator = null)
+        IGuestShowSchedulePdfGenerator? guestShowsPdfGenerator = null,
+        IPlacementRestoreRecovery? placementRestore = null)
     {
         ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(clock);
@@ -1054,7 +1055,8 @@ public partial class AssociateViewModel : ViewModelBase
             logger,
             _autosaveDelay,
             placementStore is null ? null : date => LoadPlacementTableAsync(placementStore, placementRulesStore, placementHours, date),
-            imageClipboardWriter is null ? null : new AvaloniaPlacementImageCopier(imageClipboardWriter));
+            imageClipboardWriter is null ? null : new AvaloniaPlacementImageCopier(imageClipboardWriter),
+            isPlacementPartlyRestored: placementRestore is null ? null : () => placementRestore.Check() != PlacementRestoreState.None);
         PriceEditor = new PriceEditorViewModel(IsPriceEditTargetCurrent);
 
         // Phase 36C: created before the first SelectedDate assignment below, whose workspace load closes the panel.

@@ -22,6 +22,7 @@ if (args.Length == 0)
           refresh-requests              official POSTs for a 7-day rolling window, without and with coalescing
           weather [iterations]          Phase 37C: weather cache load, snapshot and card build, Dashboard realize with/without the card
           pdf-weather [iterations] [outDir]  Phase 37F: PDF generation with/without the Weather Outlook; renders to outDir
+          placement-insights [people] [rounds]  Phase 44B2: Placement Insights over three years of made-up placements
           calendar-weather [iterations] Phase 37D: Calendar Weather group build; Calendar date/month navigation with/without it
           versions <scratchDir> [rounds]  Finalized versions of other computers: count, History, choice, mark, refresh (default 7)
           all <scratchDir>              everything above with defaults
@@ -58,6 +59,27 @@ switch (args[0])
     case "calendar-weather":
         InitializeHeadlessSkia();
         return CalendarWeatherBenchmark.Run(args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 2000);
+    case "placement-insights":
+        InitializeHeadlessSkia();
+        return PlacementBenchmark.RunInsights(args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 42, args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : 20);
+    case "placement-recovery":
+        InitializeHeadlessSkia();
+        PlacementRecoveryBenchmark.Run(RequireScratch(args), args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : 60);
+        return 0;
+    case "placement-sync":
+        PlacementSyncBenchmark.Run(RequireScratch(args), args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : 20);
+        return 0;
+    case "placement-sync-workflow":
+        PlacementSyncWorkflowBenchmark.Run(RequireScratch(args), args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : 20);
+        PlacementSyncWorkflowBenchmark.RunLocations(RequireScratch(args), args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : 20);
+        return 0;
+    case "placement-sync-coordinator":
+        PlacementSyncCoordinatorBenchmark.Run(RequireScratch(args), args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : 20);
+        return 0;
+    case "placement-files":
+        InitializeHeadlessSkia();
+        PlacementFilesBenchmark.Run(RequireScratch(args), args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : 60);
+        return 0;
     case "placement":
         InitializeHeadlessSkia();
         return await PlacementBenchmark.RunAsync(RequireScratch(args), args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : 30);

@@ -25,6 +25,8 @@ verification against source and tests.
 | [architecture/pdf-and-printing.md](architecture/pdf-and-printing.md) | Shared generation, preview, printing |
 | [architecture/updates-and-release.md](architecture/updates-and-release.md) | Signing, packaging, installation |
 | [architecture/testing-and-performance.md](architecture/testing-and-performance.md) | Test partitions, benchmarks, open concerns |
+| [placement-integration-rc18.md](placement-integration-rc18.md) | Placement and Insights brought onto `main` for RC.18: what, checks, open points |
+| [windows-validation-rc18.md](windows-validation-rc18.md) | The one Windows plan for RC.18 (not run) |
 | [operational-data-backup.md](operational-data-backup.md) | Operational computers: backup and restore of the app's data |
 | [storage-and-backup.md](storage-and-backup.md) | Development computer: storage rules, storage report, project backup |
 | [retrieval/pricing-semantics.md](retrieval/pricing-semantics.md) | Price vocabulary (authoritative vocabulary; verify against source) |

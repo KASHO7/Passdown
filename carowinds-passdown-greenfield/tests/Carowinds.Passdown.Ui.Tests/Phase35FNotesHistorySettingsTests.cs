@@ -349,7 +349,7 @@ public class Phase35FNotesHistorySettingsTests
         var markup = Markup("PersonalSyncSettingsView");
         var targets = Regex.Matches(markup, "Classes=\"settingsNavItem[^\"]*\" Content=\"([^\"]+)\" Tag=\"([^\"]+)\"").Select(m => (Label: m.Groups[1].Value, Name: m.Groups[2].Value)).ToList();
 
-        Assert.Equal(["Appearance", "Passdown Defaults", "Admissions Roster", "Calendar", "Data Refresh", "Personal Sync", "Diagnostics", "Application Updates", "About"], targets.Select(t => t.Label));
+        Assert.Equal(["Appearance", "Passdown Defaults", "Admissions Roster", "Calendar", "Data Refresh", "Personal Sync", "Placement Sync", "Diagnostics", "Application Updates", "About"], targets.Select(t => t.Label));
         var positions = targets.Select(t => markup.IndexOf($"x:Name=\"{t.Name}\" Classes=\"panel\"", StringComparison.Ordinal)).ToList();
         Assert.DoesNotContain(-1, positions);
         Assert.Equal(positions.Order(), positions);
@@ -371,7 +371,16 @@ public class Phase35FNotesHistorySettingsTests
         Assert.Contains("IsChecked=\"{Binding PersonalSyncEnabled}\"", markup);
         Assert.Contains("IsChecked=\"{Binding CalendarDisplay.ShowPassPerks}\"", markup);
         Assert.Contains("IsChecked=\"{Binding Appearance.AreAnimationsOn}\"", markup);
-        Assert.Equal(3, Regex.Matches(markup, "<ToggleSwitch ").Count);
+        // Phase 43D4: the fourth is Placement Sync's own, in its own section and view model; it never binds a Personal Sync setting.
+        Assert.Equal(4, Regex.Matches(markup, "<ToggleSwitch ").Count);
+        var placementSync = markup.IndexOf("x:Name=\"PlacementSyncSection\"", StringComparison.Ordinal);
+        Assert.Equal(3, Regex.Matches(markup[..placementSync], "<ToggleSwitch ").Count);
+        var placementSection = markup[placementSync..markup.IndexOf("x:Name=\"DiagnosticsSection\"", StringComparison.Ordinal)];
+        Assert.Contains("DataContext=\"{Binding PlacementSync}\"", placementSection);
+        Assert.Single(Regex.Matches(placementSection, "<ToggleSwitch "));
+        Assert.Contains("<ToggleSwitch x:Name=\"PlacementSyncSwitch\"", placementSection);
+        Assert.Contains("IsChecked=\"{Binding IsEnabled}\"", placementSection);
+        Assert.DoesNotContain("PersonalSyncEnabled", placementSection, StringComparison.Ordinal);
 
         // Status text only from the real folder / coordinator state — no literal "Connected" claim.
         Assert.DoesNotContain("Connected", markup, StringComparison.Ordinal);

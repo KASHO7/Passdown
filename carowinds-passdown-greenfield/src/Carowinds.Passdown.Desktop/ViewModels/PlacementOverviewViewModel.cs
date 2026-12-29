@@ -83,6 +83,13 @@ public sealed partial class PlacementOverviewViewModel : ObservableObject
         return Refresh();
     }
 
+    /// <summary>Phase 43D4: saved placements, locations or rules changed while the Overview is shown. The month, list, search and selected date stay.</summary>
+    internal Task UpdateAsync(IReadOnlyDictionary<DateOnly, PlacementDay> saved, IReadOnlyList<PlacementLocation> locations, PlacementRuleSet rules)
+    {
+        (_saved, _locations, _rules, _colors) = (saved, locations, rules, PlacementTableBuilder.ColorsFor(locations, rules));
+        return Refresh();
+    }
+
     internal void Clear()
     {
         _generation++;
@@ -184,13 +191,33 @@ public sealed partial class PlacementOverviewViewModel : ObservableObject
         }
 
         var selected = SelectedEntry?.Date;
-        Entries.Clear();
-        foreach (var entry in entries)
+        if (Entries.Select(e => e.Date).SequenceEqual(entries.Select(e => e.Date)))
         {
-            Entries.Add(entry);
+            // The same dates: only the lines that say something else are exchanged, so the list keeps its scroll position.
+            for (var i = 0; i < entries.Count; i++)
+            {
+                if (Entries[i].AutomationName != entries[i].AutomationName)
+                {
+                    Entries[i] = entries[i];
+                }
+            }
+        }
+        else
+        {
+            Entries.Clear();
+            foreach (var entry in entries)
+            {
+                Entries.Add(entry);
+            }
         }
 
-        SelectedEntry = entries.FirstOrDefault(e => e.Date == selected) ?? entries.FirstOrDefault();
+        var now = Entries.FirstOrDefault(e => e.Date == selected) ?? Entries.FirstOrDefault();
+        if (ReferenceEquals(now, SelectedEntry) && now is not null)
+        {
+            Detail = BuildDetail(now.Date, now.Hours, _saved.GetValueOrDefault(now.Date)); // its line is the same; what was placed may not be
+        }
+
+        SelectedEntry = now;
         var monthText = _month.ToString("MMMM yyyy", UnitedStates);
         ResultText = query.Length > 0
             ? $"Searching all saved dates {(IsHistory ? "before today" : "from today on")}: {Count(entries.Count)} {(entries.Count == 1 ? "matches" : "match")}"

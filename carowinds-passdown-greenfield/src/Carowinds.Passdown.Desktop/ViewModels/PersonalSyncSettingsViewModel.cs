@@ -59,6 +59,15 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
     /// <summary>Phase 40D: Settings → Admissions Roster (Supervisor &amp; Above and Team Leads), local to this computer.</summary>
     public AdmissionsRosterSettingsViewModel AdmissionsRoster { get; }
 
+    /// <summary>Phase 43D4: Settings → Placement Sync. Its own switch, folder and status; null where there is no Placement synchronization (tests).</summary>
+    public PlacementSyncSettingsViewModel? PlacementSync { get; }
+
+    public bool HasPlacementSync => PlacementSync is not null;
+
+    partial void OnSyncRootPathChanged(string? value) => PlacementSync?.NotePersonalSync(value, FirstSuggestedRoot);
+
+    partial void OnSuggestedRootsChanged(IReadOnlyList<string> value) => PlacementSync?.NotePersonalSync(SyncRootPath, FirstSuggestedRoot);
+
     /// <summary>
     /// Phase 40D: asks the Settings page to scroll to one of its groups (by the group's name in the view), e.g. when
     /// Placement's roster panel opens "Edit roster in Settings…". Presentation only; nothing is read or saved.
@@ -376,8 +385,10 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         IHistoryFolderCheckService? folderCheck = null,
         IClock? clock = null,
         IHistoryFolderRepairService? folderRepair = null,
-        ILocalFolderLauncher? folderLauncher = null)
+        ILocalFolderLauncher? folderLauncher = null,
+        PlacementSyncSettingsViewModel? placementSync = null)
     {
+        PlacementSync = placementSync;
         ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(folderPicker);
         ArgumentNullException.ThrowIfNull(conflictService);

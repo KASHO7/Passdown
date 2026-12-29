@@ -83,8 +83,15 @@ public class Phase26PriceHistorySyncUiTests
         Assert.Contains("x:Name=\"OfficialPriceHistoryNote\"", markup);
         Assert.Contains("merge-only", markup);
         Assert.Contains("nothing is ever removed", markup);
-        // Still one setup flow: no new folder picker, account or sign-in for price history.
-        Assert.Single(Regex.Matches(markup, "ChooseFolderCommand"));
+        // Still one setup flow: no new folder picker, account or sign-in for price history. Phase 43D4: the only other picker is Placement
+        // Sync's own, inside its section and bound to its own view model.
+        var placementSync = markup.IndexOf("x:Name=\"PlacementSyncSection\"", StringComparison.Ordinal);
+        Assert.True(placementSync > 0);
+        Assert.Single(Regex.Matches(markup[..placementSync], "ChooseFolderCommand"));
+        var placementSection = markup[placementSync..markup.IndexOf("x:Name=\"DiagnosticsSection\"", StringComparison.Ordinal)];
+        Assert.Contains("DataContext=\"{Binding PlacementSync}\"", placementSection);
+        Assert.Single(Regex.Matches(placementSection, "ChooseFolderCommand"));
+        Assert.Equal(2, Regex.Matches(markup, "ChooseFolderCommand").Count);
         Assert.DoesNotContain("Sign in", markup, StringComparison.OrdinalIgnoreCase);
     }
 

@@ -11,16 +11,22 @@ namespace Carowinds.Passdown.Desktop.Services;
 public sealed class AdmissionsRosterState(IAdmissionsRosterStore? store = null, ILogger<AdmissionsRosterState>? logger = null)
 {
     private Task? _load;
+    private int _saves;
 
     public event EventHandler? Changed;
 
     public AdmissionsRoster Current { get; private set; } = AdmissionsRoster.Empty;
 
-    /// <summary>False when the roster file exists but could not be read: the roster then shows as empty and is not changed.</summary>
-    public bool IsReadable { get; private set; } = true;
+    /// <summary>Phase 43D2A: what reading the roster file found. The roster is changed only when it is Missing or Valid.</summary>
+    public PlacementFileStatus Status { get; private set; } = PlacementFileStatus.Missing;
+
+    public bool CanChange => Status is PlacementFileStatus.Missing or PlacementFileStatus.Valid;
 
     /// <summary>Loads the roster the first time; later calls return at once.</summary>
     public Task EnsureLoadedAsync() => _load ??= LoadAsync();
+
+    /// <summary>Phase 43D3A: the file was replaced by a restored backup.</summary>
+    public Task ReloadAsync() => _load = LoadAsync();
 
     private async Task LoadAsync()
     {
@@ -29,37 +35,54 @@ public sealed class AdmissionsRosterState(IAdmissionsRosterStore? store = null, 
             return;
         }
 
-        var result = await store.LoadAsync().ConfigureAwait(true);
+        AdmissionsRosterLoadResult result;
+        int saves;
+        do
+        {
+            saves = _saves; // a change saved while reading must not be replaced by what was there before it
+            result = await store.LoadAsync().ConfigureAwait(true);
+        }
+        while (saves != _saves);
+
         Current = result.Roster;
-        IsReadable = result.IsReadable;
+        Status = result.Status;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Saves <paramref name="updated"/> and makes it current. False (nothing changed) when it could not be saved.</summary>
-    public async Task<bool> SaveAsync(AdmissionsRoster updated)
+    /// <summary>
+    /// Phase 43D2A: saves one action and takes over the roster as saved afterwards, which includes changes made elsewhere and
+    /// by an earlier click still being saved. Null when it could not be saved; with conflicts nothing was changed.
+    /// </summary>
+    public async Task<AdmissionsRosterEditResult?> ApplyAsync(AdmissionsRosterEdit edit)
     {
-        ArgumentNullException.ThrowIfNull(updated);
+        ArgumentNullException.ThrowIfNull(edit);
         await EnsureLoadedAsync().ConfigureAwait(true);
-        if (!IsReadable)
+        if (!CanChange)
         {
-            return false;
+            return null;
         }
 
-        if (store is not null)
+        AdmissionsRosterEditResult result;
+        if (store is null)
+        {
+            result = edit.ApplyTo(Current);
+        }
+        else
         {
             try
             {
-                await store.SaveAsync(updated).ConfigureAwait(true);
+                result = await store.ApplyEditAsync(edit).ConfigureAwait(true);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 logger?.LogWarning("The Admissions roster could not be saved ({ExceptionType}).", ex.GetType().Name);
-                return false;
+                return null;
             }
         }
 
-        Current = updated;
+        _saves++;
+        Current = result.Roster;
         Changed?.Invoke(this, EventArgs.Empty);
-        return true;
+        return result;
     }
 }

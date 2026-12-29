@@ -22,15 +22,48 @@ public enum MorningMessageAccent
     Pink,
     Orange,
     Green,
+    Purple,
 }
 
 /// <summary>One renderable piece of a <see cref="MorningMessageSection"/>.</summary>
 public abstract record MorningMessageBlock;
 
 /// <summary>
-/// One line: "<see cref="Label"/>: <see cref="Text"/>" with a bold label, or just the text when there is no label.
+/// One line: "<see cref="Label"/>: <see cref="Text"/>", or just the text when there is no label. Spec §24.6: the
+/// label is regular weight unless <see cref="IsLabelBold"/> (operations labels and Break Plan locations; never ticket names).
+/// <see cref="BreakTimes"/> (Phase 43B2) marks the break times inside <see cref="Text"/>, in order; the rest stays regular.
 /// </summary>
-public sealed record MorningMessageLine(string? Label, string Text, MorningMessageAccent LabelAccent = MorningMessageAccent.None, bool IsItalic = false) : MorningMessageBlock;
+public sealed record MorningMessageLine(
+    string? Label,
+    string Text,
+    MorningMessageAccent LabelAccent = MorningMessageAccent.None,
+    bool IsLabelBold = false,
+    IReadOnlyList<MorningMessageSpan>? BreakTimes = null) : MorningMessageBlock
+{
+    /// <summary><see cref="Text"/> cut at its break times. The parts joined are exactly <see cref="Text"/>.</summary>
+    public IEnumerable<(string Text, bool IsBreakTime)> Parts()
+    {
+        var position = 0;
+        foreach (var time in BreakTimes ?? [])
+        {
+            if (time.Start > position)
+            {
+                yield return (Text[position..time.Start], false);
+            }
+
+            position = time.Start + time.Length;
+            yield return (Text[time.Start..position], true);
+        }
+
+        if (position < Text.Length)
+        {
+            yield return (Text[position..], false);
+        }
+    }
+}
+
+/// <summary>Phase 43B2: a stretch of a line's text.</summary>
+public readonly record struct MorningMessageSpan(int Start, int Length);
 
 /// <summary>A bold sub-heading inside a section ("Daily Admission").</summary>
 public sealed record MorningMessageSubheading(string Text) : MorningMessageBlock;
@@ -43,6 +76,19 @@ public sealed record MorningMessageBullet(string Text, int Level) : MorningMessa
 /// <see cref="Placement.PlacementImageRenderer"/>), under DAP/Placement. Only Copy Formatted carries it.
 /// </summary>
 public sealed record MorningMessagePlacementPicture(DateOnly Date, byte[] Png) : MorningMessageBlock;
+
+/// <summary>Phase 43B: how a piece of the message is emphasised, in the preview and the formatted copy alike.</summary>
+public enum MorningMessageEmphasis
+{
+    Regular,
+    Bold,
+
+    /// <summary>Phase 43B2: a Break Plan time — bold, in its own colour.</summary>
+    BreakTime,
+}
+
+/// <summary>Phase 43B: a stretch of the plain text with its emphasis. All runs joined are exactly the Copy Plain Text output.</summary>
+public sealed record MorningMessageTextRun(string Text, MorningMessageEmphasis Emphasis);
 
 /// <summary>One section. <see cref="Heading"/> is null when the section has none (Operations).</summary>
 public sealed record MorningMessageSection(

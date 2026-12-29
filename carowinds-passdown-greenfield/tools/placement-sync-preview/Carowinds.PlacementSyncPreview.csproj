@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Phase 43D3: developer check of the Placement comparison, conflict review and restore screens on a real Windows desktop
+    (docs/phase43d3-placement-initial-sync-conflict-resolution.md). The app itself doesn't show these screens yet. Not part of
+    CarowindsPassdown.slnx and never in the application package (release-content-rules.json forbids it). Works only in a new folder under
+    the temporary folder, with synthetic names and simulated computers; it reads no app data, uses no cloud service and makes no
+    network request.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>Carowinds.PlacementSyncPreview</RootNamespace>
+    <ApplicationManifest>..\..\src\Carowinds.Passdown.Desktop\app.manifest</ApplicationManifest>
+    <IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Carowinds.Passdown.Desktop\Carowinds.Passdown.Desktop.csproj" />
+    <Compile Include="..\..\tests\Carowinds.Passdown.Ui.Tests\TestSupport\PlacementSyncLab.cs" Link="PlacementSyncLab.cs" />
+  </ItemGroup>
+</Project>

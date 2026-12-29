@@ -28,7 +28,7 @@ public sealed class Phase40DRosterSettingsTests
             return Task.FromResult(new AdmissionsRosterLoadResult(readable ? Saved : AdmissionsRoster.Empty, readable, Existed: true));
         }
 
-        public Task SaveAsync(AdmissionsRoster roster, CancellationToken cancellationToken = default)
+        public Task<AdmissionsRosterEditResult> ApplyEditAsync(AdmissionsRosterEdit edit, CancellationToken cancellationToken = default)
         {
             if (FailSaves)
             {
@@ -36,8 +36,9 @@ public sealed class Phase40DRosterSettingsTests
             }
 
             Saves++;
-            Saved = roster;
-            return Task.CompletedTask;
+            var result = edit.ApplyTo(Saved);
+            Saved = result.Roster;
+            return Task.FromResult(result);
         }
     }
 

@@ -8,7 +8,7 @@ namespace Carowinds.Passdown.Desktop.Services;
 /// </summary>
 public interface IUpdateRestartHost
 {
-    /// <summary>True only when the edits on screen are confirmed saved (same rule as closing the window).</summary>
+    /// <summary>True only when the edits on screen are confirmed saved (stricter than closing the window: a placement only kept for the next start isn't saved).</summary>
     Task<bool> SaveWorkBeforeRestartAsync();
 
     /// <summary>Where unsaved text is after a save that reported false, in the words of the screens.</summary>

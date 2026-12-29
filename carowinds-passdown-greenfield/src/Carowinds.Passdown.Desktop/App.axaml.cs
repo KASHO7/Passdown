@@ -12,6 +12,7 @@ using Carowinds.Passdown.Application.HistoricalBackfill;
 using Carowinds.Passdown.Application.Ert;
 using Carowinds.Passdown.Application.MorningMessage;
 using Carowinds.Passdown.Application.Placement;
+using Carowinds.Passdown.Application.Placement.Sync;
 using Carowinds.Passdown.Infrastructure.Placement;
 using Carowinds.Passdown.Infrastructure.Clipboard;
 using Carowinds.Passdown.Application.Finalization;
@@ -178,18 +179,19 @@ public partial class App : global::Avalonia.Application
             var mainViewModelResolvedMs = ElapsedSinceProcessStartMs();
 
             var syncCoordinator = services.GetRequiredService<IPersonalSyncCoordinator>();
+            var placementSync = services.GetRequiredService<IPlacementSyncCoordinator>();
             var refreshCoordinator = services.GetRequiredService<IOfficialDataRefreshCoordinator>();
             var historicalBackfill = services.GetRequiredService<IHistoricalBackfillService>();
             var updateCoordinator = services.GetRequiredService<IApplicationUpdateCoordinator>();
             var weatherMonitor = services.GetRequiredService<IWeatherMonitor>();
-            var closeForUpdate = AttachShutdownFlush(desktop, mainViewModel, syncCoordinator, refreshCoordinator, historicalBackfill, logger, updateCoordinator, weatherMonitor);
+            var shutdown = AttachShutdownFlush(desktop, mainViewModel, syncCoordinator, refreshCoordinator, historicalBackfill, logger, updateCoordinator, weatherMonitor, placementSync);
 
             // Phase 23D: Install Update saves through the same Phase 23A flush as closing the window, then closes
-            // as soon as Personal Sync has stopped, once the external updater is running.
+            // as soon as both synchronizations have stopped within their limits, once the external updater is running.
             var restartHost = services.GetRequiredService<DesktopUpdateRestartHost>();
-            restartHost.SaveWork = () => FlushPendingAutosaveBeforeShutdownAsync(mainViewModel, logger);
+            restartHost.SaveWork = () => FlushPendingAutosaveBeforeShutdownAsync(mainViewModel, logger, isForUpdate: true);
             restartHost.Unsaved = () => mainViewModel.UnsavedPlaces;
-            restartHost.Close = closeForUpdate;
+            restartHost.Close = shutdown.CloseForUpdateAsync;
 
             // Phase 15D: the closest available cross-platform proxy for "the shell became visible" —
             // Window.Opened fires once the platform has actually shown the window, well after
@@ -224,6 +226,10 @@ public partial class App : global::Avalonia.Application
             // — Start() itself returns immediately (the startup sync pass runs in the background), so
             // this can never delay the first usable window the way a blocking bootstrap would.
             syncCoordinator.Start();
+
+            // Phase 43D4: Placement Sync reads its own setting (off unless the user turned it on) and only then begins, in the
+            // background. It is independent of Personal Sync above; the headless --scheduled-refresh host never starts it.
+            StartPlacementSync(placementSync, logger);
 
             // Phase 19A: replaces the Phase 6B startup catch-up. Started once, after the window is
             // assigned, for the interactive app's whole lifetime: it finalizes/catches up a missed daily
@@ -305,8 +311,8 @@ public partial class App : global::Avalonia.Application
     /// can drain via <see cref="FlushPendingAutosaveBeforeShutdownAsync"/> — the same
     /// <see cref="AssociateViewModel.FlushPendingAutosaveAsync"/> a date switch or Check Online
     /// already uses — then <see cref="IClassicDesktopStyleApplicationLifetime.Shutdown"/> is called
-    /// again to actually close; the <c>flushed</c> guard prevents that second request from looping
-    /// back into this handler.
+    /// again to actually close; that request is let through. The order is in <see cref="AppShutdownSequence"/>,
+    /// which an update being installed uses too (Phase 43D4A).
     ///
     /// Phase 23A: when the flush could not save (storage failure or timeout), the first close is held
     /// back once — the window stays open on the Associate screen with an honest "could not be saved"
@@ -314,62 +320,32 @@ public partial class App : global::Avalonia.Application
     /// text has changed since the warning, so two closes in a row always end the app. Overlapping close
     /// requests while a flush is running are ignored rather than starting another flush.
     /// </summary>
-    internal static Func<Task<bool>> AttachShutdownFlush(IClassicDesktopStyleApplicationLifetime desktop, MainViewModel mainViewModel, IPersonalSyncCoordinator syncCoordinator, IOfficialDataRefreshCoordinator refreshCoordinator, IHistoricalBackfillService historicalBackfill, ILogger logger, IApplicationUpdateCoordinator? updateCoordinator = null, IWeatherMonitor? weatherMonitor = null)
+    internal static AppShutdownSequence AttachShutdownFlush(IClassicDesktopStyleApplicationLifetime desktop, MainViewModel mainViewModel, IPersonalSyncCoordinator syncCoordinator, IOfficialDataRefreshCoordinator refreshCoordinator, IHistoricalBackfillService historicalBackfill, ILogger logger, IApplicationUpdateCoordinator? updateCoordinator = null, IWeatherMonitor? weatherMonitor = null, IPlacementSyncCoordinator? placementSync = null)
     {
-        var flushed = false;
-        var flushRunning = false;
-        var warningFailed = false;
-        Task<bool>? ending = null; // what is running now, or ran last: true when it ended the app
-
+        var sequence = new AppShutdownSequence(
+            isForUpdate => FlushPendingAutosaveBeforeShutdownAsync(mainViewModel, logger, isForUpdate: isForUpdate),
+            () => StopPlacementSyncAsync(placementSync, logger),
+            () => StopPersonalSyncAsync(syncCoordinator, logger),
+            StopOthersAsync,
+            mainViewModel.HoldCloseForUnsavedText,
+            () =>
+            {
+                syncCoordinator.Start();
+                _ = placementSync?.StartAsync();
+            },
+            () => desktop.Shutdown(),
+            logger);
         desktop.ShutdownRequested += (_, e) =>
         {
-            if (flushed)
+            if (sequence.OnRequested())
             {
-                return;
+                e.Cancel = true;
             }
-
-            e.Cancel = true;
-            if (flushRunning)
-            {
-                return;
-            }
-
-            flushRunning = true;
-            ending = FlushThenShutdownAsync();
         };
+        return sequence;
 
-        bool Hold()
+        async Task StopOthersAsync()
         {
-            try
-            {
-                return mainViewModel.HoldCloseForUnsavedText();
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "The warning about unsaved changes could not be shown.");
-                var isFirst = !warningFailed;
-                warningFailed = true;
-                return isFirst; // the window stays open once, and can still be closed
-            }
-        }
-
-        async Task<bool> FlushThenShutdownAsync()
-        {
-            var saved = await FlushPendingAutosaveBeforeShutdownAsync(mainViewModel, logger).ConfigureAwait(true);
-            if (!saved && Hold())
-            {
-                flushRunning = false;
-                logger.LogWarning("Close held back once: there are changes that could not be saved.");
-                return false;
-            }
-
-            if (!saved)
-            {
-                logger.LogWarning("Closing with changes that could not be saved (closed again after the warning).");
-            }
-
-            await StopPersonalSyncAsync(syncCoordinator, logger).ConfigureAwait(true);
-
             // Phase 19A: cancels any automatic official-data check in flight (cancelled operations never
             // overwrite last-known-good data or source state) — bounded, so a slow network can never hold
             // the window open.
@@ -388,48 +364,7 @@ public partial class App : global::Avalonia.Application
             {
                 logger.LogWarning(ex, "Failed to stop automatic official-data refresh during shutdown; closing anyway.");
             }
-
-            flushed = true;
-            desktop.Shutdown();
-            return true;
         }
-
-        // The updater is running and waits for the app to end; the edits were saved just before. The desktop lifetime asks nobody
-        // when it is told to shut down, so Personal Sync has to be stopped here. A window that is closing already ends the app itself.
-        async Task<bool> CloseForUpdateAsync()
-        {
-            if (flushed)
-            {
-                return true;
-            }
-
-            if (flushRunning)
-            {
-                return ending is null || await ending.ConfigureAwait(true);
-            }
-
-            flushRunning = true;
-            ending = SaveThenShutdownForUpdateAsync();
-            return await ending.ConfigureAwait(true);
-        }
-
-        async Task<bool> SaveThenShutdownForUpdateAsync()
-        {
-            await StopPersonalSyncAsync(syncCoordinator, logger).ConfigureAwait(true);
-            if (!await FlushPendingAutosaveBeforeShutdownAsync(mainViewModel, logger).ConfigureAwait(true)) // something typed in the moment since
-            {
-                logger.LogWarning("Not closed for the update: there are changes that could not be saved.");
-                flushRunning = false;
-                syncCoordinator.Start(); // the app goes on, and so does Personal Sync
-                return false;
-            }
-
-            flushed = true;
-            desktop.Shutdown();
-            return true;
-        }
-
-        return CloseForUpdateAsync;
     }
 
     /// <summary>
@@ -446,6 +381,76 @@ public partial class App : global::Avalonia.Application
         {
             logger.LogWarning(ex, "Failed to stop the Personal Sync coordinator during shutdown; closing anyway.");
         }
+    }
+
+    private static void StartPlacementSync(IPlacementSyncCoordinator placementSync, ILogger logger) => _ = Task.Run(async () =>
+    {
+        try
+        {
+            await placementSync.StartAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError("Placement synchronization could not be started ({ExceptionType}); it is off.", ex.GetType().Name);
+        }
+    });
+
+    /// <summary>Phase 43D4: bounded by itself; the second limit is for a file operation the system doesn't return from. The next start continues.</summary>
+    internal static async Task StopPlacementSyncAsync(IPlacementSyncCoordinator? placementSync, ILogger logger)
+    {
+        if (placementSync is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await Task.WhenAny(Task.Run(() => placementSync.StopAsync(PlacementSyncCoordinator.ClosingLimit)), Task.Delay(PlacementSyncCoordinator.ClosingLimit)).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning("Placement synchronization could not be stopped cleanly ({ExceptionType}); closing anyway.", ex.GetType().Name);
+        }
+    }
+
+    /// <summary>
+    /// Phase 43D4: Placement Sync. Everything here is inert until the user turns it on in Settings: the coordinator does nothing
+    /// before its own setting says so, and that setting is written only after a confirmed comparison.
+    /// </summary>
+    private static void AddPlacementSync(IServiceCollection services)
+    {
+        services.AddSingleton<PlacementOpenEntries>();
+        services.AddSingleton<IPlacementSyncSettingsStore>(provider => new FilePlacementSyncSettingsStore(
+            FilePlacementSyncSettingsStore.DefaultPath, provider.GetRequiredService<ILogger<FilePlacementSyncSettingsStore>>()));
+        services.AddSingleton<IPlacementSyncCoordinator>(provider =>
+        {
+            var workflow = new PlacementSyncWorkflow(
+                provider.GetRequiredService<FilePlacementStore>(),
+                provider.GetRequiredService<FilePlacementRulesStore>(),
+                provider.GetRequiredService<FileAdmissionsRosterStore>(),
+                FilePlacementRecoveryStore.DefaultDirectory,
+                PlacementRestoreRecovery.DefaultStateDirectory,
+                PlacementRestoreRecovery.DefaultBackupDirectory,
+                provider.GetRequiredService<PlacementOpenEntries>(),
+                logger: provider.GetRequiredService<ILogger<PlacementSyncWorkflow>>(),
+                engineLogger: provider.GetRequiredService<ILogger<PlacementSyncEngine>>());
+            return new PlacementSyncCoordinator(
+                workflow,
+                provider.GetRequiredService<IPlacementSyncSettingsStore>(),
+                new PlacementRestoreRecovery(PlacementRestoreRecovery.DefaultStateDirectory, workflow.FinishRestoreAsync),
+                provider.GetRequiredService<PlacementLocalChanges>(),
+                provider.GetRequiredService<PlacementOpenEntries>(),
+                provider.GetRequiredService<IClock>(),
+                provider.GetRequiredService<ILogger<PlacementSyncCoordinator>>());
+        });
+        services.AddSingleton(provider => new PlacementSyncSettingsViewModel(
+            provider.GetRequiredService<IPlacementSyncCoordinator>(),
+            provider.GetRequiredService<ISyncFolderPicker>(),
+            provider.GetRequiredService<IUiDispatcher>(),
+            SyncFolderValidator.IsLocalAppData,
+            provider.GetRequiredService<AdmissionsRosterState>(),
+            provider.GetRequiredService<ILogger<PlacementSyncSettingsViewModel>>(),
+            new PlacementSyncDateIssueReader(provider.GetRequiredService<PlacementSyncRecordReader>(), provider.GetRequiredService<FilePlacementStore>())));
     }
 
     /// <summary>
@@ -478,13 +483,13 @@ public partial class App : global::Avalonia.Application
     /// inside <see cref="AssociateViewModel.FlushPendingAutosaveAsync"/>, before this method could
     /// await anything. The flush now makes at most one attempt after a failure and reports it.
     /// </summary>
-    internal static async Task<bool> FlushPendingAutosaveBeforeShutdownAsync(MainViewModel mainViewModel, ILogger logger, TimeSpan? timeout = null)
+    internal static async Task<bool> FlushPendingAutosaveBeforeShutdownAsync(MainViewModel mainViewModel, ILogger logger, TimeSpan? timeout = null, bool isForUpdate = false)
     {
         var effectiveTimeout = timeout ?? ShutdownFlushTimeout;
 
         try
         {
-            var flush = mainViewModel.FlushPendingEditsAsync();
+            var flush = mainViewModel.FlushPendingEditsAsync(isForUpdate);
             var completed = await Task.WhenAny(flush, Task.Delay(effectiveTimeout)).ConfigureAwait(true);
 
             if (completed != flush)
@@ -496,7 +501,7 @@ public partial class App : global::Avalonia.Application
             var saved = await flush.ConfigureAwait(true); // also observes a faulted flush task.
             if (!saved)
             {
-                logger.LogWarning("Flush-on-shutdown could not save the Associate draft.");
+                logger.LogWarning("Flush-on-shutdown could not save everything.");
             }
 
             return saved;
@@ -711,18 +716,38 @@ public partial class App : global::Avalonia.Application
 
         // Phase 40 (spec §24A): Admissions Placement — local file, workbook import, picture copy (PNG + CF_DIB on Windows).
         services.AddSingleton<IImageClipboardWriter>(provider => provider.GetRequiredService<WindowsFormattedClipboardWriter>());
-        services.AddSingleton<IPlacementStore>(provider => new FilePlacementStore(
-            FilePlacementStore.DefaultPath, provider.GetRequiredService<ILogger<FilePlacementStore>>()));
+        // Phase 43D4: the screens use the stores through the Notifying… decorators, so a saved change is noticed; synchronization uses
+        // the stores themselves, so it never triggers itself.
+        services.AddSingleton<PlacementLocalChanges>();
+        // Phase 43D4A: open conflicts about people decide who may be placed at Admissions One, also while synchronization is off.
+        services.AddSingleton(_ => new PlacementSyncRecordReader(PlacementRestoreRecovery.DefaultStateDirectory));
+        services.AddSingleton(provider => new FilePlacementStore(
+            FilePlacementStore.DefaultPath, provider.GetRequiredService<ILogger<FilePlacementStore>>(), provider.GetRequiredService<FileAdmissionsRosterStore>()));
+        services.AddSingleton<IPlacementStore>(provider => new NotifyingPlacementStore(
+            provider.GetRequiredService<FilePlacementStore>(), provider.GetRequiredService<PlacementLocalChanges>()));
         // Phase 40C (spec §24A.12): location operating rules, colours and exceptions in their own file beside the placements.
-        services.AddSingleton<IPlacementRulesStore>(provider => new FilePlacementRulesStore(
+        services.AddSingleton(provider => new FilePlacementRulesStore(
             FilePlacementRulesStore.DefaultPath, provider.GetRequiredService<ILogger<FilePlacementRulesStore>>()));
-        // Phase 40D (owner decision R1): the Admissions roster in its own local file, never synced; one shared in-memory copy
+        services.AddSingleton<IPlacementRulesStore>(provider => new NotifyingPlacementRulesStore(
+            provider.GetRequiredService<FilePlacementRulesStore>(), provider.GetRequiredService<PlacementLocalChanges>()));
+        // Phase 40D (owner decision R1): the Admissions roster in its own local file; one shared in-memory copy
         // for Settings → Admissions Roster and Placement.
-        services.AddSingleton<IAdmissionsRosterStore>(provider => new FileAdmissionsRosterStore(
-            FileAdmissionsRosterStore.DefaultPath, provider.GetRequiredService<ILogger<FileAdmissionsRosterStore>>()));
+        services.AddSingleton(provider => new FileAdmissionsRosterStore(
+            FileAdmissionsRosterStore.DefaultPath, provider.GetRequiredService<ILogger<FileAdmissionsRosterStore>>(), provider.GetRequiredService<PlacementSyncRecordReader>()));
+        services.AddSingleton<IAdmissionsRosterStore>(provider => new NotifyingAdmissionsRosterStore(
+            provider.GetRequiredService<FileAdmissionsRosterStore>(), provider.GetRequiredService<PlacementLocalChanges>()));
         services.AddSingleton(provider => new AdmissionsRosterState(
             provider.GetRequiredService<IAdmissionsRosterStore>(), provider.GetRequiredService<ILogger<AdmissionsRosterState>>()));
         services.AddSingleton<AdmissionsRosterSettingsViewModel>();
+        // Phase 43D2A: typed placement entries that aren't saved yet, kept for the next start (local only).
+        services.AddSingleton<IPlacementRecoveryStore>(provider => new FilePlacementRecoveryStore(
+            FilePlacementRecoveryStore.DefaultDirectory, provider.GetRequiredService<ILogger<FilePlacementRecoveryStore>>()));
+        // Phase 43D3A: notices a backup that is only partly restored, for Placement, its picture and the Morning Message. It starts nothing.
+        // Phase 43D4: finishing it takes its turn with synchronization, and leaves that off.
+        services.AddSingleton<IPlacementRestoreRecovery>(provider => new PlacementRestoreRecovery(
+            PlacementRestoreRecovery.DefaultStateDirectory,
+            (startAgain, stop) => provider.GetRequiredService<IPlacementSyncCoordinator>().Workflow.FinishRestoreAsync(startAgain, stop)));
+        AddPlacementSync(services);
         services.AddSingleton<IPlacementDisplayPreferenceStore>(provider => new FilePlacementDisplayPreferenceStore(
             FilePlacementDisplayPreferenceStore.DefaultPath, provider.GetRequiredService<ILogger<FilePlacementDisplayPreferenceStore>>()));
         services.AddSingleton<IPlacementWorkbookReader>(provider => new XlsxPlacementWorkbookReader(
@@ -743,7 +768,10 @@ public partial class App : global::Avalonia.Application
                 provider.GetRequiredService<ILogger<PlacementViewModel>>(),
                 rulesStore: provider.GetRequiredService<IPlacementRulesStore>(),
                 displayStore: provider.GetRequiredService<IPlacementDisplayPreferenceStore>(),
-                roster: provider.GetRequiredService<AdmissionsRosterState>());
+                roster: provider.GetRequiredService<AdmissionsRosterState>(),
+                recovery: provider.GetRequiredService<IPlacementRecoveryStore>(),
+                restore: provider.GetRequiredService<IPlacementRestoreRecovery>(),
+                openEntries: provider.GetRequiredService<PlacementOpenEntries>());
         });
         services.AddSingleton<IMorningMessageStore>(provider => new FileMorningMessageStore(
             FileMorningMessageStore.DefaultPath, provider.GetRequiredService<ILogger<FileMorningMessageStore>>()));

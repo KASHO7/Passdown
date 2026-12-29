@@ -16,6 +16,10 @@ is checked again when read. `IFinalizedVersionReviewRepository` (the same class)
 pooled connection to two operations that opened at the same moment (dotnet/efcore issue 39008), and one of them then failed with
 "cannot start a transaction within a transaction". Guarded by `SqliteConnectionOwnershipTests`.
 
+**Placement Sync choice (Phase 43D4).** `placement-sync.json` (local app data, beside the other Placement files): `IsEnabled` and the folder, written atomically by `FilePlacementSyncSettingsStore`; no SQLite change, no new Placement or synchronization format (Placement format 1, local stores version 1, `placement-sync-state/` and `placement-backups/` unchanged). Never synchronized or packaged.
+
+**Phase 43D4A (no format change).** `FilePlacementStore` takes the roster store: a save that puts a name at Admissions One reads the roster inside its own step and holds the roster's lock (`HoldAsync`; order placement, rules, roster) until the file is written. `PlacementSyncRecordReader` reads the recorded open conflicts without the engine, a folder or any repair, also while synchronization is off; the engine writes its records about people under the same roster lock. `placement-backups/` can also hold the newest copy made by a guarded recovery (`PlacementBackupReason.Preserved`: any content, never usable, not one of the five backups; all of them stay while a restore is unfinished). `PlacementTemporaryFiles` removes leftovers of cut-off writes (`<file>.tmp-<32 hex>`) only with an exact name, the writers' lock held, nobody having the file open, and no link; never by age. See [Phase 43D4A](../phase43d4a-placement-sync-integration-safety-corrections.md).
+
 ## Evidence and detailed implementation records
 
 - [personal-sync-architecture.md](../personal-sync-architecture.md)

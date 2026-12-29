@@ -26,27 +26,56 @@ public partial class PlacementView : UserControl
         WeekLocationScroll.ScrollChanged += (_, _) => SyncFromLocations();
         WeekBodyScroll.SizeChanged += (_, _) => SizeWeekColumns();
         DayLayout.SizeChanged += (_, _) => PlaceRosterPanel();
+        SizeChanged += (_, e) => Classes.Set("noSearchRoom", e.NewSize.Width < 860); // Phase 44B2: Insights' own search
         // Phase 40D: leaving a name field is the moment an entry is checked (never while typing).
+        AddHandler(GotFocusEvent, OnNameFieldGotFocus, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(LostFocusEvent, OnNameFieldLostFocus, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
     }
 
-    private static void OnNameFieldLostFocus(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    private static AutoCompleteBox? NameFieldOf(Avalonia.Interactivity.RoutedEventArgs e) =>
+        e.Source as AutoCompleteBox ?? (e.Source as Control)?.FindAncestorOfType<AutoCompleteBox>();
+
+    /// <summary>Phase 43D4: tells the view model which name field has the focus, so a received change never touches it.</summary>
+    private void OnNameFieldGotFocus(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        var field = e.Source as AutoCompleteBox ?? (e.Source as Control)?.FindAncestorOfType<AutoCompleteBox>();
-        if (field?.DataContext is not PlacementRowViewModel row || field.IsKeyboardFocusWithin)
+        if (NameFieldOf(e) is { DataContext: PlacementRowViewModel or PlacementBreakerViewModel } field)
+        {
+            _viewModel?.BeginEntry(field.DataContext, Equals(field.Tag, "Open"));
+        }
+    }
+
+    private void OnNameFieldLostFocus(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (NameFieldOf(e) is not { } field || field.IsKeyboardFocusWithin)
         {
             return;
         }
 
-        if (Equals(field.Tag, "Open"))
+        // Phase 43D4: the focus went into this field's own suggestion list, so a name is being picked: the entry isn't over.
+        if (IsInOwnList(field))
         {
-            row.CommitOpen();
+            return;
         }
-        else if (Equals(field.Tag, "Close"))
+
+        if (field.DataContext is PlacementRowViewModel row)
         {
-            row.CommitClose();
+            if (Equals(field.Tag, "Open"))
+            {
+                row.CommitOpen();
+            }
+            else if (Equals(field.Tag, "Close"))
+            {
+                row.CommitClose();
+            }
         }
+
+        _viewModel?.EndEntry(field.DataContext, Equals(field.Tag, "Open"));
     }
+
+    /// <summary>The focus is in this field's own suggestion list (a name is being clicked there); the list may already be closing.</summary>
+    private static bool IsInOwnList(AutoCompleteBox field) =>
+        TopLevel.GetTopLevel(field)?.FocusManager?.GetFocusedElement() is Control focused
+        && (focused as ListBox ?? focused.FindAncestorOfType<ListBox>())?.TemplatedParent == field;
 
     protected override void OnDataContextChanged(EventArgs e)
     {

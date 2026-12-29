@@ -82,6 +82,22 @@ public partial class MainViewModel : ViewModelBase
             }
         };
 
+        // Phase 43D4: what synchronization (or a restore) changed is shown in Placement and in an open Morning Message.
+        if (Settings.PlacementSync is { } placementSync)
+        {
+            placementSync.Received += (_, change) =>
+            {
+                Placement?.Receive(change);
+                Associate.MorningMessage.RefreshPlacement(change.ChangesSetup ? null : change.Dates);
+            };
+            placementSync.ConflictsChanged += (_, _) => Associate.MorningMessage.RefreshPlacementNote();
+            Associate.MorningMessage.PlacementNote = placementSync.DescribeDateAsync;
+            if (Placement is not null)
+            {
+                Placement.SyncNotice = placementSync.Notice;
+            }
+        }
+
         // Phase 31D: changed Passdown defaults show at once on an open date that has never been saved;
         // a saved date always keeps its own saved selections.
         Settings.PassdownPreferences.DefaultsSaved += (_, _) => Associate.RequestNewPassdownDefaultsRefresh();
@@ -305,6 +321,7 @@ public partial class MainViewModel : ViewModelBase
         else if (newValue == AppSection.Placement && oldValue != AppSection.Placement)
         {
             PendingPlacementTransition = Placement.ActivateAsync();
+            Settings.PlacementSync?.OnPlacementOpened();
         }
     }
 
@@ -313,19 +330,25 @@ public partial class MainViewModel : ViewModelBase
 
     /// <summary>
     /// Saves everything typed before the app ends, for closing and for installing an update (docs/updater-unsaved-text-protection.md).
-    /// True only when nothing is left unsaved; <see cref="UnsavedPlaces"/> then names what is.
+    /// True only when nothing is left unsaved; <see cref="UnsavedPlaces"/> then names what is. Closing (not an update) may also go on with
+    /// placement entries that can't be saved but are kept on this computer for the next start (Phase 43D2A).
     /// </summary>
-    internal async Task<bool> FlushPendingEditsAsync()
+    internal async Task<bool> FlushPendingEditsAsync(bool isForUpdate = false)
     {
         var saved = await Associate.FlushPendingAutosaveAsync().ConfigureAwait(true);
         saved &= await Associate.MorningMessage.FlushAsync().ConfigureAwait(true);
         if (Placement is not null)
         {
-            saved &= await Placement.FlushAsync().ConfigureAwait(true);
+            if (isForUpdate)
+            {
+                await Placement.LookForEarlierEntriesAsync().ConfigureAwait(true);
+            }
+
+            saved &= await Placement.FlushAsync().ConfigureAwait(true) || (!isForUpdate && !Placement.HasEntriesToLose);
         }
 
         await Settings.AdmissionsRoster.PendingSave.ConfigureAwait(true);
-        return saved && UnsavedPlaces.Count == 0;
+        return saved && (isForUpdate ? UnsavedPlaces : PlacesToLose).Count == 0;
     }
 
     private const string PassdownPlace = "Passdown";
@@ -336,13 +359,18 @@ public partial class MainViewModel : ViewModelBase
     private const string RosterPlace = "Admissions Roster (in Settings)";
 
     /// <summary>Where text is that the last save could not store, in the words of the screens.</summary>
-    internal IReadOnlyList<string> UnsavedPlaces => new[]
+    internal IReadOnlyList<string> UnsavedPlaces => Places(Placement is { HasUnsavedEntries: true } or { HasEarlierEntries: true });
+
+    /// <summary>The same for closing: without placement entries that are kept for the next start.</summary>
+    private IReadOnlyList<string> PlacesToLose => Places(Placement?.HasEntriesToLose == true);
+
+    private string[] Places(bool isPlacementUnsaved) => new[]
     {
         Notes.HoldsRefusedText ? NotePlace : null,
         Associate.HasUnsavedEdits || Associate.RejectedText is not null ? PassdownPlace : null,
         Associate.EarlyRideTimeEditor.IsDirty ? EarlyRideTimePlace : null,
         Associate.MorningMessage.HasUnsavedText ? MorningMessagePlace : null,
-        Placement?.HasUnsavedEntries == true ? PlacementPlace : null,
+        isPlacementUnsaved ? PlacementPlace : null,
         Settings.AdmissionsRoster.HasUnsavedNames ? RosterPlace : null,
     }.OfType<string>().ToArray();
 
@@ -558,7 +586,7 @@ public partial class MainViewModel : ViewModelBase
             message.CloseCommand.Execute(null);
         }
 
-        var places = UnsavedPlaces;
+        var places = PlacesToLose;
         var update = Settings.Updates.IsUpdaterWaiting ? " The update that is waiting is then installed." : string.Empty;
         string? Others(params string[] shown) => places.Except(shown).ToArray() is { Length: > 0 } others
             ? $" Also not saved, and discarded as well: {string.Join(", ", others)}.{update}"
@@ -580,7 +608,7 @@ public partial class MainViewModel : ViewModelBase
         else if (places is [PlacementPlace, ..])
         {
             SelectedSection = AppSection.Placement;
-            Placement!.ShowCloseBlocked("Closing the app again discards it and exits." + Others(PlacementPlace));
+            _ = ShowPlacementCloseBlockedAsync(Placement!, "Closing the app again discards it and exits." + Others(PlacementPlace));
             return;
         }
         else if (places is [RosterPlace])
@@ -610,5 +638,14 @@ public partial class MainViewModel : ViewModelBase
         }
 
         Associate.ShowCloseBlockedBySaveFailure(Others(PassdownPlace == places.FirstOrDefault(p => p != NotePlace) ? PassdownPlace : EarlyRideTimePlace));
+    }
+
+    private async Task ShowPlacementCloseBlockedAsync(PlacementViewModel placement, string closingAgain)
+    {
+        await PendingPlacementTransition.ConfigureAwait(true); // opening the screen tries to save once more, and has its own messages
+        if (placement.HasEntriesToLose)
+        {
+            placement.ShowCloseBlocked(closingAgain);
+        }
     }
 }

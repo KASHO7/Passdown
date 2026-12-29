@@ -285,8 +285,30 @@ public sealed partial class PlacementRowViewModel : ObservableObject
     /// <summary>The roster or known names changed.</summary>
     internal void RefreshNames()
     {
-        OnPropertyChanged(nameof(Suggestions));
+        if (!HoldsSuggestions)
+        {
+            OnPropertyChanged(nameof(Suggestions));
+        }
+
         RaiseNames();
+    }
+
+    /// <summary>
+    /// Phase 43D4: a name is being entered here, so its open suggestion list is not exchanged under the user. Whether a name may be
+    /// placed is always decided with the current roster.
+    /// </summary>
+    internal bool HoldsSuggestions
+    {
+        get;
+        set
+        {
+            if (field && !value)
+            {
+                OnPropertyChanged(nameof(Suggestions));
+            }
+
+            field = value;
+        }
     }
 
     /// <summary>The first message for a held save, or null.</summary>
@@ -395,9 +417,28 @@ public sealed partial class PlacementBreakerViewModel(string slot, Action change
 
     public bool HasNameNote => NameNote is not null;
 
+    /// <summary>Phase 43D4: as <see cref="PlacementRowViewModel.HoldsSuggestions"/>.</summary>
+    internal bool HoldsSuggestions
+    {
+        get;
+        set
+        {
+            if (field && !value)
+            {
+                OnPropertyChanged(nameof(Suggestions));
+            }
+
+            field = value;
+        }
+    }
+
     internal void RefreshNames()
     {
-        OnPropertyChanged(nameof(Suggestions));
+        if (!HoldsSuggestions)
+        {
+            OnPropertyChanged(nameof(Suggestions));
+        }
+
         OnPropertyChanged(nameof(NameNote));
         OnPropertyChanged(nameof(HasNameNote));
     }
@@ -533,4 +574,7 @@ public enum PlacementViewMode
     Day,
     Week,
     Overview,
+
+    /// <summary>Phase 44B2: counts of saved placements before today (<see cref="PlacementInsightsViewModel"/>).</summary>
+    Insights,
 }

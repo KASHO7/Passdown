@@ -47,7 +47,11 @@ public sealed record AdmissionsRosterBulkLine(string Name, AdmissionsRosterBulkS
 }
 
 /// <summary>The roster as loaded; an unreadable or newer-version file is reported so it is never replaced.</summary>
-public sealed record AdmissionsRosterLoadResult(AdmissionsRoster Roster, bool IsReadable, bool Existed);
+public sealed record AdmissionsRosterLoadResult(AdmissionsRoster Roster, bool IsReadable, bool Existed)
+{
+    /// <summary>Phase 43D2A: the exact state of the file.</summary>
+    public PlacementFileStatus Status { get; init; } = !IsReadable ? PlacementFileStatus.Malformed : Existed ? PlacementFileStatus.Valid : PlacementFileStatus.Missing;
+}
 
 /// <summary>The local roster file. Never synchronized; names are never logged.</summary>
 public interface IAdmissionsRosterStore
@@ -55,8 +59,11 @@ public interface IAdmissionsRosterStore
     /// <summary>Never throws. No file = an empty roster. A file that exists but cannot be read = empty, IsReadable false.</summary>
     Task<AdmissionsRosterLoadResult> LoadAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Writes atomically. Throws on an I/O failure, and refuses to replace a file it cannot read.</summary>
-    Task SaveAsync(AdmissionsRoster roster, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Phase 43D2A: makes only the edit's own changes to the roster as saved at that moment, or none of them when one runs into
+    /// a newer change. Throws on an I/O failure, and refuses a file that can't be read or whose ids are not unique.
+    /// </summary>
+    Task<AdmissionsRosterEditResult> ApplyEditAsync(AdmissionsRosterEdit edit, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -69,9 +76,16 @@ public sealed class AdmissionsRoster
     public const int MaxNameLength = 60;
 
     private readonly Dictionary<string, AdmissionsRosterMember> _byName;
+    private readonly IReadOnlySet<string> _unsettled;
 
     public AdmissionsRoster(IEnumerable<AdmissionsRosterMember> members)
+        : this(members, new HashSet<string>())
     {
+    }
+
+    private AdmissionsRoster(IEnumerable<AdmissionsRosterMember> members, IReadOnlySet<string> unsettled)
+    {
+        _unsettled = unsettled;
         ArgumentNullException.ThrowIfNull(members);
         Members = members
             .OrderBy(m => m.DisplayName, StringComparer.CurrentCultureIgnoreCase)
@@ -99,6 +113,22 @@ public sealed class AdmissionsRoster
 
     /// <summary>The member with this name (any group, active or not), or null.</summary>
     public AdmissionsRosterMember? Find(string? name) => _byName.GetValueOrDefault(Normalize(name));
+
+    /// <summary>
+    /// Phase 43D4A: synchronization received details about people with this name that contradict each other on whether they may work
+    /// Admissions One. Not part of the roster file; it follows from the open conflicts and ends when they are decided.
+    /// </summary>
+    public bool IsUnsettled(string? name) => _unsettled.Count > 0 && _unsettled.Contains(Normalize(name));
+
+    /// <summary>The same roster with these names (in their <see cref="Normalize">comparison form</see>) unsettled.</summary>
+    public AdmissionsRoster WithUnsettled(IReadOnlySet<string> names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        return _unsettled.SetEquals(names) ? this : new AdmissionsRoster(Members, names);
+    }
+
+    /// <summary>Other members; what is unsettled stays.</summary>
+    internal AdmissionsRoster With(IEnumerable<AdmissionsRosterMember> members) => new(members, _unsettled);
 
     public AdmissionsRosterMember? FindById(string id) => Members.FirstOrDefault(m => m.Id == id);
 
@@ -132,7 +162,7 @@ public sealed class AdmissionsRoster
     public AdmissionsRoster Add(string name, AdmissionsRosterGroup group, Func<string>? newId = null)
     {
         ThrowIfProblem(name, null);
-        return new AdmissionsRoster(Members.Append(new AdmissionsRosterMember((newId ?? NewId)(), Clean(name), group, IsActive: true)));
+        return With(Members.Append(new AdmissionsRosterMember((newId ?? NewId)(), Clean(name), group, IsActive: true)));
     }
 
     public AdmissionsRoster Rename(string id, string name)
@@ -247,6 +277,6 @@ public sealed class AdmissionsRoster
             throw new ArgumentException("That person is no longer on the roster.", nameof(id));
         }
 
-        return new AdmissionsRoster(Members.Select(m => m.Id == id ? change(m) : m));
+        return With(Members.Select(m => m.Id == id ? change(m) : m));
     }
 }

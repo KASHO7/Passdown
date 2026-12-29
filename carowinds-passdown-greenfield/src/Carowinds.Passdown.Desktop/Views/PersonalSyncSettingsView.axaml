@@ -222,6 +222,8 @@
                   AutomationProperties.Name="Go to Data Refresh information" />
           <Button Classes="settingsNavItem" Content="Personal Sync" Tag="PersonalSyncSection" Click="OnSectionNavClick"
                   AutomationProperties.Name="Go to Personal Sync settings" />
+          <Button Classes="settingsNavItem" Content="Placement Sync" Tag="PlacementSyncSection" Click="OnSectionNavClick"
+                  IsVisible="{Binding HasPlacementSync}" AutomationProperties.Name="Go to Placement Sync settings" />
           <Button Classes="settingsNavItem" Content="Diagnostics" Tag="DiagnosticsSection" Click="OnSectionNavClick"
                   AutomationProperties.Name="Go to Diagnostics" />
           <Button Classes="settingsNavItem" Content="Application Updates" Tag="ApplicationUpdatesSection" Click="OnSectionNavClick"
@@ -874,6 +876,79 @@
 
           <!-- 6. Diagnostics. Phase 21B: Export Diagnostics lives here (an administrative/support action). Same export
                service, privacy filtering, ZIP format and save picker as before. -->
+          <!-- Phase 43D4 (approved Phase 43C design §8, §13): Placement Sync, independent of Personal Sync above. The switch only opens the
+               comparison; confirming there turns it on. Review, backups and the comparison open over the window. -->
+          <Border x:Name="PlacementSyncSection" Classes="panel" AutomationProperties.Name="Placement Sync" IsVisible="{Binding HasPlacementSync}">
+            <StackPanel DataContext="{Binding PlacementSync}" x:DataType="vm:PlacementSyncSettingsViewModel">
+              <StackPanel Classes="groupHeader">
+                <TextBlock Text="Placement Sync" Classes="sectionTitle" />
+                <TextBlock Classes="muted" Text="Optional, and separate from Personal Sync. Shares Admissions Placement between computers through a folder you choose." />
+              </StackPanel>
+              <Border Classes="divider" />
+
+              <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Classes="settingText">
+                  <TextBlock Text="Enable Placement Sync" Classes="fieldLabel" />
+                  <TextBlock Classes="muted"
+                             Text="Off by default. Shares placements, the Admissions roster, locations, operating rules and colours. You compare and confirm first; nothing is shared before that. Work is always saved on this computer first. Turning it off keeps everything here, including open conflicts and backups." />
+                </StackPanel>
+                <ToggleSwitch x:Name="PlacementSyncSwitch" Grid.Column="1" VerticalAlignment="Top"
+                              IsChecked="{Binding IsEnabled}" IsEnabled="{Binding CanChange}"
+                              AutomationProperties.Name="Enable Placement Sync" />
+              </Grid>
+              <Border Classes="divider" />
+
+              <Grid Classes="settingsRows" ColumnDefinitions="175,*" RowDefinitions="Auto,Auto,Auto,Auto">
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="Placement folder" Classes="fieldLabel" />
+                <StackPanel Grid.Row="0" Grid.Column="1" Spacing="8">
+                  <Border Classes="folderPath" IsVisible="{Binding HasFolder}">
+                    <SelectableTextBlock Text="{Binding Folder}" TextWrapping="Wrap" FontFamily="Consolas,Menlo,monospace" FontSize="12"
+                                         AutomationProperties.Name="{Binding Folder, StringFormat='Placement sync folder: {0}'}" />
+                  </Border>
+                  <TextBlock Text="No folder chosen yet." Classes="muted" IsVisible="{Binding !HasFolder}" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding FolderNote}" IsVisible="{Binding FolderNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding SuggestedFolder, StringFormat='Detected OneDrive folder: {0}'}">
+                    <TextBlock.IsVisible>
+                      <MultiBinding Converter="{x:Static BoolConverters.And}">
+                        <Binding Path="!HasFolder" />
+                        <Binding Path="SuggestedFolder" Converter="{x:Static ObjectConverters.IsNotNull}" />
+                      </MultiBinding>
+                    </TextBlock.IsVisible>
+                  </TextBlock>
+                  <TextBlock Classes="muted" TextWrapping="Wrap"
+                             Text="The files there hold employee names as readable text. Use an approved folder with restricted access." />
+                  <Button Content="Choose Folder…" Classes="secondaryAction" HorizontalAlignment="Left" Command="{Binding ChooseFolderCommand}"
+                          AutomationProperties.Name="Choose Placement Sync Folder" />
+                </StackPanel>
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="Placement status" Classes="fieldLabel" />
+                <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
+                  <Border x:Name="PlacementSyncStatusBadge" Classes="statusBadge" Classes.error="{Binding Status.IsProblem}" Classes.warning="{Binding Status.NeedsAttention}" HorizontalAlignment="Left">
+                    <TextBlock Text="{Binding Status.Text}" AutomationProperties.LiveSetting="Polite"
+                               AutomationProperties.Name="{Binding Status.Text, StringFormat='Placement Sync status: {0}'}" />
+                  </Border>
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Status.Detail}" IsVisible="{Binding Status.Detail, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                  <TextBlock Classes="muted" Text="{Binding Status.LastText}" IsVisible="{Binding Status.LastText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                  <TextBlock Classes="fieldWarning" TextWrapping="Wrap" Text="{Binding Message}" IsVisible="{Binding HasMessage}" AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+
+                <WrapPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" ItemSpacing="10" LineSpacing="8">
+                  <Button Content="Compare and confirm…" Classes="primaryAction" Command="{Binding ResumeCommand}" IsVisible="{Binding MustConfirm}" />
+                  <Button Content="Review conflicts" Classes="secondaryAction" Command="{Binding ReviewConflictsCommand}" IsVisible="{Binding HasConflicts}"
+                          AutomationProperties.Name="Review Placement conflicts" />
+                  <Button Content="Sync Now" Classes="secondaryAction" Command="{Binding SyncNowCommand}" AutomationProperties.Name="Sync Placement now" />
+                </WrapPanel>
+
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="Backups and recovery" Classes="fieldLabel" />
+                <StackPanel Grid.Row="3" Grid.Column="1" Spacing="8">
+                  <TextBlock Classes="muted" TextWrapping="Wrap"
+                             Text="Backups of this computer's Placement data, made before it is combined or restored. They stay on this computer and also hold employee names. They can be opened whether or not Placement Sync is on." />
+                  <Button Content="Placement backups…" Classes="secondaryAction" HorizontalAlignment="Left" Command="{Binding OpenBackupsCommand}" />
+                </StackPanel>
+              </Grid>
+            </StackPanel>
+          </Border>
+
           <Border x:Name="DiagnosticsSection" Classes="panel" AutomationProperties.Name="Diagnostics">
             <StackPanel>
               <StackPanel Classes="groupHeader">

@@ -63,6 +63,19 @@ public sealed class SyncFolderValidator : ISyncFolderValidator
         }
     }
 
+    /// <summary>Phase 43D4: the same rule for a folder that must not be written to yet. Reads and writes nothing.</summary>
+    public static bool IsLocalAppData(string path)
+    {
+        try
+        {
+            return ConflictsWithLocalAppData(Path.GetFullPath(path));
+        }
+        catch (Exception ex) when (ex is ArgumentException or PathTooLongException or NotSupportedException)
+        {
+            return true; // not a path that can be used
+        }
+    }
+
     private static bool ConflictsWithLocalAppData(string fullPath)
     {
         var normalizedCandidate = NormalizeForComparison(fullPath);

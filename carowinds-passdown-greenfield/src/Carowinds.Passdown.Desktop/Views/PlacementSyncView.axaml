@@ -1,0 +1,422 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Carowinds.Passdown.Desktop.ViewModels"
+             xmlns:views="using:Carowinds.Passdown.Desktop.Views"
+             x:Class="Carowinds.Passdown.Desktop.Views.PlacementSyncView"
+             x:DataType="vm:PlacementSyncViewModel">
+
+  <!-- Phase 43D3 (approved Phase 43C design §8, §13): the first synchronization of Admissions Placement. Shown over the
+       window from Settings → Placement Sync and from the notice in Placement (Phase 43D4). Shared styles only. -->
+  <Panel Background="{DynamicResource PassdownAppBackgroundBrush}">
+    <views:PlacementSyncReviewView x:Name="ReviewPane" DataContext="{Binding Review}"
+                                   IsVisible="{Binding $parent[views:PlacementSyncView].((vm:PlacementSyncViewModel)DataContext).IsReview, FallbackValue=False}" />
+
+    <Grid RowDefinitions="Auto,*,Auto" IsVisible="{Binding IsNotReview}">
+      <Border Grid.Row="0" Padding="{DynamicResource PassdownPageHeaderPadding}" BorderThickness="0,0,0,1"
+              BorderBrush="{DynamicResource PassdownDividerBrush}">
+        <StackPanel Spacing="4">
+          <TextBlock x:Name="PageTitle" Classes="pageTitle" Text="Placement synchronization" Focusable="True"
+                     AutomationProperties.HeadingLevel="1" />
+          <TextBlock Classes="muted" Text="{Binding Folder, StringFormat='Sync folder: {0}'}" TextTrimming="PathSegmentEllipsis"
+                     ToolTip.Tip="{Binding Folder}" IsVisible="{Binding ShowsFolder}" />
+        </StackPanel>
+      </Border>
+
+      <ScrollViewer Grid.Row="1" x:Name="PageScroll">
+        <StackPanel Spacing="14" Margin="{DynamicResource PassdownPagePadding}" MaxWidth="980" HorizontalAlignment="Stretch">
+
+          <Border Classes="noticeBox" IsVisible="{Binding HasNotice}">
+            <TextBlock x:Name="NoticeText" Text="{Binding Notice}" AutomationProperties.LiveSetting="Polite" />
+          </Border>
+
+          <!-- Working -->
+          <Border Classes="panel" IsVisible="{Binding IsWorking}">
+            <StackPanel Spacing="10">
+              <TextBlock Text="{Binding WorkingText}" AutomationProperties.LiveSetting="Polite" />
+              <ProgressBar IsIndeterminate="{Binding IsWorking}" AutomationProperties.Name="Working" />
+            </StackPanel>
+          </Border>
+
+          <!-- Nothing can be done now -->
+          <Border Classes="panel" IsVisible="{Binding IsProblem}">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="sectionTitle" Margin="0" Text="{Binding ProblemTitle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+              <TextBlock Text="{Binding ProblemText}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+
+          <!-- The comparison -->
+          <StackPanel Spacing="14" IsVisible="{Binding IsPreview}">
+            <TextBlock x:Name="DestinationLine" Text="{Binding DestinationText}" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+              <Border Grid.Column="0" Classes="panel">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="subsectionTitle" Margin="0" Text="This computer" />
+                  <TextBlock Text="{Binding HereText}" TextWrapping="Wrap" />
+                  <TextBlock Classes="muted" Text="{Binding HereDates}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+              <Border Grid.Column="1" Classes="panel">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="subsectionTitle" Margin="0" Text="Sync folder" />
+                  <TextBlock Text="{Binding ThereText}" TextWrapping="Wrap" />
+                  <TextBlock Classes="muted" Text="{Binding ThereDates}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+            </Grid>
+
+            <Border Classes="panel">
+              <StackPanel Spacing="12">
+                <TextBlock Classes="sectionTitle" Margin="0" Text="If you synchronize" />
+                <ItemsControl ItemsSource="{Binding Summary}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PlacementSyncSummaryRow">
+                      <Grid ColumnDefinitions="190,*" ColumnSpacing="14">
+                        <TextBlock Grid.Column="0" Classes="fieldLabel" Margin="0" Text="{Binding Label}" TextWrapping="Wrap" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                          <TextBlock Text="{Binding Value}" TextWrapping="Wrap" />
+                          <TextBlock Classes="fieldHint" Text="{Binding Note}" TextWrapping="Wrap"
+                                     IsVisible="{Binding Note, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        </StackPanel>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock x:Name="ConflictLine" Text="{Binding ConflictText}" TextWrapping="Wrap" IsVisible="{Binding HasConflicts}" />
+                <Expander Classes="disclosure" Header="{Binding DetailsText}" IsExpanded="{Binding ShowsDetails}" IsVisible="{Binding HasDetails}"
+                          AutomationProperties.Name="{Binding DetailsText, StringFormat='{}{0} of what is added'}">
+                  <ItemsControl ItemsSource="{Binding Details}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:PlacementSyncDetailGroup">
+                        <StackPanel Spacing="6" Margin="0,8,0,0">
+                          <TextBlock Classes="subsectionTitle" Margin="0" Text="{Binding Title}" />
+                          <ScrollViewer MaxHeight="260">
+                            <ItemsControl ItemsSource="{Binding Rows}">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PlacementSyncDetailRow">
+                                  <Grid ColumnDefinitions="3*,2*" ColumnSpacing="14" Margin="0,2,14,2">
+                                    <TextBlock Grid.Column="0" Classes="muted" Text="{Binding Where}" TextWrapping="Wrap" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                                  </Grid>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </ScrollViewer>
+                          <TextBlock Classes="muted" Text="{Binding More}" IsVisible="{Binding More, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Expander>
+              </StackPanel>
+            </Border>
+
+            <ItemsControl ItemsSource="{Binding Cautions}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                  <Border Classes="noticeBox">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                      <Border Grid.Column="0" Classes="statusBadge warning" VerticalAlignment="Top"><TextBlock Text="Note" /></Border>
+                      <TextBlock Grid.Column="1" Text="{Binding}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <!-- Done -->
+          <Border Classes="panel" IsVisible="{Binding IsConnected}">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="sectionTitle" Margin="0" Text="This computer and the sync folder are combined" TextWrapping="Wrap" />
+              <TextBlock x:Name="ConnectedLine" Text="{Binding ConnectedText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+              <TextBlock Text="{Binding ConflictText}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+
+          <!-- Same name, perhaps one place -->
+          <Border x:Name="SamePlacesPanel" Classes="panel" IsVisible="{Binding ShowsSamePlaces}">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="sectionTitle" Margin="0" Text="Locations with the same name" />
+              <TextBlock TextWrapping="Wrap"
+                         Text="These were added separately and stay separate. If two of them are really one place, you can look at what combining them does and then decide." />
+              <ItemsControl ItemsSource="{Binding SamePlaces}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PlacementCombineViewModel">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                      <StackPanel Grid.Column="0" Spacing="2">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Classes="muted" Text="{Binding Summary}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Classes="secondaryAction" Content="Review…" VerticalAlignment="Center" AutomationProperties.Name="{Binding ReviewName}"
+                              Command="{Binding $parent[views:PlacementSyncView].((vm:PlacementSyncViewModel)DataContext).ReviewCombineCommand, FallbackValue={x:Null}}"
+                              CommandParameter="{Binding}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <ItemsControl ItemsSource="{Binding ChosenPlaces}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PlacementCombineChosen">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                      <TextBlock Grid.Column="0" Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                      <Button Grid.Column="1" Classes="secondaryAction" Content="Keep separate" AutomationProperties.Name="{Binding UndoName}"
+                              Command="{Binding $parent[views:PlacementSyncView].((vm:PlacementSyncViewModel)DataContext).KeepSeparateCommand, FallbackValue={x:Null}}"
+                              CommandParameter="{Binding}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+          <!-- Confirmed, but interrupted -->
+          <Border Classes="panel" IsVisible="{Binding IsUnfinished}">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="sectionTitle" Margin="0" Text="{Binding UnfinishedTitle}" TextWrapping="Wrap" />
+              <TextBlock TextWrapping="Wrap"
+                         Text="{Binding UnfinishedText}" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="panel" IsVisible="{Binding IsUnfinishedRestore}">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="sectionTitle" Margin="0" Text="A restore isn't finished" TextWrapping="Wrap" />
+              <TextBlock TextWrapping="Wrap" IsVisible="{Binding CanFinishRestore}"
+                         Text="Putting a backup back was interrupted. This computer's placements, roster, locations and rules may be partly from the backup and partly from before, so don't rely on them yet. Nothing is compared or shared until this is finished. Finishing continues with the same backup; what was there before is saved in another one." />
+              <TextBlock TextWrapping="Wrap" IsVisible="{Binding MustChooseBackup}"
+                         Text="Putting a backup back was interrupted, and the note of which one can't be read. This computer's Placement data may be partly from that backup and partly from before. Open Backups and choose the backup again; nothing is compared or shared until then." />
+              <!-- Phase 43D4: the way on is in the note itself, not only in the footer -->
+              <Button x:Name="ChooseRestoreBackupButton" Classes="primaryAction" HorizontalAlignment="Left" Content="Choose a backup…"
+                      Command="{Binding ShowBackupsCommand}" IsVisible="{Binding MustChooseBackup}" />
+              <!-- Phase 43D4A: no backup can finish it; a copy and a check first, and nothing to press beyond what the check allows -->
+              <TextBlock x:Name="CheckCurrentText" TextWrapping="Wrap" IsVisible="{Binding MustCheckCurrent}" Text="{Binding CheckText}" />
+              <Button x:Name="CheckCurrentButton" HorizontalAlignment="Left" Classes.primaryAction="{Binding !HasChecked}" Classes.secondaryAction="{Binding HasChecked}"
+                      Content="{Binding CheckAction}" Command="{Binding CheckCurrentCommand}" IsVisible="{Binding MustCheckCurrent}" />
+            </StackPanel>
+          </Border>
+
+          <Border x:Name="CheckResultPanel" Classes="panel" IsVisible="{Binding ShowsCheckResult}">
+            <StackPanel Spacing="8">
+              <TextBlock x:Name="CheckResultTitle" Classes="sectionTitle" Margin="0" Text="{Binding CheckResult.Title, FallbackValue=''}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+              <TextBlock TextWrapping="Wrap" Text="{Binding CheckResult.Text, FallbackValue=''}" />
+              <ItemsControl ItemsSource="{Binding CheckResult.Lines, FallbackValue={x:Null}}" AutomationProperties.Name="What was found">
+                <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Classes="muted" Text="{Binding}" TextWrapping="Wrap" /></DataTemplate></ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+          <!-- Backups -->
+          <StackPanel Spacing="10" IsVisible="{Binding IsBackups}">
+            <TextBlock Classes="sectionTitle" Margin="0" Text="Placement backups on this computer" />
+            <TextBlock Classes="muted" TextWrapping="Wrap"
+                       Text="Newest first. The five most recent usable backups are kept, and the newest damaged one. They hold this computer's placements, roster, locations and operating rules." />
+            <TextBlock Text="There are no backups yet." IsVisible="{Binding HasNoBackups}" />
+            <ItemsControl ItemsSource="{Binding Backups}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PlacementSyncBackupViewModel">
+                  <Border Classes="panel">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
+                      <StackPanel Grid.Column="0" Spacing="2">
+                        <TextBlock Classes="subsectionTitle" Margin="0" Text="{Binding Title}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Contents}" TextWrapping="Wrap" />
+                        <TextBlock Classes="muted" Text="{Binding Reason}" TextWrapping="Wrap" />
+                        <TextBlock Classes="muted" Text="{Binding KeptText}" TextWrapping="Wrap" IsVisible="{Binding KeptText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                      </StackPanel>
+                      <Border Grid.Column="1" Classes="statusBadge" Classes.success="{Binding Backup.IsUsable}" Classes.warning="{Binding !Backup.IsUsable}" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding StateText}" />
+                      </Border>
+                      <Button Grid.Column="2" Classes="secondaryAction" Content="Restore…" VerticalAlignment="Center"
+                              IsEnabled="{Binding Backup.IsUsable}" AutomationProperties.Name="{Binding AutomationName}"
+                              Command="{Binding $parent[views:PlacementSyncView].((vm:PlacementSyncViewModel)DataContext).ChooseBackupCommand, FallbackValue={x:Null}}"
+                              CommandParameter="{Binding}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Actions: the main one last, on the right -->
+      <Border Grid.Row="2" Padding="22,12" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource PassdownDividerBrush}">
+        <StackPanel Spacing="8">
+        <!-- Always in view before confirming, whatever the scroll position -->
+        <TextBlock x:Name="ConfirmNote" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding IsPreview}"
+                   Text="This shares placements, the roster, locations, operating rules and colours. The files hold employee names as readable text and the app does not encrypt them: anyone who can open the folder can read them, so use an approved folder with restricted access. A backup, which also holds this data, is saved on this computer first. Nothing changes until you confirm." />
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <Button Grid.Column="0" x:Name="BackupsButton" Classes="textAction" Content="Backups…" Command="{Binding ShowBackupsCommand}" VerticalAlignment="Center">
+            <Button.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                <Binding Path="IsPreview" />
+                <Binding Path="IsConnected" />
+                <Binding Path="IsUnfinished" />
+                <Binding Path="IsUnfinishedRestore" />
+                <Binding Path="IsProblem" />
+              </MultiBinding>
+            </Button.IsVisible>
+          </Button>
+          <Button Grid.Column="0" Classes="secondaryAction" Content="{Binding LeaveBackupsText}" Command="{Binding CloseBackupsCommand}" IsVisible="{Binding IsBackups}" />
+
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
+            <Button x:Name="CancelButton" Classes="secondaryAction" Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding IsPreview}"
+                    ToolTip.Tip="Close without changing anything" />
+            <Button x:Name="CloseButton" Classes="secondaryAction" Content="Close" Command="{Binding CancelCommand}">
+              <Button.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                  <Binding Path="CanLeaveWork" />
+                  <Binding Path="IsProblem" />
+                  <Binding Path="IsConnected" />
+                  <Binding Path="IsUnfinished" />
+                  <Binding Path="IsUnfinishedRestore" />
+                </MultiBinding>
+              </Button.IsVisible>
+            </Button>
+            <Button x:Name="ReviewButton" Classes="secondaryAction" Content="Review conflicts" Command="{Binding ReviewCommand}">
+              <Button.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="HasConflicts" />
+                  <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                    <Binding Path="IsPreview" />
+                    <Binding Path="IsConnected" />
+                  </MultiBinding>
+                </MultiBinding>
+              </Button.IsVisible>
+            </Button>
+            <Button x:Name="ConfirmButton" Classes="primaryAction" Content="Confirm and synchronize" Command="{Binding ConfirmCommand}" IsVisible="{Binding IsPreview}" />
+            <Button x:Name="RetryButton" Classes="primaryAction" Content="Check again" Command="{Binding LoadCommand}" IsVisible="{Binding IsProblem}" />
+            <Button x:Name="FinishButton" Classes="primaryAction" Content="{Binding FinishText}" Command="{Binding FinishCommand}" IsVisible="{Binding IsUnfinished}" />
+            <Button x:Name="KeepCurrentButton" Classes="primaryAction" Content="Use this data and finish" Command="{Binding KeepCurrentCommand}">
+              <Button.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="IsUnfinishedRestore" />
+                  <Binding Path="CanKeepCurrent" />
+                </MultiBinding>
+              </Button.IsVisible>
+            </Button>
+            <Button x:Name="FinishRestoreButton" Classes="primaryAction" Content="Finish restoring" Command="{Binding FinishRestoreCommand}">
+              <Button.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="IsUnfinishedRestore" />
+                  <Binding Path="CanFinishRestore" />
+                </MultiBinding>
+              </Button.IsVisible>
+            </Button>
+          </StackPanel>
+        </Grid>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- What combining two locations does, before it is chosen -->
+    <Border x:Name="CombineOverlay" Classes="modalScrim" IsVisible="{Binding IsCombining}">
+      <Border x:Name="CombineDialog" Classes="modalDialog" MaxWidth="760" Margin="20" VerticalAlignment="Center" AutomationProperties.Name="Are these two locations one place?"
+              KeyboardNavigation.TabNavigation="Cycle" DataContext="{Binding CombineCandidate}" x:DataType="vm:PlacementCombineViewModel">
+        <Border.KeyBindings>
+          <KeyBinding Gesture="Escape" Command="{Binding $parent[views:PlacementSyncView].((vm:PlacementSyncViewModel)DataContext).CancelCombineCommand, FallbackValue={x:Null}}" />
+        </Border.KeyBindings>
+        <Grid RowDefinitions="Auto,*,Auto" Margin="22,18">
+          <TextBlock x:Name="CombineTitle" Grid.Row="0" Classes="sectionTitle" Margin="0,0,0,10" Text="Are these two locations one place?" TextWrapping="Wrap" Focusable="True" AutomationProperties.HeadingLevel="2" />
+          <ScrollViewer Grid.Row="1" x:Name="CombineScroll">
+            <StackPanel Spacing="12" Margin="0,0,14,0">
+              <TextBlock TextWrapping="Wrap" Text="The same name doesn't make them the same place. Compare what each one has." />
+              <ItemsControl ItemsSource="{Binding Sides}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><UniformGrid Columns="2" ColumnSpacing="12" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PlacementCombineSide">
+                    <Border Classes="panel" AutomationProperties.Name="{Binding AutomationName}">
+                      <StackPanel Spacing="3">
+                        <TextBlock Classes="subsectionTitle" Margin="0" Text="{Binding Heading}" />
+                        <ItemsControl ItemsSource="{Binding Lines}">
+                          <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap" /></DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Border Classes="panel">
+                <StackPanel Spacing="3">
+                  <TextBlock Classes="subsectionTitle" Margin="0" Text="{Binding Together.Heading, FallbackValue=''}" />
+                  <ItemsControl ItemsSource="{Binding Together.Lines, FallbackValue={x:Null}}">
+                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap" /></DataTemplate></ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+              <TextBlock x:Name="CombineConflictText" Text="{Binding ConflictText}" TextWrapping="Wrap" />
+              <Border Classes="panel" IsVisible="{Binding HasConflicts}">
+                <StackPanel Spacing="4">
+                  <ItemsControl x:Name="CombineConflicts" ItemsSource="{Binding Conflicts}" AutomationProperties.Name="Entries that differ">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:PlacementSyncDetailRow">
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="14" Margin="0,2">
+                          <TextBlock Grid.Column="0" Classes="muted" Text="{Binding Where}" TextWrapping="Wrap" />
+                          <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Classes="muted" Text="{Binding MoreConflicts}" IsVisible="{Binding MoreConflicts, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+          <StackPanel Grid.Row="2" Spacing="10" Margin="0,12,0,0">
+            <Border Classes="noticeBox">
+              <TextBlock x:Name="CombineWarning"
+                         Text="Combining applies to every computer that uses this sync folder and can't be taken back for all of them. Restoring a backup changes only this computer, and the two are combined here again when it synchronizes. A backup is saved first." />
+            </Border>
+            <RadioButton x:Name="SeparateChoice" GroupName="combine" IsChecked="{Binding IsSeparate}" Content="They are different places: keep them separate" />
+            <RadioButton x:Name="OneChoice" GroupName="combine" IsChecked="{Binding IsOne}" Content="They are one place: combine them" />
+            <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+              <Button x:Name="CombineCancelButton" Classes="secondaryAction" Content="Cancel"
+                      Command="{Binding $parent[views:PlacementSyncView].((vm:PlacementSyncViewModel)DataContext).CancelCombineCommand, FallbackValue={x:Null}}" />
+              <Button x:Name="CombineSaveButton" Classes="primaryAction" Content="{Binding SaveText, FallbackValue=''}"
+                      Command="{Binding $parent[views:PlacementSyncView].((vm:PlacementSyncViewModel)DataContext).SaveCombineCommand, FallbackValue={x:Null}}" />
+            </StackPanel>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Border>
+
+    <!-- Asked before anything is replaced -->
+    <Border x:Name="RestoreOverlay" Classes="modalScrim" IsVisible="{Binding IsConfirmingRestore}">
+      <Border x:Name="RestoreDialog" Classes="modalDialog" MaxWidth="520" Margin="20" VerticalAlignment="Center" AutomationProperties.Name="Restore this backup?"
+              KeyboardNavigation.TabNavigation="Cycle">
+        <Border.KeyBindings>
+          <KeyBinding Gesture="Escape" Command="{Binding CancelRestoreCommand}" />
+        </Border.KeyBindings>
+        <StackPanel Spacing="12" Margin="22,18">
+          <TextBlock Classes="sectionTitle" Margin="0" Text="Restore this backup?" />
+          <TextBlock Text="{Binding RestoreCandidate.Title, FallbackValue=''}" TextWrapping="Wrap" />
+          <TextBlock TextWrapping="Wrap"
+                     Text="This computer's placements, roster, locations and operating rules go back to this backup. What is there now is saved in a new backup first." />
+          <TextBlock TextWrapping="Wrap"
+                     Text="Placement Sync is turned off on this computer; Personal Sync isn't affected. The sync folder and your other computers are not changed: this doesn't undo anything for them. If you synchronize again, you compare and confirm first, and locations that were combined for all computers are combined here again." />
+          <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+            <Button x:Name="KeepButton" Classes="secondaryAction" Content="Cancel" Command="{Binding CancelRestoreCommand}" />
+            <Button x:Name="RestoreButton" Classes="primaryAction" Content="Restore" Command="{Binding RestoreCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+  </Panel>
+</UserControl>

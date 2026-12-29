@@ -26,16 +26,21 @@ public sealed class Phase40CPlacementRulesTests
 
         public Task<PlacementRulesLoadResult> LoadAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current);
 
-        public Task SaveAsync(PlacementRuleSet rules, CancellationToken cancellationToken = default)
+        public Task<PlacementRulesEditResult> ApplyEditAsync(PlacementRulesEdit edit, CancellationToken cancellationToken = default)
         {
             if (FailSaves || !Current.IsReadable)
             {
                 throw new InvalidDataException("synthetic failure");
             }
 
-            Saves.Add(rules);
-            Current = new PlacementRulesLoadResult(rules, IsReadable: true, Existed: true);
-            return Task.CompletedTask;
+            var result = edit.ApplyTo(Current.Rules);
+            if (result.Changed)
+            {
+                Saves.Add(result.Rules);
+                Current = new PlacementRulesLoadResult(result.Rules, IsReadable: true, Existed: true);
+            }
+
+            return Task.FromResult(result);
         }
     }
 

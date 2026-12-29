@@ -21,6 +21,12 @@ internal static class PlacementBenchmark
 
     public static async Task<int> RunAsync(string scratch, int rounds)
     {
+        if (rounds == 0)
+        {
+            await FileStoreAsync(scratch); // only the file store
+            return 0;
+        }
+
         foreach (var sevenDay in new[] { true, false })
         {
             Console.WriteLine();
@@ -31,6 +37,40 @@ internal static class PlacementBenchmark
         Console.WriteLine();
         Console.WriteLine("## File store (one year of synthetic placements)");
         await FileStoreAsync(scratch);
+        return 0;
+    }
+
+    /// <summary>Phase 44B2: Insights over three years and a large made-up roster, in a realized view.</summary>
+    public static int RunInsights(int people, int rounds)
+    {
+        var members = Enumerable.Range(0, people).Select(i => new AdmissionsRosterMember($"p{i}", $"Synthetic Person {i:000}", i % 4 == 0 ? AdmissionsRosterGroup.SupervisorAndAbove : AdmissionsRosterGroup.TeamLead, true)).ToArray();
+        var random = new Random(44);
+        string Name() => members[random.Next(people)].DisplayName;
+        var days = Enumerable.Range(1, 1095).ToDictionary(i => Today.AddDays(-i), _ => new PlacementDay(
+            [.. PlacementDefaults.Locations.Select(l => new PlacementAssignment(l.Id, Name() + "/" + Name(), Name(), false))], [Name(), Name(), Name(), Name()]));
+        var insights = new PlacementInsightsViewModel(_ => Task.CompletedTask, () => Today);
+        var window = new Window { Width = 1072, Height = 730, Content = new PlacementInsightsView { DataContext = insights } };
+        window.Show();
+        var roster = new AdmissionsRoster(members);
+        Console.WriteLine($"## Insights: {people} people, 1,095 dates, {days.Values.Sum(d => (d.Assignments.Count * 3) + 4):N0} assignments");
+        Time("load and count everything, People shown", rounds, _ => insights.Load(days, PlacementDefaults.Locations, PlacementRuleSet.Empty, roster, true), window);
+        foreach (var page in new[] { PlacementInsightsPage.Matrix, PlacementInsightsPage.Gaps, PlacementInsightsPage.Locations, PlacementInsightsPage.People })
+        {
+            Time($"open {page}", rounds, _ => insights.ShowCommand.Execute(page), window, untimed: () => { insights.ShowCommand.Execute(page == PlacementInsightsPage.Names ? PlacementInsightsPage.People : PlacementInsightsPage.Names); Pump(window); });
+        }
+
+        insights.ShowCommand.Execute(PlacementInsightsPage.Matrix);
+        Pump(window);
+        Time("Matrix: change the period", rounds, i => insights.SelectedPeriod = PlacementInsightsViewModel.PeriodOptions[i % 4], window);
+        var list = window.GetVisualDescendants().OfType<ListBox>().Single(l => l.Name == "MatrixList");
+        Time("Matrix: scroll one page", rounds, i => list.ScrollIntoView(i * 20 % people), window);
+        window.Width = 760;
+        Pump(window);
+        var bar = window.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ScrollBar>().Single(b => b.Name == "MatrixScroll");
+        Time("Matrix: scroll sideways", rounds, i => bar.Value = i % 2 == 0 ? bar.Maximum : 0, window);
+        Time("Matrix: draw nothing new (the cost of measuring)", rounds, _ => { }, window);
+        Console.WriteLine($"Matrix realizes {window.GetVisualDescendants().OfType<Carowinds.Passdown.Desktop.Controls.PlacementMatrixLine>().Count(l => l.IsEffectivelyVisible)} lines of {insights.MatrixRows.Count}");
+        window.Close();
         return 0;
     }
 
@@ -224,7 +264,7 @@ internal static class PlacementBenchmark
             var store = new FilePlacementStore(path);
             foreach (var (date, day) in Year())
             {
-                await store.SaveDayAsync(date, day);
+                await store.ApplyEditAsync(PlacementDayEdit.Between(date, PlacementDay.Empty, day));
             }
 
             Console.WriteLine($"file size: {new FileInfo(path).Length / 1024.0:F0} KB for 365 dates");
@@ -251,7 +291,39 @@ internal static class PlacementBenchmark
         {
             File.Delete(path);
         }
+
+        // Phase 43D1: one save of a typed name, and of six fields at once, against files of growing size.
+        foreach (var (label, dates, isQuiet) in new[] { ("1 quiet date", 1, true), ("1 busy date", 1, false), ("4 weeks", 28, false), ("a season of 200 dates", 200, false), ("1,000 dates", 1000, false) })
+        {
+            try
+            {
+                var busy = Year().Values.First();
+                var day = isQuiet ? new PlacementDay([.. busy.Assignments.Take(2)], []) : busy;
+                await new FilePlacementStore(path).SaveDaysIfEmptyAsync(Enumerable.Range(0, dates).ToDictionary(i => Today.AddDays(-i), _ => day));
+                var store = new FilePlacementStore(path);
+                foreach (var fields in new[] { 1, 6 })
+                {
+                    var samples = new List<double>();
+                    for (var i = 0; i < 60; i++)
+                    {
+                        var changed = new PlacementDay([.. day.Assignments.Select((a, n) => n * 2 < fields ? a with { Open = $"Synthetic {i}", Close = fields > 1 ? $"Synthetic {i}" : a.Close } : a)], day.Breakers);
+                        var sw = Stopwatch.StartNew();
+                        await SaveAsync(store, day, changed);
+                        samples.Add(sw.Elapsed.TotalMilliseconds);
+                        day = changed;
+                    }
+
+                    Console.WriteLine($"save {fields} field(s), {label} ({new FileInfo(path).Length / 1024.0:F0} KB): {Stats.Summary(samples.Skip(10).ToArray())}");
+                }
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
     }
+
+    private static Task SaveAsync(FilePlacementStore store, PlacementDay before, PlacementDay after) => store.ApplyEditAsync(PlacementDayEdit.Between(Today, before, after));
 
     private sealed class MemoryStore(Dictionary<DateOnly, PlacementDay> days) : IPlacementStore
     {
@@ -261,18 +333,34 @@ internal static class PlacementBenchmark
 
         public Task<IReadOnlyList<PlacementLocation>> LoadLocationsAsync(CancellationToken cancellationToken = default) { Reads++; return Task.FromResult(_locations); }
 
-        public Task SaveLocationsAsync(IReadOnlyList<PlacementLocation> locations, CancellationToken cancellationToken = default) { _locations = locations; return Task.CompletedTask; }
+        public Task<PlacementFileStatus> CheckAsync(CancellationToken cancellationToken = default) => Task.FromResult(PlacementFileStatus.Valid);
+
+        public Task<PlacementLocationsEditResult> ApplyLocationsEditAsync(PlacementLocationsEdit edit, CancellationToken cancellationToken = default)
+        {
+            var result = edit.ApplyTo(_locations);
+            _locations = result.Locations;
+            return Task.FromResult(result);
+        }
 
         public Task<PlacementDay> LoadDayAsync(DateOnly date, CancellationToken cancellationToken = default) { Reads++; return Task.FromResult(days.GetValueOrDefault(date) ?? PlacementDay.Empty); }
 
-        public Task SaveDayAsync(DateOnly date, PlacementDay day, CancellationToken cancellationToken = default)
+        public Task<PlacementEditResult> ApplyEditAsync(PlacementDayEdit edit, CancellationToken cancellationToken = default)
         {
-            if (day.IsEmpty) days.Remove(date); else days[date] = day;
-            return Task.CompletedTask;
+            var result = edit.ApplyTo(days.GetValueOrDefault(edit.Date) ?? PlacementDay.Empty);
+            if (result.Day.IsEmpty)
+            {
+                days.Remove(edit.Date);
+            }
+            else
+            {
+                days[edit.Date] = result.Day;
+            }
+
+            return Task.FromResult(result);
         }
 
-        public Task<IReadOnlyList<DateOnly>> SaveDaysIfEmptyAsync(IReadOnlyDictionary<DateOnly, PlacementDay> toSave, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<DateOnly>>([]);
+        public Task<PlacementDaysSaved> SaveDaysIfEmptyAsync(IReadOnlyDictionary<DateOnly, PlacementDay> toSave, DateOnly checkedFrom = default, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new PlacementDaysSaved([], []));
 
         public Task<IReadOnlyDictionary<DateOnly, PlacementDay>> LoadRangeAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken = default)
         {
@@ -297,10 +385,11 @@ internal static class PlacementBenchmark
         public Task<PlacementRulesLoadResult> LoadAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(new PlacementRulesLoadResult(_rules, IsReadable: true, Existed: true));
 
-        public Task SaveAsync(PlacementRuleSet rules, CancellationToken cancellationToken = default)
+        public Task<PlacementRulesEditResult> ApplyEditAsync(PlacementRulesEdit edit, CancellationToken cancellationToken = default)
         {
-            _rules = rules;
-            return Task.CompletedTask;
+            var result = edit.ApplyTo(_rules);
+            _rules = result.Rules;
+            return Task.FromResult(result);
         }
     }
 
