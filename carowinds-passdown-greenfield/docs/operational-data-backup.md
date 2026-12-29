@@ -1,6 +1,6 @@
 # Operational data backup and restore
 
-Two double-click helpers in the Windows package. Approved by the owner on 2026-12-28; on the local branch `feature/operational-data-backup`, not released, **not run on Windows yet**. Product rules: `AGENT_BUILD_SPEC.md` §19.6. This is about the data on the operational computers; the backup of the development computer is in [storage-and-backup.md](storage-and-backup.md).
+Two double-click helpers in the Windows package. Approved by the owner on 2026-12-28; not released. The owner accepted the Windows check of 2026-12-28 (ten checks, made-up data) overall; single checks and what Windows reports about BitLocker were not confirmed separately. Product rules: `AGENT_BUILD_SPEC.md` §19.6. This is about the data on the operational computers; the backup of the development computer is in [storage-and-backup.md](storage-and-backup.md).
 
 | File | Purpose |
 |---|---|
