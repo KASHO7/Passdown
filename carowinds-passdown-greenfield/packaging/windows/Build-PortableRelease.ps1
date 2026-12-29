@@ -223,6 +223,12 @@ if (-not (Test-Path -LiteralPath $disableHelperSource -PathType Leaf)) {
 Copy-Item -Path $enableHelperSource -Destination $stagingReleaseDirectory -Force
 Copy-Item -Path $disableHelperSource -Destination $stagingReleaseDirectory -Force
 
+# The backup and restore helpers for the operational data: two double-click files beside the .exe and their one script in tools\.
+Copy-Item -LiteralPath (Join-Path $repoRoot 'packaging' 'windows' 'OperationalDataBackup.ps1') -Destination $toolsDirectory -Force
+foreach ($helper in 'Back Up Operational Data.cmd', 'Restore Operational Data.cmd') {
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'packaging' 'windows' $helper) -Destination $stagingReleaseDirectory -Force
+}
+
 # User-facing README (Part F). Not the developer/architecture docs under docs/.
 $readmeSource = Join-Path $repoRoot 'packaging' 'windows' 'README-portable-release.md'
 if (-not (Test-Path -LiteralPath $readmeSource -PathType Leaf)) {

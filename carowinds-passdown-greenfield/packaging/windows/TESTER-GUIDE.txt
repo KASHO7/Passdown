@@ -15,27 +15,36 @@ folder, NOT in the folder you extract the ZIP into:
 
     %LOCALAPPDATA%\Carowinds Passdown
 
-Before you open this version for the first time:
+Before you open this version for the first time, make a complete, checked
+backup on a separate, encrypted USB drive:
   1. Close Carowinds Operations completely (check the taskbar).
-  2. Make sure the automatic daily refresh is not running right now (it runs
-     briefly around 6:00 AM; if in doubt, wait a few minutes or restart the PC).
-  3. Press Windows+R, type  %LOCALAPPDATA%  and press Enter.
-  4. Right-click the "Carowinds Passdown" folder, choose Copy, and paste it
-     somewhere OUTSIDE that folder (for example your Documents folder).
-  5. Rename the copy to include today's date, e.g.
-     "Carowinds Passdown backup 2026-10-18", and write down where you put it.
-  6. Never copy a backup back while the app is open.
+  2. Connect the drive and unlock it.
+  3. In the extracted folder, double-click "Back Up Operational Data.cmd" and
+     choose the drive.
+  4. Wait for "RESULT: OK - complete and checked". Anything else is not a backup.
+  5. Eject the drive in Windows and keep it away from this computer.
 
-Going back to an older version: copying an older app over this one is NOT a safe
-way to undo the upgrade. If you ever need to go back, close the app, put your
-dated backup folder back in place, and then run the older version.
+A copy in your Documents folder is NOT enough: it is on the same computer.
+
+Going back: copying an older app over this one is NOT a safe way to undo the
+upgrade. Close the app, double-click "Restore Operational Data.cmd", restore the
+backup you made right before the upgrade, and then run the older version.
+Everything changed after that backup is then missing.
+Do this only on the day of the upgrade. Once a day has ended since the backup,
+rc.17 and older could finalize it again from an unfinished text, also in the
+other computers' History. Then stay on rc.18 or newer.
+
+Never put a copied data folder back by hand. The app would not notice that it is
+older, and could finalize past days again from an unfinished text. The restore
+helper prevents that for rc.18 and newer if Personal Sync is on in the backup.
+It never deletes the present data.
 
 Coming from rc.11 through rc.16 there is no database change. Coming from rc.10 or
 older, this version changes the format of the app's database the first time it starts (it
 adds one table for official reference pages; nothing you saved is changed).
 Before it does, it saves its own checked copy in the "backups" folder inside
-%LOCALAPPDATA%\Carowinds Passdown. Your own dated backup (above) is still the
-safest way back: rc.10 and older CANNOT open the updated database.
+%LOCALAPPDATA%\Carowinds Passdown. Your own backup (above) is still the safest
+way back: rc.10 and older CANNOT open the updated database.
 
 
 *** 2. UPGRADE ALL COMPUTERS SHARING A SYNC FOLDER TOGETHER ***

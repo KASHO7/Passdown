@@ -65,6 +65,8 @@ public class ReleasePackageValidationTests
     [InlineData("e_sqlite3.dll")]
     [InlineData("Enable Automatic Refresh.cmd")]
     [InlineData("tools/Install-ScheduledRefresh.ps1")]
+    [InlineData("Restore Operational Data.cmd")]
+    [InlineData("tools/OperationalDataBackup.ps1")]
     [InlineData("LatoFont/OFL.txt")]
     [InlineData("THIRD-PARTY-NOTICES.txt")]
     [InlineData("licenses/dotnet-THIRD-PARTY-NOTICES.txt")]
