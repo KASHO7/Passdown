@@ -157,6 +157,7 @@ Not part of this correction. RC.18 is planned as one combined release of reliabi
   Stage 1 of this, keeping the versions and PDFs, is implemented on a local branch: [finalized-history-preservation.md](finalized-history-preservation.md).
 - **High priority, data preservation: installing an update can discard unsaved text.** Text typed in the last moment that can't be saved is lost when the app closes for an update; ordinary closing warns. The updater must
   make sure that installing an update cannot silently discard unsaved changes.
+  Implemented on a local branch, not released: [updater-unsaved-text-protection.md](updater-unsaved-text-protection.md).
 - **Operational data backup (high priority):** a checked backup and a tried restoration before RC.18 is installed on the owner's computers.
 - **Placement:** integration, with the same reliability corrections.
 - **Database library:** its integration.

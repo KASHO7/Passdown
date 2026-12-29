@@ -188,7 +188,8 @@ public partial class App : global::Avalonia.Application
             // as soon as Personal Sync has stopped, once the external updater is running.
             var restartHost = services.GetRequiredService<DesktopUpdateRestartHost>();
             restartHost.SaveWork = () => FlushPendingAutosaveBeforeShutdownAsync(mainViewModel, logger);
-            restartHost.Close = () => _ = closeForUpdate();
+            restartHost.Unsaved = () => mainViewModel.UnsavedPlaces;
+            restartHost.Close = closeForUpdate;
 
             // Phase 15D: the closest available cross-platform proxy for "the shell became visible" —
             // Window.Opened fires once the platform has actually shown the window, well after
@@ -313,10 +314,12 @@ public partial class App : global::Avalonia.Application
     /// text has changed since the warning, so two closes in a row always end the app. Overlapping close
     /// requests while a flush is running are ignored rather than starting another flush.
     /// </summary>
-    private static Func<Task> AttachShutdownFlush(IClassicDesktopStyleApplicationLifetime desktop, MainViewModel mainViewModel, IPersonalSyncCoordinator syncCoordinator, IOfficialDataRefreshCoordinator refreshCoordinator, IHistoricalBackfillService historicalBackfill, ILogger logger, IApplicationUpdateCoordinator? updateCoordinator = null, IWeatherMonitor? weatherMonitor = null)
+    internal static Func<Task<bool>> AttachShutdownFlush(IClassicDesktopStyleApplicationLifetime desktop, MainViewModel mainViewModel, IPersonalSyncCoordinator syncCoordinator, IOfficialDataRefreshCoordinator refreshCoordinator, IHistoricalBackfillService historicalBackfill, ILogger logger, IApplicationUpdateCoordinator? updateCoordinator = null, IWeatherMonitor? weatherMonitor = null)
     {
         var flushed = false;
         var flushRunning = false;
+        var warningFailed = false;
+        Task<bool>? ending = null; // what is running now, or ran last: true when it ended the app
 
         desktop.ShutdownRequested += (_, e) =>
         {
@@ -332,17 +335,32 @@ public partial class App : global::Avalonia.Application
             }
 
             flushRunning = true;
-            _ = FlushThenShutdownAsync();
+            ending = FlushThenShutdownAsync();
         };
 
-        async Task FlushThenShutdownAsync()
+        bool Hold()
+        {
+            try
+            {
+                return mainViewModel.HoldCloseForUnsavedText();
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "The warning about unsaved changes could not be shown.");
+                var isFirst = !warningFailed;
+                warningFailed = true;
+                return isFirst; // the window stays open once, and can still be closed
+            }
+        }
+
+        async Task<bool> FlushThenShutdownAsync()
         {
             var saved = await FlushPendingAutosaveBeforeShutdownAsync(mainViewModel, logger).ConfigureAwait(true);
-            if (!saved && mainViewModel.HoldCloseForUnsavedText())
+            if (!saved && Hold())
             {
                 flushRunning = false;
                 logger.LogWarning("Close held back once: there are changes that could not be saved.");
-                return;
+                return false;
             }
 
             if (!saved)
@@ -373,26 +391,42 @@ public partial class App : global::Avalonia.Application
 
             flushed = true;
             desktop.Shutdown();
+            return true;
         }
 
         // The updater is running and waits for the app to end; the edits were saved just before. The desktop lifetime asks nobody
         // when it is told to shut down, so Personal Sync has to be stopped here. A window that is closing already ends the app itself.
-        async Task CloseForUpdateAsync()
+        async Task<bool> CloseForUpdateAsync()
         {
-            if (flushRunning || flushed)
+            if (flushed)
             {
-                return;
+                return true;
+            }
+
+            if (flushRunning)
+            {
+                return ending is null || await ending.ConfigureAwait(true);
             }
 
             flushRunning = true;
+            ending = SaveThenShutdownForUpdateAsync();
+            return await ending.ConfigureAwait(true);
+        }
+
+        async Task<bool> SaveThenShutdownForUpdateAsync()
+        {
             await StopPersonalSyncAsync(syncCoordinator, logger).ConfigureAwait(true);
             if (!await FlushPendingAutosaveBeforeShutdownAsync(mainViewModel, logger).ConfigureAwait(true)) // something typed in the moment since
             {
-                logger.LogWarning("Closing for the update with changes that could not be saved.");
+                logger.LogWarning("Not closed for the update: there are changes that could not be saved.");
+                flushRunning = false;
+                syncCoordinator.Start(); // the app goes on, and so does Personal Sync
+                return false;
             }
 
             flushed = true;
             desktop.Shutdown();
+            return true;
         }
 
         return CloseForUpdateAsync;

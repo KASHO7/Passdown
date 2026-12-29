@@ -138,8 +138,8 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
     /// <summary>True while the open panel holds values whose last save failed: changing the date or closing the app must not drop them silently.</summary>
     internal bool HoldsRefusedText => IsDirty && (_monthlySaveFailed || _overrideSaveFailed);
 
-    /// <summary>What <see cref="HoldsRefusedText"/> is about, to tell one refused text from another.</summary>
-    internal object? RefusedText => HoldsRefusedText ? (TargetDate, CurrentErtEditorFields()) : null;
+    /// <summary>What is typed here and not saved, to tell one text from another (closing asks once per text).</summary>
+    internal object? UnsavedText => IsDirty ? (TargetDate, CurrentErtEditorFields()) : null;
 
     /// <summary>
     /// Every workspace replacement closes the panel and clears its save errors (the effective-ERT display reads the
@@ -325,7 +325,7 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
             OverrideReasonText = null;
         }
 
-        await ShowSavedAsync(date, loaded => loaded with { UseOverride = false, OverrideNoErt = false, OverrideRides = null, OverrideReason = null }).ConfigureAwait(true);
+        await ShowSavedAsync(date, loaded => loaded with { UseOverride = false, OverrideNoErt = false, OverrideRides = "", OverrideReason = "" }).ConfigureAwait(true);
     }
 
     /// <summary>A failure that arrives when the panel shows another date names its own.</summary>
@@ -369,6 +369,7 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
     private static (ErtConfigurationState State, IReadOnlyList<string> Rides) BuildErtDraftFields(bool noErt, string? ridesText) =>
         noErt ? (ErtConfigurationState.NoErt, []) : (ErtConfigurationState.Configured, EditorText.ParseLines(ridesText));
 
+    /// <summary>A field that was typed in and emptied again equals one that was never touched.</summary>
     private ErtEditorFields CurrentErtEditorFields() =>
-        new(MonthlyErtNoErt, MonthlyErtRidesText, MonthlyErtNoteText, ErtUseOverrideForDate, OverrideNoErt, OverrideRidesText, OverrideReasonText);
+        new(MonthlyErtNoErt, MonthlyErtRidesText ?? "", MonthlyErtNoteText ?? "", ErtUseOverrideForDate, OverrideNoErt, OverrideRidesText ?? "", OverrideReasonText ?? "");
 }

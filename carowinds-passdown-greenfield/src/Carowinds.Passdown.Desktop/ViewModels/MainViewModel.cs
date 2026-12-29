@@ -96,6 +96,11 @@ public partial class MainViewModel : ViewModelBase
         };
         Settings.Updates.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName == nameof(ApplicationUpdatesViewModel.IsRestarting))
+            {
+                OnPropertyChanged(nameof(IsInteractionEnabled));
+            }
+
             if (e.PropertyName == nameof(ApplicationUpdatesViewModel.HasUpdateNotification))
             {
                 OnPropertyChanged(nameof(HasUpdateNotification));
@@ -307,19 +312,42 @@ public partial class MainViewModel : ViewModelBase
     internal Task PendingPlacementTransition { get; private set; } = Task.CompletedTask;
 
     /// <summary>
-    /// Shutdown flush: the Associate draft (whose result decides whether closing may continue), then any typed placement
-    /// (best effort; a placement that cannot be saved is reported in the section and logged without names).
+    /// Saves everything typed before the app ends, for closing and for installing an update (docs/updater-unsaved-text-protection.md).
+    /// True only when nothing is left unsaved; <see cref="UnsavedPlaces"/> then names what is.
     /// </summary>
     internal async Task<bool> FlushPendingEditsAsync()
     {
         var saved = await Associate.FlushPendingAutosaveAsync().ConfigureAwait(true);
+        saved &= await Associate.MorningMessage.FlushAsync().ConfigureAwait(true);
         if (Placement is not null)
         {
-            await Placement.FlushAsync().ConfigureAwait(true);
+            saved &= await Placement.FlushAsync().ConfigureAwait(true);
         }
 
-        return saved && !Associate.EarlyRideTimeEditor.HoldsRefusedText && !Notes.HoldsRefusedText;
+        await Settings.AdmissionsRoster.PendingSave.ConfigureAwait(true);
+        return saved && UnsavedPlaces.Count == 0;
     }
+
+    private const string PassdownPlace = "Passdown";
+    private const string EarlyRideTimePlace = "Early Ride Time (in Passdown)";
+    private const string MorningMessagePlace = "Morning Message (in Passdown)";
+    private const string PlacementPlace = "Placement";
+    private const string NotePlace = "Operational Notes";
+    private const string RosterPlace = "Admissions Roster (in Settings)";
+
+    /// <summary>Where text is that the last save could not store, in the words of the screens.</summary>
+    internal IReadOnlyList<string> UnsavedPlaces => new[]
+    {
+        Notes.HoldsRefusedText ? NotePlace : null,
+        Associate.HasUnsavedEdits || Associate.RejectedText is not null ? PassdownPlace : null,
+        Associate.EarlyRideTimeEditor.IsDirty ? EarlyRideTimePlace : null,
+        Associate.MorningMessage.HasUnsavedText ? MorningMessagePlace : null,
+        Placement?.HasUnsavedEntries == true ? PlacementPlace : null,
+        Settings.AdmissionsRoster.HasUnsavedNames ? RosterPlace : null,
+    }.OfType<string>().ToArray();
+
+    /// <summary>False while Restart and Install saves and closes: nothing can be typed that would miss the save.</summary>
+    public bool IsInteractionEnabled => !Settings.Updates.IsRestarting;
 
     private object? _textWarnedAbout;
 
@@ -329,7 +357,8 @@ public partial class MainViewModel : ViewModelBase
     /// </summary>
     internal bool HoldCloseForUnsavedText()
     {
-        var text = (Associate.EditorVersion, Associate.EarlyRideTimeEditor.RefusedText, Notes.RefusedText);
+        var text = (Associate.EditorVersion, Associate.RejectedText, Associate.EarlyRideTimeEditor.UnsavedText, Notes.RefusedText,
+            Associate.MorningMessage.EditVersion, Placement?.UnsavedKey, Settings.AdmissionsRoster.UnsavedKey);
         if (text.Equals(_textWarnedAbout))
         {
             return false;
@@ -514,25 +543,72 @@ public partial class MainViewModel : ViewModelBase
     private bool CanLeaveOperationalNotesSection() => !(SelectedSection == AppSection.OperationalNotes && Notes.IsEditing);
 
     /// <summary>
-    /// Phase 23A: closing could not save the Associate edits on screen. Shows the Associate screen with
-    /// the honest "could not be saved" message and Retry Save, instead of closing as if they were safe.
+    /// Phase 23A: closing could not save everything. Shows the first place that still holds unsaved text, with a message that names the
+    /// others and says what closing again does, instead of closing as if the text were safe.
     /// </summary>
     internal void ShowCloseBlockedBySaveFailure()
     {
+        // An overlay without unsaved text would hide the message.
+        PriceHistory?.CloseCommand.Execute(null);
+        Associate.OfficialDetails.CloseCommand.Execute(null);
+        Associate.GuestShows.CloseCommand.Execute(null);
+        WhatsNew.CloseCommand.Execute(null);
+        if (Associate.MorningMessage is { IsOpen: true, HasUnsavedText: false } message)
+        {
+            message.CloseCommand.Execute(null);
+        }
+
+        var places = UnsavedPlaces;
+        var update = Settings.Updates.IsUpdaterWaiting ? " The update that is waiting is then installed." : string.Empty;
+        string? Others(params string[] shown) => places.Except(shown).ToArray() is { Length: > 0 } others
+            ? $" Also not saved, and discarded as well: {string.Join(", ", others)}.{update}"
+            : update;
+
         if (Notes.HoldsRefusedText)
         {
             SelectedSection = AppSection.OperationalNotes;
-            Notes.ShowCloseBlocked();
-            if (!Associate.IsSaveFailed && !Associate.EarlyRideTimeEditor.HoldsRefusedText)
+            Notes.ShowCloseBlocked(OperationalNotesViewModel.CloseBlockedMessage + Others(NotePlace));
+            if (!Associate.IsSaveFailed && Associate.RejectedText is null && !Associate.EarlyRideTimeEditor.IsDirty)
             {
                 return;
             }
         }
-        else if (CanLeaveOperationalNotesSection())
+        else if (!CanLeaveOperationalNotesSection()) // never abandons an in-progress note edit.
         {
-            SelectedSection = AppSection.AssociatePassdown; // never abandons an in-progress note edit.
+            Notes.ShowCloseBlocked($"Not saved yet: {(places.Count == 0 ? PassdownPlace : string.Join(", ", places))}. Save or cancel this note, then save it there. Closing the app again discards it and this note.{update}");
+        }
+        else if (places is [PlacementPlace, ..])
+        {
+            SelectedSection = AppSection.Placement;
+            Placement!.ShowCloseBlocked("Closing the app again discards it and exits." + Others(PlacementPlace));
+            return;
+        }
+        else if (places is [RosterPlace])
+        {
+            SelectedSection = AppSection.Settings;
+            Settings.AdmissionsRoster.ShowCloseBlocked("Closing the app again discards it and exits." + Others(RosterPlace));
+            Settings.RequestSection("AdmissionsRosterSection");
+            return;
+        }
+        else
+        {
+            SelectedSection = AppSection.AssociatePassdown;
+            if (places is [MorningMessagePlace, ..] || Associate.MorningMessage.IsOpen)
+            {
+                Associate.MorningMessage.ShowCloseBlocked("Not saved on this computer yet. Close the app again to discard the unsaved changes and exit." + Others(MorningMessagePlace));
+            }
+
+            if (places is [MorningMessagePlace, ..])
+            {
+                return;
+            }
         }
 
-        Associate.ShowCloseBlockedBySaveFailure();
+        if (places.Count > 0 && !places.Contains(PassdownPlace) && !places.Contains(EarlyRideTimePlace))
+        {
+            return; // said above
+        }
+
+        Associate.ShowCloseBlockedBySaveFailure(Others(PassdownPlace == places.FirstOrDefault(p => p != NotePlace) ? PassdownPlace : EarlyRideTimePlace));
     }
 }

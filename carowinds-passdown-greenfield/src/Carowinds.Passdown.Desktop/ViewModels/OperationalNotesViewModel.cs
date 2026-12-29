@@ -79,10 +79,10 @@ public partial class OperationalNotesViewModel : ViewModelBase
         ? (_editingNoteId, EditorTitle, EditorBody, EditorCategory, EditorPriority, EditorEffectiveFrom, EditorUntilResolved, EditorEffectiveThrough)
         : null;
 
-    internal void ShowCloseBlocked() => EditorValidationMessage = CloseBlockedMessage;
+    internal void ShowCloseBlocked(string message) => EditorValidationMessage = message;
 
     internal const string CloseBlockedMessage =
-        "This note is not saved yet. Save it, or close the app again to exit without it.";
+        "This note is not saved yet. Save it, or close the app again to discard it and exit.";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowEmptyState))]

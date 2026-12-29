@@ -645,6 +645,8 @@ Changing dates must not mix information between separate drafts.
 
 Pending changes must be handled safely before operations that depend on the latest saved or captured draft.
 
+Closing the app (owner approval of 2026-12-29): when something typed is unsaved or could not be saved, in any of the places listed in §20.3, the app stays open once, shows where it is and says that closing again discards it. Closing again with the same text ends the app. Not covered, as before: a note that was typed but never saved, and a time still being typed in its field.
+
 ---
 
 ## 11. Products and Pricing
@@ -1479,6 +1481,12 @@ Preserve the established update system, including:
 - Safe application restart.
 - Installation recovery.
 - Rollback where supported.
+
+Unsaved information (owner approval of 2026-12-29; applies to updates started from RC.18 on):
+
+- While Restart and Install prepares the update, nothing can be typed.
+- The update is not installed while anything typed is unsaved or could not be saved: Passdown, Early Ride Time, Morning Message, Placement and its locations, Operational Notes, or the Admissions roster. The app stays open, keeps the text, names where it is, and Personal Sync goes on.
+- If the updater is already waiting for the app to close, the message says so, and until when closing the app installs the update. A retry never starts a second updater.
 
 ### 20.4 Update integrity
 

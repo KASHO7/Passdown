@@ -1,6 +1,6 @@
 # Park hours and pricing reliability
 
-Status: implemented locally on `fix/park-hours-pricing-reliability` (from `main` `e8a152b`), not merged, not released, not checked on Windows.
+Status: merged as PR #37 (`main` `e2eb885`), not released, not checked on Windows.
 Authorized by the product owner on 2026-12-28, after a read-only investigation the same day. Reviewed source baseline: `e8a152b`.
 
 ## What went wrong
@@ -36,8 +36,10 @@ shared files, settings, dependencies and the scheduled task's own times.
 
 ## Open
 
-- **Does the source publish early closings?** Not known. The owner approved one public request for a past early-closing date that they
-  name. No date was named so far, so no request was made. If the source doesn't publish them, manual hours remain the way.
+- **Does the source publish early closings?** For the one date checked, yes: December 27, 2026 was published as closing at 2:00 PM instead of
+  8:00 PM ([source record](retrieval/park-hours-source.md)). When it was published during that day is not known. Manual hours remain the way when it comes late.
+- Keep verified hours of a **future** date too when an answer has none, marked as older; valid revisions and official closures take precedence. Preferred by the owner
+  on 2026-12-28 for the combined RC.18 validation, not implemented.
 - A correction published after the last check (12:05 AM, or the one before finalization) arrives only with Check Online for that date. It
   never changes a finalized record.
 - A computer that is off or offline gets the hours when it is next open and online.

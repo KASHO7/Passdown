@@ -43,6 +43,9 @@ public partial class ApplicationUpdatesViewModel : ViewModelBase
     private readonly SemanticVersion? _installedVersion;
     private CancellationTokenSource? _downloadCancellation;
     private StagedUpdate? _staged;
+    private readonly IUpdateOutcomeStore? _outcomes;
+    private readonly TimeProvider _time;
+    private (Guid RequestId, long Started)? _updater;
 
     public ApplicationUpdatesViewModel(
         IApplicationUpdateCoordinator? coordinator = null,
@@ -54,8 +57,11 @@ public partial class ApplicationUpdatesViewModel : ViewModelBase
         WhatsNewViewModel? whatsNew = null,
         IUiDispatcher? dispatcher = null,
         string? installedVersion = null,
-        ILogger<ApplicationUpdatesViewModel>? logger = null)
+        ILogger<ApplicationUpdatesViewModel>? logger = null,
+        TimeProvider? time = null)
     {
+        _outcomes = outcomes;
+        _time = time ?? TimeProvider.System;
         _coordinator = coordinator;
         _stager = stager;
         _inspector = inspector;
@@ -184,6 +190,12 @@ public partial class ApplicationUpdatesViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanInstall))]
     private Task InstallUpdateAsync()
     {
+        if (_staged is not null && UpdaterWait() != UpdaterWaitState.None)
+        {
+            SetState(ApplicationUpdatePanelState.ReadyToInstall); // a started updater works from these files: never replaced meanwhile
+            return Task.CompletedTask;
+        }
+
         PendingInstall = StageAsync(_offer!);
         return PendingInstall;
     }
@@ -254,54 +266,124 @@ public partial class ApplicationUpdatesViewModel : ViewModelBase
     private bool CanRestart() => State == ApplicationUpdatePanelState.ReadyToInstall && _staged is not null && _launcher is not null && CanInstallHere;
 
     /// <summary>
-    /// Restart and Install: save the draft (Phase 23A rules) → re-check the folder → start the staged updater →
-    /// close. A failed save, a folder that became unwritable, or an updater that did not start leaves the app
-    /// open with an explanation; the staged update stays ready for a later retry.
+    /// Restart and Install: save everything typed (the window takes no input meanwhile) → re-check the folder → start the staged
+    /// updater → save once more and close. Anything unsaved, a folder that became unwritable, or an updater that did not start leaves
+    /// the app open with an explanation; the staged update stays ready for a later retry. An updater that is still waiting from an
+    /// earlier try is used again, never doubled.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanRestart))]
     private async Task RestartAndInstallAsync()
     {
         ErrorText = null;
         InfoText = null;
-        var staged = _staged!;
         SetState(ApplicationUpdatePanelState.Restarting);
-
-        var saved = _restartHost is not null && await _restartHost.SaveWorkBeforeRestartAsync().ConfigureAwait(true);
-        if (!saved)
+        try
         {
-            _logger?.LogWarning("Update postponed: the Associate draft could not be saved.");
-            ErrorText = ApplicationUpdatePresentation.SavePostponedText;
-            SetState(ApplicationUpdatePanelState.ReadyToInstall);
-            return;
-        }
-
-        var readiness = Inspect();
-        if (readiness is not null)
-        {
-            ReadinessText = readiness;
-            SetState(ApplicationUpdatePanelState.ReadyToInstall);
-            return;
-        }
-
-        var launch = _launcher!.Launch(staged, _installedVersion ?? staged.Offer.Version);
-        if (!launch.Started)
-        {
-            ErrorText = ApplicationUpdatePresentation.LaunchFailedText(launch.Failure);
-            if (launch.Failure == UpdateLaunchFailureKind.StagedUpdaterMissing)
-            {
-                _staged = null;
-                ShowOffer(staged.Offer);
-            }
-            else
+            if (!await SaveStartUpdaterAndCloseAsync(_staged!).ConfigureAwait(true) && State == ApplicationUpdatePanelState.Restarting)
             {
                 SetState(ApplicationUpdatePanelState.ReadyToInstall);
             }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Restart and Install failed unexpectedly.");
+            ErrorText = ApplicationUpdatePresentation.LaunchFailedText(UpdateLaunchFailureKind.UpdaterDidNotStart);
+            SetState(ApplicationUpdatePanelState.ReadyToInstall);
+        }
+    }
 
-            return;
+    /// <summary>True when the app is ending.</summary>
+    private async Task<bool> SaveStartUpdaterAndCloseAsync(StagedUpdate staged)
+    {
+        if (_restartHost is null || !await _restartHost.SaveWorkBeforeRestartAsync().ConfigureAwait(true))
+        {
+            _logger?.LogWarning("Update postponed: not everything could be saved.");
+            ErrorText = ApplicationUpdatePresentation.NotSavedText(_restartHost?.UnsavedPlaces ?? [], UpdaterWaitsUntil());
+            return false;
         }
 
-        _restartHost!.CloseForUpdate();
+        if (Inspect() is { } readiness)
+        {
+            ReadinessText = readiness;
+            return false;
+        }
+
+        var wait = UpdaterWait();
+        if (wait == UpdaterWaitState.Ending)
+        {
+            ErrorText = ApplicationUpdatePresentation.UpdaterEndingText;
+            return false;
+        }
+
+        if (wait == UpdaterWaitState.None)
+        {
+            var launch = _launcher!.Launch(staged, _installedVersion ?? staged.Offer.Version);
+            if (!launch.Started)
+            {
+                ErrorText = ApplicationUpdatePresentation.LaunchFailedText(launch.Failure);
+                if (launch.Failure == UpdateLaunchFailureKind.StagedUpdaterMissing)
+                {
+                    _staged = null;
+                    ShowOffer(staged.Offer);
+                }
+
+                return false;
+            }
+
+            _updater = (launch.RequestId, _time.GetTimestamp());
+        }
+
+        if (await _restartHost.CloseForUpdateAsync().ConfigureAwait(true))
+        {
+            return true;
+        }
+
+        _logger?.LogWarning("The app was kept open after the updater started: not everything could be saved.");
+        ErrorText = ApplicationUpdatePresentation.NotSavedText(_restartHost.UnsavedPlaces, UpdaterWaitsUntil());
+        return false;
     }
+
+    private enum UpdaterWaitState
+    {
+        /// <summary>No updater was started, or it has ended.</summary>
+        None,
+
+        /// <summary>A started updater waits for the app to close and then installs.</summary>
+        Waiting,
+
+        /// <summary>It is about to give up, or has given up a moment ago. Too late to use it, too early to start another.</summary>
+        Ending,
+    }
+
+    /// <summary>How long the updater waits for the app to close (the same value as <c>UpdateInstaller.AppExitTimeout</c>; a test compares them).</summary>
+    internal static readonly TimeSpan UpdaterPatience = TimeSpan.FromMinutes(3);
+
+    /// <summary>Closing the app itself can take this long, so the last moments of the updater's patience don't count.</summary>
+    internal static readonly TimeSpan UpdaterMargin = TimeSpan.FromSeconds(20);
+
+    /// <summary>True while closing the app, in whatever way, installs the update.</summary>
+    internal bool IsUpdaterWaiting => UpdaterWait() == UpdaterWaitState.Waiting;
+
+    private UpdaterWaitState UpdaterWait()
+    {
+        if (_updater is not { } updater)
+        {
+            return UpdaterWaitState.None;
+        }
+
+        var elapsed = _time.GetElapsedTime(updater.Started);
+        var ended = _outcomes?.LoadLatest() is { } outcome && outcome.RequestId == updater.RequestId && outcome.Status != UpdateInstallStatus.InProgress;
+        if (ended || elapsed > UpdaterPatience + UpdaterMargin)
+        {
+            _updater = null;
+            return UpdaterWaitState.None;
+        }
+
+        return elapsed < UpdaterPatience - UpdaterMargin ? UpdaterWaitState.Waiting : UpdaterWaitState.Ending;
+    }
+
+    private DateTimeOffset? UpdaterWaitsUntil() =>
+        UpdaterWait() == UpdaterWaitState.Waiting ? _time.GetUtcNow() + UpdaterPatience - UpdaterMargin - _time.GetElapsedTime(_updater!.Value.Started) : null;
 
     [RelayCommand]
     private void NotNow()

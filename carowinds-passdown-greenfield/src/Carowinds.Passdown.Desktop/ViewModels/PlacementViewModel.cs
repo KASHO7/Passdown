@@ -46,6 +46,10 @@ public sealed partial class PlacementViewModel : ObservableObject
     private int _loadGeneration;
     private int _previewGeneration;
     private CancellationTokenSource? _pendingSaveDelay;
+    private Task<bool> _saving = Task.FromResult(true);
+    private int _editVersion;
+    private string? _unsavedReason;
+    private bool _isCloseWarning;
     private CancellationTokenSource? _pendingPreviewDelay;
     private string? _importPath;
     private PlacementWorkbookReadResult? _importResult;
@@ -781,7 +785,8 @@ public sealed partial class PlacementViewModel : ObservableObject
 
     /// <summary>
     /// The section was shown. The first time it opens Week view on the current week; afterwards it keeps its view and date
-    /// and re-reads saved hours and placement (another device's import or the Calendar's newer hours show).
+    /// and re-reads saved hours and placement (another device's import or the Calendar's newer hours show), except while it
+    /// holds entries that could not be saved.
     /// </summary>
     public Task ActivateAsync()
     {
@@ -797,6 +802,12 @@ public sealed partial class PlacementViewModel : ObservableObject
             Date = _today();
             Mode = PlacementViewMode.Day; // Phase 40C (spec §24A.13): Day is the default view.
             await LoadDisplayPreferencesAsync().ConfigureAwait(true);
+        }
+
+        await Task.WhenAny(_saving).ConfigureAwait(true);
+        if (_editors.Any(e => e.IsDirty || e.HasBlockedEntries))
+        {
+            return; // entries that could not be saved when the section was left are still here: reading the files again would replace them
         }
 
         _hoursByMonth.Clear();
@@ -1608,6 +1619,7 @@ public sealed partial class PlacementViewModel : ObservableObject
 
     private void OnEditorEdited(PlacementDayEditor editor)
     {
+        _editVersion++;
         RefreshDuplicateWarning();
         // Week's summary depends on park hours only, so typing never recomputes it.
         if (Mode != PlacementViewMode.Week && editor == DayEditor)
@@ -1752,8 +1764,10 @@ public sealed partial class PlacementViewModel : ObservableObject
     {
         _pendingSaveDelay?.Cancel();
         _pendingSaveDelay = null;
+        _unsavedReason = null;
         if (!await SaveNowAsync().ConfigureAwait(true))
         {
+            _unsavedReason = "The placement couldn't be saved on this computer.";
             return false;
         }
 
@@ -1765,6 +1779,7 @@ public sealed partial class PlacementViewModel : ObservableObject
 
         if (held is not null)
         {
+            _unsavedReason = held + " Correct or clear it.";
             SetStatus(held + " Correct or clear it to continue.", isError: true);
             return false;
         }
@@ -1772,8 +1787,33 @@ public sealed partial class PlacementViewModel : ObservableObject
         return true;
     }
 
-    private async Task<bool> SaveNowAsync()
+    /// <summary>True while something typed here is not stored: a failed or running save, an entry that isn't allowed, or open location changes.</summary>
+    internal bool HasUnsavedEntries => !_saving.IsCompleted || _editors.Any(e => e.IsDirty || e.HasBlockedEntries) || HasUnsavedLocations;
+
+    private bool HasUnsavedLocations => IsEditingLocations
+        && (LocationEditors.Count != _locations.Count
+            || LocationEditors.Zip(_locations).Any(p => p.First.Id != p.Second.Id || p.First.IsChangedFrom(p.Second)));
+
+    /// <summary>Tells one set of unsaved entries from another (closing asks once per text).</summary>
+    internal object? UnsavedKey => !HasUnsavedEntries
+        ? null
+        : (_editVersion, HasUnsavedLocations ? string.Join('\n', LocationEditors.Select(e => $"{e.Id}|{e.Name}|{e.IsHidden}|{e.RuleSummary}")) : null);
+
+    /// <summary>Closing the app found entries here that are not saved: says why, and what closing again does.</summary>
+    internal void ShowCloseBlocked(string closingAgain)
     {
+        SetStatus(
+            (HasUnsavedLocations ? "Your changes to the locations are not saved yet. Save or cancel them." : _unsavedReason ?? "The placement is not saved yet.") + " " + closingAgain,
+            isError: true);
+        _isCloseWarning = true;
+    }
+
+    /// <summary>One save at a time, so that a flush also learns how a save that was already running ended.</summary>
+    private Task<bool> SaveNowAsync() => _saving = SaveAfterAsync(_saving);
+
+    private async Task<bool> SaveAfterAsync(Task<bool> previous)
+    {
+        await Task.WhenAny(previous).ConfigureAwait(true); // however it ended
         var ok = true;
         foreach (var editor in _editors.Where(e => e.IsDirty).ToArray())
         {
@@ -1795,6 +1835,10 @@ public sealed partial class PlacementViewModel : ObservableObject
         if (!ok)
         {
             SetStatus("Couldn't save the placement on this computer. Your entries are still here.", isError: true);
+        }
+        else if (!HasUnsavedLocations && !_editors.Any(e => e.IsDirty || e.HasBlockedEntries))
+        {
+            ClearCloseWarning();
         }
 
         return ok;
@@ -1821,6 +1865,18 @@ public sealed partial class PlacementViewModel : ObservableObject
     {
         StatusMessage = message;
         StatusIsError = isError;
+        _isCloseWarning = false;
+    }
+
+    /// <summary>The close warning goes as soon as nothing here is unsaved any more: it would announce a loss that can't happen.</summary>
+    private void ClearCloseWarning()
+    {
+        if (_isCloseWarning)
+        {
+            StatusMessage = null;
+            StatusIsError = false;
+            _isCloseWarning = false;
+        }
     }
 
     internal static DateOnly MondayOf(DateOnly date) => date.AddDays(-(((int)date.DayOfWeek + 6) % 7));

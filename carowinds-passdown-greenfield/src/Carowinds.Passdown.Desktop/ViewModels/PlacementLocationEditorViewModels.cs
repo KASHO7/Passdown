@@ -168,6 +168,10 @@ public sealed partial class PlacementLocationEditorViewModel : ObservableObject
     /// <summary>The rule in effect when the editor opened.</summary>
     public PlacementLocationRule OriginalRule { get; }
 
+    /// <summary>True when the name, visibility or rule differs from the stored location (unsaved changes).</summary>
+    internal bool IsChangedFrom(PlacementLocation stored) =>
+        HasError || !string.Equals((Name ?? string.Empty).Trim(), stored.Name, StringComparison.Ordinal) || IsHidden != stored.IsHidden || !ToRule().SameAs(OriginalRule);
+
     /// <summary>The location's colour (null for a location added in this edit; it gets one when saved).</summary>
     public IBrush? ColorBrush { get; }
 

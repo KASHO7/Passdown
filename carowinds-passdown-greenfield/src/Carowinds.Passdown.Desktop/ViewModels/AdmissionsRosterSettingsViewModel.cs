@@ -123,6 +123,36 @@ public sealed partial class AdmissionsRosterSettingsViewModel : ViewModelBase
 
     private IReadOnlyList<AdmissionsRosterBulkLine> _bulkPreview = [];
 
+    /// <summary>True while a name was typed here and not added or renamed yet, or its save is still running.</summary>
+    internal bool HasUnsavedNames => !PendingSave.IsCompleted || !string.IsNullOrWhiteSpace(NewName) || !string.IsNullOrWhiteSpace(BulkText) || Renames().Any();
+
+    /// <summary>Tells one set of typed names from another (closing asks once per text).</summary>
+    internal string? UnsavedKey => HasUnsavedNames ? string.Join('\n', [NewName, BulkText, .. Renames().Select(r => $"{r.Id}|{r.EditName}")]) : null;
+
+    /// <summary>Closing the app found names here that are not saved: says so, and what closing again does.</summary>
+    internal void ShowCloseBlocked(string closingAgain)
+    {
+        SetMessage("You typed a roster name that is not saved yet. Add or rename it, or clear or cancel it. " + closingAgain, isError: true);
+        _isCloseWarning = true;
+    }
+
+    private bool _isCloseWarning;
+
+    /// <summary>The close warning goes as soon as no typed name is left: it would announce a loss that can't happen.</summary>
+    internal void OnTypedNamesChanged()
+    {
+        if (_isCloseWarning && string.IsNullOrWhiteSpace(NewName) && string.IsNullOrWhiteSpace(BulkText) && !Renames().Any())
+        {
+            Message = null;
+            MessageIsError = false;
+            _isCloseWarning = false;
+        }
+    }
+
+    partial void OnNewNameChanged(string value) => OnTypedNamesChanged();
+
+    private IEnumerable<AdmissionsRosterMemberViewModel> Renames() => Supervisors.Concat(TeamLeads).Where(r => r.HasTypedName);
+
     private async Task LoadAsync()
     {
         await _state.EnsureLoadedAsync().ConfigureAwait(true);
@@ -133,7 +163,11 @@ public sealed partial class AdmissionsRosterSettingsViewModel : ViewModelBase
 
     partial void OnShowInactiveChanged(bool value) => Rebuild();
 
-    partial void OnBulkTextChanged(string value) => ClearBulkPreview();
+    partial void OnBulkTextChanged(string value)
+    {
+        ClearBulkPreview();
+        OnTypedNamesChanged();
+    }
 
     partial void OnIsBulkSupervisorChanged(bool value) => UpdateBulkSummary();
 
@@ -148,12 +182,14 @@ public sealed partial class AdmissionsRosterSettingsViewModel : ViewModelBase
         }
 
         var query = AdmissionsRoster.Clean(SearchText);
+        // A name being typed for someone survives a change of the search or of somebody else.
+        var typed = Renames().ToDictionary(r => r.Id, r => r.EditName);
         var shown = roster.Members
-            .Where(m => ShowInactive || m.IsActive)
-            .Where(m => query.Length == 0 || m.DisplayName.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+            .Where(m => typed.ContainsKey(m.Id) || ((ShowInactive || m.IsActive)
+                && (query.Length == 0 || m.DisplayName.Contains(query, StringComparison.CurrentCultureIgnoreCase))))
             .ToArray();
-        Fill(Supervisors, shown.Where(m => m.IsSupervisor));
-        Fill(TeamLeads, shown.Where(m => !m.IsSupervisor));
+        Fill(Supervisors, shown.Where(m => m.IsSupervisor), typed);
+        Fill(TeamLeads, shown.Where(m => !m.IsSupervisor), typed);
 
         var supervisors = roster.Members.Count(m => m.IsActive && m.IsSupervisor);
         var teamLeads = roster.Members.Count(m => m.IsActive && !m.IsSupervisor);
@@ -167,12 +203,18 @@ public sealed partial class AdmissionsRosterSettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasNoTeamLeadsShown));
     }
 
-    private void Fill(ObservableCollection<AdmissionsRosterMemberViewModel> target, IEnumerable<AdmissionsRosterMember> members)
+    private void Fill(ObservableCollection<AdmissionsRosterMemberViewModel> target, IEnumerable<AdmissionsRosterMember> members, Dictionary<string, string> typed)
     {
         target.Clear();
         foreach (var member in members)
         {
-            target.Add(new AdmissionsRosterMemberViewModel(member, this));
+            var row = new AdmissionsRosterMemberViewModel(member, this);
+            if (typed.TryGetValue(member.Id, out var name) && !string.Equals(AdmissionsRoster.Clean(name), member.DisplayName, StringComparison.Ordinal))
+            {
+                row.ContinueRename(name);
+            }
+
+            target.Add(row);
         }
     }
 
@@ -332,6 +374,7 @@ public sealed partial class AdmissionsRosterSettingsViewModel : ViewModelBase
     {
         Message = message;
         MessageIsError = isError;
+        _isCloseWarning = false;
     }
 }
 
@@ -378,6 +421,31 @@ public sealed partial class AdmissionsRosterMemberViewModel : ObservableObject
     public partial string? EditError { get; set; }
 
     public bool HasEditError => !string.IsNullOrEmpty(EditError);
+
+    /// <summary>A name was typed for this person and not saved.</summary>
+    internal bool HasTypedName => IsEditing && !string.Equals(AdmissionsRoster.Clean(EditName), Name, StringComparison.Ordinal);
+
+    partial void OnEditNameChanged(string value)
+    {
+        if (IsEditing)
+        {
+            _owner.OnTypedNamesChanged();
+        }
+    }
+
+    partial void OnIsEditingChanged(bool value)
+    {
+        if (!value)
+        {
+            _owner.OnTypedNamesChanged();
+        }
+    }
+
+    internal void ContinueRename(string name)
+    {
+        EditName = name;
+        IsEditing = true;
+    }
 
     [RelayCommand]
     private void StartRename()

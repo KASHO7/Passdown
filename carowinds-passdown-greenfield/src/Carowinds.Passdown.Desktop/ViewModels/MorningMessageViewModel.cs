@@ -42,6 +42,9 @@ public sealed partial class MorningMessageViewModel : ObservableObject
     private bool _contentDirty;
     private bool _preferencesDirty;
     private CancellationTokenSource? _pendingSaveDelay;
+    private Task _saving = Task.CompletedTask;
+    private int _editVersion;
+    private bool _isCloseWarning;
     private int _openGeneration;
 
     public MorningMessageViewModel(
@@ -142,6 +145,12 @@ public sealed partial class MorningMessageViewModel : ObservableObject
             return;
         }
 
+        if (HasUnsavedText && !await FlushAsync().ConfigureAwait(true))
+        {
+            IsOpen = true; // the text that couldn't be saved comes back instead of being replaced
+            return;
+        }
+
         var generation = ++_openGeneration;
         _isLoading = true;
         try
@@ -192,8 +201,10 @@ public sealed partial class MorningMessageViewModel : ObservableObject
     private async Task CloseAsync()
     {
         IsOpen = false;
-        await FlushAsync().ConfigureAwait(true);
-        _source = null;
+        if (await FlushAsync().ConfigureAwait(true))
+        {
+            _source = null;
+        }
     }
 
     [RelayCommand]
@@ -402,6 +413,18 @@ public sealed partial class MorningMessageViewModel : ObservableObject
     {
         StatusMessage = message;
         StatusIsError = isError;
+        _isCloseWarning = false;
+    }
+
+    /// <summary>The close warning goes as soon as nothing here is unsaved any more: it would announce a loss that can't happen.</summary>
+    private void ClearCloseWarning()
+    {
+        if (_isCloseWarning)
+        {
+            StatusMessage = null;
+            StatusIsError = false;
+            _isCloseWarning = false;
+        }
     }
 
     partial void OnGreetingChanged(string value) => OnPreferenceEdited();
@@ -428,6 +451,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
         }
 
         _preferencesDirty = true;
+        _editVersion++;
         RebuildPreview();
         ScheduleSave();
     }
@@ -440,6 +464,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
         }
 
         _contentDirty = true;
+        _editVersion++;
         RebuildPreview();
         ScheduleSave();
     }
@@ -469,16 +494,35 @@ public sealed partial class MorningMessageViewModel : ObservableObject
         }
     }
 
-    /// <summary>Cancels a pending debounce and saves whatever is unsaved now.</summary>
-    internal async Task FlushAsync()
+    /// <summary>True while text or options here are not stored, also after the overlay was closed because storing failed.</summary>
+    internal bool HasUnsavedText => _contentDirty || _preferencesDirty || !_saving.IsCompleted;
+
+    /// <summary>Tells one unsaved text from another (closing asks once per text).</summary>
+    internal int EditVersion => _editVersion;
+
+    /// <summary>Closing the app found text here that couldn't be saved: shows it again with <paramref name="message"/>.</summary>
+    internal void ShowCloseBlocked(string message)
+    {
+        IsOpen = true;
+        SetStatus(message, isError: true);
+        _isCloseWarning = true;
+    }
+
+    /// <summary>Cancels a pending debounce and saves whatever is unsaved now. False when something is still unsaved.</summary>
+    internal async Task<bool> FlushAsync()
     {
         _pendingSaveDelay?.Cancel();
         _pendingSaveDelay = null;
         await SaveNowAsync().ConfigureAwait(true);
+        return !HasUnsavedText;
     }
 
-    private async Task SaveNowAsync()
+    /// <summary>One save at a time, so that a flush also learns how a save that was already running ended.</summary>
+    private Task SaveNowAsync() => _saving = SaveAfterAsync(_saving);
+
+    private async Task SaveAfterAsync(Task previous)
     {
+        await Task.WhenAny(previous).ConfigureAwait(true); // however it ended
         if (_source is not { } source)
         {
             return;
@@ -509,6 +553,11 @@ public sealed partial class MorningMessageViewModel : ObservableObject
             _preferencesDirty |= savingPreferences;
             _logger?.LogError("Morning Message could not be saved ({ExceptionType}).", ex.GetType().Name);
             SetStatus("Couldn't save the Morning Message on this computer. Your text is still here.", isError: true);
+        }
+
+        if (!_contentDirty && !_preferencesDirty)
+        {
+            ClearCloseWarning();
         }
     }
 }

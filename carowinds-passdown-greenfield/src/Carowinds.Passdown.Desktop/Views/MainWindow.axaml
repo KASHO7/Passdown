@@ -20,7 +20,8 @@
          strip are replaced by a left sidebar. Styles live in Themes/PassdownStyles.axaml ("App shell" and
          "Motion"); the window's "motion" class gates every cosmetic transition. -->
 
-    <Grid>
+    <!-- Disabled only while Restart and Install saves and closes, so nothing can be typed that would miss the save. -->
+    <Grid x:Name="ShellRoot" IsEnabled="{Binding IsInteractionEnabled}">
     <Grid x:Name="AppShell" ColumnDefinitions="Auto,*">
 
         <!-- The sidebar. Destinations, commands, order and selection flags are unchanged from Phase 22C

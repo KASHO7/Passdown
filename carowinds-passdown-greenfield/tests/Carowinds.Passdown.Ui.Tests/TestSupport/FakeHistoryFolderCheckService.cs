@@ -45,6 +45,10 @@ internal sealed class FakeHistoryFolderCheckService(HistoryFolderReport report) 
         return Task.CompletedTask;
     }
 
+    public void Start()
+    {
+    }
+
     public void SyncStarting()
     {
     }

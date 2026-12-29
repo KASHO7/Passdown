@@ -385,6 +385,12 @@ public class PersonalSyncCoordinatorTests
         Assert.False(check.IsStopped);
         await coordinator.StopAsync().WaitAsync(TimeSpan.FromSeconds(10));
         Assert.True(check.IsStopped);
+
+        // An update was postponed: everything goes on, and a sync runs at once.
+        coordinator.Start();
+        Assert.False(check.IsStopped);
+        Assert.Equal((3, 3), (check.Started, check.Ended.Count));
+        await coordinator.StopAsync().WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -396,6 +402,42 @@ public class PersonalSyncCoordinatorTests
         await coordinator.StopAsync().WaitAsync(TimeSpan.FromSeconds(10));
         await WaitForAsync(() => check.Ended.Count == 1);
         Assert.Equal((1, (PersonalSyncOutcome?)null), (check.Started, check.Ended[0]));
+    }
+
+    /// <summary>Stopped for an update that was then postponed, while a pass was stuck in the folder: the sync of the new start is not lost.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AStartWhileTheStoppedPassStillRuns_IsFollowedByASync(bool endsAsCancelled)
+    {
+        var pass = new StuckPass(endsAsCancelled);
+        var coordinator = new PersonalSyncCoordinator(pass, new FakePersonalSyncConflictResolutionService(), new FakeClock(Now), delayAsync: new ManualDelayScheduler().Delay, closingLimit: TimeSpan.FromMilliseconds(20));
+        coordinator.Start();
+        await WaitForAsync(() => pass.Runs == 1);
+        await coordinator.StopAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        coordinator.Start();
+        pass.Release.SetResult();
+        await WaitForAsync(() => pass.Runs == 2);
+        await coordinator.StopAsync().WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    private sealed class StuckPass(bool endsAsCancelled) : IPersonalSyncService
+    {
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int Runs { get; private set; }
+
+        public async Task<PersonalSyncResult> RunAsync(CancellationToken cancellationToken = default)
+        {
+            Runs++;
+            await Release.Task;
+            if (endsAsCancelled)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            return PersonalSyncResult.AlreadyRunning();
+        }
     }
 
     private sealed class FailingPass : IPersonalSyncService
@@ -432,6 +474,8 @@ public class PersonalSyncCoordinatorTests
         }
 
         public void Stop() => IsStopped = true;
+
+        public void Start() => IsStopped = false;
     }
 
     private sealed class CancellablePass : IPersonalSyncService

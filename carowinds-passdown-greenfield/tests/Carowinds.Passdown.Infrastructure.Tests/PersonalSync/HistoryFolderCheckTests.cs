@@ -1028,6 +1028,14 @@ public sealed partial class HistoryFolderCheckTests : IDisposable
         pc.Service.Stop();
         await check.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(0, pc.Reader.Lists);
+
+        // The app stayed open after all: the next sync leads to a check again.
+        pc.Service.SyncEnded(null);
+        pc.Service.Start();
+        pc.Service.SyncStarting();
+        pc.Service.SyncEnded(PersonalSyncOutcome.Completed);
+        await pc.Service.Running.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True((await pc.Service.GetReportAsync()).IsComplete);
     }
 
     [Fact]

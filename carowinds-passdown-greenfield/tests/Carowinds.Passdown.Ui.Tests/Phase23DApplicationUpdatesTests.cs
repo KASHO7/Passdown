@@ -135,7 +135,11 @@ public sealed class Phase23DApplicationUpdatesTests
             return save?.Invoke() ?? Task.FromResult(true);
         }
 
-        public void CloseForUpdate() => Closes++;
+        public Task<bool> CloseForUpdateAsync()
+        {
+            Closes++;
+            return Task.FromResult(true);
+        }
     }
 
     private sealed class FakeOutcomes(UpdateInstallOutcome? latest) : IUpdateOutcomeStore

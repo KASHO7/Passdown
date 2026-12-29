@@ -48,7 +48,7 @@ public sealed class HistoryFolderCheckService(
     private readonly HistoryFolderCheckLimits _limits = checkLimits ?? new HistoryFolderCheckLimits();
     private readonly Func<long> _uptime = uptimeMs ?? (() => Environment.TickCount64);
     private readonly SemaphoreSlim _oneCheck = new(1, 1);
-    private readonly CancellationTokenSource _closing = new();
+    private volatile CancellationTokenSource _closing = new();
     private readonly Lock _lock = new();
 
     private HistoryFolderMemory? _memory;
@@ -137,6 +137,14 @@ public sealed class HistoryFolderCheckService(
     }
 
     public void Stop() => _closing.Cancel();
+
+    public void Start()
+    {
+        if (_closing.IsCancellationRequested)
+        {
+            _closing = new CancellationTokenSource();
+        }
+    }
 
     private async Task NoteUnavailableAsync()
     {
