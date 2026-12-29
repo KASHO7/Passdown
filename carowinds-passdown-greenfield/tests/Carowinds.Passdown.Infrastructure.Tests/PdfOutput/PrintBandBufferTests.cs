@@ -1,4 +1,5 @@
 using System.Text;
+using Carowinds.Passdown.Application.PdfOutput;
 using Carowinds.Passdown.Infrastructure.PdfOutput;
 
 namespace Carowinds.Passdown.Infrastructure.Tests.PdfOutput;
@@ -49,6 +50,24 @@ public class PrintBandBufferTests
 
         Assert.Throws<ArgumentException>(() => PdfiumPdfRasterizer.RenderBandInto(handle, 0, 100, 100, 0, 10, Flags, new byte[(100 * 4 * 10) - 1]));
         Assert.Throws<ArgumentException>(() => PrintLayoutMath.ToBgr24InPlace(new byte[11], 3, 1));
+    }
+
+    /// <summary>A page that can't be drawn ends its job. The buffer isn't harmed by it, and the document can be printed again, in any page order.</summary>
+    [Fact]
+    public void AfterAFailedPage_RepeatedPrinting_StillGivesTheSameBytes()
+    {
+        const int width = 851, height = 220;
+        using var document = (PdfiumPdfRasterizer.PdfiumRasterDocument)new PdfiumPdfRasterizer().Open(TwoPagePdf());
+        var buffer = new byte[width * 4 * height];
+
+        Assert.Throws<PdfRasterizationException>(() => PdfiumPdfRasterizer.RenderBandInto(document.Handle, 7, width, height, 0, height, Flags, buffer));
+
+        foreach (var page in new[] { 1, 0, 0, 1 })
+        {
+            PdfiumPdfRasterizer.RenderBandInto(document.Handle, page, width, height, 0, height, Flags, buffer);
+            var length = PrintLayoutMath.ToBgr24InPlace(buffer, width, height);
+            Assert.True(EarlierPath(document.Handle, page, width, height, 0, height).AsSpan().SequenceEqual(buffer.AsSpan(0, length)));
+        }
     }
 
     /// <summary>What printing did before: PDFium's own bitmap, copied, then converted into a new array.</summary>

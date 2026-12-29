@@ -16,6 +16,7 @@ approval. Results of older packages don't count for it.
 | B | Park hours | 15 min and waiting | One computer, a day the park is open |
 | C | Updating and closing | 25 min | An offered test update |
 | D | Two computers with OneDrive | 1 hour, mostly waiting | Two computers, a test OneDrive |
+| P | Printing | 20 min | A real printer, RC.17 for comparison |
 | E | Backup and restore on **each** operational computer | 15 min each | Before RC.18 is installed there |
 
 ## A. Everyday use, Placement and Insights
@@ -52,6 +53,21 @@ How the test update is offered is prepared together with the package.
 ## D. Two computers with OneDrive
 
 The five checks in [windows-acceptance-phase43e.md](windows-acceptance-phase43e.md), with this package on both computers instead of the one named there.
+
+## P. Printing
+
+The app now draws every printed page through one reused piece of memory ([record](print-band-buffer.md)). The Mac tests compare its pixels; only Windows has the printer.
+Use made-up content. Print the comparison pages with RC.17 first, from the same Passdown with the same template and printer.
+
+| # | Do | You should see |
+|---|---|---|
+| 1 | Print a one-page Passdown on the real printer, with RC.17 and with the test app. Lay them side by side. | Same size, position, sharpness and colours. No thin lines across the page, nothing cut off. |
+| 2 | Add notes until the Passdown has at least three pages. Print it on the real printer. | All pages, in order, each with its own content, nothing left over from another page. |
+| 3 | Print the same long Passdown to **Microsoft Print to PDF**, with both apps. Open both files at 200%. | The same pages and the same look. |
+| 4 | In the print window choose pages 2 to 3 and two copies. Then print again at once, without closing the app. | The chosen pages, twice, both times. |
+| 5 | Repeat check 2 with the Compact and the Modern template (Print to PDF is enough). | Complete pages in each. |
+| 6 | Press Print and cancel the print window. Press Print, choose Microsoft Print to PDF and cancel **Save As**. Then print normally. | Nothing is printed and no error appears after a cancellation. The last print is complete. |
+| 7 | Turn the printer off or disconnect it, then print. Turn it on again and print once more. | Windows holds the job or the app says that it failed; the app goes on working, and the next print is complete. |
 
 ## E. Before RC.18 is installed on an operational computer
 
