@@ -5,7 +5,7 @@ Authorized by the owner on 2026-12-29 (RC.18 FINAL CORRECTIONS, A to D).
 
 ## A. Unsaved input when Restart and Install is chosen
 
-No loss caused by an update was found, so the application was not changed for this. Shown in the real main window with typed input, on the Mac:
+No loss caused by an update was found, so the application was not changed for this. Checked on the Mac: the time in the real main window with typed input, the price in the real window with its text set by the test, the notes with the real view models of the shell:
 
 | Typed, not saved | What happens |
 |---|---|
@@ -27,7 +27,8 @@ The tests move to Settings by focus and command, not by a simulated mouse click.
   from then on nothing stops it. So an installation that has begun is never interrupted.
 - The download stays. Install Update goes straight to Restart and Install; the updater still checks every file.
 - A new attempt first waits until the cancelled updater has said that it ended (up to five seconds, otherwise it asks to try again in a minute). There are never two.
-- If the file can't be written, the app says that the update couldn't be cancelled and until when closing installs it.
+- If the file can't be written, the app says that the update couldn't be cancelled and that closing within four minutes may still install it.
+- The updater's three minutes also run while the computer sleeps, as the app's do. Not Now tells any updater that has not said it ended, however late.
 - A cancelled attempt isn't reported as a failed update at the next start.
 
 The updater is part of the **new** version, so this works for updates started from RC.18 on. It does not apply to the update from RC.17 to RC.18.
@@ -37,6 +38,8 @@ The updater is part of the **new** version, so this works for updates started fr
 An answer without hours no longer erases verified hours, or a confirmed closure, of a future date. They stay with their first verification time and are shown as
 older information. New hours and an official closure replace them. A date that never had hours stays "not published". This replaces the rule of Phase 22E.1 that a single-date answer
 could take future hours back. Hours kept from a month listing were already kept, but looked freshly verified; they are marked as older now too.
+
+The background check of past dates now records an answer without hours as well. Otherwise a date whose hours were kept would have been asked for again at every start of the app.
 
 Manual hours, ticket prices and finalized records are untouched. No request was made to the official source.
 
@@ -52,6 +55,15 @@ Both were problems of the tests. The application was not changed, no time limit 
   first test thread continues, and nothing empties that queue in the tests. A test on that thread waited for ever, its own time limit included. Run alone, the test hung every time before
   (six of six in the audit of December, and again now, as did a second preview test); after the setup gives the thread back as it found it, six of six runs passed. That the stops of
   2026-12-24 and 2026-12-26 were this hang is likely, not proven: no trace of them exists. The application has a running queue and can't hang this way.
+
+## Checks
+
+- **Before and after** (made-up data): the new tests for Not Now, future hours and the sync retry failed on the old code and pass now; so did both preview tests, each alone.
+- **Independent review** of `81aab85`: no data loss, no interrupted installation, no way left to erase verified hours. It found that after the computer slept Not Now could
+  do nothing without a word (medium), a missing or wrong message when cancelling fails, repeated requests for past dates with kept hours, and too strong a claim about the tests of
+  part A in this record. All are corrected, the first three with tests that failed before. These corrections were tested, not reviewed again.
+- **Known and left:** the message of a postponed update names the last safe moment for installing by closing (after about 160 seconds). The updater gives up only after three minutes, so closing
+  in between may still install. **Not Now** is the sure way to prevent it.
 
 ## Maintenance
 

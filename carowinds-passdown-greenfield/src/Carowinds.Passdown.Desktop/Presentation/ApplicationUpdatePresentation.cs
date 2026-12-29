@@ -46,8 +46,8 @@ public static class ApplicationUpdatePresentation
         "The update won't be installed when you close the app. It stays downloaded: choose Install Update whenever you're ready.";
 
     /// <summary>Not Now couldn't tell the waiting updater to stop, so closing the app would still install the update.</summary>
-    public static string NotCancelledText(DateTimeOffset updaterWaitsUntil) =>
-        $"The update couldn't be cancelled. If you close the app before {EasternTimestampFormat.Time(updaterWaitsUntil)}, it is installed. After that nothing is installed until you choose Restart and Install again.";
+    public const string NotCancelledText =
+        "The update couldn't be cancelled. If you close the app within the next four minutes, it may still be installed. After that nothing is installed until you choose Restart and Install again.";
 
     public const string RemindLaterText = "You won't see the update reminder again for this version for 7 days.";
 

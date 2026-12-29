@@ -536,6 +536,30 @@ public sealed class UpdateInstallerTests : IDisposable
         Assert.Equal(UpdateInstaller.AppExitTimeout, _environment.Waited);
     }
 
+    /// <summary>The app counts by the clock, which goes on while the computer sleeps. The updater must not wait longer than the app believes.</summary>
+    [Fact]
+    public async Task ASleepingComputer_DoesNotMakeTheUpdaterWaitLonger()
+    {
+        var (_, request, staged, _) = Prepare();
+        var time = new SleepingClock();
+        _environment.AppExits = false;
+        _environment.WhileWaiting = look => time.Elapsed += look == 5 ? TimeSpan.FromMinutes(10) : UpdateInstaller.PollInterval;
+
+        await new UpdateInstaller(_paths, _environment, staged, _database, time).RunAsync(request);
+
+        Assert.Equal((5, UpdateFailureCodes.AppDidNotClose), (_environment.Waits, Record().FailureCode));
+        AssertOldVersionIntact();
+    }
+
+    private sealed class SleepingClock : TimeProvider
+    {
+        public TimeSpan Elapsed { get; set; }
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Elapsed.Ticks;
+    }
+
     private static Guid RequestId(string request) => Guid.Parse(Path.GetFileNameWithoutExtension(request)["install-".Length..]);
 
     [Fact]

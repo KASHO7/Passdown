@@ -376,10 +376,15 @@ public partial class ApplicationUpdatesViewModel : ViewModelBase
 
         var elapsed = _time.GetElapsedTime(updater.Started);
         var ended = _outcomes?.LoadLatest() is { } outcome && outcome.RequestId == updater.RequestId && outcome.Status != UpdateInstallStatus.InProgress;
-        if (ended || elapsed > UpdaterPatience + UpdaterMargin)
+        if (ended)
         {
             _updater = null;
             return UpdaterWaitState.None;
+        }
+
+        if (elapsed > UpdaterPatience + UpdaterMargin)
+        {
+            return UpdaterWaitState.None; // it must have ended; Not Now still tells it, because it hasn't said so
         }
 
         return !updater.IsCancelled && elapsed < UpdaterPatience - UpdaterMargin ? UpdaterWaitState.Waiting : UpdaterWaitState.Ending;
@@ -413,16 +418,17 @@ public partial class ApplicationUpdatesViewModel : ViewModelBase
 
         ErrorText = null;
         InfoText = null;
-        if (UpdaterWait() != UpdaterWaitState.None && _updater is { IsCancelled: false } updater)
+        UpdaterWait(); // forgets one that has said that it ended
+        if (_updater is { IsCancelled: false } updater)
         {
             if (_launcher!.TryCancel(updater.RequestId))
             {
                 _updater = updater with { IsCancelled = true };
                 InfoText = ApplicationUpdatePresentation.InstallationCancelledText;
             }
-            else if (UpdaterWaitsUntil() is { } until)
+            else
             {
-                ErrorText = ApplicationUpdatePresentation.NotCancelledText(until);
+                ErrorText = ApplicationUpdatePresentation.NotCancelledText;
             }
         }
 

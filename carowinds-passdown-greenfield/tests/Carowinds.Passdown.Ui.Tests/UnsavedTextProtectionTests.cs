@@ -165,13 +165,35 @@ public sealed class UnsavedTextProtectionTests
 
         Assert.True(app.Updates.IsUpdaterWaiting);
         Assert.Null(app.Updates.InfoText);
-        Assert.Contains("couldn't be cancelled. If you close the app before 10:02 AM ET, it is installed.", app.Updates.ErrorText, StringComparison.Ordinal);
+        Assert.Equal(ApplicationUpdatePresentation.NotCancelledText, app.Updates.ErrorText);
 
         app.CanCancel = true;
         await app.Updates.InstallUpdateCommand.ExecuteAsync(null);
         app.Updates.NotNowCommand.Execute(null);
         Assert.False(app.Updates.IsUpdaterWaiting);
         Assert.Null(app.Updates.ErrorText);
+    });
+
+    /// <summary>The computer slept: by the clock the updater must have ended, but it hasn't said so. Not Now tells it anyway, and never fails without a word.</summary>
+    [Theory]
+    [InlineData(170, true)]
+    [InlineData(170, false)]
+    [InlineData(400, true)]
+    [InlineData(400, false)]
+    public Task ALateNotNow_StillTellsTheUpdater(int seconds, bool canCancel) => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        app.CanCancel = canCancel;
+        app.WhenLaunched = () => app.FailPassdown("38,500");
+        await app.RestartAndInstallAsync();
+        app.Time.Elapsed = TimeSpan.FromSeconds(seconds);
+        Assert.False(app.Updates.IsUpdaterWaiting); // looked at meanwhile, for example when the app was closed once
+
+        app.Updates.NotNowCommand.Execute(null);
+
+        Assert.Equal(1, app.Cancels);
+        Assert.Equal(canCancel ? ApplicationUpdatePresentation.InstallationCancelledText : null, app.Updates.InfoText);
+        Assert.Equal(canCancel ? null : ApplicationUpdatePresentation.NotCancelledText, app.Updates.ErrorText);
     });
 
     /// <summary>Restart and Install is in Settings, and Settings can't be opened while a note is written or changed.</summary>
