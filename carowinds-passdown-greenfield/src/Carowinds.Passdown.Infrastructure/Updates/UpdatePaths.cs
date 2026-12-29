@@ -34,6 +34,9 @@ public sealed class UpdatePaths(string root)
 
     public string RequestFile(Guid requestId) => Path.Combine(Requests, $"install-{requestId:N}.json");
 
+    /// <summary>Written by the app when the user chose Not Now after the updater was started; the updater then ends without installing.</summary>
+    public string CancellationFile(Guid requestId) => Path.Combine(Requests, $"install-{requestId:N}.cancelled");
+
     public string RecordFile(Guid requestId) => Path.Combine(Records, $"install-{requestId:N}.json");
 
     public string ConfirmationFile(Guid requestId) => Path.Combine(Records, $"install-{requestId:N}.launched");

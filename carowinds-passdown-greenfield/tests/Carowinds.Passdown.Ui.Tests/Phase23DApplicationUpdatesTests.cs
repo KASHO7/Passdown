@@ -121,6 +121,8 @@ public sealed class Phase23DApplicationUpdatesTests
             Launched.Add(staged);
             return new UpdateLaunchResult(Result, Guid.NewGuid());
         }
+
+        public bool TryCancel(Guid requestId) => true;
     }
 
     private sealed class FakeRestartHost(Func<Task<bool>>? save = null) : IUpdateRestartHost

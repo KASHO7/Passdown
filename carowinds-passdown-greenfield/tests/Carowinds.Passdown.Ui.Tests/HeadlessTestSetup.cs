@@ -29,8 +29,13 @@ internal static class HeadlessTestSetup
     public static void Initialize()
     {
         TestStorage.Use(); // before any code of the app: nothing here may reach the user's own data
+        var before = SynchronizationContext.Current;
         AppBuilder.Configure<App>()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions())
             .SetupWithoutStarting();
+
+        // The setup leaves Avalonia's context on this thread, but no loop runs here to empty its queue. A test that xUnit then ran on this
+        // thread waited for ever as soon as it awaited real background work, its own time limit included.
+        SynchronizationContext.SetSynchronizationContext(before);
     }
 }

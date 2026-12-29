@@ -76,7 +76,19 @@ public sealed class UpdateInstallerTests : IDisposable
 
         public List<string> StartedExecutableContents { get; } = [];
 
-        public Task<bool> WaitForExitAsync(int processId, DateTimeOffset? startUtc, TimeSpan timeout, CancellationToken cancellationToken) => Task.FromResult(AppExits);
+        /// <summary>What the user does while the updater waits for the app; the number says which look it is.</summary>
+        public Action<int>? WhileWaiting { get; set; }
+
+        public int Waits { get; private set; }
+
+        public TimeSpan Waited { get; private set; }
+
+        public Task<bool> WaitForExitAsync(int processId, DateTimeOffset? startUtc, TimeSpan timeout, CancellationToken cancellationToken)
+        {
+            WhileWaiting?.Invoke(++Waits);
+            Waited += AppExits ? TimeSpan.Zero : timeout;
+            return Task.FromResult(AppExits);
+        }
 
         public int CountInstancesRunningFrom(string installDirectory) => Instances;
 
@@ -452,6 +464,79 @@ public sealed class UpdateInstallerTests : IDisposable
         Assert.Equal(UpdateFailureCodes.InvalidRequest, Record().FailureCode);
         AssertOldVersionIntact();
     }
+
+    /// <summary>Not Now wrote the cancellation and the app was then closed the ordinary way: nothing is installed or started.</summary>
+    [Fact]
+    public async Task ACancelledRequest_InstallsNothing_WhenTheAppCloses()
+    {
+        var (installer, request, staged, _) = Prepare();
+        Assert.True(new UpdaterProcessLauncher(_paths, _install, _ => true).TryCancel(RequestId(request)));
+
+        Assert.Equal(UpdaterExitCode.NotInstalled, await installer.RunAsync(request));
+
+        Assert.Equal(UpdateInstallStatus.NotInstalled, Record().Status);
+        Assert.Equal("cancelled", Record().FailureCode);
+        Assert.Empty(_environment.StartedExecutableContents);
+        Assert.True(File.Exists(Path.Combine(staged, "Carowinds.Passdown.Updater.exe"))); // the download stays for a later try
+        AssertOldVersionIntact();
+    }
+
+    /// <summary>The updater ends soon after Not Now, not only when its three minutes are over, so a new try isn't blocked by it.</summary>
+    [Theory]
+    [InlineData(false)] // the app stays open
+    [InlineData(true)] // Not Now and closing come at the same moment
+    public async Task ACancellationWhileWaiting_EndsTheUpdater_AndALaterRequestInstalls(bool appCloses)
+    {
+        var (installer, request, staged, _) = Prepare();
+        _environment.AppExits = appCloses;
+        _environment.WhileWaiting = look =>
+        {
+            if (look == (appCloses ? 1 : 3))
+            {
+                new UpdaterProcessLauncher(_paths, _install, _ => true).TryCancel(RequestId(request));
+            }
+        };
+
+        Assert.Equal(UpdaterExitCode.NotInstalled, await installer.RunAsync(request));
+        Assert.Equal((appCloses ? 1 : 3, UpdateFailureCodes.Cancelled), (_environment.Waits, Record().FailureCode));
+        AssertOldVersionIntact();
+        File.Delete(_paths.RecordFile(RequestId(request))); // the stand-in for the new version looks for the only record
+
+        _environment.AppExits = true;
+        _environment.WhileWaiting = null;
+        var (_, again, _, _) = Prepare();
+        var second = UpdateJson.TryRead<UpdateInstallRequest>(again)!;
+        UpdateJson.WriteAtomic(again, second with { StagedDirectory = staged }); // the same download
+        Assert.Equal(UpdaterExitCode.Succeeded, await new UpdateInstaller(_paths, _environment, staged, _database).RunAsync(again));
+    }
+
+    /// <summary>A cancellation that arrives once files are being replaced changes nothing: the installation is finished, never left half done.</summary>
+    [Fact]
+    public async Task ACancellationAfterTheInstallationBegan_IsTooLate()
+    {
+        var (installer, request, _, _) = Prepare();
+        _environment.OnStart = (content, _) =>
+        {
+            File.WriteAllBytes(_paths.CancellationFile(RequestId(request)), []);
+            return _environment.DefaultStart(content);
+        };
+
+        Assert.Equal(UpdaterExitCode.Succeeded, await installer.RunAsync(request));
+        Assert.Equal(UpdateInstallStatus.Succeeded, Record().Status);
+    }
+
+    [Fact]
+    public async Task WithoutACancellation_TheUpdaterWaitsItsFullTime()
+    {
+        var (installer, request, _, _) = Prepare();
+        _environment.AppExits = false;
+
+        await installer.RunAsync(request);
+
+        Assert.Equal(UpdateInstaller.AppExitTimeout, _environment.Waited);
+    }
+
+    private static Guid RequestId(string request) => Guid.Parse(Path.GetFileNameWithoutExtension(request)["install-".Length..]);
 
     [Fact]
     public async Task InstallDirectoryThatIsNotAnInstallation_IsRefused()

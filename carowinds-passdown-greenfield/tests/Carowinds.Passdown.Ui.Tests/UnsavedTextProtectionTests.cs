@@ -57,6 +57,7 @@ public sealed class UnsavedTextProtectionTests
     [InlineData("passdown", "Passdown")]
     [InlineData("invalid count", "Passdown")]
     [InlineData("invalid time", "Passdown")]
+    [InlineData("note", "Operational Notes")]
     public Task UnsavedText_PostponesTheUpdate_NamesThePlace_AndIsKept(string kind, string place) => UiThreadPump.RunAsync(async () =>
     {
         var app = await OpenAsync();
@@ -98,16 +99,98 @@ public sealed class UnsavedTextProtectionTests
         Assert.Equal(0, app.Ended);
         Assert.Contains("discard them and exit. The update that is waiting is then installed.", app.Associate.SaveBlockedMessage, StringComparison.Ordinal);
 
-        // The offer can be reopened without downloading again: the updater works from those files.
-        app.Updates.NotNowCommand.Execute(null);
-        await app.Updates.InstallUpdateCommand.ExecuteAsync(null);
-        Assert.Equal(1, app.Downloads);
-
         app.WhenLaunched = null;
         app.Passdowns.SaveException = null;
         await app.RestartAndInstallAsync();
         Assert.Equal((1, 1), (app.Launches, app.Ended)); // no second updater
         Assert.Equal(38500, app.Passdowns.StoredDraft(Day1)!.ProjectedAttendance);
+    });
+
+    /// <summary>Owner's decision of 2026-12-29: Not Now cancels a pending installation, so closing afterwards only closes.</summary>
+    [Fact]
+    public Task NotNow_CancelsAWaitingInstallation_AndClosingOnlyCloses() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        app.WhenLaunched = () => app.FailPassdown("38,500");
+        await app.RestartAndInstallAsync();
+        Assert.True(app.Updates.IsUpdaterWaiting);
+
+        app.Updates.NotNowCommand.Execute(null);
+
+        Assert.False(app.Updates.IsUpdaterWaiting);
+        Assert.Null(app.Updates.ErrorText); // it said that closing installs the update
+        app.RequestClose();
+        await app.Idle();
+        Assert.DoesNotContain("then installed", app.Associate.SaveBlockedMessage, StringComparison.Ordinal);
+        Assert.Equal((1, 1), (app.Cancels, app.Downloads));
+        Assert.Equal(ApplicationUpdatePresentation.InstallationCancelledText, app.Updates.InfoText);
+    });
+
+    /// <summary>After Not Now the user may choose to install after all: from the same download, and only when the first updater has ended.</summary>
+    [Fact]
+    public Task AfterNotNow_ADeliberateSecondTry_StartsOneNewUpdater_FromTheSameDownload() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        app.WhenLaunched = () => app.FailPassdown("38,500");
+        await app.RestartAndInstallAsync();
+        app.WhenLaunched = null;
+        app.Passdowns.SaveException = null;
+        app.Updates.NotNowCommand.Execute(null);
+
+        await app.Updates.InstallUpdateCommand.ExecuteAsync(null);
+        Assert.True(app.Updates.IsReadyToInstall);
+        Assert.Null(app.Updates.InfoText);
+        app.Updates.NotNowCommand.Execute(null); // changed their mind once more: nothing is waiting, nothing to cancel twice
+        await app.Updates.InstallUpdateCommand.ExecuteAsync(null);
+        var retry = app.RestartAndInstallAsync();
+        await app.Idle();
+        Assert.Equal((1, 0), (app.Launches, app.Ended)); // the first one has not said yet that it ended
+
+        app.Outcome = UpdateInstallStatus.NotInstalled;
+        app.WhenLaunched = () => app.Outcome = UpdateInstallStatus.InProgress;
+        await retry;
+        Assert.Equal((2, 1, 1, 1), (app.Launches, app.Ended, app.Cancels, app.Downloads));
+    });
+
+    /// <summary>When the updater can't be told, the app says so instead of claiming that nothing will be installed.</summary>
+    [Fact]
+    public Task ANotNowThatCannotCancel_SaysSo() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        app.CanCancel = false;
+        app.WhenLaunched = () => app.FailPassdown("38,500");
+        await app.RestartAndInstallAsync();
+
+        app.Updates.NotNowCommand.Execute(null);
+
+        Assert.True(app.Updates.IsUpdaterWaiting);
+        Assert.Null(app.Updates.InfoText);
+        Assert.Contains("couldn't be cancelled. If you close the app before 10:02 AM ET, it is installed.", app.Updates.ErrorText, StringComparison.Ordinal);
+
+        app.CanCancel = true;
+        await app.Updates.InstallUpdateCommand.ExecuteAsync(null);
+        app.Updates.NotNowCommand.Execute(null);
+        Assert.False(app.Updates.IsUpdaterWaiting);
+        Assert.Null(app.Updates.ErrorText);
+    });
+
+    /// <summary>Restart and Install is in Settings, and Settings can't be opened while a note is written or changed.</summary>
+    [Fact]
+    public Task WhileANoteIsBeingWritten_AnUpdateCannotBeStarted() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        app.Main.ShowOperationalNotesSectionCommand.Execute(null);
+        app.Main.Notes.NewNoteCommand.Execute(null);
+        app.Main.Notes.EditorTitle = Typed;
+
+        Assert.All(new System.Windows.Input.ICommand[]
+        {
+            app.Main.ShowSettingsSectionCommand, app.Main.ShowDashboardSectionCommand, app.Main.ShowAssociateSectionCommand,
+            app.Main.ShowHistorySectionCommand, app.Main.ShowOperationsCalendarSectionCommand, app.Main.ShowPlacementSectionCommand,
+        }, command => Assert.False(command.CanExecute(null)));
+
+        app.Main.Notes.CancelCommand.Execute(null);
+        Assert.True(app.Main.ShowSettingsSectionCommand.CanExecute(null));
     });
 
     [Theory]
@@ -538,6 +621,8 @@ public sealed class UnsavedTextProtectionTests
 
         public MessageStore Messages { get; } = new();
 
+        public FakeOperationalNotesService Notes { get; } = new();
+
         public Clock Time { get; } = new();
 
         public AssociateViewModel Associate { get; private set; } = null!;
@@ -553,6 +638,10 @@ public sealed class UnsavedTextProtectionTests
         public int Launches { get; private set; }
 
         public int Downloads { get; private set; }
+
+        public int Cancels { get; private set; }
+
+        public bool CanCancel { get; set; } = true;
 
         public int Ended { get; private set; }
 
@@ -598,8 +687,15 @@ public sealed class UnsavedTextProtectionTests
                     return name == "StageAsync" ? Task.FromResult(new StagedUpdate(offer, "/staging")) : null;
                 }),
                 Fake<IInstallationInspector>((_, _) => new InstallationReadiness(InstallationReadinessKind.Ready, "C:/Apps/Synthetic")),
-                Fake<IUpdateInstallLauncher>((_, _) =>
+                Fake<IUpdateInstallLauncher>((name, args) =>
                 {
+                    if (name == "TryCancel")
+                    {
+                        Assert.Equal(_request, args![0]);
+                        Cancels++;
+                        return CanCancel;
+                    }
+
                     Launches++;
                     WhenLaunched?.Invoke();
                     _request = Guid.NewGuid();
@@ -614,7 +710,7 @@ public sealed class UnsavedTextProtectionTests
             Main = new MainViewModel(
                 new OperationsDashboardViewModel(new FakeOperationsDashboardService()),
                 new OperationsCalendarViewModel(new FakeOperationsCalendarService(), clock), Associate,
-                new OperationalNotesViewModel(new FakeOperationalNotesService(), clock),
+                new OperationalNotesViewModel(Notes, clock),
                 new PassdownHistoryViewModel(new FakePassdownHistoryService(), new FakeFinalizedPassdownPdfRetrievalService()),
                 new PersonalSyncSettingsViewModel(new FakePersonalSyncSettingsService(), new FakeSyncFolderPicker(), new FakePersonalSyncConflictResolutionService(), sync,
                     updates: updates, admissionsRoster: new AdmissionsRosterSettingsViewModel(roster)),
@@ -715,6 +811,14 @@ public sealed class UnsavedTextProtectionTests
                 case "roster add":
                     Roster.NewName = Typed;
                     break;
+                case "note":
+                    Notes.CreateException = new IOException("synthetic");
+                    Main.ShowOperationalNotesSectionCommand.Execute(null);
+                    Main.Notes.NewNoteCommand.Execute(null);
+                    Main.Notes.EditorTitle = Typed;
+                    await Main.Notes.SaveCommand.ExecuteAsync(null);
+                    Main.ShowSettingsSectionCommand.Execute(null); // open to it, so that the conflict can be decided there
+                    break;
                 case "roster list":
                     Roster.OpenBulkCommand.Execute(null);
                     Roster.BulkText = Typed;
@@ -737,6 +841,7 @@ public sealed class UnsavedTextProtectionTests
             "message" => Associate.MorningMessage.Reminders,
             "roster add" => Roster.NewName,
             "roster list" => Roster.BulkText,
+            "note" => Main.Notes.EditorTitle,
             _ => Roster.TeamLeads.Single(r => r.IsEditing).EditName,
         });
 
@@ -754,9 +859,11 @@ public sealed class UnsavedTextProtectionTests
             Passdowns.SaveException = null;
             Placements.FailSavesWith = null;
             Messages.Fail = false;
+            Notes.CreateException = null;
             Task done = kind switch
             {
                 "placement location" => Placement.SaveLocationsCommand.ExecuteAsync(null),
+                "note" => Main.Notes.SaveCommand.ExecuteAsync(null),
                 "roster add" => Roster.AddCommand.ExecuteAsync(null),
                 "roster rename" => Roster.TeamLeads[0].SaveRenameCommand.ExecuteAsync(null),
                 _ => Task.CompletedTask,

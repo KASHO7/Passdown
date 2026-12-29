@@ -81,9 +81,9 @@ public sealed class UpdateInstaller(UpdatePaths paths, IUpdaterEnvironment envir
 
         Record(request, UpdateInstallStatus.InProgress, null);
 
-        if (!await environment.WaitForExitAsync(request.AppProcessId, request.AppProcessStartUtc, AppExitTimeout, cancellationToken).ConfigureAwait(false))
+        if (await WaitForAppAsync(request, cancellationToken).ConfigureAwait(false) is { } notClosed)
         {
-            return Fail(request, UpdateFailureCodes.AppDidNotClose);
+            return Fail(request, notClosed);
         }
 
         if (!StagedFilesMatch(request))
@@ -105,6 +105,12 @@ public sealed class UpdateInstaller(UpdatePaths paths, IUpdaterEnvironment envir
         if (inUse is { } failureCode)
         {
             return Fail(request, failureCode);
+        }
+
+        // Nothing runs from the folder any more, so nobody can cancel from here on, and nothing has been changed yet.
+        if (IsCancelled(request))
+        {
+            return Fail(request, UpdateFailureCodes.Cancelled);
         }
 
         if (!CanWrite(workDirectory))
@@ -199,6 +205,30 @@ public sealed class UpdateInstaller(UpdatePaths paths, IUpdaterEnvironment envir
         TryDelete(paths.RequestFile(request.RequestId));
         return UpdaterExitCode.Succeeded;
     }
+
+    /// <summary>
+    /// Waits for the app to exit, looking every <see cref="PollInterval"/> whether the user chose Not Now. Null when the app has closed and
+    /// the update may go on, otherwise the failure code. Only the running app can cancel, and nothing installed is touched while it runs.
+    /// </summary>
+    private async Task<string?> WaitForAppAsync(UpdateInstallRequest request, CancellationToken cancellationToken)
+    {
+        for (var waited = TimeSpan.Zero; waited < AppExitTimeout; waited += PollInterval)
+        {
+            if (IsCancelled(request))
+            {
+                return UpdateFailureCodes.Cancelled;
+            }
+
+            if (await environment.WaitForExitAsync(request.AppProcessId, request.AppProcessStartUtc, PollInterval, cancellationToken).ConfigureAwait(false))
+            {
+                return IsCancelled(request) ? UpdateFailureCodes.Cancelled : null;
+            }
+        }
+
+        return UpdateFailureCodes.AppDidNotClose;
+    }
+
+    private bool IsCancelled(UpdateInstallRequest request) => File.Exists(paths.CancellationFile(request.RequestId));
 
     /// <summary>
     /// Reads the request and checks it against what this updater may do. Returns null (nothing recorded) when

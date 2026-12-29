@@ -42,6 +42,13 @@ public static class ApplicationUpdatePresentation
             : text;
     }
 
+    public const string InstallationCancelledText =
+        "The update won't be installed when you close the app. It stays downloaded: choose Install Update whenever you're ready.";
+
+    /// <summary>Not Now couldn't tell the waiting updater to stop, so closing the app would still install the update.</summary>
+    public static string NotCancelledText(DateTimeOffset updaterWaitsUntil) =>
+        $"The update couldn't be cancelled. If you close the app before {EasternTimestampFormat.Time(updaterWaitsUntil)}, it is installed. After that nothing is installed until you choose Restart and Install again.";
+
     public const string RemindLaterText = "You won't see the update reminder again for this version for 7 days.";
 
     public static string LastCheckedText(DateTimeOffset? lastSuccessfulCheckUtc) =>
@@ -109,7 +116,8 @@ public static class ApplicationUpdatePresentation
     /// <summary>A sentence about the previous attempt, shown only when it did not succeed. Null for success or no attempt.</summary>
     public static string? PreviousAttemptText(UpdateInstallOutcome? outcome, string runningVersion)
     {
-        if (outcome is null || outcome.Status is UpdateInstallStatus.Succeeded or UpdateInstallStatus.InProgress)
+        if (outcome is null || outcome.Status is UpdateInstallStatus.Succeeded or UpdateInstallStatus.InProgress
+            || outcome is { Status: UpdateInstallStatus.NotInstalled, FailureCode: "cancelled" }) // the user's own choice, not news
         {
             return null;
         }

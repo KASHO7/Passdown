@@ -49,9 +49,8 @@ public sealed class ParkHoursScheduleDiscovery(
 /// <item>A month request that fails stores nothing; every prior value stays (last-known-good).</item>
 /// <item>An unreadable entry records a failed attempt only, leaving that date's last-known-good value.</item>
 /// <item>A "not published" answer never replaces a date's stored Verified hours or confirmed Closed
-/// status: from a month listing it is ambiguous coverage, not a retraction. Explicit changes (new hours,
-/// a newly confirmed closure) are applied; a single-date check (rolling window, Check Online, the
-/// Associate date check) still applies a genuine unpublish.</item>
+/// status (<see cref="VerifiedParkHoursRetention"/>, as for a single date). It is recorded as the latest attempt, so
+/// the kept value is shown as older information. Explicit changes (new hours, a newly confirmed closure) are applied.</item>
 /// </list>
 /// Shares the Park Hours source id, so the source's scheduling row aggregates it with the daily requests.
 /// </summary>
@@ -111,11 +110,12 @@ public sealed class ParkHoursMonthRegistration : SourceRegistration
                 continue;
             }
 
-            if (status == RetrievalStatus.NotPublished)
+            if (VerifiedParkHoursRetention.MayRetain(Category, result.Evidence, result.Payload is not null))
             {
                 var existing = await _datedResultRepository.GetAsync(key, cancellationToken).ConfigureAwait(false);
-                if (existing?.SuccessEvidence?.Status is RetrievalStatus.Verified or RetrievalStatus.Closed)
+                if (VerifiedParkHoursRetention.ShouldRetain(Category, existing, result.Evidence, result.Payload is not null))
                 {
+                    await _datedResultRepository.RecordNoOfferAttemptRetainingVerifiedAsync(key, result.Evidence, cancellationToken).ConfigureAwait(false);
                     keptExisting++;
                     covered.Add(date);
                     continue;

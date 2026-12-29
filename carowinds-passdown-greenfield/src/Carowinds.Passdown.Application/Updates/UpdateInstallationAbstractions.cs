@@ -108,6 +108,12 @@ public sealed record UpdateLaunchResult(UpdateLaunchFailureKind Failure, Guid Re
 public interface IUpdateInstallLauncher
 {
     UpdateLaunchResult Launch(StagedUpdate staged, SemanticVersion installedVersion);
+
+    /// <summary>
+    /// Tells the updater started for this request to end without installing. True when it was told. Only the running app calls this, and the
+    /// updater changes nothing while the app runs, so an installation that has begun is never interrupted.
+    /// </summary>
+    bool TryCancel(Guid requestId);
 }
 
 public enum UpdateInstallStatus
