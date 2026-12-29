@@ -219,9 +219,9 @@ Passdown (Associate Passdown)
     ("Saved on this computer at … ET").
 
 Placement (Admissions Placement)
-  - Opens in Day view on today. Day / Week / Overview switches the view;
-    the arrows and "Today" move by day, week or month. Moving around never
-    goes online and never changes the Passdown date.
+  - Opens in Day view on today. Day / Week / Overview / Insights switches the
+    view; the arrows and "Today" move by day, week or month. Moving around
+    never goes online and never changes the Passdown date.
   - Day: type Open and Close names for each location and the Breaker / Float
     slots. Names are suggested from Settings › Admissions Roster. Admissions
     One accepts only active Supervisor & Above members (checked when you leave
@@ -232,6 +232,10 @@ Placement (Admissions Placement)
     still has names shows "Closed · assigned".
   - Overview: a read-only month list of dates with "Not started", "Park
     closed" or "Placement saved".
+  - Insights (read-only): who was placed where before today, as People,
+    Locations, Matrix and Gaps. These are planned placements, not attendance
+    or qualifications. Names it can't match are listed under Actions, Names
+    to check.
   - Actions holds Copy from previous date, Copy week to next week, Edit
     locations and rules, and Import from Excel… (reads the Admissions
     workbook, shows a summary first, fills only dates with no placement and
@@ -239,7 +243,9 @@ Placement (Admissions Placement)
   - "Copy Picture" puts a picture of the day's placement on the clipboard:
     paste it into a Teams chat with yourself and check it is readable.
   - Close and reopen the app: your placements are still there. Placements
-    and the roster stay on this computer (not shared through Personal Sync).
+    and the roster stay on this computer unless you turn on Settings,
+    Placement Sync (off at first; the shared files hold names as readable
+    text).
 
 Operational Notes
   - "New Note" opens a small editor over the page: Esc or Cancel closes it

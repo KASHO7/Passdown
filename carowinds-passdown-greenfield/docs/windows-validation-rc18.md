@@ -1,0 +1,63 @@
+# Windows plan for RC.18
+
+Status: **not run.** One plan for everything RC.18 still owes on Windows. It needs one local test package of the merged application, which needs its own
+approval. Results of older packages don't count for it.
+
+## Before you start
+
+- Use a **test Windows account** and made-up names. Never the everyday account: the test app upgrades that account's database.
+- Don't install an update the test app offers, except in part C.
+- **Stop and report** if a name, text, hour or price disappears or changes without asking. Leave everything as it is.
+- Report "all fine" for a part, or the numbers that differed. A part you skip stays open; it isn't counted as passed.
+
+| Part | What | Time | Needs |
+|---|---|---|---|
+| A | Everyday use, Placement and Insights | 30 min | One computer |
+| B | Park hours | 15 min and waiting | One computer, a day the park is open |
+| C | Updating and closing | 20 min | An offered test update |
+| D | Two computers with OneDrive | 1 hour, mostly waiting | Two computers, a test OneDrive |
+| E | Backup and restore on **each** operational computer | 15 min each | Before RC.18 is installed there |
+
+## A. Everyday use, Placement and Insights
+
+| # | Do | You should see |
+|---|---|---|
+| 1 | Start RC.17 in the test account, save a Passdown and a placement, and close it. Start the test app. | Both are there. History opens its old PDFs. |
+| 2 | Settings → Admissions Roster: add four people. Placement → Day: type three letters of a name and pick it with the mouse. Change the date and come back. | The full name is there. |
+| 3 | Enter names on several dates before today, one of them misspelled. Open Week and Overview. | The same placements everywhere. |
+| 4 | Placement → **Insights**: look at People, Locations, Matrix and Gaps. Click a date of a person. | The numbers match what you entered; the date opens in Day. |
+| 5 | Actions → **Names to check**. | The misspelled name with its date. Nothing can be changed there. |
+| 6 | Actions → Edit locations and rules: close a location for a range of dates. | Those dates show it closed in Day and Week. |
+| 7 | Switch Light and Dark in Placement and Insights, then try 125% and 150% scaling and a small window. | Everything can be read and reached; names and headings of the Matrix stay in place. |
+| 8 | Morning Message: check the preview, copy the placement picture and paste it into a Teams chat with yourself. | The text and the picture match the date's placement. |
+
+## B. Park hours
+
+The five checks in [windows-checklist-park-hours.md](windows-checklist-park-hours.md), with this package.
+
+## C. Updating and closing
+
+How the test update is offered is prepared together with the package.
+
+| # | Do | You should see |
+|---|---|---|
+| 1 | Type a name in Settings → Admissions Roster without adding it. Close the app. Close it again. | First it stays open, shows the name and says that closing again discards it. Then it closes. |
+| 2 | Open Early Ride Time and change the rides without saving. Choose Restart and Install. | The update is postponed, the message names Early Ride Time, the text is still there. |
+| 3 | Read the message. Is it clear what happens if you close the app now? | Your opinion: clear, or what was unclear. |
+| 4 | Save that change. With both syncs on, change a placement and wait 10 seconds. | Both syncs still work after the postponed update. |
+| 5 | Try Restart and Install with: a note being written, a time half typed in the Passdown, a price typed in the small price window. | For each: whether the text was kept, asked about, or lost. A loss is corrected before release. |
+| 6 | Save everything and choose Restart and Install. | The app closes, updates and starts again. Everything is there. |
+
+## D. Two computers with OneDrive
+
+The five checks in [windows-acceptance-phase43e.md](windows-acceptance-phase43e.md), with this package on both computers instead of the one named there.
+
+## E. Before RC.18 is installed on an operational computer
+
+On each one: make a backup with the helper and do its test restore, as described in [operational-data-backup.md](operational-data-backup.md). Then save
+everything, close open editors, leave the app idle, and update. Update all computers that share a folder together.
+
+## Automated only
+
+Not asked of the owner because the tests cover them: lost folder identity, damaged shared files, restoring older data with Placement Sync on, and an
+update with entries kept by an earlier run.

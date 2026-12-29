@@ -1,5 +1,7 @@
 # Two-computer OneDrive test (Phase 43E)
 
+> **For RC.18:** use the combined RC.18 test package from the [RC.18 plan](windows-validation-rc18.md), not the older one named below. No check has been run.
+
 Status: **authorized by the owner on 2026-12-21 ("Authorize 43E"). No check has been run yet.** Package SHA-256 `eb729c52d02fa19e20e8d59765a5889d43728ea78020651f75760db0759f9233`, built from `139c325`; no application code has changed since. Five checks, about an hour, most of it waiting for OneDrive.
 
 ## Before you start

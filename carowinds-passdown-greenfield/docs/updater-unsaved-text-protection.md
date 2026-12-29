@@ -1,6 +1,6 @@
 # Unsaved text when updating or closing
 
-Status: implemented locally on `fix/updater-unsaved-text-protection` (from `main` `e2eb885`), not merged, not released, not checked on Windows.
+Status: merged as PR #38 (`main` `e5c39a1`), not released, not checked on Windows.
 Approved by the product owner on 2026-12-29 (parts A, B and C, including ordinary closing). Reviewed source baseline: `e2eb885`.
 
 ## What went wrong
