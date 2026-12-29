@@ -58,6 +58,7 @@ Both were problems of the tests. The application was not changed, no time limit 
 
 ## Checks
 
+- **Complete run** on `8568b30` (Mac, 2026-12-29): 8,859 passed, none failed or skipped, clean build without warnings. Only this document changed afterwards.
 - **Before and after** (made-up data): the new tests for Not Now, future hours and the sync retry failed on the old code and pass now; so did both preview tests, each alone.
 - **Independent review** of `81aab85`: no data loss, no interrupted installation, no way left to erase verified hours. It found that after the computer slept Not Now could
   do nothing without a word (medium), a missing or wrong message when cancelling fails, repeated requests for past dates with kept hours, and too strong a claim about the tests of
