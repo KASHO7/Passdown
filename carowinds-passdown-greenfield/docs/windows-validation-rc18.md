@@ -1,7 +1,15 @@
 # Windows plan for RC.18
 
-Status: **not run.** One plan for everything RC.18 still owes on Windows. It needs one local test package of the merged application, which needs its own
-approval. Results of older packages don't count for it.
+Status: **package prepared on 2026-12-29, not run.** One plan for everything RC.18 still owes on Windows. The unsigned local package `RC18-Combined-Check`
+is built from `main` `e06197c` and brings its own guided checklist, which takes the place of the lists below while testing. Results of older packages don't count for it.
+
+Two things the checklist does differently, and why:
+
+- **Part C in two halves.** The updater that runs belongs to the offered version. The only published offer is RC.17: its updater doesn't know Not Now, and it can't
+  open the new database. So the screens are checked with that offer, made unusable after the download, and the new updater is checked by itself: told Not Now, then
+  installing the test version over an older test copy. Pressing Not Now while an updater is already waiting stays covered by automated tests only.
+- **The upgrade from RC.17 is required, not repeated.** The data of the Stage 5 kit was already in database format 19 by mistake, which RC.17 refuses to open, so that scenario can't have
+  shown an upgrade. The new data is in format 18; the released RC.17 source opens it.
 
 ## Before you start
 

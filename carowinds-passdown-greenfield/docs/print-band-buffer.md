@@ -1,6 +1,6 @@
 # One buffer per print job
 
-Status: implemented locally on `fix/print-band-buffer` (from `main` `7154258`). Not pushed, not released, not checked on Windows.
+Status: merged as PR #41 (`main` `e06197c`, 2026-12-29), which supersedes the implementation of the draft PR #16. Not released. The seven Windows printing checks are open.
 Authorized by the owner on 2026-12-29 for RC.18 (PRINT BUFFER WINS). The change itself is draft pull request 16 of 2026-12-24, applied to the current source without conflicts.
 
 ## Change
