@@ -55,4 +55,12 @@ updating, with `main`'s protection of unsaved text and the bounded stop of both 
 
 ## Checks
 
-The complete test run and the independent review follow on the final commit.
+All on the Mac, 2026-12-29, with made-up data:
+
+- **Complete run** on `acbcf78`: 8,840 passed, none failed or skipped, clean build without warnings. Only this document changed afterwards.
+- **Before and after:** the regression tests of risks 1 to 5 failed before their corrections and pass now.
+- **Pictures** of Day, Week, Overview, roster, Insights and Placement Sync in Light and Dark: no regression found. Rendered views, not Windows.
+- **Independent review** of `7232557`: no data loss, no overwritten shared value and no way to block closing found. It asked for two corrections: a refused conflict choice counted as a
+  synchronization (the status could say complete, and a change just saved stopped waiting until the next start), and a wrong step in the Windows plan. Both are corrected, the
+  first with tests that failed before; so is a message about the identity file. Its fourth point is the limit about a waiting updater above. The corrections
+  themselves were tested, not reviewed again.
