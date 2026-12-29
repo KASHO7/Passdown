@@ -80,8 +80,8 @@ step-by-step walkthrough.
 
 Before upgrading from an older version
 ---------------------------------------
-- Close the app and copy the whole %LOCALAPPDATA%\Carowinds Passdown folder somewhere
-  else first (TESTER-GUIDE.txt explains how). Newer versions add data that older
+- Close the app and make a backup with "Back Up Operational Data.cmd" first (see
+  "Backing up and restoring your data" below). Newer versions add data that older
   versions do not understand, so going back to an older version is not guaranteed
   to be safe.
 - Personal Sync users: upgrade EVERY computer that shares the sync folder before
@@ -90,6 +90,36 @@ Before upgrading from an older version
 - Settings → About this build shows the version and the folder the app is running
   from, so you can confirm you opened the copy you meant to. Its "What's New"
   button shows this version's notes, even offline.
+
+Backing up and restoring your data
+-----------------------------------
+"Back Up Operational Data.cmd" copies everything the app keeps on this computer
+(passdowns, History with its PDFs, notes, Placement, Morning Message, settings) to
+a separate drive and checks every file and the database there. The app must be
+closed. Only "RESULT: OK - complete and checked" is a backup; a folder that begins
+with INCOMPLETE is not.
+
+- When: every week, before every update, and after important changes.
+- Where: a USB drive used only for this, encrypted with BitLocker, kept away from
+  the computer. Encrypting a drive needs Windows Pro; every Windows edition can
+  unlock and use it. Keep the recovery key on paper or in a password manager,
+  never on the drive itself. Without the key the backups can't be read.
+- Keep: eight weekly backups and one per month for twelve months. Nothing is ever
+  removed by itself; delete old ones yourself.
+
+"Restore Operational Data.cmd" can test a backup (it copies it to a new folder and
+checks it; the app's data is not touched) or restore it for the app. It checks the
+whole backup first, sets the present data aside and never deletes it.
+- Same computer: restore, open the app, and choose Sync Now if you use Personal
+  Sync.
+- Replacement: restore, choose the sync folder again, and never use the app on the
+  old computer again. The new one takes over its identity.
+- Additional computer: do NOT restore. Install the app and switch on Personal Sync.
+Everything changed after the backup is missing, except what was already sent
+through Personal Sync. Once a day has ended since the backup, open it only with
+rc.18 or newer: older versions could finalize past days again from an unfinished
+text. For the same reason never put a copied data folder back by hand. If Personal
+Sync is off in the backup, past days are finalized from it as it is.
 
 Updates
 --------
@@ -107,8 +137,8 @@ starts. Before it does, it writes a checked copy of the database to the
 "backups" folder inside %LOCALAPPDATA%\Carowinds Passdown (backups are never
 deleted automatically). rc.8 and older cannot open the upgraded database, so
 going back means restoring a backup — see backups\README.txt. Make your own
-dated copy of the data folder before upgrading, and upgrade every computer that
-shares a Personal Sync folder.
+backup before upgrading ("Back Up Operational Data.cmd"), and upgrade every
+computer that shares a Personal Sync folder.
 
 Version 0.1.0-rc.10 uses the same database format as rc.9.
 

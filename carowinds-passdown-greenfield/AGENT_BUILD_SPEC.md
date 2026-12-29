@@ -1136,7 +1136,7 @@ Sending finalized records again (Stage 3B, owner approval of 2026-12-27; not in 
 - A file that may exist nowhere else is made safe on this computer before it is replaced. An owner is recognised only by checksum and size; a PDF without a proven owner is kept unchanged and never attached to a record. An empty file, or a PDF that is exactly the beginning of the original, needs no copy.
 - Folder, identity and files are looked at again after the confirmation. If anything differs from the page, that record isn't touched. What was written is read back.
 - The result names for every record whether it was sent, refused or not finished. Kept copies stay also when a repair fails.
-- The local folder for kept files holds at most 50 MB. The app never removes anything from it; without room the repair is refused. Settings explains the limit and opens the folder. The kept files must be part of the later backup of the operational data.
+- The local folder for kept files holds at most 50 MB. The app never removes anything from it; without room the repair is refused. Settings explains the limit and opens the folder. The kept files are part of the backup of the operational data (§19.6).
 
 After this computer's database was lost or replaced by an older copy (Stage 4, owner approval of 2026-12-27; not in RC.17 or earlier):
 
@@ -1404,6 +1404,20 @@ The application must remain usable when:
 - Application update discovery fails.
 
 Communicate what remains usable and what recovery action is available.
+
+### 19.6 Backup and restore of the operational data
+
+Owner approval of 2026-12-28 (OPERATIONAL DATA BACKUP WINS); not in RC.17 or earlier. Every computer with operational data needs one successful backup and one test restore before RC.18 is installed on it.
+
+- Two helpers of the Windows package, started by a double-click, back up and restore the data of the current Windows account. They are no part of the app: no new screen, no background service, no schedule.
+- A backup holds everything the app keeps in its local data folder, also files the helper doesn't know. Left out are only the logs, the weather cache, empty lock and database side files, and the app's own database copies.
+- It goes to another drive, never into the app's data, a sync folder or OneDrive. The app must be closed and can't use the data meanwhile. Every file and the database are checked on the drive; only then the backup gets its final name. An unfinished one keeps a name that says so.
+- A restore checks the whole backup first, shows its date, contents and database version, and asks which case it is. A newer database than the helper knows is refused. The present data is set aside complete and can be put back; an interrupted restore leaves it complete.
+- After a restore of data with Personal Sync on, no past date is finalized automatically until one complete sync has brought back the original records (§16.4, Stage 4). With sync off in the backup nothing can come back, and past dates are finalized from it as it is; the helper says so before the confirmation. RC.17 and earlier don't have this protection: they open a backup only while no day has ended since it was made.
+- A computer whose app has no records after an interrupted restore isn't backed up; the helper asks for the earlier data to be put back.
+- The identity of the computer is restored with the data: for the same computer, or for one that replaces it for good. An additional computer is never set up from a backup but through Personal Sync.
+- A test restore copies and checks a backup in a folder of its own.
+- Neither helper ever deletes anything. Recommended: weekly, before every update and after important changes; eight weekly backups and one a month for twelve months; a separate USB drive encrypted with BitLocker.
 
 ---
 
