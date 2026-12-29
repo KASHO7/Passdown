@@ -147,7 +147,7 @@ CLAUDE.md "Retrieval rules" rather than left implicit.
 
 ## Distinguishing Verified / Closed / NotPublished / Error
 
-Since 2026-12-28 (unreleased) a NotPublished answer for today or a past date no longer replaces stored verified hours; see
+Since 2026-12-28 (future dates since 2026-12-29; unreleased) a NotPublished answer no longer replaces stored verified hours; see
 [park hours and pricing reliability](../park-hours-pricing-reliability.md).
 
 All directly observed, not inferred from other apps or guessed:

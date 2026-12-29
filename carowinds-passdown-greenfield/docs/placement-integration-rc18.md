@@ -1,6 +1,6 @@
 # Placement and Insights on `main` for RC.18
 
-Status: implemented locally on `integration/rc18-placement` (from `main` `e5c39a1`). Not pushed, not released, not checked on Windows.
+Status: merged as PR #39 (`main` `a608fc9`), not released, not checked on Windows.
 Authorized by the owner on 2026-12-29 (PLACEMENT INTEGRATION WINS, stages 1–4).
 
 ## What was brought together
@@ -43,15 +43,12 @@ updating, with `main`'s protection of unsaved text and the bounded stop of both 
 
 - A folder whose identity file is lost for good needs that file back (for example from OneDrive's version history or recycle bin), or another folder.
 - If an updater is already waiting after a postponed update, closing the app installs it, as the message says. A placement that then can't be saved is kept on
-  this computer and closing goes on, so the update installs while that entry waits for the next start. It belongs to the open **Not Now** question below.
+  this computer and closing goes on, so the update installs while that entry waits for the next start. **Not Now** cancels the waiting updater since the [RC.18 final corrections](rc18-final-corrections.md).
 - Skipped files are said in Settings → Placement Sync, not on the Placement page.
 - The restore checks ran on the Mac. OneDrive and Windows: [plan](windows-validation-rc18.md), not run.
 - RC.17 has no Placement Sync, so it ignores the Placement files in a shared folder. Personal Sync between RC.17 and RC.18 computers is not claimed to be safe:
   all computers are updated together.
-- Known intermittent, unchanged: one sync retry test, and one print preview test that can hang
-  ([testing guide](architecture/testing-and-performance.md)).
-- Still open for the owner: keeping verified **future** park hours when an answer has none, and **Not Now** really cancelling a pending installation.
-  Neither is implemented.
+- Two intermittent tests, future park hours and **Not Now** were open here and are settled in the [RC.18 final corrections](rc18-final-corrections.md).
 
 ## Checks
 

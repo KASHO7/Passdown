@@ -45,7 +45,7 @@ A checked backup and a tried restoration on each operational computer remain req
   seen, as before; found by reading, not part of this approval. Restart and Install can't meet it: choosing it leaves the field.
 - A price typed in the small price window and not saved is discarded when that window closes, as before.
 - A forced end (Windows shutting down, a crash, Task Manager) doesn't ask.
-- After a postponed update, closing the app within the time stated installs it, also after **Not Now**.
+- After a postponed update, closing the app within the time stated installs it. Since the [RC.18 final corrections](rc18-final-corrections.md) **Not Now** cancels that.
 
 ## Tests
 
@@ -73,8 +73,7 @@ No package of its own. On Windows, about ten minutes, in the test account with m
 Checks 2 and 3 need an update started from RC.18 or a later test build. Also carried over:
 
 - the five checks of [park hours and pricing](windows-checklist-park-hours.md);
-- keeping verified **future** hours on an answer without hours, marked as older (owner preference of 2026-12-28, not implemented);
-- two test problems that stay open: `FolderUnavailable_SchedulesRetry_WithIncreasingBackoff_CappedAtScheduleEnd` fails now and then, and a print preview test can hang.
+- future park hours and two intermittent tests, since corrected: [RC.18 final corrections](rc18-final-corrections.md).
 
 **When the Placement branches are integrated, check this again:** they change the shell, the shutdown handler and the Placement screen, and Placement Sync must also
 start again after a postponed update.

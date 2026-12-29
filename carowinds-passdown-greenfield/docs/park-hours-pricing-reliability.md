@@ -22,10 +22,9 @@ had not changed since. Why late hours seemed to arrive before is not known.
   If it fails, it is repeated with a later half-hourly check. Before a Passdown is finalized automatically, its hours are asked for
   unless that happened since 6:00 AM of the next day. That step takes at most 15 seconds for all dates together and never stops
   finalization: without an answer the stored hours are frozen, as before. Closing the app during it leaves the date for the next start.
-- **C.** `VerifiedParkHoursRetention`: for today and past dates an answer without main-gate hours (not published, unavailable) is kept as
+- **C.** `VerifiedParkHoursRetention`: an answer without main-gate hours (not published, unavailable) is kept as
   the latest attempt only. The hours, or a confirmed closure, stay, marked as older information. New hours and an official closure always replace them.
-  For a future date a single-date answer can still take the hours back, as approved for published schedules (Phase 22E.1); the next check
-  that lists hours brings them back.
+  At first only for today and past dates; since 2026-12-29 for future dates too ([RC.18 final corrections](rc18-final-corrections.md), C).
 
 **Closed for the day or closed for the night.** Only the source's own `isParkClosed` means a closure. The app never concludes one from
 the time of day or from missing hours. Past files of open days keep `isParkClosed: false` and their hours
@@ -38,8 +37,6 @@ shared files, settings, dependencies and the scheduled task's own times.
 
 - **Does the source publish early closings?** For the one date checked, yes: December 27, 2026 was published as closing at 2:00 PM instead of
   8:00 PM ([source record](retrieval/park-hours-source.md)). When it was published during that day is not known. Manual hours remain the way when it comes late.
-- Keep verified hours of a **future** date too when an answer has none, marked as older; valid revisions and official closures take precedence. Preferred by the owner
-  on 2026-12-28 for the combined RC.18 validation, not implemented.
 - A correction published after the last check (12:05 AM, or the one before finalization) arrives only with Check Online for that date. It
   never changes a finalized record.
 - A computer that is off or offline gets the hours when it is next open and online.
