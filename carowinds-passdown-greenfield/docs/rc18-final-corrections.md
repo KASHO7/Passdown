@@ -1,6 +1,6 @@
 # RC.18 final corrections
 
-Status: implemented locally on `fix/rc18-final-corrections` (from `main` `a608fc9`). Not pushed, not released, not checked on Windows.
+Status: merged as PR #40 (`main` `7154258`), not released, not checked on Windows.
 Authorized by the owner on 2026-12-29 (RC.18 FINAL CORRECTIONS, A to D).
 
 ## A. Unsaved input when Restart and Install is chosen

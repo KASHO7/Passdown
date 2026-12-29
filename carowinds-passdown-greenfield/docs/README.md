@@ -27,6 +27,7 @@ verification against source and tests.
 | [architecture/testing-and-performance.md](architecture/testing-and-performance.md) | Test partitions, benchmarks, open concerns |
 | [placement-integration-rc18.md](placement-integration-rc18.md) | Placement and Insights brought onto `main` for RC.18: what, checks, open points |
 | [rc18-final-corrections.md](rc18-final-corrections.md) | Not Now, future park hours, unsaved input when updating, two intermittent tests |
+| [print-band-buffer.md](print-band-buffer.md) | Windows printing with one reused buffer per job: measurements, checks, open Windows check |
 | [windows-validation-rc18.md](windows-validation-rc18.md) | The one Windows plan for RC.18 (not run) |
 | [operational-data-backup.md](operational-data-backup.md) | Operational computers: backup and restore of the app's data |
 | [storage-and-backup.md](storage-and-backup.md) | Development computer: storage rules, storage report, project backup |
