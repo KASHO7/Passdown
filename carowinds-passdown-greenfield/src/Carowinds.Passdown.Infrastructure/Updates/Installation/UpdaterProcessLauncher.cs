@@ -92,6 +92,21 @@ public sealed class UpdaterProcessLauncher(
         return new UpdateLaunchResult(UpdateLaunchFailureKind.None, requestId);
     }
 
+    public bool TryCancel(Guid requestId)
+    {
+        try
+        {
+            File.WriteAllBytes(paths.CancellationFile(requestId), []);
+            logger?.LogInformation("The waiting update was cancelled.");
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger?.LogWarning("The waiting update could not be cancelled ({ExceptionType}).", ex.GetType().Name);
+            return false;
+        }
+    }
+
     private static bool StartDetached(ProcessStartInfo startInfo)
     {
         try

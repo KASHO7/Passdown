@@ -42,7 +42,7 @@ Phase 43D4A: the `Phase43D4A…` classes run in the normal partitions (Applicati
 
 After editing the runner, run `tools/run-tests.selftest.sh` (about 15 seconds, no builds).
 
-**Known open problem.** On 2026-12-24 `Phase34B1PreviewResponsivenessTests.Print_WhenTheDateChangesMidGeneration_PrintsNothing` was the test in progress when the mixed Ui partition stopped making progress and was ended after 60 seconds. Later runs of the same build passed. The cause is unknown and that test may not be the source, so passing retries do not close it. Keep `last-failure-ui-mixed.log` if it happens again. It happened again on 2026-12-26 (`bdc4774`), and the next complete runs passed. Still unresolved; to be settled before RC.18 is validated.
+**Continuations in Ui.Tests.** No Avalonia loop runs in the tests, so nothing empties the dispatcher's queue. `HeadlessTestSetup` therefore gives the thread it ran on its former synchronization context back; otherwise a test that xUnit runs on that thread waits for ever at the first await of real background work. This hang was reproduced and corrected on 2026-12-29 and is the likely cause of the stopped mixed Ui runs of 2026-12-24 and 2026-12-26 ([record](../rc18-final-corrections.md)). A test that needs the app's one-thread behaviour uses `UiThreadPump`. If a run stops again, keep `last-failure-ui-mixed.log`: it is then a new finding.
 
 ## Storage and backup
 

@@ -60,6 +60,10 @@ public static class UpdateFailureCodes
     public const string InvalidRequest = "invalid-request";
     public const string AnotherUpdateRunning = "another-update-running";
     public const string AppDidNotClose = "app-did-not-close";
+
+    /// <summary>The user chose Not Now while the updater was waiting for the app to close; nothing was installed.</summary>
+    public const string Cancelled = "cancelled";
+
     public const string StagedFilesInvalid = "staged-files-invalid";
     public const string InstallationInUse = "installation-in-use";
     public const string NotWritable = "not-writable";

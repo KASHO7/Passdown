@@ -443,6 +443,7 @@ public sealed class HistoricalBackfillService : IHistoricalBackfillService
             && evidence.Status is RetrievalStatus.NotPublished or RetrievalStatus.Unavailable)
         {
             _logger?.LogDebug("Historical park-hours check for {Date:yyyy-MM-dd} returned {Status}; the stored {Stored} value was kept.", date, evidence.Status, existing.SuccessEvidence.Status);
+            await _datedResultRepository.RecordNoOfferAttemptRetainingVerifiedAsync(key, evidence, cancellationToken).ConfigureAwait(false); // so it isn't asked again
             return DateOutcome.KeptExisting;
         }
 

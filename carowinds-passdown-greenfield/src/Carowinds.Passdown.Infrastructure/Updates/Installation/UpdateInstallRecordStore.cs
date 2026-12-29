@@ -104,6 +104,7 @@ public sealed class UpdateInstallRecordStore(UpdatePaths paths, string? currentI
                 {
                     File.Delete(paths.ConfirmationFile(record.RequestId));
                     File.Delete(paths.RequestFile(record.RequestId));
+                    File.Delete(paths.CancellationFile(record.RequestId));
                 }
             }
         }

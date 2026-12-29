@@ -14,7 +14,7 @@ approval. Results of older packages don't count for it.
 |---|---|---|---|
 | A | Everyday use, Placement and Insights | 30 min | One computer |
 | B | Park hours | 15 min and waiting | One computer, a day the park is open |
-| C | Updating and closing | 20 min | An offered test update |
+| C | Updating and closing | 25 min | An offered test update |
 | D | Two computers with OneDrive | 1 hour, mostly waiting | Two computers, a test OneDrive |
 | E | Backup and restore on **each** operational computer | 15 min each | Before RC.18 is installed there |
 
@@ -45,8 +45,9 @@ How the test update is offered is prepared together with the package.
 | 2 | Open Early Ride Time and change the rides without saving. Choose Restart and Install. | The update is postponed, the message names Early Ride Time, the text is still there. |
 | 3 | Read the message. Is it clear what happens if you close the app now? | Your opinion: clear, or what was unclear. |
 | 4 | Save that change. With both syncs on, change a placement and wait 10 seconds. | Both syncs still work after the postponed update. |
-| 5 | Try Restart and Install with: a note being written, a time half typed in the Passdown, a price typed in the small price window. | For each: whether the text was kept, asked about, or lost. A loss is corrected before release. |
-| 6 | Save everything and choose Restart and Install. | The app closes, updates and starts again. Everything is there. |
+| 5 | After check 2 or a similar postponed update choose **Not Now**, then close the app within three minutes. Start it again. | It says the update won't be installed. The same version opens again and no update is installed. Install Update still offers it, without a new download as long as the app stays open. |
+| 6 | Try Restart and Install with: a note being written, a time half typed in the Passdown, a price typed in the small price window. | For each: whether the text was kept, asked about, or lost. A loss is corrected before release. |
+| 7 | Save everything and choose Restart and Install. | The app closes, updates and starts again. Everything is there. |
 
 ## D. Two computers with OneDrive
 
@@ -59,5 +60,5 @@ everything, close open editors, leave the app idle, and update. Update all compu
 
 ## Automated only
 
-Not asked of the owner because the tests cover them: lost folder identity, damaged shared files, restoring older data with Placement Sync on, and an
-update with entries kept by an earlier run.
+Not asked of the owner because the tests cover them: lost folder identity, damaged shared files, restoring older data with Placement Sync on, an
+update with entries kept by an earlier run, and future park hours when an answer has none.

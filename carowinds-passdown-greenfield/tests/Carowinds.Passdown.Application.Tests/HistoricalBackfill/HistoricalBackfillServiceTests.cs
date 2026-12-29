@@ -303,7 +303,13 @@ public sealed class HistoricalBackfillServiceTests
         await h.Service.RunSessionAsync();
 
         Assert.Contains(date, h.Source.Requests);
-        Assert.Equal(original, await repository.GetAsync(new DatedResultKey(SourceCategory.ParkHours, date)));
+        var kept = await repository.GetAsync(new DatedResultKey(SourceCategory.ParkHours, date));
+        Assert.Equal((original!.SuccessEvidence, original.SuccessPayloadJson), (kept!.SuccessEvidence, kept.SuccessPayloadJson));
+        Assert.Equal((RetrievalStatus.NotPublished, Now), (kept.LastAttemptEvidence.Status, kept.LastAttemptEvidence.TimeChecked)); // kept as older information
+
+        h.Source.Requests.Clear();
+        await h.Service.RunSessionAsync();
+        Assert.Empty(h.Source.Requests); // asked once after the date, not at every start of the app
     }
 
     // ------------------------------------------------------------------ failures / offline

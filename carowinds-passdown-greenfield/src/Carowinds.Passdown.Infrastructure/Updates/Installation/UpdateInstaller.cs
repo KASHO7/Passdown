@@ -39,7 +39,7 @@ public enum UpdaterExitCode
 /// explains the choices. The updater never restores, replaces or deletes a database.
 /// </para>
 /// </summary>
-public sealed class UpdateInstaller(UpdatePaths paths, IUpdaterEnvironment environment, string updaterBaseDirectory, IUpdateDatabaseGuard databaseGuard)
+public sealed class UpdateInstaller(UpdatePaths paths, IUpdaterEnvironment environment, string updaterBaseDirectory, IUpdateDatabaseGuard databaseGuard, TimeProvider? time = null)
 {
     public static readonly TimeSpan AppExitTimeout = TimeSpan.FromMinutes(3);
 
@@ -54,6 +54,8 @@ public sealed class UpdateInstaller(UpdatePaths paths, IUpdaterEnvironment envir
     public const string InstalledFilesListName = "installed-files.json";
 
     public const string RecoveryNoteName = "UPDATE-RECOVERY.txt";
+
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
 
     /// <summary>The verified pre-install database backup (and the schema version it captured), once taken.</summary>
     private DatabaseBackupResult? _databaseBefore;
@@ -81,9 +83,9 @@ public sealed class UpdateInstaller(UpdatePaths paths, IUpdaterEnvironment envir
 
         Record(request, UpdateInstallStatus.InProgress, null);
 
-        if (!await environment.WaitForExitAsync(request.AppProcessId, request.AppProcessStartUtc, AppExitTimeout, cancellationToken).ConfigureAwait(false))
+        if (await WaitForAppAsync(request, cancellationToken).ConfigureAwait(false) is { } notClosed)
         {
-            return Fail(request, UpdateFailureCodes.AppDidNotClose);
+            return Fail(request, notClosed);
         }
 
         if (!StagedFilesMatch(request))
@@ -105,6 +107,12 @@ public sealed class UpdateInstaller(UpdatePaths paths, IUpdaterEnvironment envir
         if (inUse is { } failureCode)
         {
             return Fail(request, failureCode);
+        }
+
+        // Nothing runs from the folder any more, so nobody can cancel from here on, and nothing has been changed yet.
+        if (IsCancelled(request))
+        {
+            return Fail(request, UpdateFailureCodes.Cancelled);
         }
 
         if (!CanWrite(workDirectory))
@@ -199,6 +207,32 @@ public sealed class UpdateInstaller(UpdatePaths paths, IUpdaterEnvironment envir
         TryDelete(paths.RequestFile(request.RequestId));
         return UpdaterExitCode.Succeeded;
     }
+
+    /// <summary>
+    /// Waits for the app to exit, looking every <see cref="PollInterval"/> whether the user chose Not Now. Null when the app has closed and
+    /// the update may go on, otherwise the failure code. Only the running app can cancel, and nothing installed is touched while it runs.
+    /// The clock counts too: it goes on while the computer sleeps, and the app reckons with the same time.
+    /// </summary>
+    private async Task<string?> WaitForAppAsync(UpdateInstallRequest request, CancellationToken cancellationToken)
+    {
+        var started = _time.GetTimestamp();
+        for (var waited = TimeSpan.Zero; waited < AppExitTimeout && _time.GetElapsedTime(started) < AppExitTimeout; waited += PollInterval)
+        {
+            if (IsCancelled(request))
+            {
+                return UpdateFailureCodes.Cancelled;
+            }
+
+            if (await environment.WaitForExitAsync(request.AppProcessId, request.AppProcessStartUtc, PollInterval, cancellationToken).ConfigureAwait(false))
+            {
+                return IsCancelled(request) ? UpdateFailureCodes.Cancelled : null;
+            }
+        }
+
+        return UpdateFailureCodes.AppDidNotClose;
+    }
+
+    private bool IsCancelled(UpdateInstallRequest request) => File.Exists(paths.CancellationFile(request.RequestId));
 
     /// <summary>
     /// Reads the request and checks it against what this updater may do. Returns null (nothing recorded) when

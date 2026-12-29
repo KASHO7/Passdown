@@ -382,16 +382,50 @@ public class ParkHoursReliabilityTests : IDisposable
         await app.Coordinator.StopAsync();
     }
 
+    /// <summary>Owner's decision of 2026-12-29: verified hours of a future date stay too, as older information, until the source says something new.</summary>
     [Fact]
-    public async Task HoursTakenBackForAFutureDate_AreStillTakenBack()
+    public async Task HoursOfAFutureDate_SurviveAnAnswerWithoutHours_ButNotNewHoursOrAClosure()
     {
         var app = await OpenAsync();
+        app.Clock.UtcNow = Eastern(18, 12);
+        async Task<AssociateParkHoursView> AnswerAsync(string answer, string closing = "19:00")
+        {
+            (app.Official.Answer, app.Official.Closing) = (answer, closing);
+            app.Clock.UtcNow = app.Clock.UtcNow.AddMinutes(10);
+            await app.Orchestrator.RunUserForcedRefreshAsync(Day);
+            return (await app.Passdown.LoadAssociateDateAsync(Day)).ParkHours;
+        }
+
+        var verified = await AnswerAsync("open");
+        var kept = await AnswerAsync("blank");
+        Assert.Equal((new TimeOnly(10, 0), new TimeOnly(19, 0)), (kept.OfficialOpening, kept.OfficialClosing));
+        Assert.Equal((AssociateVerificationState.PreviouslyVerified, verified.Verification.LastVerifiedAt), (kept.Verification.State, kept.Verification.LastVerifiedAt));
+        Assert.Equal("Open 19:00 $49.00", await app.StoredAsync());
+
+        var revised = await AnswerAsync("open", "17:00");
+        Assert.Equal((new TimeOnly(17, 0), AssociateVerificationState.Verified), (revised.OfficialClosing, revised.Verification.State));
+
+        await AnswerAsync("blank");
+        var closed = await AnswerAsync("closed");
+        Assert.Equal((null, AssociateVerificationState.Closed), (closed.OfficialClosing, closed.Verification.State));
+
+        var stillClosed = await AnswerAsync("blank"); // a missing schedule doesn't open the park again
+        Assert.Equal(("Closed", AssociateVerificationState.PreviouslyVerified), (stillClosed.Effective.Status.ToString(), stillClosed.Verification.State));
+    }
+
+    [Fact]
+    public async Task AFutureDateThatNeverHadHours_IsStillNotPublished()
+    {
+        var app = await OpenAsync();
+        _fixture.Dispose();
+        _fixture = new SqliteRepositoryTestFixture();
+        var dated = new SqliteDatedResultRepository(_fixture.ConnectionFactory);
         app.Official.Answer = "blank";
         app.Clock.UtcNow = Eastern(18, 12);
-        await app.Orchestrator.RunUserForcedRefreshAsync(Day);
-        var hours = (await app.Passdown.LoadAssociateDateAsync(Day)).ParkHours;
-        Assert.Null(hours.OfficialClosing);
-        Assert.Equal(AssociateVerificationState.NotPublished, hours.Verification.State);
+        await new DatedSourceRegistration<ParkHoursPayload>(app.HoursSource, dated).ExecuteAsync(Day, default);
+        var stored = await dated.GetAsync(new DatedResultKey(SourceCategory.ParkHours, Day));
+        Assert.Equal(RetrievalStatus.NotPublished, stored!.SuccessEvidence!.Status);
+        Assert.Null(stored.SuccessPayloadJson);
     }
 
     [Fact]

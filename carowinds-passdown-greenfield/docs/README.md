@@ -26,6 +26,7 @@ verification against source and tests.
 | [architecture/updates-and-release.md](architecture/updates-and-release.md) | Signing, packaging, installation |
 | [architecture/testing-and-performance.md](architecture/testing-and-performance.md) | Test partitions, benchmarks, open concerns |
 | [placement-integration-rc18.md](placement-integration-rc18.md) | Placement and Insights brought onto `main` for RC.18: what, checks, open points |
+| [rc18-final-corrections.md](rc18-final-corrections.md) | Not Now, future park hours, unsaved input when updating, two intermittent tests |
 | [windows-validation-rc18.md](windows-validation-rc18.md) | The one Windows plan for RC.18 (not run) |
 | [operational-data-backup.md](operational-data-backup.md) | Operational computers: backup and restore of the app's data |
 | [storage-and-backup.md](storage-and-backup.md) | Development computer: storage rules, storage report, project backup |
@@ -100,7 +101,7 @@ Notable groups:
   [park-hours-pricing-reliability.md](park-hours-pricing-reliability.md) (late hours corrections with kept prices — merged,
   unreleased; [Windows checklist](windows-checklist-park-hours.md), not run);
   [updater-unsaved-text-protection.md](updater-unsaved-text-protection.md) (nothing typed is lost silently when updating or
-  closing — implemented locally, unreleased);
+  closing — merged, unreleased);
   [phase37e-integrated-weather-pricing-release-readiness.md](phase37e-integrated-weather-pricing-release-readiness.md)
   (integrated validation and RC.15 release-readiness assessment, plus the owner-approved D-1 Calendar retained-price
   wording — the integrated `RC15-Phase37E2-LOCALTEST` build was owner-accepted on Windows (overall, §26); [Windows checklist](releases/rc15-phase37e-integrated-localtest-windows-checklist.md)).

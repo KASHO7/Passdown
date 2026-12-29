@@ -1,5 +1,6 @@
 using Carowinds.Passdown.Application.Persistence;
 using Carowinds.Passdown.Application.Time;
+using Carowinds.Passdown.Domain.Retrieval;
 
 namespace Carowinds.Passdown.Application.HistoricalBackfill;
 
@@ -29,11 +30,17 @@ public static class HistoricalBackfillPolicy
     /// a successful completion (Verified, Closed, NotPublished or Unavailable — the existing
     /// last-known-good semantics) that was checked on or after the date itself. A value captured only
     /// before the date (e.g. a month-ahead forecast never re-checked because the app was closed) is
-    /// eligible for one post-date confirmation; an error-only row is never complete.
+    /// eligible for one post-date confirmation; an error-only row is never complete. An answer without hours on or after the
+    /// date counts as that confirmation when it left the stored value in place (it is then the latest attempt).
     /// </summary>
-    public static bool IsComplete(DatedResultRecord? record, DateOnly date) =>
-        record?.SuccessEvidence is { } success
-        && DateOnly.FromDateTime(EasternTimeZone.ConvertFromUtc(success.TimeChecked.ToUniversalTime()).DateTime) >= date;
+    public static bool IsComplete(DatedResultRecord? record, DateOnly date)
+    {
+        return record?.SuccessEvidence is { } success
+        && (IsOnOrAfter(success) || (record.LastAttemptEvidence.Status.IsSuccessfulCompletion() && IsOnOrAfter(record.LastAttemptEvidence)));
+
+        bool IsOnOrAfter(SourceEvidence evidence) =>
+            DateOnly.FromDateTime(EasternTimeZone.ConvertFromUtc(evidence.TimeChecked.ToUniversalTime()).DateTime) >= date;
+    }
 }
 
 /// <summary>Phase 20C: pacing knobs. Defaults are the shipped behavior; tests shrink the delays to zero.</summary>

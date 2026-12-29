@@ -169,16 +169,16 @@ public class PersonalSyncCoordinatorTests
         Assert.True(coordinator.CurrentStatus.HasPendingChanges);
 
         Assert.True(scheduler.Elapse(TimeSpan.FromSeconds(15))); // retry #1 -> schedules retry #2 (30s).
-        await WaitForAsync(() => syncService.RunCallCount == 2);
-        Assert.Equal(2, coordinator.CurrentStatus.RetryAttempt);
+        await WaitForAsync(() => coordinator.CurrentStatus.RetryAttempt == 2); // published only after the pass ended; the count alone is too early
+        Assert.Equal(2, syncService.RunCallCount);
 
         Assert.True(scheduler.Elapse(TimeSpan.FromSeconds(30))); // retry #2 -> schedules retry #3 (1min).
-        await WaitForAsync(() => syncService.RunCallCount == 3);
-        Assert.Equal(3, coordinator.CurrentStatus.RetryAttempt);
+        await WaitForAsync(() => coordinator.CurrentStatus.RetryAttempt == 3);
+        Assert.Equal(3, syncService.RunCallCount);
 
         Assert.True(scheduler.Elapse(TimeSpan.FromMinutes(1))); // retry #3 -> attempt 4, capped at the schedule's last (1min) step.
-        await WaitForAsync(() => syncService.RunCallCount == 4);
-        Assert.Equal(4, coordinator.CurrentStatus.RetryAttempt);
+        await WaitForAsync(() => coordinator.CurrentStatus.RetryAttempt == 4);
+        Assert.Equal(4, syncService.RunCallCount);
 
         Assert.True(scheduler.Elapse(TimeSpan.FromMinutes(1))); // still capped at 1min, not growing further.
         await WaitForAsync(() => syncService.RunCallCount == 5);

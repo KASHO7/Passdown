@@ -403,7 +403,7 @@ When older verified information is used:
 - Retention applies only to the same date, category and product evidence; a date never verified shows no price. Show schedules and catalog products are unaffected; park hours have the rule below.
 - Manual overrides remain draft-only and keep their effective-price role.
 
-**Previously verified park hours** (owner approval of 2026-12-28; not released). For today and past dates:
+**Previously verified park hours** (owner approval of 2026-12-28, extended to future dates on 2026-12-29; not released). For every date:
 
 - An answer without hours, or no answer, doesn't erase verified hours or a confirmed closure. They stay with their original verification time and are presented as older information.
 - Newly published hours, earlier or later, and an explicit official closure for the date replace them.
@@ -1488,6 +1488,7 @@ Unsaved information (owner approval of 2026-12-29; applies to updates started fr
 - The update is not installed while anything typed is unsaved or could not be saved: Passdown, Early Ride Time, Morning Message, Placement and its locations, Operational Notes, or the Admissions roster. The app stays open, keeps the text, names where it is, and Personal Sync and Placement Sync go on.
 - Placement entries that were kept for the next start because they couldn't be saved postpone an update too, also those of an earlier run that Placement hasn't taken in yet. Ordinary closing may go on when they are safely kept; if they can't be kept, closing asks as in §10.8 (owner decision 2026-12-29).
 - If the updater is already waiting for the app to close, the message says so, and until when closing the app installs the update. A retry never starts a second updater.
+- **Not Now** cancels a waiting installation: closing the app then only closes it. The download stays, and the update is installed only after Restart and Install is chosen again. If the cancellation isn't possible, the app says so. An installation that has begun changing files is never interrupted (owner authorization of 2026-12-29).
 
 ### 20.4 Update integrity
 

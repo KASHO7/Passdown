@@ -45,7 +45,7 @@ public partial class ApplicationUpdatesViewModel : ViewModelBase
     private StagedUpdate? _staged;
     private readonly IUpdateOutcomeStore? _outcomes;
     private readonly TimeProvider _time;
-    private (Guid RequestId, long Started)? _updater;
+    private (Guid RequestId, long Started, bool IsCancelled)? _updater;
 
     public ApplicationUpdatesViewModel(
         IApplicationUpdateCoordinator? coordinator = null,
@@ -190,9 +190,12 @@ public partial class ApplicationUpdatesViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanInstall))]
     private Task InstallUpdateAsync()
     {
-        if (_staged is not null && UpdaterWait() != UpdaterWaitState.None)
+        // Already downloaded (the updater checks every file again before it installs), or a started updater works from these files.
+        if (_staged is not null && (_staged.Offer.Version == _offer!.Version || UpdaterWait() != UpdaterWaitState.None))
         {
-            SetState(ApplicationUpdatePanelState.ReadyToInstall); // a started updater works from these files: never replaced meanwhile
+            ErrorText = null;
+            InfoText = null;
+            SetState(ApplicationUpdatePanelState.ReadyToInstall);
             return Task.CompletedTask;
         }
 
@@ -308,7 +311,7 @@ public partial class ApplicationUpdatesViewModel : ViewModelBase
             return false;
         }
 
-        var wait = UpdaterWait();
+        var wait = await WaitForCancelledUpdaterAsync().ConfigureAwait(true);
         if (wait == UpdaterWaitState.Ending)
         {
             ErrorText = ApplicationUpdatePresentation.UpdaterEndingText;
@@ -330,7 +333,7 @@ public partial class ApplicationUpdatesViewModel : ViewModelBase
                 return false;
             }
 
-            _updater = (launch.RequestId, _time.GetTimestamp());
+            _updater = (launch.RequestId, _time.GetTimestamp(), false);
         }
 
         if (await _restartHost.CloseForUpdateAsync().ConfigureAwait(true))
@@ -351,7 +354,7 @@ public partial class ApplicationUpdatesViewModel : ViewModelBase
         /// <summary>A started updater waits for the app to close and then installs.</summary>
         Waiting,
 
-        /// <summary>It is about to give up, or has given up a moment ago. Too late to use it, too early to start another.</summary>
+        /// <summary>It was cancelled or is about to give up, and has not said yet that it ended. Too late to use it, too early to start another.</summary>
         Ending,
     }
 
@@ -373,25 +376,63 @@ public partial class ApplicationUpdatesViewModel : ViewModelBase
 
         var elapsed = _time.GetElapsedTime(updater.Started);
         var ended = _outcomes?.LoadLatest() is { } outcome && outcome.RequestId == updater.RequestId && outcome.Status != UpdateInstallStatus.InProgress;
-        if (ended || elapsed > UpdaterPatience + UpdaterMargin)
+        if (ended)
         {
             _updater = null;
             return UpdaterWaitState.None;
         }
 
-        return elapsed < UpdaterPatience - UpdaterMargin ? UpdaterWaitState.Waiting : UpdaterWaitState.Ending;
+        if (elapsed > UpdaterPatience + UpdaterMargin)
+        {
+            return UpdaterWaitState.None; // it must have ended; Not Now still tells it, because it hasn't said so
+        }
+
+        return !updater.IsCancelled && elapsed < UpdaterPatience - UpdaterMargin ? UpdaterWaitState.Waiting : UpdaterWaitState.Ending;
+    }
+
+    /// <summary>A cancelled updater ends within a second. Waiting for that means there are never two of them.</summary>
+    private async Task<UpdaterWaitState> WaitForCancelledUpdaterAsync()
+    {
+        for (var i = 0; i < 50 && _updater is { IsCancelled: true } && UpdaterWait() == UpdaterWaitState.Ending; i++)
+        {
+            await Task.Delay(100).ConfigureAwait(true);
+        }
+
+        return UpdaterWait();
     }
 
     private DateTimeOffset? UpdaterWaitsUntil() =>
         UpdaterWait() == UpdaterWaitState.Waiting ? _time.GetUtcNow() + UpdaterPatience - UpdaterMargin - _time.GetElapsedTime(_updater!.Value.Started) : null;
 
+    /// <summary>
+    /// Not Now: nothing is installed until Restart and Install is chosen again. An updater that already waits for the app to close is told
+    /// to end; the download stays.
+    /// </summary>
     [RelayCommand]
     private void NotNow()
     {
-        if (State == ApplicationUpdatePanelState.ReadyToInstall && _offer is not null)
+        if (State != ApplicationUpdatePanelState.ReadyToInstall || _offer is null)
         {
-            ShowOffer(_offer);
+            return;
         }
+
+        ErrorText = null;
+        InfoText = null;
+        UpdaterWait(); // forgets one that has said that it ended
+        if (_updater is { IsCancelled: false } updater)
+        {
+            if (_launcher!.TryCancel(updater.RequestId))
+            {
+                _updater = updater with { IsCancelled = true };
+                InfoText = ApplicationUpdatePresentation.InstallationCancelledText;
+            }
+            else
+            {
+                ErrorText = ApplicationUpdatePresentation.NotCancelledText;
+            }
+        }
+
+        ShowOffer(_offer);
     }
 
     [RelayCommand]

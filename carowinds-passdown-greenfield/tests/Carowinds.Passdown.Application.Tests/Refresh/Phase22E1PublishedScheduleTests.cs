@@ -337,6 +337,11 @@ public sealed class Phase22E1PublishedScheduleTests
 
         Assert.Equal(new TimeOnly(21, 0), Payload(await StoredAsync(env, new DateOnly(2026, 12, 19)))!.ClosingTime);
         Assert.Equal(RetrievalStatus.Closed, (await StoredAsync(env, new DateOnly(2026, 12, 24)))!.SuccessEvidence!.Status);
+        foreach (var day in new[] { 19, 24 })
+        {
+            Assert.Equal(RetrievalStatus.NotPublished, (await StoredAsync(env, new DateOnly(2026, 12, day)))!.LastAttemptEvidence!.Status); // shown as older information
+        }
+
         Assert.Equal(RetrievalStatus.NotPublished, (await StoredAsync(env, new DateOnly(2026, 12, 20)))!.SuccessEvidence!.Status);
         var december = summary.Results.Single(r => r.RequestedDate == new DateOnly(2026, 12, 1) && r.CoveredDates is not null);
         Assert.Contains("2 kept their earlier verified result", december.Detail, StringComparison.Ordinal);
