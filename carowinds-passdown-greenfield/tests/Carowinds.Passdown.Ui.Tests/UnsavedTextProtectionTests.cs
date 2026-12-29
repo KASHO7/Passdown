@@ -33,12 +33,14 @@ public sealed class UnsavedTextProtectionTests
         var app = await OpenAsync();
         app.Associate.ProjectedAttendanceText = "38,500";
         app.Placement.DayEditor!.Breakers[2].Name = Typed;
-        app.WhenSyncStops = () => Assert.False(app.Main.IsInteractionEnabled);
+        bool? enabledMeanwhile = null;
+        app.WhenLaunched = () => enabledMeanwhile = app.Main.IsInteractionEnabled;
         Assert.True(app.Main.IsInteractionEnabled);
 
         await app.RestartAndInstallAsync();
 
         Assert.Equal((1, 1, 0), (app.Launches, app.Ended, app.SyncStarts));
+        Assert.False(enabledMeanwhile);
         Assert.False(app.Main.IsInteractionEnabled); // the app is ending
         Assert.Equal(38500, app.Passdowns.StoredDraft(Day1)!.ProjectedAttendance);
         Assert.Equal(Typed, app.Placements.Days[Day1].Breakers[2]);
@@ -79,11 +81,11 @@ public sealed class UnsavedTextProtectionTests
     public Task FinalSaveFails_TheAppStaysOpen_SyncGoesOn_AndARetryUsesTheSameUpdater() => UiThreadPump.RunAsync(async () =>
     {
         var app = await OpenAsync();
-        app.WhenSyncStops = () => app.FailPassdown("38,500"); // unsaved after the updater was started
+        app.WhenLaunched = () => app.FailPassdown("38,500"); // unsaved after the updater was started
 
         await app.RestartAndInstallAsync();
 
-        Assert.Equal((1, 0, 1, 1), (app.Launches, app.Ended, app.SyncStops, app.SyncStarts));
+        Assert.Equal((1, 0, 1), (app.Launches, app.Ended, app.SyncStarts));
         Assert.Equal("38,500", app.Associate.ProjectedAttendanceText);
         Assert.True(app.Main.IsInteractionEnabled);
         Assert.Contains("not saved yet in: Passdown.", app.Updates.ErrorText, StringComparison.Ordinal);
@@ -100,7 +102,7 @@ public sealed class UnsavedTextProtectionTests
         await app.Updates.InstallUpdateCommand.ExecuteAsync(null);
         Assert.Equal(1, app.Downloads);
 
-        app.WhenSyncStops = null;
+        app.WhenLaunched = null;
         app.Passdowns.SaveException = null;
         await app.RestartAndInstallAsync();
         Assert.Equal((1, 1), (app.Launches, app.Ended)); // no second updater
@@ -114,9 +116,9 @@ public sealed class UnsavedTextProtectionTests
     public Task AnUpdaterThatHasEnded_IsReplaced_ButNeverDoubled(int seconds, bool recorded, int launches) => UiThreadPump.RunAsync(async () =>
     {
         var app = await OpenAsync();
-        app.WhenSyncStops = () => app.FailPassdown("38,500");
+        app.WhenLaunched = () => app.FailPassdown("38,500");
         await app.RestartAndInstallAsync();
-        app.WhenSyncStops = null;
+        app.WhenLaunched = null;
         app.Passdowns.SaveException = null;
         app.Time.Elapsed = TimeSpan.FromSeconds(seconds);
         app.Outcome = recorded ? UpdateInstallStatus.NotInstalled : UpdateInstallStatus.InProgress;
