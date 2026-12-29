@@ -49,6 +49,14 @@ public class CompositionRootTests
         Assert.Equal(15, registrations.Select(r => r.SourceId).Distinct().Count());
     }
 
+    /// <summary>The hours-only check is an optional parameter of the coordinator and the finalizer, so a lost registration would silently bring the late hours back.</summary>
+    [Fact]
+    public void BuildServiceProvider_RegistersTheParkHoursCheck()
+    {
+        var provider = App.BuildServiceProvider();
+        Assert.IsType<ParkHoursCheck>(provider.GetRequiredService<IParkHoursCheck>());
+    }
+
     /// <summary>
     /// The review of other finalized versions is an optional parameter of both screens, so a lost registration would silently show no count. The
     /// screens themselves aren't made here: that would read the real database.

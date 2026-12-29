@@ -342,6 +342,8 @@ The original baseline cadences are:
 
 Later explicitly approved source-specific policies take precedence.
 
+**Park hours** (owner approval of 2026-12-28; not released): today's hours alone are checked every 30 minutes while the application is open. An ended date's hours are checked once more after midnight. Ticket prices keep the four-hour schedule.
+
 Current precise cadence values, eligibility rules, and scheduling implementation must be maintained in the relevant retrieval architecture and configuration documentation.
 
 Do not silently change freshness policies.
@@ -398,8 +400,15 @@ When older verified information is used:
 - Keep the prices verified for that exact date and product, with their original verification time and source.
 - Present them as previously verified, never as currently available ("Last verified … — sales availability not confirmed"); the PDF keeps its existing "not recently verified" note. This includes the Calendar's selected-date Daily ticket line (§9.2).
 - A new verified official answer for the date still replaces them, including price increases, decreases and products withdrawn while the date is still on sale.
-- Retention applies only to the same date, category and product evidence; a date never verified shows no price. Park hours, show schedules and catalog products are unaffected.
+- Retention applies only to the same date, category and product evidence; a date never verified shows no price. Show schedules and catalog products are unaffected; park hours have the rule below.
 - Manual overrides remain draft-only and keep their effective-price role.
+
+**Previously verified park hours** (owner approval of 2026-12-28; not released). For today and past dates:
+
+- An answer without hours, or no answer, doesn't erase verified hours. They stay with their original verification time and are presented as older information.
+- Newly published hours, earlier or later, and an explicit official closure for the date replace them.
+- The end of the operating day is not a closure, and the application never concludes a closure from missing hours.
+- Manual hours stay in effect whatever the source answers.
 
 ### 7.6 Retrieval efficiency
 
@@ -887,6 +896,8 @@ When a Passdown is finalized, preserve the approved immutable historical informa
 Finalization must follow the established product workflow and validation requirements.
 
 Do not reconstruct finalized records from current official information.
+
+Before automatic finalization the date's official hours are checked once more, if that is still outstanding (owner approval of 2026-12-28; not released). The check has a time limit; without an answer finalization goes on with the stored hours. It asks for no prices and never changes a record that is already finalized. Every other online refresh still runs after finalization.
 
 ### 14.3 Immutability
 

@@ -12,6 +12,9 @@ public enum OfficialRefreshKind
     /// <summary>A date-specific check: an explicit Check Online, or the Associate screen's quiet automatic check of a stale today/future date.</summary>
     DateCheck,
 
+    /// <summary>Only the official park hours of today and of dates that just ended (<c>IParkHoursCheck</c>), every 30 minutes and after midnight.</summary>
+    ParkHours,
+
     /// <summary>The manual "Run Deep Refresh" action.</summary>
     DeepRefresh,
 
@@ -23,7 +26,7 @@ public enum OfficialRefreshKind
     HistoricalBackfill,
 }
 
-/// <summary>One unit of online work passing through the gate. <see cref="Date"/> is set for <see cref="OfficialRefreshKind.DateCheck"/> only.</summary>
+/// <summary>One unit of online work passing through the gate. <see cref="Date"/> is set for <see cref="OfficialRefreshKind.DateCheck"/>, and for <see cref="OfficialRefreshKind.ParkHours"/> of a single date.</summary>
 public sealed record OfficialRefreshActivity(OfficialRefreshKind Kind, DateOnly? Date = null)
 {
     /// <summary>True for the kinds that check every official source (and so may honestly be shown as "Checking official data…").</summary>

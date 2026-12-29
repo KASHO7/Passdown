@@ -95,6 +95,8 @@ Notable groups:
   [pre-rc15-post-closing-pricing-retention.md](pre-rc15-post-closing-pricing-retention.md) (verified dated prices kept
   after the official calendar stops listing the date — implemented locally; Windows harness PASS, screen and PDF checks
   not yet reported; [Windows checklist](releases/rc15-pricing-retention-localtest-windows-checklist.md));
+  [park-hours-pricing-reliability.md](park-hours-pricing-reliability.md) (late hours corrections with kept prices — implemented
+  locally, unreleased; [Windows checklist](windows-checklist-park-hours.md), not run);
   [phase37e-integrated-weather-pricing-release-readiness.md](phase37e-integrated-weather-pricing-release-readiness.md)
   (integrated validation and RC.15 release-readiness assessment, plus the owner-approved D-1 Calendar retained-price
   wording — the integrated `RC15-Phase37E2-LOCALTEST` build was owner-accepted on Windows (overall, §26); [Windows checklist](releases/rc15-phase37e-integrated-localtest-windows-checklist.md)).

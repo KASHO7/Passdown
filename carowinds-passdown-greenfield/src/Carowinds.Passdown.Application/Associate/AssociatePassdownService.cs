@@ -532,7 +532,7 @@ public sealed class AssociatePassdownService(
             return ParkDayOperation.Closed;
         }
 
-        return parkHours.Verification.State is AssociateVerificationState.Verified or AssociateVerificationState.Stale &&
+        return parkHours.Verification.State is AssociateVerificationState.Verified or AssociateVerificationState.Stale or AssociateVerificationState.PreviouslyVerified &&
                parkHours.OfficialOpening is not null
             ? ParkDayOperation.Open
             : ParkDayOperation.Unknown;

@@ -15,7 +15,8 @@ namespace Carowinds.Passdown.Application.Refresh;
 /// latest-attempt record, leaving any prior successful value untouched. Exception (pre-RC.15,
 /// <see cref="VerifiedDatedPriceRetention"/>): for a dated pricing source, a payload-less
 /// Unavailable/NotPublished answer after a verified payload for the same date updates only the
-/// latest-attempt record, so post-closing refreshes keep that date's verified prices. The payload is
+/// latest-attempt record, so post-closing refreshes keep that date's verified prices;
+/// <see cref="VerifiedParkHoursRetention"/> does the same for the hours of today and past dates. The payload is
 /// serialized to JSON for storage — <see cref="IDatedResultRepository"/>'s payload column is
 /// deliberately opaque to persistence, sufficient only to round-trip whatever shape a later phase
 /// reads back.
@@ -53,11 +54,15 @@ public sealed class DatedSourceRegistration<TPayload> : SourceRegistration
             // Pre-RC.15: a payload-less "no longer offered" answer (the calendar drops today once its sales
             // window ends) must not erase prices already verified for this exact date. The stored row is
             // read only for that kind of answer from a dated pricing source, so other results cost nothing.
-            if (VerifiedDatedPriceRetention.AppliesTo(_source.Category)
-                && VerifiedDatedPriceRetention.IsPayloadlessNoOfferAnswer(result.Evidence.Status, result.Payload is not null))
+            // The same holds for park hours of today or a past date (VerifiedParkHoursRetention).
+            var hasPayload = result.Payload is not null;
+            if (VerifiedParkHoursRetention.MayRetain(_source.Category, date, result.Evidence, hasPayload)
+                || (VerifiedDatedPriceRetention.AppliesTo(_source.Category)
+                    && VerifiedDatedPriceRetention.IsPayloadlessNoOfferAnswer(result.Evidence.Status, hasPayload)))
             {
                 var existing = await _datedResultRepository.GetAsync(key, cancellationToken).ConfigureAwait(false);
-                if (VerifiedDatedPriceRetention.ShouldRetain(_source.Category, existing, result.Evidence.Status, result.Payload is not null))
+                if (VerifiedParkHoursRetention.ShouldRetain(_source.Category, date, existing, result.Evidence, hasPayload)
+                    || VerifiedDatedPriceRetention.ShouldRetain(_source.Category, existing, result.Evidence.Status, hasPayload))
                 {
                     await _datedResultRepository.RecordNoOfferAttemptRetainingVerifiedAsync(key, result.Evidence, cancellationToken).ConfigureAwait(false);
                     return SourceOperationResult.Success(_source.SourceId, _source.Category, date, result.Evidence.Status, result.Evidence.Detail);
