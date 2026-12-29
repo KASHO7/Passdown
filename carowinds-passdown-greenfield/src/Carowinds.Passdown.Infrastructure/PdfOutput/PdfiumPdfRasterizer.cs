@@ -27,9 +27,21 @@ public sealed class PdfiumPdfRasterizer : IPdfRasterizer
         return PdfiumRasterDocument.Open(pdfBytes);
     }
 
-    /// <summary>Renders a band of a page (rows <paramref name="bandTop"/>..+<paramref name="bandHeight"/> of a page scaled to <paramref name="fullWidth"/>×<paramref name="fullHeight"/>) — used by Windows printing to stay memory-bounded at printer resolution.</summary>
-    internal static PdfRasterImage RenderBand(IntPtr document, int pageIndex, int fullWidth, int fullHeight, int bandTop, int bandHeight, int flags)
+    /// <summary>
+    /// Renders a band of a page (rows <paramref name="bandTop"/>..+<paramref name="bandHeight"/> of a page scaled to
+    /// <paramref name="fullWidth"/>×<paramref name="fullHeight"/>) as BGRA rows of <c>fullWidth * 4</c> bytes into the
+    /// caller's buffer — used by Windows printing, which reuses one buffer for every band of a job.
+    /// </summary>
+    internal static unsafe void RenderBandInto(IntPtr document, int pageIndex, int fullWidth, int fullHeight, int bandTop, int bandHeight, int flags, Span<byte> destination)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(fullWidth);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bandHeight);
+        var stride = checked(fullWidth * 4);
+        if (destination.Length < (long)stride * bandHeight)
+        {
+            throw new ArgumentException("The buffer is too small for the band.", nameof(destination));
+        }
+
         lock (PdfiumNative.Sync)
         {
             var page = PdfiumNative.FPDF_LoadPage(document, pageIndex);
@@ -40,7 +52,26 @@ public sealed class PdfiumPdfRasterizer : IPdfRasterizer
 
             try
             {
-                return RenderLocked(page, fullWidth, bandHeight, 0, -bandTop, fullWidth, fullHeight, flags);
+                fixed (byte* pixels = destination)
+                {
+                    // The PDFium bitmap only wraps the caller's memory (never frees it) and is destroyed before the
+                    // buffer is unpinned.
+                    var bitmap = PdfiumNative.FPDFBitmap_CreateEx(fullWidth, bandHeight, PdfiumNative.FPDFBitmap_BGRA, (IntPtr)pixels, stride);
+                    if (bitmap == IntPtr.Zero)
+                    {
+                        throw new PdfRasterizationException("Not enough memory to render the page.");
+                    }
+
+                    try
+                    {
+                        PdfiumNative.FPDFBitmap_FillRect(bitmap, 0, 0, fullWidth, bandHeight, 0xFFFFFFFF);
+                        PdfiumNative.FPDF_RenderPageBitmap(bitmap, page, 0, -bandTop, fullWidth, fullHeight, 0, flags);
+                    }
+                    finally
+                    {
+                        PdfiumNative.FPDFBitmap_Destroy(bitmap);
+                    }
+                }
             }
             finally
             {

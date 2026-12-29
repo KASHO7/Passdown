@@ -87,26 +87,39 @@ public static class PrintLayoutMath
         return pages;
     }
 
-    /// <summary>Converts one 32-bit BGRA band to the 24-bit bottom-up-free (top-down) DIB rows GDI expects, each row padded to 4 bytes.</summary>
-    public static byte[] ToBgr24(byte[] bgra, int width, int height, int sourceStride, out int targetStride)
+    /// <summary>
+    /// Converts one band of tightly packed 32-bit BGRA rows, in place, to the 24-bit top-down DIB rows GDI expects,
+    /// each padded with zeros to 4 bytes. Returns the length of the converted rows at the start of the buffer.
+    /// </summary>
+    /// <remarks>Safe in place: a target row and pixel never start after their source, so nothing is overwritten before it is read.</remarks>
+    public static int ToBgr24InPlace(Span<byte> pixels, int width, int height)
     {
-        ArgumentNullException.ThrowIfNull(bgra);
-        targetStride = ((width * 3) + 3) & ~3;
-        var target = new byte[targetStride * height];
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        var sourceStride = checked(width * 4);
+        if (pixels.Length < (long)sourceStride * height)
+        {
+            throw new ArgumentException("The buffer is too small for the band.", nameof(pixels));
+        }
+
+        var targetStride = ((width * 3) + 3) & ~3;
         for (var row = 0; row < height; row++)
         {
             var source = row * sourceStride;
             var destination = row * targetStride;
+            var rowEnd = destination + targetStride;
             for (var column = 0; column < width; column++)
             {
-                target[destination] = bgra[source];
-                target[destination + 1] = bgra[source + 1];
-                target[destination + 2] = bgra[source + 2];
+                pixels[destination] = pixels[source];
+                pixels[destination + 1] = pixels[source + 1];
+                pixels[destination + 2] = pixels[source + 2];
                 source += 4;
                 destination += 3;
             }
+
+            pixels[destination..rowEnd].Clear();
         }
 
-        return target;
+        return targetStride * height;
     }
 }

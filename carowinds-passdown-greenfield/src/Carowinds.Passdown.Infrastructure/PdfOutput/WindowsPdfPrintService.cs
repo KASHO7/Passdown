@@ -109,6 +109,7 @@ public sealed partial class WindowsPdfPrintService(Func<IntPtr> ownerWindowProvi
     {
         try
         {
+            byte[]? bandBuffer = null; // one buffer for every band of the job, released with it
             foreach (var pageIndex in pages)
             {
                 if (cancellationToken.IsCancellationRequested)
@@ -123,7 +124,7 @@ public sealed partial class WindowsPdfPrintService(Func<IntPtr> ownerWindowProvi
                     return PdfPrintResult.Failed("The printer stopped accepting the print job. Nothing more was sent.");
                 }
 
-                DrawPage(hdc, document, pageIndex);
+                DrawPage(hdc, document, pageIndex, ref bandBuffer);
 
                 if (Native.EndPage(hdc) <= 0)
                 {
@@ -147,7 +148,7 @@ public sealed partial class WindowsPdfPrintService(Func<IntPtr> ownerWindowProvi
         }
     }
 
-    private static unsafe void DrawPage(IntPtr hdc, PdfiumPdfRasterizer.PdfiumRasterDocument document, int pageIndex)
+    private static unsafe void DrawPage(IntPtr hdc, PdfiumPdfRasterizer.PdfiumRasterDocument document, int pageIndex, ref byte[]? bandBuffer)
     {
         var size = document.GetPageSize(pageIndex);
         var dpiX = Native.GetDeviceCaps(hdc, Native.LOGPIXELSX);
@@ -168,11 +169,17 @@ public sealed partial class WindowsPdfPrintService(Func<IntPtr> ownerWindowProvi
 
         var bandHeight = PrintLayoutMath.BandHeightFor(renderWidth);
         var flags = PdfiumNative.FPDF_ANNOT | PdfiumNative.FPDF_PRINTING;
+        var bufferLength = checked(renderWidth * 4 * Math.Min(bandHeight, renderHeight));
+        if (bandBuffer is null || bandBuffer.Length < bufferLength)
+        {
+            bandBuffer = new byte[bufferLength];
+        }
+
         for (var top = 0; top < renderHeight; top += bandHeight)
         {
             var rows = Math.Min(bandHeight, renderHeight - top);
-            var band = PdfiumPdfRasterizer.RenderBand(document.Handle, pageIndex, renderWidth, renderHeight, top, rows, flags);
-            var bits = PrintLayoutMath.ToBgr24(band.Bgra, band.PixelWidth, band.PixelHeight, band.Stride, out _);
+            PdfiumPdfRasterizer.RenderBandInto(document.Handle, pageIndex, renderWidth, renderHeight, top, rows, flags, bandBuffer);
+            PrintLayoutMath.ToBgr24InPlace(bandBuffer, renderWidth, rows);
 
             // Destination rows derived from the band edges (not accumulated) so stretched bands never leave seams.
             var destinationTop = target.Y + (int)Math.Round(top * (double)target.Height / renderHeight);
@@ -188,7 +195,7 @@ public sealed partial class WindowsPdfPrintService(Func<IntPtr> ownerWindowProvi
                 biCompression = 0, // BI_RGB
             };
 
-            fixed (byte* pointer = bits)
+            fixed (byte* pointer = bandBuffer)
             {
                 if (Native.StretchDIBits(hdc, target.X, destinationTop, target.Width, destinationBottom - destinationTop, 0, 0, renderWidth, rows, pointer, ref header, 0, Native.SRCCOPY) == 0)
                 {

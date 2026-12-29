@@ -194,12 +194,15 @@ internal static class PdfRenderBenchmark
 /// </summary>
 internal static class PrintBandBenchmark
 {
+    private delegate void RenderBandInto(IntPtr document, int pageIndex, int fullWidth, int fullHeight, int bandTop, int bandHeight, int flags, Span<byte> destination);
+
     public static int Run(int pagesPerSample)
     {
         Console.WriteLine();
         Console.WriteLine($"## print-bands — 600 DPI Letter band loop (render + BGR24), {pagesPerSample} pages per document, no GDI");
         var export = new AssociatePassdownPdfExportService(new AssociatePassdownPdfGenerator());
-        var renderBand = typeof(PdfiumPdfRasterizer).GetMethod("RenderBand", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var renderBand = typeof(PdfiumPdfRasterizer).GetMethod("RenderBandInto", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+            .CreateDelegate<RenderBandInto>();
         const int flags = 0x01 | 0x800; // FPDF_ANNOT | FPDF_PRINTING, as the print service passes
 
         foreach (var (label, notes) in new[] { ("busy (1 page)", 2), ("80 notes (multi-page)", 80) })
@@ -213,13 +216,15 @@ internal static class PrintBandBenchmark
             var bandHeight = PrintLayoutMath.BandHeightFor(renderWidth);
             var bands = (renderHeight + bandHeight - 1) / bandHeight;
 
+            var buffer = new byte[renderWidth * 4 * Math.Min(bandHeight, renderHeight)]; // one per job, as the print service does
+
             void PrintPage(int pageIndex)
             {
                 for (var top = 0; top < renderHeight; top += bandHeight)
                 {
                     var rows = Math.Min(bandHeight, renderHeight - top);
-                    var band = (PdfRasterImage)renderBand.Invoke(null, [handle, pageIndex, renderWidth, renderHeight, top, rows, flags])!;
-                    _ = PrintLayoutMath.ToBgr24(band.Bgra, band.PixelWidth, band.PixelHeight, band.Stride, out _);
+                    renderBand(handle, pageIndex, renderWidth, renderHeight, top, rows, flags, buffer);
+                    PrintLayoutMath.ToBgr24InPlace(buffer, renderWidth, rows);
                 }
             }
 
