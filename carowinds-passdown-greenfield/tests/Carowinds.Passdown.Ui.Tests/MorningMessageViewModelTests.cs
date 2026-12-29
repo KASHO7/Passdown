@@ -1,5 +1,9 @@
+using System.Text.RegularExpressions;
+using Avalonia.Controls.Documents;
+using Avalonia.Media;
 using Carowinds.Passdown.Application.Associate;
 using Carowinds.Passdown.Application.MorningMessage;
+using Carowinds.Passdown.Desktop.Controls;
 using Carowinds.Passdown.Desktop.Services;
 using Carowinds.Passdown.Desktop.ViewModels;
 using Carowinds.Passdown.Documents.Associate;
@@ -119,7 +123,8 @@ public sealed class MorningMessageViewModelTests
 
         var (html, plain) = Assert.Single(h.Writer.Writes);
         Assert.Contains("<ul><li>Continue audits</li></ul>", html, StringComparison.Ordinal);
-        Assert.Contains("<b>Park Hours:</b>", html, StringComparison.Ordinal);
+        Assert.Contains("<p><b>Park Hours:</b> 11:00 AM - 8:00 PM<br>", html, StringComparison.Ordinal);
+        Assert.Contains("<br>Park Ticket: $59.00", html, StringComparison.Ordinal); // Phase 43B: ticket names are regular weight
         Assert.Equal(h.Message.PreviewText, plain);
         Assert.Empty(h.Clipboard.Texts);
         Assert.False(h.Message.StatusIsError);
@@ -238,5 +243,61 @@ public sealed class MorningMessageViewModelTests
 
         Assert.Single(h.Clipboard.Texts);
         Assert.Empty(h.Writer.Writes);
+    }
+
+    /// <summary>Phase 43B (spec §24.6): the preview control shows the copied message's emphasis over exactly the plain words.</summary>
+    [Fact]
+    public async Task Preview_ShowsTheEmphasisCopyFormattedUses_AndSelectsThePlainWords()
+    {
+        var h = await CreateAsync();
+        await h.Associate.OpenMorningMessageCommand.ExecuteAsync(null);
+        h.Message.BreakPlan = "Admission One: Synthetic A 3:15 covered by Synthetic B";
+        h.Message.Reminders = "- Continue audits";
+        await h.Message.CopyFormattedCommand.ExecuteAsync(null);
+        var (html, plain) = Assert.Single(h.Writer.Writes);
+
+        var purple = new SolidColorBrush(Color.Parse("#8054B3"));
+        var block = new MorningMessagePreviewBlock { Runs = h.Message.PreviewRuns, BreakTimeBrush = purple };
+        var runs = block.Inlines!.OfType<Run>().ToList();
+        var copiedBold = Regex.Matches(html, "<b>(.*?)</b>").Select(m => Regex.Replace(m.Groups[1].Value, "<[^>]+>", string.Empty));
+
+        Assert.Equal(copiedBold, runs.Where(r => r.FontWeight == FontWeight.Bold).Select(r => r.Text));
+        Assert.Equal("3:15", Assert.Single(runs, r => ReferenceEquals(r.Foreground, purple)).Text); // Phase 43B2: only the break time is coloured
+        var dark = new SolidColorBrush(Color.Parse("#B794E0"));
+        block.BreakTimeBrush = dark; // a theme switch while open
+        Assert.Equal("3:15", Assert.Single(block.Inlines!.OfType<Run>(), r => ReferenceEquals(r.Foreground, dark)).Text);
+        Assert.Equal(plain, string.Concat(runs.Select(r => r.Text)));
+        block.SelectAll();
+        Assert.Equal(plain, block.SelectedText);
+
+        Assert.Contains("<controls:MorningMessagePreviewBlock x:Name=\"PreviewText\" Runs=\"{Binding PreviewRuns}\"",
+            File.ReadAllText(MarkupFiles.Find("src/Carowinds.Passdown.Desktop/Views/MorningMessageView.axaml")), StringComparison.Ordinal);
+
+        Assert.Contains("BreakTimeBrush=\"{DynamicResource PassdownBreakTimeBrush}\"",
+            File.ReadAllText(MarkupFiles.Find("src/Carowinds.Passdown.Desktop/Views/MorningMessageView.axaml")), StringComparison.Ordinal);
+
+        h.Message.Reminders = "- Changed while open";
+        block.Runs = h.Message.PreviewRuns;
+        Assert.Equal(h.Message.PreviewText, string.Concat(block.Inlines!.OfType<Run>().Select(r => r.Text)));
+        Assert.Contains("• Changed while open", h.Message.PreviewText, StringComparison.Ordinal);
+    }
+
+    /// <summary>Phase 43B2: the break-time colour is readable (4.5:1) on the dialog surface in both themes.</summary>
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void BreakTimeColour_IsReadableOnTheDialog(string theme)
+    {
+        var tokens = File.ReadAllText(MarkupFiles.Find("src/Carowinds.Passdown.Desktop/Themes/PassdownTokens.axaml"));
+        var section = tokens[tokens.IndexOf($"<ResourceDictionary x:Key=\"{theme}\">", StringComparison.Ordinal)..];
+        double Luminance(string key)
+        {
+            var colour = Color.Parse(Regex.Match(section, $"x:Key=\"{key}\" Color=\"(#[0-9A-F]{{6}})\"").Groups[1].Value);
+            static double Channel(byte value) => value / 255d is var c && c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+            return 0.2126 * Channel(colour.R) + 0.7152 * Channel(colour.G) + 0.0722 * Channel(colour.B);
+        }
+
+        var (text, surface) = (Luminance("PassdownBreakTimeBrush"), Luminance("PassdownPopupSurfaceBrush"));
+        Assert.True((Math.Max(text, surface) + 0.05) / (Math.Min(text, surface) + 0.05) >= 4.5);
     }
 }

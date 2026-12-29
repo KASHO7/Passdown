@@ -73,12 +73,13 @@ public static class PlacementCopyPlanner
         return new PlacementCopyPlan(destination, new PlacementDay(kept, breakers), skipped, ParkClosed: false);
     }
 
-    /// <summary>"Synthetic Kim is a Team Lead" — the reason a name was not copied.</summary>
-    private static string Reason(PlacementNameProblem problem) => problem.Issue switch
+    /// <summary>"Synthetic Kim is a Team Lead" — the reason a name was not copied or imported.</summary>
+    public static string Reason(PlacementNameProblem problem) => problem.Issue switch
     {
         PlacementNameIssue.TeamLead => $"{problem.Name} is a Team Lead",
         PlacementNameIssue.Inactive => $"{problem.Name} is inactive on the roster",
         PlacementNameIssue.NoSupervisors => "no Supervisor & Above on the roster yet",
+        PlacementNameIssue.Unsettled => $"{problem.Name}'s eligibility is unresolved",
         _ => $"{problem.Name} is not Supervisor & Above",
     };
 }

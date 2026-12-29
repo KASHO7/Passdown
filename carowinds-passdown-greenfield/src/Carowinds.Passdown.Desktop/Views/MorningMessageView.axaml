@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Carowinds.Passdown.Desktop.ViewModels"
+             xmlns:controls="using:Carowinds.Passdown.Desktop.Controls"
              xmlns:converters="using:Carowinds.Passdown.Desktop.Converters"
              x:Class="Carowinds.Passdown.Desktop.Views.MorningMessageView"
              x:DataType="vm:MorningMessageViewModel">
@@ -11,7 +12,8 @@
   </UserControl.KeyBindings>
 
   <!-- Phase 39 (spec §24): the Morning Message, a centered surface over the shell's scrim (the same pattern as View
-       details). Left: the message-only fields for this date. Right: the message exactly as Copy Plain Text pastes it.
+       details). Left: the message-only fields for this date. Right: the words Copy Plain Text pastes, with the bold
+       and the break-time colour Copy Formatted uses (Phase 43B, 43B2).
        Passdown values are read-only here; nothing in this dialog retrieves, saves the draft or changes the date. -->
   <Border x:Name="DialogSurface" MaxWidth="1040" MaxHeight="760" Margin="24" CornerRadius="8" BorderThickness="1"
           BorderBrush="{DynamicResource PassdownDividerBrush}"
@@ -93,7 +95,8 @@
                   BorderBrush="{DynamicResource PassdownDividerBrush}">
             <ScrollViewer HorizontalScrollBarVisibility="Disabled">
               <StackPanel Spacing="10">
-                <SelectableTextBlock x:Name="PreviewText" Text="{Binding PreviewText}" TextWrapping="Wrap"
+                <controls:MorningMessagePreviewBlock x:Name="PreviewText" Runs="{Binding PreviewRuns}" TextWrapping="Wrap"
+                                     BreakTimeBrush="{DynamicResource PassdownBreakTimeBrush}"
                                      AutomationProperties.Name="Morning Message preview" />
                 <!-- Phase 40: the placement picture Copy Formatted places under DAP/Placement. -->
                 <StackPanel Spacing="4" IsVisible="{Binding ShowPlacementPicture}">
@@ -131,7 +134,7 @@
           <Button Grid.Column="3" x:Name="CopyFormattedButton" Content="Copy Formatted" Command="{Binding CopyFormattedCommand}"
                   Classes="primaryAction"
                   AutomationProperties.Name="Copy Morning Message formatted for Teams"
-                  AutomationProperties.HelpText="Copies bold labels, coloured headings and bullets, with plain text as a fallback." />
+                  AutomationProperties.HelpText="Copies bold labels, coloured headings and break times, and bullets, with plain text as a fallback." />
         </Grid>
       </Border>
     </Grid>

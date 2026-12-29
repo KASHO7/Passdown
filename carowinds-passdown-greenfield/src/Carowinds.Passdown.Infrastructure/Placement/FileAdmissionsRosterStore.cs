@@ -1,6 +1,4 @@
-using System.Text.Json;
 using Carowinds.Passdown.Application.Placement;
-using Carowinds.Passdown.Infrastructure.PersonalSync;
 using Microsoft.Extensions.Logging;
 
 namespace Carowinds.Passdown.Infrastructure.Placement;
@@ -12,72 +10,143 @@ namespace Carowinds.Passdown.Infrastructure.Placement;
 /// file that exists but cannot be read (or was written by a newer version) is never replaced. Never synchronized; names
 /// are never logged (only exception types and versions).
 /// </summary>
-public sealed class FileAdmissionsRosterStore(string filePath, ILogger<FileAdmissionsRosterStore>? logger = null) : IAdmissionsRosterStore
+/// <param name="records">Phase 43D4A: where open conflicts about people are found; without it nobody is unsettled.</param>
+public sealed class FileAdmissionsRosterStore(string filePath, ILogger<FileAdmissionsRosterStore>? logger = null, PlacementSyncRecordReader? records = null) : IAdmissionsRosterStore
 {
     public const int CurrentVersion = 1;
 
     public static string DefaultPath { get; } = Path.Combine(AppPaths.LocalApplicationDataDirectory, "admissions-roster.json");
 
-    private static readonly JsonSerializerOptions Options = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = null,
-    };
-
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly PlacementJsonFile<StoreFile> _file = new(filePath, "The Admissions roster file", CurrentVersion, f => f.Version, logger);
 
     public string FilePath { get; } = filePath;
 
     public async Task<AdmissionsRosterLoadResult> LoadAsync(CancellationToken cancellationToken = default)
     {
-        if (!File.Exists(FilePath))
-        {
-            return new AdmissionsRosterLoadResult(AdmissionsRoster.Empty, IsReadable: true, Existed: false);
-        }
+        var loaded = await LoadSavedAsync(cancellationToken).ConfigureAwait(false);
+        return loaded with { Roster = await UnsettledAsync(loaded.Roster, cancellationToken).ConfigureAwait(false) };
+    }
 
+    /// <summary>
+    /// Phase 43D4A: the roster as it is saved, with what is unsettled, for a save that depends on it. Nobody changes the roster, and
+    /// synchronization records nothing about people, until <c>Turn</c> is disposed. A roster that can't be read allows nobody.
+    /// </summary>
+    internal async Task<(IDisposable Turn, AdmissionsRoster Roster)> HoldAsync(CancellationToken cancellationToken)
+    {
+        var held = await _file.HoldAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var json = await File.ReadAllTextAsync(FilePath, cancellationToken).ConfigureAwait(false);
-            var file = JsonSerializer.Deserialize<StoreFile>(json, Options) ?? throw new InvalidDataException("empty");
-            if (file.Version is > CurrentVersion)
-            {
-                logger?.LogWarning("Admissions roster file is from a newer version ({Version}); not changing it.", file.Version);
-                return new AdmissionsRosterLoadResult(AdmissionsRoster.Empty, IsReadable: false, Existed: true);
-            }
-
-            return new AdmissionsRosterLoadResult(ToRoster(file), IsReadable: true, Existed: true);
+            var roster = held.Content is { } file ? ToRoster(file) : AdmissionsRoster.Empty;
+            return (held, records is null ? roster : roster.WithUnsettled(await records.UnsettledAsync(roster, cancellationToken).ConfigureAwait(false)));
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException or InvalidDataException)
+        catch
         {
-            logger?.LogWarning("Admissions roster file could not be read ({ExceptionType}).", ex.GetType().Name);
-            return new AdmissionsRosterLoadResult(AdmissionsRoster.Empty, IsReadable: false, Existed: true);
+            held.Dispose();
+            throw;
         }
     }
 
-    public async Task SaveAsync(AdmissionsRoster roster, CancellationToken cancellationToken = default)
+    /// <summary>Phase 43D4A: only the turn, for synchronization recording something about people.</summary>
+    internal async Task<IDisposable> LockAsync(CancellationToken cancellationToken) => await _file.HoldAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <summary>For the screens. When the records can't be opened now, the names stay usable here; a save looks again and decides.</summary>
+    private async Task<AdmissionsRoster> UnsettledAsync(AdmissionsRoster roster, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(roster);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (File.Exists(FilePath))
+            return records is null ? roster : roster.WithUnsettled(await records.UnsettledAsync(roster, cancellationToken).ConfigureAwait(false));
+        }
+        catch (IOException ex)
+        {
+            logger?.LogWarning("The open roster conflicts could not be read ({ExceptionType}).", ex.GetType().Name);
+            return roster;
+        }
+    }
+
+    /// <summary>Only what the roster file has: for synchronization itself.</summary>
+    internal async Task<AdmissionsRosterLoadResult> LoadSavedAsync(CancellationToken cancellationToken)
+    {
+        var (status, file) = await _file.ReadAsync(cancellationToken).ConfigureAwait(false);
+        return status switch
+        {
+            PlacementFileStatus.Missing => new AdmissionsRosterLoadResult(AdmissionsRoster.Empty, IsReadable: true, Existed: false),
+            PlacementFileStatus.Valid => new AdmissionsRosterLoadResult(ToRoster(file!), IsReadable: true, Existed: true)
             {
-                var current = await LoadAsync(cancellationToken).ConfigureAwait(false);
-                if (!current.IsReadable)
-                {
-                    throw new InvalidDataException("The Admissions roster file on this computer could not be read, so it was not changed.");
-                }
+                Status = HasRepeatedIds(file!) ? PlacementFileStatus.ConflictingIds : PlacementFileStatus.Valid,
+            },
+            _ => new AdmissionsRosterLoadResult(AdmissionsRoster.Empty, IsReadable: false, Existed: true) { Status = status },
+        };
+    }
+
+    public async Task<AdmissionsRosterEditResult> ApplyEditAsync(AdmissionsRosterEdit edit, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(edit);
+        AdmissionsRosterEditResult? result = null;
+        await _file.UpdateAsync(file =>
+        {
+            if (file is not null && HasRepeatedIds(file))
+            {
+                throw new InvalidDataException("Two people in the Admissions roster file share one id, so it was not changed.");
             }
 
-            var file = new StoreFile(
-                CurrentVersion,
-                roster.Members.Select(m => (MemberEntry?)new MemberEntry(m.Id, m.DisplayName, m.Group.ToString(), m.IsActive)).ToList());
-            await AtomicFileWriter.WriteTextAsync(FilePath, JsonSerializer.Serialize(file, Options), cancellationToken).ConfigureAwait(false);
-        }
-        finally
+            var saved = file is null ? AdmissionsRoster.Empty : ToRoster(file);
+            result = edit.ApplyTo(saved);
+            return result.Changed ? new StoreFile(CurrentVersion, Merge(file?.Members ?? [], saved, result.Roster)) : null;
+        }, cancellationToken).ConfigureAwait(false);
+        return result! with { Roster = await UnsettledAsync(result.Roster, cancellationToken).ConfigureAwait(false) };
+    }
+
+    /// <summary>
+    /// Phase 43D2B: writes received values in the same one-at-a-time step as any save; returning the same instance changes nothing. An
+    /// entry left out was said by the owner to be the same person as another one, and is removed.
+    /// </summary>
+    internal Task UpdateAsync(Func<AdmissionsRoster, AdmissionsRoster> change, CancellationToken cancellationToken) => _file.UpdateAsync(file =>
+    {
+        if (file is not null && HasRepeatedIds(file))
         {
-            _gate.Release();
+            throw new InvalidDataException("Two people in the Admissions roster file share one id, so it was not changed.");
         }
+
+        var saved = file is null ? AdmissionsRoster.Empty : ToRoster(file);
+        var updated = change(saved);
+        if (ReferenceEquals(updated, saved))
+        {
+            return null;
+        }
+
+        // An entry the list couldn't show (a repeated name) gives way when that person arrives again in full.
+        var entries = (file?.Members ?? [])
+            .Where(e => e?.Id is null || (saved.FindById(e.Id) is null) == (updated.FindById(e.Id) is null))
+            .ToList();
+        return new StoreFile(CurrentVersion, Merge(entries, saved, updated));
+    }, cancellationToken);
+
+    private static bool HasRepeatedIds(StoreFile file) =>
+        (file.Members ?? []).Select(m => m?.Id).Where(id => !string.IsNullOrWhiteSpace(id)).GroupBy(id => id, StringComparer.Ordinal).Any(g => g.Count() > 1);
+
+    /// <summary>Writes only the details that changed; everyone else's entry stays exactly as it was read, also one the list can't show.</summary>
+    private static List<MemberEntry?> Merge(List<MemberEntry?> entries, AdmissionsRoster before, AdmissionsRoster after)
+    {
+        var merged = entries.ToList();
+        foreach (var member in after.Members)
+        {
+            if (before.FindById(member.Id) is not { } old)
+            {
+                merged.Add(new MemberEntry(member.Id, member.DisplayName, member.Group.ToString(), member.IsActive));
+                continue;
+            }
+
+            var index = merged.FindIndex(e => e?.Id == member.Id);
+            var entry = merged[index]!;
+            merged[index] = entry with
+            {
+                DisplayName = old.DisplayName == member.DisplayName ? entry.DisplayName : member.DisplayName,
+                Group = old.Group == member.Group ? entry.Group : member.Group.ToString(),
+                IsActive = old.IsActive == member.IsActive ? entry.IsActive : member.IsActive,
+            };
+        }
+
+        return merged;
     }
 
     /// <summary>Skips entries without an id or name, repeated ids and repeated names (first kept); unknown groups read as Team Lead.</summary>

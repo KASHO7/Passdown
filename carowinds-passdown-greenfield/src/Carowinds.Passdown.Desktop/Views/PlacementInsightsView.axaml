@@ -1,0 +1,519 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Carowinds.Passdown.Desktop.ViewModels"
+             xmlns:controls="using:Carowinds.Passdown.Desktop.Controls"
+             xmlns:placement="using:Carowinds.Passdown.Application.Placement"
+             x:Class="Carowinds.Passdown.Desktop.Views.PlacementInsightsView"
+             x:DataType="vm:PlacementInsightsViewModel">
+
+  <!-- Phase 44B2 (spec §24A.15; docs/phase44b-placement-insights-visual-design.md, revision 2): Placement's Insights. The period,
+       the view and the search are in PlacementView's bar. Read-only; colour is never the only sign; no red, target, order or
+       shade by count. "narrow" (set by the code-behind) is the layout of the smallest window. -->
+  <UserControl.Styles>
+    <Style Selector="Border.workCard">
+      <Setter Property="Background" Value="{DynamicResource PassdownSurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PassdownDividerBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="TextBlock.columnHeader">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="TextBlock.small">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.barLine">
+      <Setter Property="BorderBrush" Value="{DynamicResource PassdownDividerBrush}" />
+      <Setter Property="Padding" Value="14,7" />
+    </Style>
+
+    <Style Selector="controls|PlacementFrequencyBars">
+      <Setter Property="BarBrush" Value="{DynamicResource PassdownAccentForegroundBrush}" />
+      <Setter Property="BaseBrush" Value="{DynamicResource PassdownBorderBrush}" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="controls|PlacementFrequencyAxis">
+      <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
+    </Style>
+    <Style Selector="controls|PlacementRecencyMark">
+      <Setter Property="Fill" Value="{DynamicResource PassdownAccentForegroundBrush}" />
+      <Setter Property="Line" Value="{DynamicResource PassdownBorderStrongBrush}" />
+      <Setter Property="Width" Value="10" />
+      <Setter Property="Height" Value="10" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="controls|PlacementShareBar">
+      <Setter Property="Fill" Value="{DynamicResource PassdownAccentForegroundBrush}" />
+      <Setter Property="Line" Value="{DynamicResource PassdownBorderStrongBrush}" />
+      <Setter Property="Height" Value="14" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="controls|PlacementMatrixLine">
+      <Setter Property="Background" Value="{DynamicResource PassdownSurfaceBrush}" />
+      <Setter Property="Text" Value="{DynamicResource PassdownTextPrimaryBrush}" />
+      <Setter Property="Secondary" Value="{DynamicResource PassdownTextSecondaryBrush}" />
+      <Setter Property="Recent" Value="{DynamicResource PassdownSelectedBackgroundBrush}" />
+      <Setter Property="Divider" Value="{DynamicResource PassdownDividerBrush}" />
+      <Setter Property="Height" Value="{x:Static controls:PlacementMatrixLine.RowHeight}" />
+    </Style>
+    <Style Selector="controls|PlacementMatrixLine.sub">
+      <Setter Property="Background" Value="{DynamicResource PassdownSurfaceSecondaryBrush}" />
+    </Style>
+
+    <!-- Lists: people, locations, names, the lines of a table and of the matrix. Headings can't be selected. -->
+    <Style Selector="ListBox.insights">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    </Style>
+    <Style Selector="ListBox.insights ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PassdownDividerBrush}" />
+    </Style>
+    <Style Selector="ListBox.insights.matrix ListBoxItem">
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="ListBox.list ListBoxItem" x:DataType="vm:PlacementInsightsListItem">
+      <Setter Property="IsEnabled" Value="{Binding IsItem}" />
+      <Setter Property="AutomationProperties.Name" Value="{Binding AutomationName}" />
+    </Style>
+    <Style Selector="ListBox.rows ListBoxItem" x:DataType="vm:PlacementInsightsRow">
+      <Setter Property="AutomationProperties.Name" Value="{Binding AutomationName}" />
+    </Style>
+    <Style Selector="ListBox.matrix ListBoxItem" x:DataType="vm:PlacementMatrixRow">
+      <Setter Property="IsEnabled" Value="{Binding IsPerson}" />
+      <Setter Property="AutomationProperties.Name" Value="{Binding AutomationName}" />
+    </Style>
+    <Style Selector="ListBox.list ListBoxItem TextBlock.itemName">
+      <Setter Property="Foreground" Value="{DynamicResource PassdownTextPrimaryBrush}" />
+    </Style>
+    <Style Selector="ListBox.list ListBoxItem:selected TextBlock.itemName">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- The columns of the People and Locations tables. -->
+    <Style Selector="Panel.cName"><Setter Property="Width" Value="190" /></Style>
+    <Style Selector="Panel.cBars"><Setter Property="Width" Value="194" /></Style>
+    <Style Selector="TextBlock.cDates"><Setter Property="Width" Value="42" /><Setter Property="TextAlignment" Value="Right" /></Style>
+    <Style Selector="TextBlock.cSplit"><Setter Property="Width" Value="56" /><Setter Property="TextAlignment" Value="Right" /></Style>
+    <Style Selector=":is(Panel).cLast"><Setter Property="Margin" Value="18,0,0,0" /></Style>
+    <Style Selector=":is(UserControl).narrow Panel.cName"><Setter Property="Width" Value="186" /></Style>
+    <Style Selector=":is(UserControl).narrow Panel.cBars"><Setter Property="Width" Value="92" /></Style>
+    <Style Selector=":is(UserControl).narrow TextBlock.cSplit"><Setter Property="IsVisible" Value="False" /></Style>
+    <Style Selector=":is(UserControl).narrow :is(Control).wide"><Setter Property="IsVisible" Value="False" /></Style>
+    <Style Selector=":is(UserControl).narrow :is(Panel).cLast"><Setter Property="Margin" Value="14,0,0,0" /></Style>
+    <Style Selector="TextBlock.zero"><Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" /></Style>
+    <Style Selector="TextBlock.counted"><Setter Property="FontWeight" Value="SemiBold" /></Style>
+
+    <Style Selector="Button.linkAction.date">
+      <Setter Property="Padding" Value="2,1" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.gapRow">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.gapRow.open"><Setter Property="Background" Value="{DynamicResource PassdownSelectedBackgroundBrush}" /></Style>
+    <Style Selector="Button.gapRow:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PassdownHoverBackgroundBrush}" />
+    </Style>
+    <Style Selector="Border.inactiveTag">
+      <Setter Property="BorderBrush" Value="{DynamicResource PassdownBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </UserControl.Styles>
+
+  <UserControl.Resources>
+    <DataTemplate x:Key="ListItemTemplate" x:DataType="vm:PlacementInsightsListItem">
+      <Panel>
+        <Border Background="{DynamicResource PassdownSurfaceSecondaryBrush}" Padding="12,5" IsVisible="{Binding IsHeading}">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Right" Classes="small" Text="{Binding Value}" />
+            <TextBlock Classes="columnHeader" Text="{Binding Name}" />
+          </DockPanel>
+        </Border>
+        <DockPanel Margin="12,0" Height="28" IsVisible="{Binding IsItem}">
+          <TextBlock DockPanel.Dock="Right" Classes="small" Margin="8,0,0,0" Text="{Binding Value}" />
+          <Border DockPanel.Dock="Left" Width="4" Height="16" CornerRadius="1" Margin="0,0,9,0" Background="{Binding Brush}" IsVisible="{Binding HasBrush}" />
+          <TextBlock Classes="itemName" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+      </Panel>
+    </DataTemplate>
+
+    <!-- One location of a person, or one person at a location. -->
+    <DataTemplate x:Key="RowTemplate" x:DataType="vm:PlacementInsightsRow">
+      <StackPanel>
+        <Border Classes="barLine" BorderThickness="0,0,0,1" Padding="8,8,8,4" IsVisible="{Binding IsBreaker}">
+          <StackPanel Orientation="Horizontal">
+            <Panel Classes="cName"><TextBlock Classes="columnHeader" Text="Breaker and Float" /></Panel>
+            <Panel Classes="cBars" />
+            <TextBlock Classes="cDates" />
+            <TextBlock Classes="columnHeader cSplit" Text="AM" />
+            <TextBlock Classes="columnHeader cSplit" Text="PM" />
+          </StackPanel>
+        </Border>
+        <!-- The last part takes what is left, so a long date is shortened rather than cut. -->
+        <DockPanel Height="31" Margin="8,0">
+          <Panel Classes="cName">
+            <DockPanel Margin="0,0,8,0">
+              <Border DockPanel.Dock="Left" Width="4" Height="18" CornerRadius="1" Margin="0,0,9,0" Background="{Binding Brush}" IsVisible="{Binding HasBrush}" />
+              <Border DockPanel.Dock="Right" Classes="inactiveTag" IsVisible="{Binding IsInactive}"><TextBlock Text="Inactive" FontSize="11.5" /></Border>
+              <TextBlock Classes.zero="{Binding IsZero}" Classes.counted="{Binding !IsZero}" Text="{Binding Name}" ToolTip.Tip="{Binding Name}"
+                         VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+          </Panel>
+          <Panel Classes="cBars">
+            <controls:PlacementFrequencyBars Values="{Binding Bars}" IsVisible="{Binding HasCounts}"
+                                             Most="{Binding $parent[ListBox].Tag, FallbackValue=1}" HorizontalAlignment="Stretch" Margin="0,0,6,0" />
+            <!-- Runs on over the empty count beside it. -->
+            <TextBlock Classes="small" Margin="0,0,-58,0" Text="{Binding Reason}" IsVisible="{Binding HasReason}" />
+          </Panel>
+          <TextBlock Classes="cDates" Classes.zero="{Binding IsZero}" Classes.counted="{Binding !IsZero}" Text="{Binding DatesText}" VerticalAlignment="Center" Opacity="{Binding CountOpacity}" />
+          <TextBlock Classes="cSplit" Classes.zero="{Binding IsZero}" Text="{Binding OpeningText}" VerticalAlignment="Center" Opacity="{Binding CountOpacity}" />
+          <TextBlock Classes="cSplit" Classes.zero="{Binding IsZero}" Text="{Binding ClosingText}" VerticalAlignment="Center" Opacity="{Binding CountOpacity}" />
+          <DockPanel Classes="cLast" HorizontalSpacing="6">
+            <controls:PlacementRecencyMark Recency="{Binding Recency}" />
+            <TextBlock Classes.zero="{Binding IsZero}" Text="{Binding LastText}" VerticalAlignment="Center" />
+            <TextBlock Classes="small wide" Text="{Binding AgoText}" TextTrimming="CharacterEllipsis" />
+          </DockPanel>
+        </DockPanel>
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate x:Key="DetailHeadTemplate" x:DataType="vm:PlacementInsightsDetail">
+      <StackPanel Margin="16,11,16,0" Spacing="4">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" Classes="small wide" Text="{Binding PeriodText}" />
+          <DockPanel HorizontalSpacing="10" Margin="0,0,12,0">
+            <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" AutomationProperties.HeadingLevel="2" />
+            <TextBlock Classes="small wide" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis" />
+          </DockPanel>
+        </DockPanel>
+        <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate x:Key="GapPersonTemplate" x:DataType="vm:PlacementInsightsLastPlaced">
+      <DockPanel Height="25" AutomationProperties.Name="{Binding AutomationName}">
+        <Button DockPanel.Dock="Right" Classes="linkAction date" Content="{Binding LastText}" IsVisible="{Binding HasDate}"
+                Command="{Binding $parent[UserControl].((vm:PlacementInsightsViewModel)DataContext).OpenDateCommand}" CommandParameter="{Binding Date}"
+                AutomationProperties.Name="{Binding AutomationName, StringFormat='{}{0}. Open in Day view'}" />
+        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      </DockPanel>
+    </DataTemplate>
+
+    <!-- The selected line's dates; each opens in Day view. -->
+    <DataTemplate x:Key="DatesTemplate" x:DataType="vm:PlacementInsightsViewModel">
+      <StackPanel Margin="8,9,0,8" Spacing="3">
+        <TextBlock Text="{Binding DatesTitle}" FontSize="13" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
+        <WrapPanel ItemSpacing="12">
+          <ItemsControl ItemsSource="{Binding Dates}" AutomationProperties.Name="Dates">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PlacementInsightsDateLink">
+                <StackPanel Orientation="Horizontal" Spacing="3">
+                  <Button Classes="linkAction date" Content="{Binding Text}" CommandParameter="{Binding Date}" AutomationProperties.Name="{Binding AutomationName}"
+                          Command="{Binding $parent[UserControl].((vm:PlacementInsightsViewModel)DataContext).OpenDateCommand}" />
+                  <TextBlock Classes="small" Text="{Binding Shift}" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Classes="linkAction date" Content="{Binding AllDatesText}" Command="{Binding ToggleAllDatesCommand}" IsVisible="{Binding HasMoreDates}" />
+        </WrapPanel>
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate x:Key="LegendTemplate" x:DataType="vm:PlacementInsightsViewModel">
+      <Border Classes="barLine" BorderThickness="0,1,0,0" Padding="16,7">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" Classes="small" Text="{Binding BarsText}" />
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <controls:PlacementRecencyMark Recency="Recent" /><TextBlock Classes="small" Text="Last 30 days" />
+            <controls:PlacementRecencyMark Recency="Older" Margin="10,0,0,0" /><TextBlock Classes="small" Text="Over 30 days ago" />
+            <controls:PlacementRecencyMark Recency="None" Margin="10,0,0,0" /><TextBlock Classes="small" Text="None saved" />
+          </StackPanel>
+        </DockPanel>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <Grid RowDefinitions="*,Auto">
+    <TextBlock Grid.Row="0" Classes="muted" Margin="4,10" TextWrapping="Wrap" MaxWidth="620" HorizontalAlignment="Left" Text="{Binding EmptyText}"
+               IsVisible="{Binding HasEmptyText}" AutomationProperties.LiveSetting="Polite" />
+
+    <Panel Grid.Row="0" IsVisible="{Binding HasContent}">
+      <!-- ===== People and Locations: a list and the selected one's table ===== -->
+      <DockPanel IsVisible="{Binding IsPeople}">
+        <Border x:Name="PeopleCard" DockPanel.Dock="Left" Classes="workCard" Width="204" Margin="0,0,14,0">
+          <ListBox Classes="selectableRows insights list" ItemsSource="{Binding People}" SelectedItem="{Binding SelectedPerson}"
+                   ItemTemplate="{StaticResource ListItemTemplate}" AutomationProperties.Name="People" />
+        </Border>
+        <Border Classes="workCard">
+          <Grid RowDefinitions="Auto,Auto,*,Auto" IsVisible="{Binding PersonDetail, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <ContentControl Grid.Row="0" Content="{Binding PersonDetail}" ContentTemplate="{StaticResource DetailHeadTemplate}" />
+            <Border Grid.Row="1" Classes="barLine" BorderThickness="0,0,0,1" Padding="8,7,8,5" Margin="16,2,16,0">
+              <StackPanel Orientation="Horizontal">
+                <Panel Classes="cName"><TextBlock Classes="columnHeader" Text="Location" /></Panel>
+                <Panel Classes="cBars"><controls:PlacementFrequencyAxis Labels="{Binding PersonDetail.AxisLabels}" Margin="0,0,6,0" /></Panel>
+                <TextBlock Classes="columnHeader cDates" Text="Dates" />
+                <TextBlock Classes="columnHeader cSplit" Text="Opening" />
+                <TextBlock Classes="columnHeader cSplit" Text="Closing" />
+                <StackPanel Classes="cLast" Orientation="Horizontal"><TextBlock Classes="columnHeader" Text="Last placed" ToolTip.Tip="Looks at every saved date before today, not only this period." /><TextBlock Classes="small" Text=" (all dates)" /></StackPanel>
+              </StackPanel>
+            </Border>
+            <ScrollViewer Grid.Row="2" Margin="16,0" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel>
+                <ListBox Classes="selectableRows insights rows" ItemsSource="{Binding PersonDetail.Rows}" SelectedItem="{Binding SelectedPersonRow}" Tag="{Binding PersonDetail.Most}"
+                         ItemTemplate="{StaticResource RowTemplate}" AutomationProperties.Name="Locations of this person" />
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource DatesTemplate}" />
+              </StackPanel>
+            </ScrollViewer>
+            <ContentControl Grid.Row="3" Content="{Binding}" ContentTemplate="{StaticResource LegendTemplate}" />
+          </Grid>
+        </Border>
+      </DockPanel>
+
+      <DockPanel IsVisible="{Binding IsLocations}">
+        <Border x:Name="LocationsCard" DockPanel.Dock="Left" Classes="workCard" Width="236" Margin="0,0,14,0">
+          <ListBox Classes="selectableRows insights list" ItemsSource="{Binding Locations}" SelectedItem="{Binding SelectedLocation}"
+                   ItemTemplate="{StaticResource ListItemTemplate}" AutomationProperties.Name="Locations" />
+        </Border>
+        <Border Classes="workCard">
+          <Grid RowDefinitions="Auto,Auto,*,Auto" IsVisible="{Binding LocationDetail, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <ContentControl Grid.Row="0" Content="{Binding LocationDetail}" ContentTemplate="{StaticResource DetailHeadTemplate}" />
+            <Border Grid.Row="1" Classes="barLine" BorderThickness="0,0,0,1" Padding="8,7,8,5" Margin="16,2,16,0">
+              <StackPanel Orientation="Horizontal">
+                <Panel Classes="cName"><TextBlock Classes="columnHeader" Text="Placed in this period" /></Panel>
+                <Panel Classes="cBars"><controls:PlacementFrequencyAxis Labels="{Binding LocationDetail.AxisLabels}" Margin="0,0,6,0" /></Panel>
+                <TextBlock Classes="columnHeader cDates" Text="Dates" />
+                <TextBlock Classes="columnHeader cSplit" Text="{Binding OpeningTitle}" />
+                <TextBlock Classes="columnHeader cSplit" Text="{Binding ClosingTitle}" />
+                <StackPanel Classes="cLast" Orientation="Horizontal"><TextBlock Classes="columnHeader" Text="Last placed" ToolTip.Tip="Looks at every saved date before today, not only this period." /><TextBlock Classes="small" Text=" (all dates)" /></StackPanel>
+              </StackPanel>
+            </Border>
+            <ScrollViewer Grid.Row="2" Margin="16,0" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel>
+                <ListBox Classes="selectableRows insights rows" ItemsSource="{Binding LocationDetail.Rows}" SelectedItem="{Binding SelectedLocationRow}" Tag="{Binding LocationDetail.Most}"
+                         ItemTemplate="{StaticResource RowTemplate}" AutomationProperties.Name="People at this location" />
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource DatesTemplate}" />
+                <TextBlock Classes="columnHeader" Margin="8,14,0,4" Text="{Binding NotPlacedTitle}" IsVisible="{Binding HasNotPlaced}" AutomationProperties.HeadingLevel="3" />
+                <ItemsControl x:Name="NotPlacedList" ItemsSource="{Binding NotPlaced}" AutomationProperties.Name="Active, not placed here in this period">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><UniformGrid Columns="{Binding $parent[UserControl].Tag, FallbackValue=2}" /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PlacementInsightsLastPlaced">
+                      <Border BorderBrush="{DynamicResource PassdownDividerBrush}" BorderThickness="0,0,0,1" Margin="0,0,20,0" Padding="8,0" Height="29" AutomationProperties.Name="{Binding AutomationName}">
+                        <DockPanel>
+                          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+                            <controls:PlacementRecencyMark Recency="{Binding Recency}" />
+                            <TextBlock Text="{Binding LastText}" VerticalAlignment="Center" />
+                            <TextBlock Classes="small wide" Text="{Binding AgoText}" />
+                          </StackPanel>
+                          <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </ScrollViewer>
+            <ContentControl Grid.Row="3" Content="{Binding}" ContentTemplate="{StaticResource LegendTemplate}" />
+          </Grid>
+        </Border>
+      </DockPanel>
+
+      <!-- ===== Matrix: names and headings stay in place; only the lines in view exist (code-behind: cells by mouse and keyboard) ===== -->
+      <Border Classes="workCard" IsVisible="{Binding IsMatrix}">
+        <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
+          <Border Grid.Row="0" Classes="barLine" BorderThickness="0,0,0,1" Padding="10,6">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Right" Classes="wide" Orientation="Horizontal" Spacing="7">
+                <Border Width="20" Height="13" Background="{DynamicResource PassdownSelectedBackgroundBrush}" BorderBrush="{DynamicResource PassdownBorderBrush}" BorderThickness="1" VerticalAlignment="Center" />
+                <TextBlock Classes="small" Text="Placed in the last 30 days" />
+                <TextBlock Classes="small" Margin="9,0,0,0" Text="Blank: Supervisor &amp; Above only" />
+              </StackPanel>
+              <WrapPanel ItemSpacing="8" LineSpacing="4">
+                <StackPanel Orientation="Horizontal" Spacing="2" AutomationProperties.Name="Roster group">
+                  <Button Classes="segment" Classes.active="{Binding IsMatrixAll}" Content="All" Command="{Binding ShowMatrixGroupCommand}" CommandParameter="{x:Null}" AutomationProperties.Name="Everyone" />
+                  <Button Classes="segment" Classes.active="{Binding IsMatrixSupervisors}" Content="Supervisor &amp; Above" Command="{Binding ShowMatrixGroupCommand}"
+                          CommandParameter="{x:Static placement:AdmissionsRosterGroup.SupervisorAndAbove}" />
+                  <Button Classes="segment" Classes.active="{Binding IsMatrixTeamLeads}" Content="Team Lead" Command="{Binding ShowMatrixGroupCommand}"
+                          CommandParameter="{x:Static placement:AdmissionsRosterGroup.TeamLead}" />
+                </StackPanel>
+                <TextBox Classes="searchBox" Width="150" Text="{Binding MatrixSearch}" PlaceholderText="Find a person" VerticalAlignment="Center" AutomationProperties.Name="Find a person in the matrix" />
+                <CheckBox Content="Show inactive" IsChecked="{Binding ShowsInactive}" MinHeight="0" VerticalAlignment="Center" />
+              </WrapPanel>
+            </DockPanel>
+          </Border>
+          <controls:PlacementMatrixLine x:Name="MatrixHeader" Grid.Row="1" Classes="sub" Height="64" IsHeader="True" Columns="{Binding MatrixColumns}"
+                                        Offset="{Binding #MatrixScroll.Value}" AutomationProperties.AccessibilityView="Raw" />
+          <TextBlock Grid.Row="2" Classes="muted" Margin="14" Text="No one matches." IsVisible="{Binding HasNoMatrixRows}" AutomationProperties.LiveSetting="Polite" />
+          <ListBox x:Name="MatrixList" Grid.Row="2" Classes="insights matrix" ItemsSource="{Binding MatrixRows}" SelectedItem="{Binding SelectedMatrixRow}"
+                   AutomationProperties.Name="Matrix of people and locations"
+                   AutomationProperties.HelpText="Up and Down choose the person, Left and Right the location. The line below describes the selected cell.">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:PlacementMatrixRow">
+                <controls:PlacementMatrixLine Classes.sub="{Binding IsHeading}" Row="{Binding}"
+                                              Columns="{Binding $parent[ListBox].((vm:PlacementInsightsViewModel)DataContext).MatrixColumns}"
+                                              ColumnWidth="{Binding #MatrixHeader.ColumnWidth}"
+                                              SelectedColumn="{Binding $parent[ListBox].((vm:PlacementInsightsViewModel)DataContext).SelectedMatrixColumn}"
+                                              IsSelected="{Binding $parent[ListBoxItem].IsSelected}"
+                                              Offset="{Binding #MatrixScroll.Value}" />
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <ScrollBar x:Name="MatrixScroll" Grid.Row="3" Orientation="Horizontal" AllowAutoHide="False" Visibility="Auto" AutomationProperties.Name="More locations" />
+          <Border Grid.Row="4" Classes="barLine" BorderThickness="0,1,0,0" Padding="12,5">
+            <DockPanel MinHeight="24">
+              <TextBlock DockPanel.Dock="Right" Classes="small wide" Text="{Binding MatrixNote}" />
+              <WrapPanel ItemSpacing="8">
+                <TextBlock Text="{Binding MatrixCellTitle}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock Text="{Binding MatrixCellText}" FontSize="13" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                <Button Classes="linkAction date" Content="Show dates" Command="{Binding ShowMatrixDatesCommand}" IsVisible="{Binding CanShowMatrixDates}"
+                        AutomationProperties.Name="{Binding MatrixCellTitle, StringFormat='Show the dates of {0}'}" />
+              </WrapPanel>
+            </DockPanel>
+          </Border>
+        </Grid>
+      </Border>
+
+      <!-- ===== Gaps ===== -->
+      <Border Classes="workCard" IsVisible="{Binding IsGaps}">
+        <Grid RowDefinitions="Auto,Auto,*">
+          <Border Grid.Row="0" Classes="barLine" BorderThickness="0,0,0,1" Padding="16,9"><TextBlock Classes="small" Text="{Binding GapsText}" TextWrapping="Wrap" /></Border>
+          <Border Grid.Row="1" Classes="barLine" BorderThickness="0,0,0,1" Padding="16,7">
+            <Grid ColumnDefinitions="212,*,130,130,110">
+              <TextBlock Grid.Column="0" Classes="columnHeader" Text="Location" />
+              <TextBlock Grid.Column="1" Classes="columnHeader" Text="People" />
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right"><controls:PlacementRecencyMark Recency="Recent" /><TextBlock Classes="columnHeader" Text="{Binding GapRecentTitle}" /></StackPanel>
+              <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right"><controls:PlacementRecencyMark Recency="Older" /><TextBlock Classes="columnHeader" Text="{Binding GapOlderTitle}" /></StackPanel>
+              <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right"><controls:PlacementRecencyMark Recency="None" /><TextBlock Classes="columnHeader" Text="None saved" /></StackPanel>
+            </Grid>
+          </Border>
+          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding GapRows}" AutomationProperties.Name="Gaps by location">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PlacementGapRow">
+                  <Border BorderBrush="{DynamicResource PassdownDividerBrush}" BorderThickness="0,0,0,1">
+                    <StackPanel>
+                      <Grid ColumnDefinitions="212,*" Height="31" Margin="16,0" IsVisible="{Binding IsClosed}">
+                        <DockPanel Grid.Column="0">
+                          <Border DockPanel.Dock="Left" Width="4" Height="18" CornerRadius="1" Margin="0,0,9,0" Background="{Binding Brush}" />
+                          <TextBlock Classes="zero" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                        <TextBlock Grid.Column="1" Classes="zero" Text="{Binding ClosedText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      </Grid>
+                      <Button Classes="gapRow" Classes.open="{Binding IsExpanded}" IsVisible="{Binding IsOpen}" AutomationProperties.Name="{Binding AutomationName}"
+                              Command="{Binding $parent[UserControl].((vm:PlacementInsightsViewModel)DataContext).ToggleGapCommand}" CommandParameter="{Binding}">
+                        <Grid ColumnDefinitions="212,*,130,130,110" Height="31" Margin="16,0">
+                          <DockPanel Grid.Column="0">
+                            <Border DockPanel.Dock="Left" Width="4" Height="18" CornerRadius="1" Margin="0,0,9,0" Background="{Binding Brush}" />
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                          </DockPanel>
+                          <controls:PlacementShareBar Grid.Column="1" Parts="{Binding Parts}" Most="{Binding Most}" MaxWidth="430" HorizontalAlignment="Stretch" />
+                          <TextBlock Grid.Column="2" Text="{Binding Recent.Count}" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="3" Text="{Binding Older.Count}" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="4" Text="{Binding None.Count}" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center" />
+                        </Grid>
+                      </Button>
+                      <Border Background="{DynamicResource PassdownSurfaceSecondaryBrush}" Padding="29,6,16,10" IsVisible="{Binding IsExpanded}">
+                        <StackPanel Spacing="6">
+                          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="32">
+                            <StackPanel Grid.Column="0">
+                              <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4"><controls:PlacementRecencyMark Recency="Recent" /><TextBlock Classes="columnHeader" Text="{Binding $parent[UserControl].((vm:PlacementInsightsViewModel)DataContext).GapRecentTitle}" /></StackPanel>
+                              <ItemsControl ItemsSource="{Binding Recent}" ItemTemplate="{StaticResource GapPersonTemplate}" />
+                              <TextBlock Classes="small" HorizontalAlignment="Left" Text="Nobody" IsVisible="{Binding !Recent.Count}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                              <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4"><controls:PlacementRecencyMark Recency="Older" /><TextBlock Classes="columnHeader" Text="{Binding $parent[UserControl].((vm:PlacementInsightsViewModel)DataContext).GapOlderTitle}" /></StackPanel>
+                              <ItemsControl ItemsSource="{Binding Older}" ItemTemplate="{StaticResource GapPersonTemplate}" />
+                              <TextBlock Classes="small" HorizontalAlignment="Left" Text="Nobody" IsVisible="{Binding !Older.Count}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                              <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4"><controls:PlacementRecencyMark Recency="None" /><TextBlock Classes="columnHeader" Text="None saved" /></StackPanel>
+                              <ItemsControl ItemsSource="{Binding None}" ItemTemplate="{StaticResource GapPersonTemplate}" />
+                              <TextBlock Classes="small" HorizontalAlignment="Left" Text="Nobody" IsVisible="{Binding !None.Count}" />
+                            </StackPanel>
+                          </Grid>
+                          <TextBlock Classes="small" Text="{Binding UnresolvedText}" TextWrapping="Wrap" IsVisible="{Binding HasUnresolvedText}" />
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+
+      <!-- ===== Names to check (Actions menu): a list only. Nothing is settled or remembered here yet. ===== -->
+      <Border Classes="workCard" IsVisible="{Binding IsNames}">
+        <Grid RowDefinitions="Auto,*">
+          <Border Grid.Row="0" Classes="barLine" BorderThickness="0,0,0,1" Padding="16,9"><TextBlock Classes="small" Text="{Binding NamesText}" TextWrapping="Wrap" /></Border>
+          <Grid Grid.Row="1" ColumnDefinitions="270,*" IsVisible="{Binding NameDetail, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <Border Grid.Column="0" BorderBrush="{DynamicResource PassdownDividerBrush}" BorderThickness="0,0,1,0">
+              <ListBox Classes="selectableRows insights list" ItemsSource="{Binding Names}" SelectedItem="{Binding SelectedName}"
+                       ItemTemplate="{StaticResource ListItemTemplate}" AutomationProperties.Name="Names to check" />
+            </Border>
+            <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" Margin="18,12">
+              <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,8">
+                <TextBlock Text="{Binding NameDetail.Title}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="2" />
+                <TextBlock Text="{Binding NameDetail.Summary}" AutomationProperties.LiveSetting="Polite" />
+              </StackPanel>
+              <ListBox Grid.Row="1" Classes="insights names" ItemsSource="{Binding NameDetail.Rows}" AutomationProperties.Name="Saved with this name">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PlacementInsightsNameRow">
+                    <Grid ColumnDefinitions="150,*,130" Height="30">
+                      <Button Grid.Column="0" Classes="linkAction date" Content="{Binding DateText}" CommandParameter="{Binding Date}" AutomationProperties.Name="{Binding AutomationName}"
+                              Command="{Binding $parent[UserControl].((vm:PlacementInsightsViewModel)DataContext).OpenDateCommand}" />
+                      <TextBlock Grid.Column="1" Text="{Binding Place}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="2" Text="{Binding Shift}" VerticalAlignment="Center" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Grid.Row="2" Classes="small" Margin="0,10,0,0" TextWrapping="Wrap"
+                         Text="A misspelled name can be corrected on its date in Day view. Insights itself never changes a saved placement." />
+            </Grid>
+          </Grid>
+        </Grid>
+      </Border>
+    </Panel>
+
+    <!-- What the numbers are, always in view; and what they leave out. -->
+    <DockPanel Grid.Row="1" Margin="0,7,0,0" MinHeight="24">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsViewShown}">
+        <TextBlock Classes="small" Text="{Binding UnresolvedText}" />
+        <Button Classes="linkAction date" Content="Names to check" Command="{Binding ShowCommand}" CommandParameter="{x:Static vm:PlacementInsightsPage.Names}"
+                IsVisible="{Binding HasUnresolvedText}" AutomationProperties.HelpText="{Binding UnresolvedText}" />
+      </StackPanel>
+      <TextBlock Classes="small" TextWrapping="Wrap">
+        <Run Text="Planned placements saved before today. Not attendance, hours, training or qualifications." />
+      </TextBlock>
+    </DockPanel>
+  </Grid>
+</UserControl>

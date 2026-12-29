@@ -608,6 +608,8 @@ Validation only ever creates the app-owned subfolder and a transient probe file 
 deletes — it never touches `drafts/`, `notes/`, or `history/`, and never writes `manifest.json`
 itself (that is `SyncManifestService`'s job, only called once validation already returned `Valid`).
 
+> **Changed by Phase 43S3 (2026-12-21):** the chosen folder itself must exist; if it doesn't, the result is **Unavailable** and nothing is created.
+
 ## 16B.7 Sync path service
 
 [`SyncPathService`](../src/Carowinds.Passdown.Application/PersonalSync/SyncPathService.cs) — pure
@@ -679,6 +681,7 @@ No corrupt file is quarantined or deleted — recovery UX is explicitly deferred
 - **UnsupportedVersion** (existing, version > current) → reports `UnsupportedVersion`, leaves the
   file untouched.
 - **IoError** (from the read, or from the write attempt on the Missing path) → reports `Unavailable`.
+- Since Phase 43S3 one request at a time in the app, because Placement Sync can be the first to use a folder as well.
 
 Only ever called by `PersonalSyncSettingsService` after `ISyncFolderValidator` already returned
 `Valid` for an *enabled* configuration — never during a disabled-sync or not-yet-configured load,
@@ -826,6 +829,8 @@ bypasses `ISyncChangeTracker` (e.g. a direct repository write in a test) cannot 
 permanently unsynced — the next sync pass's hash comparison still catches the real divergence; only
 the envelope's own `Revision` number would undercount that edit, a cosmetic gap, not a correctness
 one.
+
+> **Changed by Phase 43S2 (2026-12-21):** `SyncedRevision` is now the number this device *published* the held version under, or 0 when it received it. Unchanged content alone no longer lets a remote file replace it, and a file's `Revision` must never be used twice. See [Phase 43S2](phase43s2-personal-sync-lost-edit-repair.md).
 
 ## 16C.2 Database migration
 

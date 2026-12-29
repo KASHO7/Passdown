@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Phase 43D2B: developer check of the Placement synchronization engine on a real Windows file system
+    (docs/phase43d2b-placement-sync-engine.md). The engine is not reachable from the app. Not part of CarowindsPassdown.slnx and
+    never in the application package (release-content-rules.json forbids it). Works only in a new folder under the temporary folder,
+    with synthetic names; it reads no app data, uses no cloud service and makes no network request.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Carowinds.PlacementSyncCheck</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The engine's own replace step, so that the error probe asks Windows exactly what the engine asks. -->
+    <Compile Include="..\..\src\Carowinds.Passdown.Infrastructure\Placement\SharedFileReplace.cs" Link="SharedFileReplace.cs" />
+    <ProjectReference Include="..\..\src\Carowinds.Passdown.Infrastructure\Carowinds.Passdown.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

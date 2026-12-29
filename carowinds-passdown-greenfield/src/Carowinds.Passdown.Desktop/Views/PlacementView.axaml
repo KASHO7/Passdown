@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Carowinds.Passdown.Desktop.ViewModels"
+             xmlns:views="using:Carowinds.Passdown.Desktop.Views"
              xmlns:presentation="using:Carowinds.Passdown.Desktop.Presentation"
              xmlns:controls="using:Carowinds.Passdown.Desktop.Controls"
              xmlns:converters="using:Carowinds.Passdown.Desktop.Converters"
@@ -328,6 +329,11 @@
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Background" Value="{DynamicResource PassdownSurfaceSecondaryBrush}" />
     </Style>
+
+    <!-- Phase 44B2: with no room beside the views, the Insights search gives way (typing in the list still finds a name). -->
+    <Style Selector=":is(UserControl).noSearchRoom TextBox.insightsSearch:empty">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
   </UserControl.Styles>
 
   <UserControl.Resources>
@@ -344,19 +350,19 @@
     </DataTemplate>
   </UserControl.Resources>
 
-  <Grid RowDefinitions="Auto,Auto,*,Auto">
+  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
 
     <!-- Page header -->
     <Border Grid.Row="0" Classes="pageHeader">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
         <StackPanel Grid.Column="0" Spacing="4" VerticalAlignment="Center">
           <TextBlock Text="Admissions Placement" Classes="pageTitle" AutomationProperties.HeadingLevel="1" />
-          <TextBlock Text="Plan who works each location, by day or week. Saved on this computer."
+          <TextBlock Text="{Binding SyncNotice.PageNote, FallbackValue='Plan who works each location, by day or week. Saved on this computer.'}"
                      Classes="muted" FontSize="12" TextWrapping="Wrap" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <!-- Phase 40C: the less frequent commands live in one Actions menu; Copy Picture stays the primary button. -->
-          <Button Content="Actions ▾" Classes="secondaryAction" AutomationProperties.Name="Placement actions">
+          <Button Content="Actions ▾" Classes="secondaryAction" AutomationProperties.Name="Placement actions" IsVisible="{Binding !IsRestoreUnfinished}">
             <Button.Flyout>
               <MenuFlyout Placement="BottomEdgeAlignedRight">
                 <MenuItem Header="Copy from previous date" Command="{Binding CopyFromPreviousCommand}" IsVisible="{Binding IsDayEditing}"
@@ -365,6 +371,9 @@
                           AutomationProperties.HelpText="Fills only next week's dates that have no placement yet." />
                 <MenuItem Header="{Binding PreviewToggleText}" Command="{Binding TogglePreviewCommand}" IsVisible="{Binding IsDayEditing}" />
                 <MenuItem Header="{Binding RosterPanelToggleText}" Command="{Binding ToggleRosterPanelCommand}" IsVisible="{Binding IsRosterPanelCommandAvailable}" />
+                <MenuItem Header="{Binding Insights.NamesMenuText}" Command="{Binding Insights.ShowCommand}" CommandParameter="{x:Static vm:PlacementInsightsPage.Names}"
+                          IsVisible="{Binding IsInsightsShown}"
+                          AutomationProperties.HelpText="Texts in saved placements that aren't the name of anyone on the roster." />
                 <Separator IsVisible="{Binding IsEditingPlacement}" />
                 <MenuItem Header="Import from Excel…" Command="{Binding ImportCommand}" IsVisible="{Binding CanImport}"
                           AutomationProperties.HelpText="Reads one year's sheet of the placement workbook. Dates that already have a placement here are kept." />
@@ -380,7 +389,7 @@
     <Border Grid.Row="1" Classes="filterBar" IsVisible="{Binding IsEditingPlacement}">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <WrapPanel Grid.Column="0" Orientation="Horizontal" ItemSpacing="10" LineSpacing="6">
-          <Border Classes="dateBar" VerticalAlignment="Center">
+          <Border Classes="dateBar" VerticalAlignment="Center" IsVisible="{Binding HasPeriodNavigation}">
             <StackPanel Orientation="Horizontal" Spacing="2">
               <Button Classes="dateNavIcon" Command="{Binding PreviousCommand}"
                       AutomationProperties.Name="{Binding PreviousLabel}" ToolTip.Tip="{Binding PreviousLabel}">
@@ -426,6 +435,65 @@
             <Button Classes="linkAction" Content="Clear search" Command="{Binding Overview.ClearSearchCommand}" VerticalAlignment="Center"
                     IsVisible="{Binding Overview.IsSearching}" />
           </StackPanel>
+          <!-- Phase 44B2: Insights chooses its period, then the view; its names page has only the way back. -->
+          <ComboBox Width="142" ItemsSource="{x:Static vm:PlacementInsightsViewModel.PeriodOptions}" SelectedItem="{Binding Insights.SelectedPeriod}" VerticalAlignment="Center"
+                    AutomationProperties.Name="Period">
+            <ComboBox.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                <Binding Path="IsInsightsMode" />
+                <Binding Path="Insights.ShowsPeriod" />
+              </MultiBinding>
+            </ComboBox.IsVisible>
+          </ComboBox>
+          <ComboBox Width="168" ItemsSource="{x:Static vm:PlacementInsightsViewModel.GapOptions}" SelectedItem="{Binding Insights.SelectedGap}" VerticalAlignment="Center"
+                    AutomationProperties.Name="When a gap starts">
+            <ComboBox.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                <Binding Path="IsInsightsMode" />
+                <Binding Path="Insights.IsGaps" />
+              </MultiBinding>
+            </ComboBox.IsVisible>
+          </ComboBox>
+          <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" AutomationProperties.Name="Insights view">
+            <StackPanel.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                <Binding Path="IsInsightsMode" />
+                <Binding Path="Insights.IsViewShown" />
+              </MultiBinding>
+            </StackPanel.IsVisible>
+            <Button Classes="segment" Classes.active="{Binding Insights.IsPeople}" Content="People" Command="{Binding Insights.ShowCommand}"
+                    CommandParameter="{x:Static vm:PlacementInsightsPage.People}" AutomationProperties.Name="Insights by person" />
+            <Button Classes="segment" Classes.active="{Binding Insights.IsLocations}" Content="Locations" Command="{Binding Insights.ShowCommand}"
+                    CommandParameter="{x:Static vm:PlacementInsightsPage.Locations}" AutomationProperties.Name="Insights by location" />
+            <Button Classes="segment" Classes.active="{Binding Insights.IsMatrix}" Content="Matrix" Command="{Binding Insights.ShowCommand}"
+                    CommandParameter="{x:Static vm:PlacementInsightsPage.Matrix}" AutomationProperties.Name="Matrix of people and locations" />
+            <Button Classes="segment" Classes.active="{Binding Insights.IsGaps}" Content="Gaps" Command="{Binding Insights.ShowCommand}"
+                    CommandParameter="{x:Static vm:PlacementInsightsPage.Gaps}" AutomationProperties.Name="Gaps by location" />
+          </StackPanel>
+          <Panel VerticalAlignment="Center">
+            <Panel.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                <Binding Path="IsInsightsMode" />
+                <Binding Path="Insights.ShowsListSearch" />
+              </MultiBinding>
+            </Panel.IsVisible>
+            <TextBox x:Name="InsightsSearch" Classes="searchBox insightsSearch" Width="142" Text="{Binding Insights.SearchText}" VerticalAlignment="Center"
+                     PlaceholderText="{Binding Insights.SearchLabel}" AutomationProperties.Name="{Binding Insights.SearchLabel}">
+              <TextBox.InnerLeftContent>
+                <PathIcon Data="{StaticResource PassdownSearchIconGeometry}" />
+              </TextBox.InnerLeftContent>
+            </TextBox>
+          </Panel>
+          <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+            <StackPanel.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                <Binding Path="IsInsightsMode" />
+                <Binding Path="Insights.IsNames" />
+              </MultiBinding>
+            </StackPanel.IsVisible>
+            <Button Classes="linkAction" Content="‹ Back to Insights" Command="{Binding Insights.BackCommand}" AutomationProperties.Name="Back to Insights" />
+            <TextBlock Text="Names to check" FontWeight="SemiBold" VerticalAlignment="Center" AutomationProperties.HeadingLevel="2" />
+          </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" IsVisible="{Binding IsWeekMode}">
             <TextBlock Text="{Binding WeekSummaryText}" Classes="muted" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
             <TextBlock Text="{Binding ClosedDaysText}" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding HasClosedDays}"
@@ -441,11 +509,25 @@
                   AutomationProperties.Name="Week view" />
           <Button Classes="segment" Classes.active="{Binding IsOverviewMode}" Content="Overview" Command="{Binding ShowOverviewCommand}"
                   AutomationProperties.Name="Overview" />
+          <Button Classes="segment" Classes.active="{Binding IsInsightsMode}" Content="Insights" Command="{Binding ShowInsightsCommand}"
+                  AutomationProperties.Name="Insights" />
         </StackPanel>
       </Grid>
     </Border>
 
-    <Panel Grid.Row="2" Margin="22,14,22,0">
+    <!-- Phase 43D4: synchronization needs the user. Never a dialog, and apart from this page's own save messages below. -->
+    <Border x:Name="SyncNoticeBar" Grid.Row="2" Classes="noticeBox" Margin="22,14,22,0"
+            IsVisible="{Binding SyncNotice.IsShown, FallbackValue=False}">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" DataContext="{Binding SyncNotice}" x:DataType="vm:PlacementSyncNoticeViewModel">
+        <TextBlock Grid.Column="0" Text="{Binding Text}" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        <Button Grid.Column="1" Classes="secondaryAction" Content="{Binding ActionText}" Command="{Binding ActCommand}"
+                AutomationProperties.Name="{Binding Text, StringFormat='Open: {0}'}" />
+        <Button Grid.Column="2" Classes="linkAction" Content="Dismiss" Command="{Binding DismissCommand}"
+                AutomationProperties.HelpText="Hides this line. The conflicts stay open in Settings, Placement Sync." />
+      </Grid>
+    </Border>
+
+    <Panel Grid.Row="3" Margin="22,14,22,0">
 
       <!-- ===== Week view (Phase 40C layout; Phase 40D grid, owner decisions R7–R8): one row per location; each shown date is a
            group of two subcolumns, Open | Close, under a date header. Cells are plain text until clicked or tabbed into
@@ -749,14 +831,14 @@
                             <TextBlock Text="Hidden location" Classes="muted" FontSize="11" IsVisible="{Binding IsHiddenLocation}" />
                           </StackPanel>
                           <Border Grid.Column="2" Classes="nameCell" Classes.duplicate="{Binding OpenIsDuplicate}" Classes.notAllowed="{Binding OpenShowsError}" Classes.savedConflict="{Binding OpenShowsWarning}" IsVisible="{Binding ShowsNameFields}">
-                            <AutoCompleteBox Classes="name" Text="{Binding Open, Mode=TwoWay}" Tag="Open" IsEnabled="{Binding IsEditable}"
+                            <controls:PlacementNameBox Classes="name" Text="{Binding Open, Mode=TwoWay}" Tag="Open" IsEnabled="{Binding IsEditable}"
                                              ItemsSource="{Binding Suggestions}"
                                              AutomationProperties.Name="{Binding OpenAutomationName}" />
                           </Border>
                           <TextBlock Grid.Column="2" Text="—" Classes="muted" VerticalAlignment="Center" Margin="10,0,0,0"
                                      IsVisible="{Binding !ShowsNameFields}" AutomationProperties.Name="{Binding OpenAutomationName, StringFormat='{}{0}: closed'}" />
                           <Border Grid.Column="3" Classes="nameCell" Classes.duplicate="{Binding CloseIsDuplicate}" Classes.notAllowed="{Binding CloseShowsError}" Classes.savedConflict="{Binding CloseShowsWarning}" IsVisible="{Binding ShowsNameFields}">
-                            <AutoCompleteBox Classes="name" Text="{Binding Close, Mode=TwoWay}" Tag="Close" IsEnabled="{Binding IsEditable}"
+                            <controls:PlacementNameBox Classes="name" Text="{Binding Close, Mode=TwoWay}" Tag="Close" IsEnabled="{Binding IsEditable}"
                                              ItemsSource="{Binding Suggestions}"
                                              AutomationProperties.Name="{Binding CloseAutomationName}" />
                           </Border>
@@ -799,7 +881,7 @@
                       <DataTemplate x:DataType="vm:PlacementBreakerViewModel">
                         <StackPanel Spacing="2">
                           <TextBlock Text="{Binding Slot}" Classes="columnHeader" />
-                          <AutoCompleteBox Classes="name" Text="{Binding Name, Mode=TwoWay}"
+                          <controls:PlacementNameBox Classes="name" Text="{Binding Name, Mode=TwoWay}"
                                            ItemsSource="{Binding Suggestions}"
                                            AutomationProperties.Name="{Binding AutomationName}" />
                           <TextBlock Classes="nameNote" Text="{Binding NameNote}" IsVisible="{Binding HasNameNote}" />
@@ -934,6 +1016,8 @@
           </DockPanel>
         </Border>
       </Grid>
+
+      <views:PlacementInsightsView DataContext="{Binding Insights}" IsVisible="{Binding $parent[views:PlacementView].((vm:PlacementViewModel)DataContext).IsInsightsShown, FallbackValue=False}" />
 
       <!-- ===== Edit locations and operating rules (Phase 40C, spec §24A.10) ===== -->
       <Border Classes="workCard" Padding="16,12" IsVisible="{Binding IsEditingLocations}">
@@ -1079,6 +1163,22 @@
         </Grid>
       </Border>
 
+      <!-- ===== Phase 43D3A: a backup is only partly restored ===== -->
+      <Border x:Name="RestorePanel" Classes="workCard" Padding="20,16" VerticalAlignment="Top" IsVisible="{Binding IsRestoreUnfinished}">
+        <StackPanel Spacing="10" MaxWidth="720" HorizontalAlignment="Left">
+          <TextBlock Text="A backup is only partly restored" Classes="subsectionTitle" AutomationProperties.HeadingLevel="2" />
+          <TextBlock x:Name="RestoreText" Text="{Binding RestoreText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button x:Name="FinishRestoreButton" Classes="primaryAction" Content="{Binding RestoreActionText}"
+                    Command="{Binding FinishRestoreCommand}" IsVisible="{Binding CanFinishRestore}" />
+            <Button x:Name="RestoreBackupsButton" Classes="secondaryAction" Content="Placement backups…"
+                    Command="{Binding SyncNotice.OpenBackupsCommand, FallbackValue={x:Null}}"
+                    IsVisible="{Binding SyncNotice, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          </StackPanel>
+          <TextBlock Text="Restoring…" IsVisible="{Binding IsRestoring}" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+      </Border>
+
       <!-- ===== Import preview ===== -->
       <Border Classes="workCard" Padding="16,12" VerticalAlignment="Top" IsVisible="{Binding IsImporting}">
         <StackPanel Spacing="10" MaxWidth="720" HorizontalAlignment="Left">
@@ -1100,7 +1200,7 @@
     </Panel>
 
     <!-- Footer: warnings, status and the current view's actions. -->
-    <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" Margin="22,10,22,14">
+    <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" Margin="22,10,22,14">
       <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
         <TextBlock Text="{Binding DuplicateWarning}" IsVisible="{Binding HasDuplicateWarning}" TextWrapping="Wrap"
                    Foreground="{DynamicResource PassdownWarningBrush}" FontSize="12"
@@ -1110,6 +1210,12 @@
                    TextWrapping="Wrap"
                    AutomationProperties.LiveSetting="Polite"
                    AutomationProperties.Name="{Binding StatusMessage}" />
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0" IsVisible="{Binding HasSaveConflict}">
+          <Button Content="Keep My Entry" Command="{Binding KeepMyEntryCommand}" Classes="secondaryAction"
+                  AutomationProperties.Name="Keep my entry and save it over the saved value" />
+          <Button Content="Use Saved Value" Command="{Binding UseSavedValueCommand}" Classes="secondaryAction"
+                  AutomationProperties.Name="Use the saved value instead of my entry" />
+        </StackPanel>
       </StackPanel>
       <Button Grid.Column="3" Content="Copy Picture" Command="{Binding CopyImageCommand}"
               Classes="primaryAction" IsVisible="{Binding IsDayEditing}"

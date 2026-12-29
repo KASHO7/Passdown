@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using Carowinds.Passdown.Application.Placement;
+using Carowinds.Passdown.Application.Placement.Sync;
 using Carowinds.Passdown.Desktop.Services;
 using Carowinds.Passdown.Documents.Placement;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -42,11 +43,11 @@ public sealed partial class PlacementViewModel : ObservableObject
     private IReadOnlyList<PlacementLocation> _locations = PlacementDefaults.Locations;
     private PlacementRuleSet _rules = PlacementRuleSet.Defaults;
     private bool _rulesReadable = true;
+    private bool _rulesChangeable = true;
     private bool _activated;
     private int _loadGeneration;
     private int _previewGeneration;
     private CancellationTokenSource? _pendingSaveDelay;
-    private Task<bool> _saving = Task.FromResult(true);
     private int _editVersion;
     private string? _unsavedReason;
     private bool _isCloseWarning;
@@ -67,8 +68,14 @@ public sealed partial class PlacementViewModel : ObservableObject
         IPlacementRulesStore? rulesStore = null,
         IPlacementDisplayPreferenceStore? displayStore = null,
         Func<DateTimeOffset>? now = null,
-        AdmissionsRosterState? roster = null)
+        AdmissionsRosterState? roster = null,
+        IPlacementRecoveryStore? recovery = null,
+        IPlacementRestoreRecovery? restore = null,
+        PlacementOpenEntries? openEntries = null)
     {
+        _openEntries = openEntries;
+        _recovery = recovery;
+        _restore = restore;
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _imageCopier = imageCopier;
         _workbookReader = workbookReader;
@@ -100,6 +107,7 @@ public sealed partial class PlacementViewModel : ObservableObject
         };
 
         Overview = new PlacementOverviewViewModel(HoursAsync, date => SwitchAsync(PlacementViewMode.Day, date), _today);
+        Insights = new PlacementInsightsViewModel(date => SwitchAsync(PlacementViewMode.Day, date), _today);
     }
 
     private readonly AdmissionsRosterState? _roster;
@@ -119,6 +127,10 @@ public sealed partial class PlacementViewModel : ObservableObject
         }
 
         RefreshRosterPanel();
+        if (IsInsightsMode && _insightsSaved is { } saved)
+        {
+            ShowInsights(saved); // who is on the roster decides who is counted
+        }
     }
 
     // ----- Phase 40D: roster panel (Day view, R9) -----
@@ -208,8 +220,8 @@ public sealed partial class PlacementViewModel : ObservableObject
     // ----- View and date -----
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsDayMode), nameof(IsWeekMode), nameof(IsOverviewMode), nameof(PeriodText), nameof(PeriodBadgeText), nameof(HasPeriodBadge), nameof(TodayLabel),
-        nameof(PreviousLabel), nameof(NextLabel), nameof(IsDayEditing), nameof(IsWeekEditing), nameof(IsOverviewShown), nameof(IsDayPreviewShown), nameof(IsRosterPanelShown), nameof(IsRosterPanelCommandAvailable))]
+    [NotifyPropertyChangedFor(nameof(IsDayMode), nameof(IsWeekMode), nameof(IsOverviewMode), nameof(IsInsightsMode), nameof(HasPeriodNavigation), nameof(PeriodText), nameof(PeriodBadgeText), nameof(HasPeriodBadge), nameof(TodayLabel),
+        nameof(PreviousLabel), nameof(NextLabel), nameof(IsDayEditing), nameof(IsWeekEditing), nameof(IsOverviewShown), nameof(IsInsightsShown), nameof(IsDayPreviewShown), nameof(IsRosterPanelShown), nameof(IsRosterPanelCommandAvailable))]
     public partial PlacementViewMode Mode { get; private set; } = PlacementViewMode.Day;
 
     public bool IsDayMode => Mode == PlacementViewMode.Day;
@@ -218,11 +230,18 @@ public sealed partial class PlacementViewModel : ObservableObject
 
     public bool IsOverviewMode => Mode == PlacementViewMode.Overview;
 
+    public bool IsInsightsMode => Mode == PlacementViewMode.Insights;
+
+    /// <summary>Insights chooses its own period; the others step through days, weeks or months.</summary>
+    public bool HasPeriodNavigation => !IsInsightsMode;
+
     public bool IsDayEditing => IsDayMode && IsEditingPlacement;
 
     public bool IsWeekEditing => IsWeekMode && IsEditingPlacement;
 
     public bool IsOverviewShown => IsOverviewMode && IsEditingPlacement;
+
+    public bool IsInsightsShown => IsInsightsMode && IsEditingPlacement;
 
     /// <summary>The date the view is anchored on: the day, a date in the week, or a date in the month.</summary>
     [ObservableProperty]
@@ -275,7 +294,7 @@ public sealed partial class PlacementViewModel : ObservableObject
     }
 
     /// <summary>The period badge, left out when it would only repeat the jump button (Today / This week / This month).</summary>
-    public bool HasPeriodBadge => !string.Equals(PeriodBadgeText, TodayLabel, StringComparison.Ordinal);
+    public bool HasPeriodBadge => HasPeriodNavigation && !string.Equals(PeriodBadgeText, TodayLabel, StringComparison.Ordinal);
 
     public string TodayLabel => Mode switch
     {
@@ -416,13 +435,11 @@ public sealed partial class PlacementViewModel : ObservableObject
             return;
         }
 
-        var rules = WithoutDateExceptions(_rules, row.LocationId, editor.Date);
-        if (PlacementLocationRuleEvaluator.Evaluate(row.LocationId, editor.Date, editor.Hours, rules).Status != PlacementLocationStatus.Operating)
-        {
-            rules = rules.WithException(new PlacementLocationException(rules.NewExceptionId(), row.LocationId, editor.Date, editor.Date, PlacementExceptionState.Open, _now()));
-        }
-
-        if (await UpdateRulesAsync(rules).ConfigureAwait(true))
+        var withoutChoice = DateExceptions(row.LocationId, editor.Date).Aggregate(_rules, (rules, e) => rules.WithoutException(e.Id));
+        var open = PlacementLocationRuleEvaluator.Evaluate(row.LocationId, editor.Date, editor.Hours, withoutChoice).Status == PlacementLocationStatus.Operating
+            ? null
+            : new PlacementLocationException(PlacementRuleSet.NewExceptionId(), row.LocationId, editor.Date, editor.Date, PlacementExceptionState.Open, _now());
+        if (await ChooseForDateAsync(row, editor.Date, open).ConfigureAwait(true))
         {
             row.IsClosed = false;
             AfterStatusChange();
@@ -438,7 +455,7 @@ public sealed partial class PlacementViewModel : ObservableObject
             return;
         }
 
-        if (await UpdateRulesAsync(WithoutDateExceptions(_rules, row.LocationId, editor.Date)).ConfigureAwait(true))
+        if (await ChooseForDateAsync(row, editor.Date, null).ConfigureAwait(true))
         {
             row.IsClosed = true;
             AfterStatusChange();
@@ -454,7 +471,7 @@ public sealed partial class PlacementViewModel : ObservableObject
             return;
         }
 
-        if (await UpdateRulesAsync(WithoutDateExceptions(_rules, row.LocationId, editor.Date)).ConfigureAwait(true))
+        if (await ChooseForDateAsync(row, editor.Date, null).ConfigureAwait(true))
         {
             row.IsClosed = false;
             AfterStatusChange();
@@ -557,8 +574,8 @@ public sealed partial class PlacementViewModel : ObservableObject
             return;
         }
 
-        var rules = _rules.WithException(new PlacementLocationException(_rules.NewExceptionId(), row.LocationId, RangeFrom, RangeTo, RangeState.State, _now()));
-        if (await UpdateRulesAsync(rules).ConfigureAwait(true))
+        var exception = new PlacementLocationException(PlacementRuleSet.NewExceptionId(), row.LocationId, RangeFrom, RangeTo, RangeState.State, _now());
+        if (await UpdateRulesAsync(new PlacementAddExceptionChange(exception)).ConfigureAwait(true))
         {
             var span = RangeFrom == RangeTo ? RangeFrom.ToString("MMM d", UnitedStates) : $"{RangeFrom.ToString("MMM d", UnitedStates)} – {RangeTo.ToString("MMM d, yyyy", UnitedStates)}";
             RangeRow = null;
@@ -575,7 +592,7 @@ public sealed partial class PlacementViewModel : ObservableObject
             return;
         }
 
-        if (await UpdateRulesAsync(_rules.WithoutException(item.Id)).ConfigureAwait(true))
+        if (await UpdateRulesAsync(new PlacementRemoveExceptionChange(item.Id)).ConfigureAwait(true))
         {
             RefreshRangeExceptions();
             AfterStatusChange();
@@ -600,36 +617,48 @@ public sealed partial class PlacementViewModel : ObservableObject
 
     private PlacementDayEditor? EditorOf(PlacementRowViewModel row) => _editors.FirstOrDefault(e => e.Rows.Contains(row));
 
-    private static PlacementRuleSet WithoutDateExceptions(PlacementRuleSet rules, string locationId, DateOnly date)
-    {
-        var result = rules;
-        foreach (var exception in rules.Exceptions.Where(e => e.LocationId == locationId && e.IsSingleDate && e.From == date))
-        {
-            result = result.WithoutException(exception.Id);
-        }
+    private PlacementLocationException[] DateExceptions(string locationId, DateOnly date) =>
+        [.. _rules.Exceptions.Where(e => e.LocationId == locationId && e.IsSingleDate && e.From == date)];
 
-        return result;
+    /// <summary>Replaces the date's own exception for a location (null: none).</summary>
+    private Task<bool> ChooseForDateAsync(PlacementRowViewModel row, DateOnly date, PlacementLocationException? exception)
+    {
+        var current = DateExceptions(row.LocationId, date);
+        return current.Length == 0 && exception is null
+            ? Task.FromResult(true)
+            : UpdateRulesAsync(new PlacementDateChoiceChange(row.LocationId, date, [.. current.Select(e => e.Id)], exception));
     }
 
-    /// <summary>Saves changed rules (exceptions). False, with the reason in the status line, when they can't be saved; nothing then changes.</summary>
-    private async Task<bool> UpdateRulesAsync(PlacementRuleSet updated)
+    /// <summary>
+    /// Saves one change to the rules (Phase 43D2A: never the whole rule set) and shows the rules as saved afterwards. False, with
+    /// the reason in the status line, when it can't be saved or the same choice was changed elsewhere; nothing is then changed.
+    /// </summary>
+    private async Task<bool> UpdateRulesAsync(PlacementRuleChange change)
     {
-        if (ReferenceEquals(updated, _rules))
+        if (IsBlockedByRestore())
         {
-            return true;
+            return false;
         }
 
-        if (_rulesStore is not null)
+        var edit = new PlacementRulesEdit([change]);
+        PlacementRulesEditResult result;
+        if (_rulesStore is null)
         {
-            if (!_rulesReadable)
+            result = edit.ApplyTo(_rules);
+        }
+        else
+        {
+            if (!_rulesChangeable)
             {
-                SetStatus("The location rules file on this computer couldn't be read, so date and range choices can't be saved.", isError: true);
+                SetStatus(_rulesReadable
+                    ? "Two entries in the location rules file on this computer share one id, so date and range choices can't be saved."
+                    : "The location rules file on this computer couldn't be read, so date and range choices can't be saved.", isError: true);
                 return false;
             }
 
             try
             {
-                await _rulesStore.SaveAsync(updated).ConfigureAwait(true);
+                result = await _rulesStore.ApplyEditAsync(edit).ConfigureAwait(true);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -639,10 +668,17 @@ public sealed partial class PlacementViewModel : ObservableObject
             }
         }
 
-        _rules = updated;
+        _rules = result.Rules;
         foreach (var editor in _editors)
         {
             editor.ApplyRules(_rules);
+        }
+
+        if (result.Conflicts.Count > 0)
+        {
+            AfterStatusChange();
+            SetStatus("The choice for this date was changed elsewhere after you opened it. It is shown now and yours wasn't saved. Choose again if it should be different.", isError: true);
+            return false;
         }
 
         return true;
@@ -727,6 +763,11 @@ public sealed partial class PlacementViewModel : ObservableObject
     /// <summary>Upcoming / History lists, search and the selected date's details (spec §24A.2).</summary>
     public PlacementOverviewViewModel Overview { get; }
 
+    // ----- Insights (Phase 44B2, spec §24A.15) -----
+
+    /// <summary>People, Locations, Matrix and Gaps: read-only counts of the saved placements before today.</summary>
+    public PlacementInsightsViewModel Insights { get; }
+
     // ----- Shared -----
 
     [ObservableProperty]
@@ -747,17 +788,17 @@ public sealed partial class PlacementViewModel : ObservableObject
     // ----- Edit locations -----
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEditingPlacement), nameof(IsDayEditing), nameof(IsWeekEditing), nameof(IsOverviewShown), nameof(IsDayPreviewShown), nameof(IsRosterPanelShown), nameof(IsRosterPanelCommandAvailable))]
+    [NotifyPropertyChangedFor(nameof(IsEditingPlacement), nameof(IsDayEditing), nameof(IsWeekEditing), nameof(IsOverviewShown), nameof(IsInsightsShown), nameof(IsDayPreviewShown), nameof(IsRosterPanelShown), nameof(IsRosterPanelCommandAvailable))]
     public partial bool IsEditingLocations { get; private set; }
 
-    public bool IsEditingPlacement => !IsEditingLocations && !IsImporting;
+    public bool IsEditingPlacement => !IsEditingLocations && !IsImporting && !IsRestoreUnfinished;
 
     public ObservableCollection<PlacementLocationEditorViewModel> LocationEditors { get; } = [];
 
     // ----- Import -----
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEditingPlacement), nameof(IsDayEditing), nameof(IsWeekEditing), nameof(IsOverviewShown), nameof(IsDayPreviewShown), nameof(IsRosterPanelShown), nameof(IsRosterPanelCommandAvailable))]
+    [NotifyPropertyChangedFor(nameof(IsEditingPlacement), nameof(IsDayEditing), nameof(IsWeekEditing), nameof(IsOverviewShown), nameof(IsInsightsShown), nameof(IsDayPreviewShown), nameof(IsRosterPanelShown), nameof(IsRosterPanelCommandAvailable))]
     public partial bool IsImporting { get; private set; }
 
     public bool CanImport => _workbookReader is not null && _workbookPicker is not null;
@@ -790,24 +831,37 @@ public sealed partial class PlacementViewModel : ObservableObject
     /// </summary>
     public Task ActivateAsync()
     {
+        _isShown = true;
         PendingLoad = ActivateCoreAsync();
         return PendingLoad;
     }
 
     private async Task ActivateCoreAsync()
     {
+        if (CheckRestore())
+        {
+            return; // nothing is read, tried again or shown until the files belong together
+        }
+
+        // Phase 43D1: entries that could not be saved when the section was left are tried again, and stay on screen if they
+        // still can't be saved, instead of being replaced by the re-read.
+        // Phase 43D2A: so does a name that isn't allowed (unless the roster allows it by now, and it can be saved).
+        foreach (var editor in _editors.Where(e => !e.PendingEdit().IsEmpty))
+        {
+            editor.IsDirty = true;
+        }
+
+        if (!await SaveNowAsync().ConfigureAwait(true) || ShowHeldEntries())
+        {
+            return;
+        }
+
         if (!_activated)
         {
             _activated = true;
             Date = _today();
             Mode = PlacementViewMode.Day; // Phase 40C (spec §24A.13): Day is the default view.
             await LoadDisplayPreferencesAsync().ConfigureAwait(true);
-        }
-
-        await Task.WhenAny(_saving).ConfigureAwait(true);
-        if (_editors.Any(e => e.IsDirty || e.HasBlockedEntries))
-        {
-            return; // entries that could not be saved when the section was left are still here: reading the files again would replace them
         }
 
         _hoursByMonth.Clear();
@@ -821,14 +875,177 @@ public sealed partial class PlacementViewModel : ObservableObject
 
         Names.Today = _today();
         Names.Update(_roster?.Current, KnownNames);
+        await RecoverAsync().ConfigureAwait(true);
         await LoadAsync().ConfigureAwait(true);
+        await RefreshFileProblemAsync().ConfigureAwait(true);
     }
+
+    // ----- Phase 43D2A: a placement file that can't be read is never shown as a date with nothing placed -----
+
+    private string? _fileProblem;
+
+    private async Task RefreshFileProblemAsync()
+    {
+        _fileProblem = await _store.CheckAsync().ConfigureAwait(true) switch
+        {
+            PlacementFileStatus.Malformed => "The placement file on this computer couldn't be read, so saved placements can't be shown or changed. The file was left as it is.",
+            PlacementFileStatus.UnsupportedVersion => "The placement file on this computer is from a newer version of this app, so saved placements can't be shown or changed here. The file was left as it is.",
+            PlacementFileStatus.Inaccessible => "The placement file on this computer couldn't be opened, so saved placements can't be shown now. Leave Placement and come back to try again.",
+            PlacementFileStatus.ConflictingIds => "Two locations in the placement file share one id, so locations can't be changed here. Placements still save. The file was left as it is.",
+            _ => null,
+        };
+        if (_fileProblem is not null)
+        {
+            SetStatus(_fileProblem, isError: true);
+        }
+    }
+
+    // ----- Phase 43D2A: entries that could not be saved survive closing the app -----
+
+    private readonly IPlacementRecoveryStore? _recovery;
+
+    /// <summary>Kept entries whose date isn't on screen.</summary>
+    private readonly List<PlacementDayEdit> _recovered = [];
+
+    private bool _recoveryRead;
+    private IReadOnlyList<PlacementDayEdit> _kept = [];
+
+    /// <summary>False when something typed is neither saved nor kept for the next start: closing now would lose it.</summary>
+    internal bool IsEverythingKept { get; private set; } = true;
+
+    /// <summary>
+    /// Once per run: entries the last run couldn't save are tried again, each through an editor of its own date, so every rule
+    /// that applies to typing applies here. What still can't be saved is opened on its date with its reason and choices.
+    /// </summary>
+    private async Task RecoverAsync()
+    {
+        if (_recovery is null || _recoveryRead)
+        {
+            return;
+        }
+
+        _recoveryRead = true;
+        var found = await _recovery.LoadAsync().ConfigureAwait(true);
+        var saved = new SortedSet<DateOnly>();
+        foreach (var edit in found.Edits)
+        {
+            var editor = await RestoredEditorAsync(edit).ConfigureAwait(true);
+            if (await TrySaveAsync(editor).ConfigureAwait(true) && editor.Conflicts.Count == 0 && editor.UnsavedEdit().IsEmpty)
+            {
+                saved.Add(edit.Date);
+            }
+            else
+            {
+                _recovered.Add(editor.UnsavedEdit());
+            }
+        }
+
+        if (found.Edits.Count > 0)
+        {
+            await KeepUnsavedAsync(force: true).ConfigureAwait(true);
+            KnownNames = await _store.LoadKnownNamesAsync().ConfigureAwait(true);
+            Names.Update(_roster?.Current, KnownNames);
+        }
+
+        if (_recovered.Count > 0)
+        {
+            Mode = PlacementViewMode.Day;
+            Date = _recovered[0].Date;
+        }
+
+        _recoveryNotice = saved.Count > 0
+            ? $"Entries that weren't saved last time are saved now ({string.Join(", ", saved.Select(d => d.ToString("ddd, MMM d", UnitedStates)))})."
+            : null;
+        if (found.UnreadableFiles > 0)
+        {
+            _recoveryNotice = ((_recoveryNotice ?? string.Empty) + " A file with unsaved entries from an earlier run couldn't be read. It was kept as it is.").Trim();
+        }
+    }
+
+    private string? _recoveryNotice;
+
+    private async Task<PlacementDayEditor> RestoredEditorAsync(PlacementDayEdit edit)
+    {
+        // A location the list no longer has is shown by its id, so the entry can still be seen and decided.
+        var unknown = edit.Fields.Select(f => f.Field).Where(f => f.Kind != PlacementFieldKind.Breaker && _locations.All(l => l.Id != f.LocationId))
+            .Select(f => f.LocationId).Distinct().ToArray();
+        if (unknown.Length > 0)
+        {
+            _locations = [.. _locations, .. unknown.Select(id => new PlacementLocation(id, id, IsHidden: true))];
+        }
+
+        var day = await _store.LoadDayAsync(edit.Date).ConfigureAwait(true);
+        var editor = new PlacementDayEditor(edit.Date, await HoursAsync(edit.Date).ConfigureAwait(true), _today(), _ => { }, RowActions, Names);
+        editor.Load(ShownLocations([day], edit), Colors(), day, _rules);
+        editor.Restore(edit);
+        return editor;
+    }
+
+    /// <summary>A loaded date gets back an entry kept for it (one at a time when two kept entries are about the same date).</summary>
+    private PlacementDayEdit? TakeRecovered(DateOnly date)
+    {
+        var edit = _recovered.FirstOrDefault(e => e.Date == date);
+        if (edit is not null)
+        {
+            _recovered.Remove(edit);
+        }
+
+        return edit;
+    }
+
+    /// <summary>After a date with kept entries was loaded: evaluates them, so a conflict or a held name shows its reason and choices.</summary>
+    private async Task EvaluateRestoredAsync()
+    {
+        if (await SaveNowAsync().ConfigureAwait(true))
+        {
+            ShowHeldEntries();
+        }
+    }
+
+    /// <summary>
+    /// Keeps what is typed but not saved, when there is any; writes nothing on the ordinary path, where every entry was saved.
+    /// Called with every save, so what is kept is never older than the last save attempt.
+    /// </summary>
+    private async Task KeepUnsavedAsync(bool force = false)
+    {
+        if (_recovery is null)
+        {
+            return;
+        }
+
+        var unsaved = UnsavedEdits(isWithTyped: false);
+        if (!force && IsEverythingKept && Same(unsaved, _kept))
+        {
+            return;
+        }
+
+        try
+        {
+            await _recovery.SaveAsync(unsaved).ConfigureAwait(true);
+            _kept = unsaved;
+            IsEverythingKept = true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            IsEverythingKept = unsaved.Length == 0;
+            _logger?.LogError("Unsaved placement entries could not be kept ({ExceptionType}).", ex.GetType().Name);
+        }
+    }
+
+    private PlacementDayEdit[] UnsavedEdits(bool isWithTyped) =>
+        [.. _editors.Where(e => (isWithTyped && e.IsDirty) || e.HasFailedSave || e.Conflicts.Count > 0 || e.HasBlockedEntries).Select(e => e.UnsavedEdit()).Where(e => !e.IsEmpty), .. _recovered];
+
+    private static bool Same(IReadOnlyList<PlacementDayEdit> one, IReadOnlyList<PlacementDayEdit> other) =>
+        one.Count == other.Count && one.Zip(other).All(p => p.First.Date == p.Second.Date && p.First.IsAllOrNothing == p.Second.IsAllOrNothing && p.First.Fields.SequenceEqual(p.Second.Fields));
+
+    /// <summary>Closing the app: saves what can be saved and keeps the rest. False only when something typed would be lost.</summary>
+    internal async Task<bool> FlushForCloseAsync() => await FlushAsync().ConfigureAwait(true) || !HasEntriesToLose;
 
     /// <summary>Phase 40C: the location rules, colours and exceptions in effect (for the views and the picture).</summary>
     internal PlacementRuleSet Rules => _rules;
 
     /// <summary>Phase 40C: false when the rules file exists but could not be read; rules then show as manual and cannot be changed.</summary>
-    public bool CanEditRules => _rulesStore is not null && _rulesReadable;
+    public bool CanEditRules => _rulesStore is not null && _rulesChangeable;
 
     /// <summary>
     /// Phase 40C (spec §24A.12): reads the rules file. The first time, every location's current colour is written to it
@@ -839,13 +1056,14 @@ public sealed partial class PlacementViewModel : ObservableObject
         if (_rulesStore is null)
         {
             _rules = PlacementRuleSet.Defaults;
-            _rulesReadable = true;
+            _rulesReadable = _rulesChangeable = true;
             return;
         }
 
         var loaded = await _rulesStore.LoadAsync().ConfigureAwait(true);
         _rules = loaded.Rules;
         _rulesReadable = loaded.IsReadable;
+        _rulesChangeable = loaded.Status is PlacementFileStatus.Missing or PlacementFileStatus.Valid;
         OnPropertyChanged(nameof(CanEditRules));
         if (!_rulesReadable)
         {
@@ -853,13 +1071,18 @@ public sealed partial class PlacementViewModel : ObservableObject
             return;
         }
 
-        var withColors = FreezeColors(_rules, _locations);
-        if (!ReferenceEquals(withColors, _rules))
+        if (!_rulesChangeable)
+        {
+            SetStatus("Two entries in the location rules file on this computer share one id, so operating rules can't be changed here. The file was left as it is.", isError: true);
+            return;
+        }
+
+        var colors = MissingColors(_rules, _locations);
+        if (colors.Count > 0)
         {
             try
             {
-                await _rulesStore.SaveAsync(withColors).ConfigureAwait(true);
-                _rules = withColors;
+                _rules = (await _rulesStore.ApplyEditAsync(new PlacementRulesEdit(colors)).ConfigureAwait(true)).Rules;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -867,6 +1090,13 @@ public sealed partial class PlacementViewModel : ObservableObject
                 _logger?.LogWarning("Placement location colours could not be saved ({ExceptionType}).", ex.GetType().Name);
             }
         }
+    }
+
+    /// <summary>The colour each location without a stored one shows now.</summary>
+    private static List<PlacementRuleChange> MissingColors(PlacementRuleSet rules, IReadOnlyList<PlacementLocation> locations)
+    {
+        var withColors = FreezeColors(rules, locations);
+        return [.. locations.Where(l => rules.For(l.Id)?.ColorHex is null).Select(l => new PlacementMissingColorChange(l.Id, withColors.For(l.Id)!.ColorHex!))];
     }
 
     /// <summary>Stores the colour each location shows now, for every location that has none stored yet.</summary>
@@ -888,7 +1118,11 @@ public sealed partial class PlacementViewModel : ObservableObject
     private IReadOnlyDictionary<string, string> Colors() => PlacementTableBuilder.ColorsFor(_locations, _rules);
 
     /// <summary>The section was left: saves anything typed. False when the save failed (entries stay on screen).</summary>
-    public Task<bool> DeactivateAsync() => FlushAsync();
+    public Task<bool> DeactivateAsync()
+    {
+        _isShown = false;
+        return FlushAsync();
+    }
 
     [RelayCommand]
     private Task ShowDayAsync() => SwitchAsync(PlacementViewMode.Day, Date);
@@ -898,6 +1132,9 @@ public sealed partial class PlacementViewModel : ObservableObject
 
     [RelayCommand]
     private Task ShowOverviewAsync() => SwitchAsync(PlacementViewMode.Overview, Date);
+
+    [RelayCommand]
+    private Task ShowInsightsAsync() => SwitchAsync(PlacementViewMode.Insights, Date);
 
     [RelayCommand]
     private Task PreviousAsync() => SwitchAsync(Mode, Step(-1));
@@ -917,6 +1154,7 @@ public sealed partial class PlacementViewModel : ObservableObject
     {
         PlacementViewMode.Day => Date.AddDays(direction),
         PlacementViewMode.Overview => new DateOnly(Date.Year, Date.Month, 1).AddMonths(direction),
+        PlacementViewMode.Insights => Date,
         _ => Date.AddDays(7 * direction),
     };
 
@@ -932,6 +1170,10 @@ public sealed partial class PlacementViewModel : ObservableObject
         Date = date;
         PendingLoad = LoadAsync();
         await PendingLoad.ConfigureAwait(true);
+        if (_fileProblem is not null)
+        {
+            await RefreshFileProblemAsync().ConfigureAwait(true);
+        }
     }
 
     // ----- Planning helpers -----
@@ -940,6 +1182,11 @@ public sealed partial class PlacementViewModel : ObservableObject
     [RelayCommand]
     private async Task CopyFromPreviousAsync()
     {
+        if (IsBlockedByRestore())
+        {
+            return;
+        }
+
         if (DayEditor is not { } editor)
         {
             return;
@@ -953,7 +1200,7 @@ public sealed partial class PlacementViewModel : ObservableObject
 
         if (previous is not { } found)
         {
-            SetStatus("No earlier date has a placement to copy.", isError: false);
+            SetStatus(_fileProblem ?? "No earlier date has a placement to copy.", isError: _fileProblem is not null);
             return;
         }
 
@@ -965,8 +1212,8 @@ public sealed partial class PlacementViewModel : ObservableObject
             return;
         }
 
-        editor.Load(ShownLocations([plan.Day]), Colors(), plan.Day, _rules);
-        editor.IsDirty = true;
+        // Phase 43D1: one change to the whole date, compared with the date as it was read when it is saved.
+        editor.Replace(ShownLocations([plan.Day]), Colors(), plan.Day, _rules);
         OnEditorEdited(editor);
         ApplyFilter();
         var from = found.Date.ToString("dddd, MMMM d", UnitedStates);
@@ -982,6 +1229,11 @@ public sealed partial class PlacementViewModel : ObservableObject
     [RelayCommand]
     private async Task CopyWeekToNextWeekAsync()
     {
+        if (IsBlockedByRestore())
+        {
+            return;
+        }
+
         if (!await FlushAsync().ConfigureAwait(true))
         {
             return;
@@ -991,7 +1243,7 @@ public sealed partial class PlacementViewModel : ObservableObject
         var week = await _store.LoadRangeAsync(monday, monday.AddDays(6)).ConfigureAwait(true);
         if (week.Count == 0)
         {
-            SetStatus("This week has no placement to copy.", isError: false);
+            SetStatus(_fileProblem ?? "This week has no placement to copy.", isError: _fileProblem is not null);
             return;
         }
 
@@ -1006,10 +1258,13 @@ public sealed partial class PlacementViewModel : ObservableObject
         try
         {
             var writable = plans.Where(p => !p.IsEmpty).ToArray();
+            PlacementDaysSaved? result = null;
             var saved = writable.Length == 0
                 ? (IReadOnlyCollection<DateOnly>)[]
-                : await _store.SaveDaysIfEmptyAsync(writable.ToDictionary(p => p.Date, p => p.Day)).ConfigureAwait(true);
-            SetStatus(CopyWeekResult(monday.AddDays(7), plans, saved), isError: false);
+                : (result = await _store.SaveDaysIfEmptyAsync(writable.ToDictionary(p => p.Date, p => p.Day)).ConfigureAwait(true)).Dates;
+            plans.RemoveAll(p => !saved.Contains(p.Date) && result?.LeftOut.Any(l => l.Date == p.Date) == true); // nothing was left to copy
+            SetStatus(CopyWeekResult(monday.AddDays(7), plans, saved) + LeftOutText(result?.LeftOut), isError: false);
+            await ReloadRosterAsync(result?.LeftOut).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -1022,19 +1277,27 @@ public sealed partial class PlacementViewModel : ObservableObject
     [RelayCommand]
     private async Task CopyImageAsync()
     {
+        if (IsBlockedByRestore())
+        {
+            return;
+        }
+
         if (DayEditor is not { } editor)
         {
             return;
         }
 
-        var table = editor.Table(_locations, _rules);
-        if (table.IsEmpty)
+        if (editor.Table(_locations, _rules).IsEmpty)
         {
             SetStatus("Add a name first. There's nothing to copy for this date yet.", isError: false);
             return;
         }
 
-        await FlushAsync().ConfigureAwait(true);
+        // Phase 43D1: the picture is taken after the save (which may have brought in a newer saved value), and an entry that
+        // isn't saved is said so instead of being hidden behind "copied".
+        var saved = await FlushAsync().ConfigureAwait(true);
+        var problem = saved ? null : StatusMessage;
+        var table = editor.Table(_locations, _rules);
         if (_imageCopier is not { IsSupported: true } copier)
         {
             SetStatus("Copying the placement picture works on Windows.", isError: true);
@@ -1045,7 +1308,7 @@ public sealed partial class PlacementViewModel : ObservableObject
         {
             var png = await Task.Run(() => _renderPng(table)).ConfigureAwait(true);
             await copier.CopyAsync(png).ConfigureAwait(true);
-            SetStatus("Placement picture copied. Paste it into Teams.", isError: false);
+            SetStatus(problem is null ? "Placement picture copied. Paste it into Teams." : $"Placement picture copied. {problem}", isError: problem is not null);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -1059,12 +1322,19 @@ public sealed partial class PlacementViewModel : ObservableObject
     [RelayCommand]
     private async Task EditLocationsAsync()
     {
+        if (IsBlockedByRestore())
+        {
+            return;
+        }
+
         if (!await FlushAsync().ConfigureAwait(true))
         {
             return;
         }
 
         LocationEditors.Clear();
+        _locationsBefore = _locations;
+        _rulesBefore = _rules;
         RulesEffectiveFrom = _today();
         var colors = Colors();
         foreach (var location in _locations)
@@ -1077,12 +1347,13 @@ public sealed partial class PlacementViewModel : ObservableObject
         StatusMessage = null;
     }
 
+    /// <summary>Phase 43D2A: the locations and rules the open editor started from; only what differs from them is saved.</summary>
+    private IReadOnlyList<PlacementLocation> _locationsBefore = [];
+    private PlacementRuleSet _rulesBefore = PlacementRuleSet.Empty;
+
     [RelayCommand]
-    private void AddLocation()
-    {
-        var id = PlacementDefaults.NewLocationId(LocationEditors.Select(e => new PlacementLocation(e.Id, e.Name)));
-        LocationEditors.Add(new PlacementLocationEditorViewModel(id, "New location", isHidden: false));
-    }
+    private void AddLocation() =>
+        LocationEditors.Add(new PlacementLocationEditorViewModel(PlacementDefaults.NewLocationId(), "New location", isHidden: false));
 
     /// <summary>
     /// Phase 40C (spec §24A.12): rule changes apply from this date on (today by default); earlier dates keep the status
@@ -1116,6 +1387,11 @@ public sealed partial class PlacementViewModel : ObservableObject
     [RelayCommand]
     private async Task SaveLocationsAsync()
     {
+        if (IsBlockedByRestore())
+        {
+            return;
+        }
+
         if (LocationEditors.FirstOrDefault(e => e.HasError) is { } invalid)
         {
             invalid.IsExpanded = true;
@@ -1127,9 +1403,11 @@ public sealed partial class PlacementViewModel : ObservableObject
             .Select(e => new PlacementLocation(e.Id, string.IsNullOrWhiteSpace(e.Name) ? e.OriginalName : e.Name.Trim(), e.IsHidden))
             .Where(l => !string.IsNullOrWhiteSpace(l.Name))
             .ToArray();
+        var edit = new PlacementLocationsEdit(_locationsBefore, locations);
+        PlacementLocationsEditResult result;
         try
         {
-            await _store.SaveLocationsAsync(locations).ConfigureAwait(true);
+            result = await _store.ApplyLocationsEditAsync(edit).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -1138,57 +1416,100 @@ public sealed partial class PlacementViewModel : ObservableObject
             return;
         }
 
-        _locations = locations;
-        var rulesSaved = await SaveRulesAsync(locations).ConfigureAwait(true);
+        if (result.Conflicts.Count > 0)
+        {
+            // The editor stays open with everything typed. Saving again is the user's answer to what the message says.
+            _locationsBefore = edit.AcknowledgedBefore(result);
+            _locations = result.Locations;
+            SetStatus(LocationConflictText(result.Conflicts), isError: true);
+            return;
+        }
+
+        _locations = result.Locations;
+        _locationsBefore = locations;
+        var rulesSaved = await SaveRulesAsync().ConfigureAwait(true);
+        if (rulesSaved == RulesSave.Conflict)
+        {
+            return;
+        }
+
         IsEditingLocations = false;
         await LoadAsync().ConfigureAwait(true);
         SetStatus(
-            rulesSaved ? "Locations and operating rules saved." : "Locations saved, but the operating rules couldn't be saved on this computer. They are unchanged.",
-            isError: !rulesSaved);
+            rulesSaved == RulesSave.Saved ? "Locations and operating rules saved." : "Locations saved, but the operating rules couldn't be saved on this computer. They are unchanged.",
+            isError: rulesSaved != RulesSave.Saved);
     }
 
-    /// <summary>Phase 40C: saves each edited rule from <see cref="RulesEffectiveFrom"/> and colours for new locations. False on failure.</summary>
-    private async Task<bool> SaveRulesAsync(IReadOnlyList<PlacementLocation> locations)
+    private static string LocationConflictText(IReadOnlyList<PlacementLocationConflict> conflicts)
     {
-        if (_rulesStore is null || !_rulesReadable)
+        var first = conflicts[0];
+        var what = first.Kind switch
         {
-            return _rulesStore is null || LocationEditors.All(e => e.ToRule().SameAs(e.OriginalRule));
+            PlacementLocationConflictKind.Order => "The order of the locations was changed",
+            PlacementLocationConflictKind.Missing => $"{first.Wanted!.Name} was removed",
+            _ => $"The location you named {first.Wanted!.Name} was renamed to {first.Saved!.Name}",
+        };
+        var more = conflicts.Count > 1 ? $" {conflicts.Count - 1} more changed too." : string.Empty;
+        return $"{what} after you opened this.{more} Nothing was saved. Save again to use your version, or Cancel to keep the saved one.";
+    }
+
+    private enum RulesSave
+    {
+        Saved,
+        Failed,
+        Conflict,
+    }
+
+    /// <summary>Phase 40C: saves each edited rule from <see cref="RulesEffectiveFrom"/> and colours for new locations.</summary>
+    private async Task<RulesSave> SaveRulesAsync()
+    {
+        if (_rulesStore is null || !_rulesChangeable)
+        {
+            return _rulesStore is null || LocationEditors.All(e => e.ToRule().SameAs(e.OriginalRule)) ? RulesSave.Saved : RulesSave.Failed;
         }
 
-        var updated = _rules;
-        foreach (var editor in LocationEditors)
+        var changes = LocationEditors
+            .Select(e => (e.Id, Rule: e.ToRule()))
+            .Where(e => !e.Rule.SameAs(_rulesBefore.RuleOn(e.Id, RulesEffectiveFrom)))
+            .Select(e => (PlacementRuleChange)new PlacementLocationRuleChange(e.Id, _rulesBefore.For(e.Id)?.Versions ?? [], e.Rule, RulesEffectiveFrom))
+            .Concat(MissingColors(_rules, _locations))
+            .ToArray();
+        if (changes.Length == 0)
         {
-            var rule = editor.ToRule();
-            if (!rule.SameAs(updated.RuleOn(editor.Id, RulesEffectiveFrom)))
-            {
-                updated = updated.WithRule(editor.Id, rule, RulesEffectiveFrom);
-            }
-        }
-
-        updated = FreezeColors(updated, locations);
-        if (ReferenceEquals(updated, _rules))
-        {
-            return true;
+            return RulesSave.Saved;
         }
 
         try
         {
-            await _rulesStore.SaveAsync(updated).ConfigureAwait(true);
-            _rules = updated;
-            return true;
+            var result = await _rulesStore.ApplyEditAsync(new PlacementRulesEdit(changes)).ConfigureAwait(true);
+            _rules = result.Rules;
+            if (result.Conflicts.Count == 0)
+            {
+                return RulesSave.Saved;
+            }
+
+            var ids = result.Conflicts.OfType<PlacementLocationRuleChange>().Select(c => c.LocationId).ToArray();
+            _rulesBefore = ids.Aggregate(_rulesBefore, (before, id) => before.WithLocationFrom(result.Rules, id));
+            SetStatus($"The operating rule of {string.Join(", ", ids.Select(LocationName))} was changed after you opened this. The locations are saved, but no operating rule is. " +
+                "Save again to use your rules, or Cancel to keep the saved ones.", isError: true);
+            return RulesSave.Conflict;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger?.LogError("Placement rules could not be saved ({ExceptionType}).", ex.GetType().Name);
-            return false;
+            return RulesSave.Failed;
         }
     }
 
     [RelayCommand]
-    private void CancelLocations()
+    private async Task CancelLocationsAsync()
     {
         IsEditingLocations = false;
         StatusMessage = null;
+        if (!ReferenceEquals(_locations, _locationsShown) || !ReferenceEquals(_rules, _rulesShown))
+        {
+            await LoadAsync().ConfigureAwait(true); // a save that ran into a newer change has already brought in what is saved
+        }
     }
 
     // ----- Import -----
@@ -1196,6 +1517,11 @@ public sealed partial class PlacementViewModel : ObservableObject
     [RelayCommand]
     private async Task ImportAsync()
     {
+        if (IsBlockedByRestore())
+        {
+            return;
+        }
+
         if (_workbookPicker is null || _workbookReader is null)
         {
             return;
@@ -1230,6 +1556,11 @@ public sealed partial class PlacementViewModel : ObservableObject
     [RelayCommand]
     private async Task ConfirmImportAsync()
     {
+        if (IsBlockedByRestore())
+        {
+            return;
+        }
+
         if (_importResult is not { HasDays: true } result)
         {
             return;
@@ -1237,18 +1568,21 @@ public sealed partial class PlacementViewModel : ObservableObject
 
         try
         {
-            var saved = await _store.SaveDaysIfEmptyAsync(result.Days).ConfigureAwait(true);
-            var kept = result.Days.Count - saved.Count;
+            // Phase 43D4A (owner decision 4): the workbook is no way around the Admissions One rule. Past dates are a record and stay as written.
+            var (saved, leftOut) = await _store.SaveDaysIfEmptyAsync(result.Days, _today()).ConfigureAwait(true);
+            var emptied = leftOut.Select(l => l.Date).Distinct().Count(d => !saved.Contains(d));
+            var kept = result.Days.Count - saved.Count - emptied;
             IsImporting = false;
             _importResult = null;
             KnownNames = await _store.LoadKnownNamesAsync().ConfigureAwait(true);
             Names.Update(knownNames: KnownNames);
             await LoadAsync().ConfigureAwait(true);
             SetStatus(
-                kept == 0
+                (kept == 0
                     ? $"Imported {Days(saved.Count)} from sheet {result.SheetName}."
-                    : $"Imported {Days(saved.Count)} from sheet {result.SheetName}. {Days(kept)} already had a placement here and {(kept == 1 ? "was" : "were")} kept.",
+                    : $"Imported {Days(saved.Count)} from sheet {result.SheetName}. {Days(kept)} already had a placement here and {(kept == 1 ? "was" : "were")} kept.") + LeftOutText(leftOut),
                 isError: false);
+            await ReloadRosterAsync(leftOut).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -1297,6 +1631,12 @@ public sealed partial class PlacementViewModel : ObservableObject
                 summary += $" Columns not imported: {string.Join(", ", result.UnmatchedColumns)}.";
             }
 
+            if (Names.IsEnforced)
+            {
+                var refused = result.Days.Where(d => d.Key >= _today() && !existing.ContainsKey(d.Key)).SelectMany(d => PlacementEligibility.WithoutRefused(d.Value, Names.Roster).Removed.Select(p => new PlacementNameLeftOut(d.Key, p))).ToArray();
+                summary += LeftOutText(refused, "Will be left out by the roster");
+            }
+
             ImportSummary = summary + " The workbook isn't changed.";
             CanConfirmImport = result.Days.Count > alreadyHere;
         }
@@ -1309,9 +1649,20 @@ public sealed partial class PlacementViewModel : ObservableObject
 
     // ----- Loading -----
 
+    /// <summary>What the view on screen was loaded with.</summary>
+    private IReadOnlyList<PlacementLocation>? _locationsShown;
+    private PlacementRuleSet? _rulesShown;
+
     private async Task LoadAsync()
     {
         var generation = ++_loadGeneration;
+        (_locationsShown, _rulesShown) = (_locations, _rules);
+        await LoadViewAsync(generation).ConfigureAwait(true);
+        ShareOpenEntries();
+    }
+
+    private async Task LoadViewAsync(int generation)
+    {
         switch (Mode)
         {
             case PlacementViewMode.Day:
@@ -1320,10 +1671,45 @@ public sealed partial class PlacementViewModel : ObservableObject
             case PlacementViewMode.Overview:
                 await LoadOverviewAsync(generation).ConfigureAwait(true);
                 break;
+            case PlacementViewMode.Insights:
+                await LoadInsightsAsync(generation).ConfigureAwait(true);
+                break;
             default:
                 await LoadWeekAsync(generation).ConfigureAwait(true);
                 break;
         }
+    }
+
+    /// <summary>
+    /// Phase 43D1: something was typed on the old date after the move began, while the next view was being read. It is saved
+    /// on its own date first and the view is read again; when it can't be saved, the old date stays on screen with it.
+    /// Returns true when the caller must not go on.
+    /// </summary>
+    private async Task<bool> SaveTypedWhileLoadingAsync(int generation)
+    {
+        if (!_editors.Any(e => e.IsDirty) && _saving.CurrentCount > 0)
+        {
+            return false; // nothing typed, and no save of it still running
+        }
+
+        var saved = await SaveNowAsync().ConfigureAwait(true);
+        if (generation != _loadGeneration)
+        {
+            return true;
+        }
+
+        if (saved)
+        {
+            await LoadAsync().ConfigureAwait(true);
+        }
+        else
+        {
+            _loadGeneration++;
+            Mode = DayEditor is null ? PlacementViewMode.Week : PlacementViewMode.Day;
+            Date = DayEditor?.Date ?? _editors.First(e => e.IsDirty).Date;
+        }
+
+        return true;
     }
 
     private async Task LoadDayAsync(int generation)
@@ -1331,7 +1717,7 @@ public sealed partial class PlacementViewModel : ObservableObject
         var date = Date;
         var day = await _store.LoadDayAsync(date).ConfigureAwait(true);
         var hours = await HoursAsync(date).ConfigureAwait(true);
-        if (generation != _loadGeneration)
+        if (generation != _loadGeneration || await SaveTypedWhileLoadingAsync(generation).ConfigureAwait(true))
         {
             return;
         }
@@ -1350,7 +1736,13 @@ public sealed partial class PlacementViewModel : ObservableObject
             _editors.Add(editor);
         }
 
-        editor.Load(ShownLocations([day]), Colors(), day, _rules);
+        var restored = TakeRecovered(date);
+        editor.Load(ShownLocations([day], restored), Colors(), day, _rules);
+        if (restored is not null)
+        {
+            editor.Restore(restored);
+        }
+
         DayEditor = editor;
         HoursText = DayHoursText(hours);
         GateText = hours.GateText;
@@ -1360,6 +1752,21 @@ public sealed partial class PlacementViewModel : ObservableObject
         RefreshDuplicateWarning();
         RefreshRosterPanel();
         SchedulePreview(immediate: true);
+        if (restored is not null)
+        {
+            await EvaluateRestoredAsync().ConfigureAwait(true);
+        }
+
+        ShowRecoveryNotice();
+    }
+
+    private void ShowRecoveryNotice()
+    {
+        if (_recoveryNotice is { } notice)
+        {
+            _recoveryNotice = null;
+            SetStatus(StatusIsError && StatusMessage is { } problem ? $"{problem} {notice}" : notice, StatusIsError && HasStatusMessage);
+        }
     }
 
     /// <summary>Phase 40C: the Day view's park line — hours (with Private buyout / Manual hours when one applies) or why they are not known.</summary>
@@ -1381,12 +1788,13 @@ public sealed partial class PlacementViewModel : ObservableObject
             hours[i] = await HoursAsync(monday.AddDays(i)).ConfigureAwait(true);
         }
 
-        if (generation != _loadGeneration)
+        if (generation != _loadGeneration || await SaveTypedWhileLoadingAsync(generation).ConfigureAwait(true))
         {
             return;
         }
 
-        var shown = ShownLocations(days.Values);
+        var restored = Enumerable.Range(0, 7).Select(i => TakeRecovered(monday.AddDays(i))).ToArray();
+        var shown = ShownLocations(days.Values, restored);
         var colors = Colors();
         var today = _today();
         // Phase 40D (Milestone F): another week (or the same one re-read) refills the seven editors already on screen; their
@@ -1417,11 +1825,21 @@ public sealed partial class PlacementViewModel : ObservableObject
             }
 
             editor.Load(shown, colors, days.GetValueOrDefault(date) ?? PlacementDay.Empty, _rules);
+            if (restored[i] is { } kept)
+            {
+                editor.Restore(kept);
+            }
         }
 
         _weekLocations = shown;
         LayOutWeek();
         RefreshDuplicateWarning();
+        if (restored.Any(r => r is not null))
+        {
+            await EvaluateRestoredAsync().ConfigureAwait(true);
+        }
+
+        ShowRecoveryNotice();
     }
 
     private IReadOnlyList<PlacementLocation> _weekLocations = [];
@@ -1542,13 +1960,33 @@ public sealed partial class PlacementViewModel : ObservableObject
     private async Task LoadOverviewAsync(int generation)
     {
         var saved = await _store.LoadRangeAsync(DateOnly.MinValue, DateOnly.MaxValue).ConfigureAwait(true);
-        if (generation != _loadGeneration)
+        if (generation != _loadGeneration || await SaveTypedWhileLoadingAsync(generation).ConfigureAwait(true))
         {
             return;
         }
 
         ClearViews();
         await Overview.LoadAsync(Date, saved, _locations, _rules).ConfigureAwait(true);
+    }
+
+    private async Task LoadInsightsAsync(int generation)
+    {
+        var saved = await _store.LoadRangeAsync(DateOnly.MinValue, DateOnly.MaxValue).ConfigureAwait(true);
+        if (generation != _loadGeneration || await SaveTypedWhileLoadingAsync(generation).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        ClearViews();
+        ShowInsights(saved);
+    }
+
+    private IReadOnlyDictionary<DateOnly, PlacementDay>? _insightsSaved;
+
+    private void ShowInsights(IReadOnlyDictionary<DateOnly, PlacementDay> saved)
+    {
+        _insightsSaved = saved;
+        Insights.Load(saved, _locations, _rules, _roster?.Current ?? AdmissionsRoster.Empty, _roster?.Status is null or PlacementFileStatus.Missing or PlacementFileStatus.Valid);
     }
 
     /// <summary>Phase 40D (Milestone F): what a reload keeps on screen to refill it.</summary>
@@ -1578,6 +2016,8 @@ public sealed partial class PlacementViewModel : ObservableObject
         }
 
         Overview.Clear();
+        Insights.Clear();
+        _insightsSaved = null;
         PreviewPng = null;
         DuplicateWarning = null;
         WeekSummaryText = null;
@@ -1588,10 +2028,11 @@ public sealed partial class PlacementViewModel : ObservableObject
     }
 
     /// <summary>Visible locations, plus any hidden location one of <paramref name="days"/> has names for (spec §24A.4).</summary>
-    private IReadOnlyList<PlacementLocation> ShownLocations(IEnumerable<PlacementDay> days)
+    private IReadOnlyList<PlacementLocation> ShownLocations(IEnumerable<PlacementDay> days, params PlacementDayEdit?[] restored)
     {
         var list = days.ToArray();
-        return _locations.Where(l => !l.IsHidden || list.Any(d => d.For(l.Id) is { IsEmpty: false })).ToArray();
+        return _locations.Where(l => !l.IsHidden || list.Any(d => d.For(l.Id) is { IsEmpty: false })
+            || restored.Any(e => e is not null && e.Fields.Any(f => f.Field.LocationId == l.Id))).ToArray();
     }
 
     private async Task<PlacementParkDay> HoursAsync(DateOnly date)
@@ -1620,6 +2061,13 @@ public sealed partial class PlacementViewModel : ObservableObject
     private void OnEditorEdited(PlacementDayEditor editor)
     {
         _editVersion++;
+        ShareOpenEntries();
+        RefreshAfterChange(editor);
+        ScheduleSave();
+    }
+
+    private void RefreshAfterChange(PlacementDayEditor editor)
+    {
         RefreshDuplicateWarning();
         // Week's summary depends on park hours only, so typing never recomputes it.
         if (Mode != PlacementViewMode.Week && editor == DayEditor)
@@ -1628,8 +2076,6 @@ public sealed partial class PlacementViewModel : ObservableObject
             RefreshRosterPanel();
             SchedulePreview(immediate: false);
         }
-
-        ScheduleSave();
     }
 
     private void RefreshDuplicateWarning()
@@ -1767,10 +2213,17 @@ public sealed partial class PlacementViewModel : ObservableObject
         _unsavedReason = null;
         if (!await SaveNowAsync().ConfigureAwait(true))
         {
-            _unsavedReason = "The placement couldn't be saved on this computer.";
+            _unsavedReason = (HasSaveConflict ? ConflictText() : "The placement couldn't be saved on this computer.")
+                + (_recovery is null || IsEverythingKept ? string.Empty : " It couldn't be kept for next time either.");
             return false;
         }
 
+        return !ShowHeldEntries();
+    }
+
+    /// <summary>Phase 40D (R3): says why an entry on screen isn't allowed. True when there is one.</summary>
+    private bool ShowHeldEntries()
+    {
         string? held = null;
         foreach (var editor in _editors.Where(e => e.HasBlockedEntries))
         {
@@ -1781,25 +2234,35 @@ public sealed partial class PlacementViewModel : ObservableObject
         {
             _unsavedReason = held + " Correct or clear it.";
             SetStatus(held + " Correct or clear it to continue.", isError: true);
-            return false;
         }
 
-        return true;
+        return held is not null;
     }
 
-    /// <summary>True while something typed here is not stored: a failed or running save, an entry that isn't allowed, or open location changes.</summary>
-    internal bool HasUnsavedEntries => !_saving.IsCompleted || _editors.Any(e => e.IsDirty || e.HasBlockedEntries) || HasUnsavedLocations;
+    /// <summary>
+    /// True while something typed here is not saved: a failed or running save, a conflict, an entry that isn't allowed, open location changes, or
+    /// entries kept from the last run that are still to be decided. An update waits for all of these.
+    /// </summary>
+    internal bool HasUnsavedEntries => _saving.CurrentCount == 0 || HasOpenEntries || HasUnsavedLocations;
+
+    private bool HasOpenEntries => _recovered.Count > 0 || _editors.Any(e => e.IsDirty || e.HasFailedSave || e.Conflicts.Count > 0 || e.HasBlockedEntries);
+
+    /// <summary>True while closing would lose something typed here: Phase 43D2A keeps entries that can't be saved for the next start, but not location changes.</summary>
+    internal bool HasEntriesToLose => HasUnsavedEntries && (_saving.CurrentCount == 0 || HasUnsavedLocations || !IsKept);
+
+    /// <summary>Whether the file for the next start holds exactly what isn't saved now.</summary>
+    private bool IsKept => _recovery is not null && IsEverythingKept && Same(UnsavedEdits(isWithTyped: true), _kept);
 
     private bool HasUnsavedLocations => IsEditingLocations
-        && (LocationEditors.Count != _locations.Count
-            || LocationEditors.Zip(_locations).Any(p => p.First.Id != p.Second.Id || p.First.IsChangedFrom(p.Second)));
+        && (LocationEditors.Count != _locationsBefore.Count
+            || LocationEditors.Zip(_locationsBefore).Any(p => p.First.Id != p.Second.Id || p.First.IsChangedFrom(p.Second)));
 
-    /// <summary>Tells one set of unsaved entries from another (closing asks once per text).</summary>
-    internal object? UnsavedKey => !HasUnsavedEntries
+    /// <summary>Tells one set of entries that closing would lose from another (closing asks once per text).</summary>
+    internal object? UnsavedKey => !HasEntriesToLose
         ? null
         : (_editVersion, HasUnsavedLocations ? string.Join('\n', LocationEditors.Select(e => $"{e.Id}|{e.Name}|{e.IsHidden}|{e.RuleSummary}")) : null);
 
-    /// <summary>Closing the app found entries here that are not saved: says why, and what closing again does.</summary>
+    /// <summary>Closing the app found entries here that would be lost: says why, and what closing again does.</summary>
     internal void ShowCloseBlocked(string closingAgain)
     {
         SetStatus(
@@ -1808,40 +2271,204 @@ public sealed partial class PlacementViewModel : ObservableObject
         _isCloseWarning = true;
     }
 
-    /// <summary>One save at a time, so that a flush also learns how a save that was already running ended.</summary>
-    private Task<bool> SaveNowAsync() => _saving = SaveAfterAsync(_saving);
+    /// <summary>Phase 43D1: one save at a time, so moving on waits for a save already running and sees whether it worked.</summary>
+    private readonly SemaphoreSlim _saving = new(1, 1);
 
-    private async Task<bool> SaveAfterAsync(Task<bool> previous)
+    private bool _statusIsSaveProblem;
+
+    /// <summary>Phase 43D1: a saved value changed after this screen read it; the two choices below are offered.</summary>
+    [ObservableProperty]
+    public partial bool HasSaveConflict { get; private set; }
+
+    /// <summary>Saves each edited date's own changes (never the whole date). False when a save failed or a field is in conflict; those entries stay on screen.</summary>
+    private async Task<bool> SaveNowAsync()
     {
-        await Task.WhenAny(previous).ConfigureAwait(true); // however it ended
-        var ok = true;
-        foreach (var editor in _editors.Where(e => e.IsDirty).ToArray())
+        await _saving.WaitAsync().ConfigureAwait(true);
+        try
         {
-            var day = editor.CurrentDay();
-            editor.IsDirty = false;
-            try
+            if (_editors.Any(e => e.IsDirty) && IsBlockedByRestore())
             {
-                await _store.SaveDayAsync(editor.Date, day).ConfigureAwait(true);
-                editor.MarkSaved(day);
+                await KeepUnsavedAsync().ConfigureAwait(true);
+                return false; // typed before the restore was interrupted: kept, and tried again once it is finished
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+
+            var failed = false;
+            _refusal = null;
+            foreach (var editor in _editors.Where(e => e.IsDirty).ToArray())
             {
-                editor.IsDirty = true;
-                ok = false;
-                _logger?.LogError("Placement could not be saved ({ExceptionType}).", ex.GetType().Name);
+                if (!await TrySaveAsync(editor).ConfigureAwait(true))
+                {
+                    failed = true;
+                    if (_fileIsBusy)
+                    {
+                        // The others would only wait for the same file; they stay unsaved and are tried next time.
+                        foreach (var waiting in _editors.Where(e => e.IsDirty))
+                        {
+                            waiting.HasFailedSave = true;
+                        }
+
+                        break;
+                    }
+                }
+            }
+
+            await KeepUnsavedAsync().ConfigureAwait(true);
+            HasSaveConflict = _editors.Any(e => e.Conflicts.Count > 0);
+            if (failed)
+            {
+                SetStatus("Couldn't save the placement on this computer. Your entries are still here.", isError: true);
+            }
+            else if (HasSaveConflict)
+            {
+                SetStatus(ConflictText(), isError: true);
+            }
+            else if (_refusal is not null)
+            {
+                SetStatus(_refusal + " Not saved.", isError: true);
+            }
+            else if (_statusIsSaveProblem)
+            {
+                StatusMessage = null;
+                StatusIsError = false;
+            }
+
+            if (!HasOpenEntries && !HasUnsavedLocations)
+            {
+                ClearCloseWarning();
+            }
+
+            _statusIsSaveProblem = failed || HasSaveConflict;
+            return !_statusIsSaveProblem;
+        }
+        finally
+        {
+            _saving.Release();
+            ShareOpenEntries();
+            TakeInWaiting();
+        }
+    }
+
+    private bool _fileIsBusy;
+
+    /// <summary>Why the store refused an entry in the save that is running (Phase 43D4A).</summary>
+    private string? _refusal;
+
+    /// <summary>Saves one date's changes; false on a storage failure (the entries stay). Conflicts are on the editor.</summary>
+    private async Task<bool> TrySaveAsync(PlacementDayEditor editor)
+    {
+        try
+        {
+            for (var tries = 1; ; tries++)
+            {
+                var edit = editor.PendingEdit();
+                editor.IsDirty = false;
+                var result = await _store.ApplyEditAsync(edit).ConfigureAwait(true);
+                editor.HasFailedSave = false;
+                if (editor.Accept(edit, result))
+                {
+                    RefreshAfterChange(editor);
+                }
+
+                if (result.Refused.Count == 0)
+                {
+                    return true;
+                }
+
+                // Phase 43D4A: the roster, or an open conflict about it, changed after this screen read it. The entry stays as typed, with
+                // the reason, and the saved value stays in the file, exactly as for a name this screen refuses by itself.
+                if (_roster is not null)
+                {
+                    await _roster.ReloadAsync().ConfigureAwait(true);
+                    Names.Update(_roster.Current);
+                }
+
+                editor.RefreshNames();
+                _refusal = editor.ShowProblems() ?? result.Refused[0].Check.Message;
+                if (editor.HasBlockedEntries && !edit.IsAllOrNothing)
+                {
+                    return true;
+                }
+
+                if (tries == 3)
+                {
+                    editor.IsDirty = editor.HasFailedSave = true; // keeps changing: what is typed stays and is tried again
+                    return false;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            editor.IsDirty = editor.HasFailedSave = true;
+            _fileIsBusy = ex is TimeoutException;
+            _logger?.LogError("Placement could not be saved ({ExceptionType}).", ex.GetType().Name);
+            return false;
+        }
+    }
+
+    /// <summary>"Guest Services (1230) Open on Thu 10 was changed to A. Lopez after you opened it. Your entry, M. Hunt, isn't saved yet."</summary>
+    private string ConflictText()
+    {
+        var all = _editors.SelectMany(e => e.Conflicts.Select(c => (Editor: e, Conflict: c))).ToArray();
+        var (editor, first) = all[0];
+        var field = first.Field.Kind switch
+        {
+            PlacementFieldKind.Breaker => $"Breaker / Float {PlacementDay.BreakerSlotLabels[first.Field.Slot]}",
+            PlacementFieldKind.Closed => $"{LocationName(first.Field.LocationId)} Closed choice",
+            _ => $"{LocationName(first.Field.LocationId)} {first.Field.Kind}",
+        };
+        var isChoice = first.Field.Kind == PlacementFieldKind.Closed;
+        var saved = first.Saved.Length == 0 ? (isChoice ? "turned off" : "cleared") : isChoice ? "turned on" : $"changed to {first.Saved}";
+        var entry = isChoice ? "Your choice" : first.Attempted.Length == 0 ? "Your change (cleared)" : $"Your entry, {first.Attempted},";
+        var more = all.Length == 1 ? string.Empty : all.Length == 2 ? " 1 more field changed too." : $" {all.Length - 1} more fields changed too.";
+        return $"{field} on {editor.ShortDateText} was {saved} after you opened it. {entry} isn't saved yet.{more}";
+    }
+
+    /// <summary>Phase 43D1: saves the entries on screen over the newer saved values the message named.</summary>
+    [RelayCommand]
+    private async Task KeepMyEntryAsync()
+    {
+        foreach (var editor in _editors.Where(e => e.Conflicts.Count > 0))
+        {
+            editor.KeepEntries();
+        }
+
+        if (await SaveNowAsync().ConfigureAwait(true))
+        {
+            await ShowNextRecoveredAsync().ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>Phase 43D2A: a conflict was settled; the next date with entries kept from the last run, if any, is opened.</summary>
+    private Task ShowNextRecoveredAsync() => _recovered.Count == 0 ? Task.CompletedTask : SwitchAsync(PlacementViewMode.Day, _recovered[0].Date);
+
+    /// <summary>Phase 43D1: shows the newer saved values instead of the entries on screen.</summary>
+    [RelayCommand]
+    private async Task UseSavedValueAsync()
+    {
+        var reread = false;
+        foreach (var editor in _editors.Where(e => e.Conflicts.Count > 0))
+        {
+            if (editor.UseSavedValues())
+            {
+                RefreshAfterChange(editor);
+            }
+            else
+            {
+                reread = true;
             }
         }
 
-        if (!ok)
+        if (!await SaveNowAsync().ConfigureAwait(true))
         {
-            SetStatus("Couldn't save the placement on this computer. Your entries are still here.", isError: true);
-        }
-        else if (!HasUnsavedLocations && !_editors.Any(e => e.IsDirty || e.HasBlockedEntries))
-        {
-            ClearCloseWarning();
+            return;
         }
 
-        return ok;
+        if (reread)
+        {
+            await LoadAsync().ConfigureAwait(true);
+        }
+
+        await ShowNextRecoveredAsync().ConfigureAwait(true);
     }
 
     private void MoveLocation(PlacementLocationEditorViewModel? editor, int offset)
@@ -1890,6 +2517,15 @@ public sealed partial class PlacementViewModel : ObservableObject
                 ? $"{monday.ToString("MMM d", UnitedStates)} – {sunday.ToString("MMM d", UnitedStates)}, {sunday.Year}"
                 : $"{monday.ToString("MMM d, yyyy", UnitedStates)} – {sunday.ToString("MMM d, yyyy", UnitedStates)}";
     }
+
+    /// <summary>" Left out by the roster: Admissions One on 3 dates (Synthetic Kim is a Team Lead)." or nothing (Phase 43D4A).</summary>
+    private string LeftOutText(IReadOnlyList<PlacementNameLeftOut>? leftOut, string intro = "Left out by the roster") => leftOut is not { Count: > 0 }
+        ? string.Empty
+        : $" {intro}: {string.Join("; ", leftOut.GroupBy(l => PlacementCopyPlanner.Reason(l.Problem)).Select(g => (Reason: g.Key, Dates: g.Select(l => l.Date).Distinct().ToArray()))
+            .Select(g => $"{LocationName(PlacementEligibility.AdmissionsOneId)} on {(g.Dates.Length == 1 ? g.Dates[0].ToString("ddd, MMM d", UnitedStates) : Days(g.Dates.Length))} ({g.Reason})"))}.";
+
+    /// <summary>The store knew something newer about the roster than this screen, so it is read again.</summary>
+    private Task ReloadRosterAsync(IReadOnlyList<PlacementNameLeftOut>? leftOut) => leftOut is { Count: > 0 } && _roster is not null ? _roster.ReloadAsync() : Task.CompletedTask;
 
     private static string Days(int count) => count == 1 ? "1 date" : $"{count} dates";
 

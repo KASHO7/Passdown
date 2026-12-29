@@ -145,6 +145,8 @@
       <SolidColorBrush x:Key="PassdownSurfaceSecondaryBrush" Color="#F6F7F9" />
       <SolidColorBrush x:Key="PassdownSurfaceElevatedBrush" Color="#FFFFFF" />
       <SolidColorBrush x:Key="PassdownPopupSurfaceBrush" Color="#FFFFFF" />
+      <!-- Phase 43B2: Morning Message break times, on the popup surface. -->
+      <SolidColorBrush x:Key="PassdownBreakTimeBrush" Color="#8054B3" />
       <SolidColorBrush x:Key="PassdownOverlayScrimBrush" Color="#800B0F14" />
 
       <!-- Text -->
@@ -243,6 +245,8 @@
       <SolidColorBrush x:Key="PassdownSurfaceSecondaryBrush" Color="#252930" />
       <SolidColorBrush x:Key="PassdownSurfaceElevatedBrush" Color="#2A2E35" />
       <SolidColorBrush x:Key="PassdownPopupSurfaceBrush" Color="#2B3038" />
+      <!-- Phase 43B2: Morning Message break times, on the popup surface. -->
+      <SolidColorBrush x:Key="PassdownBreakTimeBrush" Color="#B794E0" />
       <SolidColorBrush x:Key="PassdownOverlayScrimBrush" Color="#B3000000" />
 
       <SolidColorBrush x:Key="PassdownTextPrimaryBrush" Color="#E8EAED" />

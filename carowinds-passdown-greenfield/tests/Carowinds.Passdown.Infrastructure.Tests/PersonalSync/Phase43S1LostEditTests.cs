@@ -699,12 +699,12 @@ public sealed class Phase43S1LostEditTests : IDisposable
         }
     }
 
-    private sealed class FakeDeviceIdProvider(Guid fixedId) : IDeviceIdProvider
+    internal sealed class FakeDeviceIdProvider(Guid fixedId) : IDeviceIdProvider
     {
         public Guid GetOrCreateDeviceId() => fixedId;
     }
 
-    private sealed class FakeOneDriveLocationSuggestionProvider : IOneDriveLocationSuggestionProvider
+    internal sealed class FakeOneDriveLocationSuggestionProvider : IOneDriveLocationSuggestionProvider
     {
         public IReadOnlyList<string> GetSuggestedRoots() => [];
     }

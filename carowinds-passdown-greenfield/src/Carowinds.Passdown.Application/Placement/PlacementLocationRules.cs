@@ -177,18 +177,21 @@ public sealed record PlacementRuleSet(IReadOnlyList<PlacementLocationSettings> L
     public PlacementRuleSet WithoutException(string exceptionId) =>
         this with { Exceptions = Exceptions.Where(e => e.Id != exceptionId).ToArray() };
 
-    /// <summary>A new exception id not used yet.</summary>
-    public string NewExceptionId()
+    /// <summary>The id of a new exception. Phase 43D2A: random, like <see cref="PlacementDefaults.NewLocationId"/>.</summary>
+    public static string NewExceptionId() => $"x{Guid.NewGuid():N}";
+
+    /// <summary>Phase 43D2A: this set with one location's colour and rule history as they are in <paramref name="other"/>.</summary>
+    public PlacementRuleSet WithLocationFrom(PlacementRuleSet other, string locationId)
     {
-        var used = Exceptions.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
-        for (var n = Exceptions.Count + 1; ; n++)
-        {
-            var id = "x" + n.ToString(CultureInfo.InvariantCulture);
-            if (!used.Contains(id))
-            {
-                return id;
-            }
-        }
+        ArgumentNullException.ThrowIfNull(other);
+        return WithSettings(other.For(locationId) ?? new PlacementLocationSettings(locationId, null, []));
+    }
+
+    /// <summary>Phase 43D2B: this set with one location's colour and whole rule history replaced.</summary>
+    public PlacementRuleSet WithLocation(PlacementLocationSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return WithSettings(settings);
     }
 
     private PlacementRuleSet WithSettings(PlacementLocationSettings settings) => this with
@@ -381,9 +384,17 @@ public interface IPlacementRulesStore
     /// </summary>
     Task<PlacementRulesLoadResult> LoadAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Writes atomically; throws on an I/O failure or when the existing file cannot be read safely.</summary>
-    Task SaveAsync(PlacementRuleSet rules, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Phase 43D2A: makes only the edit's own changes to the rules as saved at that moment (the defaults when there is no file),
+    /// or none of them when one runs into a newer change. Throws on an I/O failure, and refuses a file that can't be read or
+    /// whose ids are not unique.
+    /// </summary>
+    Task<PlacementRulesEditResult> ApplyEditAsync(PlacementRulesEdit edit, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Phase 40C: what <see cref="IPlacementRulesStore.LoadAsync"/> found.</summary>
-public sealed record PlacementRulesLoadResult(PlacementRuleSet Rules, bool IsReadable, bool Existed);
+public sealed record PlacementRulesLoadResult(PlacementRuleSet Rules, bool IsReadable, bool Existed)
+{
+    /// <summary>Phase 43D2A: the exact state of the file.</summary>
+    public PlacementFileStatus Status { get; init; } = !IsReadable ? PlacementFileStatus.Malformed : Existed ? PlacementFileStatus.Valid : PlacementFileStatus.Missing;
+}

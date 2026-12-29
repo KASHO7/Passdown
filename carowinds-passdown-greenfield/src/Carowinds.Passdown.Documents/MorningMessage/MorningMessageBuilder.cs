@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Carowinds.Passdown.Application.Associate;
 using Carowinds.Passdown.Application.MorningMessage;
 using Carowinds.Passdown.Documents.Associate;
@@ -10,10 +11,8 @@ namespace Carowinds.Passdown.Documents.MorningMessage;
 /// <see cref="MorningMessagePreferences"/> into a <see cref="MorningMessageDocument"/>. Pure and deterministic: no
 /// retrieval, no persistence, no clock. A section with nothing to show is left out; nothing is invented.
 /// </summary>
-public static class MorningMessageBuilder
+public static partial class MorningMessageBuilder
 {
-    public const string UnverifiedPricesNote = "Some prices could not be re-verified today; they are the last confirmed official prices.";
-
     private const int MaxLabelLength = 40;
 
     public const string PlacementPictureNotice = "The placement picture goes in Copy Formatted only; Copy Plain Text leaves it out.";
@@ -70,7 +69,7 @@ public static class MorningMessageBuilder
         List<string> notices)
     {
         var blocks = AssociateTeamsTextFormatter.OperationsSummaryLines(model)
-            .Select(line => (MorningMessageBlock)new MorningMessageLine(line.Label, line.Value))
+            .Select(line => (MorningMessageBlock)new MorningMessageLine(line.Label, line.Value, IsLabelBold: true))
             .ToList();
 
         if (preferences.IncludeWeather)
@@ -78,7 +77,7 @@ public static class MorningMessageBuilder
             // A forecast for any other date is never shown (stale-date protection).
             if (weather is not null && weather.OperatingDate == model.OperatingDate && WeatherText(weather) is { } text)
             {
-                blocks.Add(new MorningMessageLine("Weather", text));
+                blocks.Add(new MorningMessageLine("Weather", text, IsLabelBold: true));
             }
             else
             {
@@ -130,7 +129,7 @@ public static class MorningMessageBuilder
 
         if (model.HasUnverifiedProductPricing)
         {
-            blocks.Add(new MorningMessageLine(null, UnverifiedPricesNote, IsItalic: true));
+            // Phase 43B2 (owner decision): said beside the preview only; the message itself carries no note.
             notices.Add("Some prices are the last confirmed official prices (not re-verified today).");
         }
 
@@ -148,7 +147,7 @@ public static class MorningMessageBuilder
     /// <summary>
     /// Typed text → blocks. Blank lines are dropped. "- ", "* " or "• " starts a bullet; one indented by two or more
     /// spaces (or a tab) is a sub-bullet. With <paramref name="labelled"/>, a plain line "Label: text" gets a bold green
-    /// label (Break Plan rows such as "Admission One: … covered by …").
+    /// label (Break Plan rows such as "Admission One: … covered by …") and its break times are marked.
     /// </summary>
     public static IReadOnlyList<MorningMessageBlock> FreeText(string? text, bool labelled)
     {
@@ -178,15 +177,34 @@ public static class MorningMessageBuilder
 
             if (labelled && SplitLabel(trimmed) is { } labelledLine)
             {
-                blocks.Add(new MorningMessageLine(labelledLine.Label, labelledLine.Text, MorningMessageAccent.Green));
+                blocks.Add(new MorningMessageLine(labelledLine.Label, labelledLine.Text, MorningMessageAccent.Green, IsLabelBold: true, BreakTimes(labelledLine.Text, hasLocation: true)));
                 continue;
             }
 
-            blocks.Add(new MorningMessageLine(null, trimmed));
+            blocks.Add(new MorningMessageLine(null, trimmed, BreakTimes: labelled ? BreakTimes(trimmed, hasLocation: false) : null));
         }
 
         return blocks;
     }
+
+    /// <summary>
+    /// Phase 43B2: the Break Plan is typed text, so a break time is found narrowly — a whole clock time ("3:15",
+    /// "4:30 - 5:30", with AM/PM if typed) on a line that names a location, or, without a location, one directly followed by
+    /// "covered". Other numbers ("1270", "1-2") and times in other sections are never marked; the text is never changed.
+    /// </summary>
+    private static List<MorningMessageSpan>? BreakTimes(string text, bool hasLocation)
+    {
+        var times = ClockTime().Matches(text)
+            .Where(match => hasLocation || text.AsSpan(match.Index + match.Length).TrimStart().StartsWith("covered", StringComparison.OrdinalIgnoreCase))
+            .Select(match => new MorningMessageSpan(match.Index, match.Length))
+            .ToList();
+        return times.Count == 0 ? null : times;
+    }
+
+    private const string Clock = @"(?:[01]?[0-9]|2[0-3]):[0-5][0-9](?: ?[AP]M)?(?![\w:])";
+
+    [GeneratedRegex(@"(?<![\w:.$])" + Clock + "(?: ?[-–] ?" + Clock + ")?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ClockTime();
 
     private static string? BulletText(string trimmed)
     {

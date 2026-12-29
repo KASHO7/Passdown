@@ -522,7 +522,7 @@ public sealed class UnsavedTextProtectionTests
             Main.SelectedSection = AppSection.Placement;
             await Main.PendingPlacementTransition;
 
-            var close = App.AttachShutdownFlush(
+            var shutdown = App.AttachShutdownFlush(
                 Fake<IClassicDesktopStyleApplicationLifetime>((name, args) =>
                 {
                     Ended += name == "Shutdown" ? 1 : 0;
@@ -541,9 +541,9 @@ public sealed class UnsavedTextProtectionTests
                     return name == "StopAsync" && WhenSyncStops is { } then ? Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(then).GetTask() : null;
                 }),
                 Fake<IOfficialDataRefreshCoordinator>(), Fake<IHistoricalBackfillService>(), NullLogger.Instance);
-            host.SaveWork = () => App.FlushPendingAutosaveBeforeShutdownAsync(Main, NullLogger.Instance);
+            host.SaveWork = () => App.FlushPendingAutosaveBeforeShutdownAsync(Main, NullLogger.Instance, isForUpdate: true);
             host.Unsaved = () => Main.UnsavedPlaces;
-            host.Close = close;
+            host.Close = shutdown.CloseForUpdateAsync;
             Main.SelectedSection = AppSection.Settings;
             await Main.PendingPlacementTransition;
             await Updates.InstallUpdateCommand.ExecuteAsync(null);

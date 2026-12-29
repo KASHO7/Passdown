@@ -94,16 +94,293 @@ public sealed partial class PlacementDayEditor : ObservableObject
     /// <summary>True when there are typed changes not yet saved.</summary>
     public bool IsDirty { get; internal set; }
 
+    /// <summary>Phase 43D2A: the last attempt to save this date failed, so its entries are kept for the next start.</summary>
+    internal bool HasFailedSave { get; set; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDuplicateWarning))]
     public partial string? DuplicateWarning { get; private set; }
 
     public bool HasDuplicateWarning => !string.IsNullOrEmpty(DuplicateWarning);
 
+    // ----- Phase 43D1: what was read, what changed since, and saved values that moved on meanwhile -----
+
+    /// <summary>The date as this screen last read or saved it, field by field: what an edit says it replaces.</summary>
+    private PlacementDay _saved = PlacementDay.Empty;
+
+    /// <summary>Copy from previous date is waiting to be saved: the whole date is one change.</summary>
+    private bool _isReplacement;
+
+    /// <summary>Phase 43D2A: the copy came back from the last run. It covers the fields it had then, not names added since.</summary>
+    private bool _isRestored;
+
+    /// <summary>Fields whose saved value changed after this screen read them. Neither value is lost: the saved one stays in the file, the entry on screen.</summary>
+    internal IReadOnlyList<PlacementFieldConflict> Conflicts { get; private set; } = [];
+
+    /// <summary>Only what differs from the date as read. Names at a location this screen doesn't show are left alone (a copy replaces them).</summary>
+    internal PlacementDayEdit PendingEdit() => Difference(CurrentDay());
+
+    /// <summary>
+    /// Phase 43D2A: everything typed here that isn't saved, to keep for the next start: as <see cref="PendingEdit"/>, plus an
+    /// entry that isn't allowed (which is never saved, but is still what the user typed).
+    /// </summary>
+    internal PlacementDayEdit UnsavedEdit() => Difference(new PlacementDay(
+        Rows.Select(r => new PlacementAssignment(r.LocationId, (r.Open ?? string.Empty).Trim(), (r.Close ?? string.Empty).Trim(), r.IsClosed)).ToArray(),
+        Breakers.Select(b => b.Name ?? string.Empty).ToArray()));
+
+    /// <summary>
+    /// Phase 43D2A: puts entries kept from the last run back on screen, on top of the date as loaded, with the values they
+    /// replaced then as their starting point. The next save therefore decides exactly as it would have: already saved, still
+    /// free to save, or changed since (a conflict for the user).
+    /// </summary>
+    internal void Restore(PlacementDayEdit edit)
+    {
+        _saved = _saved.With(edit.Fields.Select(f => (f.Field, f.Expected)));
+        _isReplacement = edit.IsAllOrNothing;
+        _isRestored = true;
+        Fill([.. edit.Fields.Select(f => (f.Field, f.Value))]);
+        foreach (var row in Rows)
+        {
+            row.SavedOpen = _saved.Value(PlacementField.Open(row.LocationId));
+            row.SavedClose = _saved.Value(PlacementField.Close(row.LocationId));
+            row.RefreshNames();
+        }
+
+        IsDirty = true;
+        Refresh();
+    }
+
+    private PlacementDayEdit Difference(PlacementDay target)
+    {
+        if (!_isReplacement || _isRestored)
+        {
+            var shown = Rows.Select(r => r.LocationId).ToHashSet(StringComparer.Ordinal);
+            target = new PlacementDay([.. target.Assignments, .. _saved.Assignments.Where(a => !shown.Contains(a.LocationId))], target.Breakers);
+        }
+
+        return PlacementDayEdit.Between(Date, _saved, target, _isReplacement);
+    }
+
+    /// <summary>
+    /// Takes in what a save did. Saved fields become this screen's starting point. A field nobody touched here follows the
+    /// file. One typed in while the save ran keeps its older starting point, so the next save still notices a conflict.
+    /// Returns true when the screen's text changed.
+    /// </summary>
+    internal bool Accept(PlacementDayEdit edit, PlacementEditResult result)
+    {
+        Conflicts = result.Conflicts;
+        if (Conflicts.Count > 0)
+        {
+            IsDirty = true;
+            if (edit.IsAllOrNothing)
+            {
+                return false;
+            }
+        }
+
+        if (edit.IsAllOrNothing)
+        {
+            if (result.Refused.Count > 0)
+            {
+                IsDirty = true; // Phase 43D4A: nothing of the copy was saved; it is tried again without what isn't allowed
+                return false;
+            }
+
+            _isReplacement = false;
+        }
+
+        var typed = UnsavedFields();
+        var sent = edit.Fields.Select(f => f.Field).ToHashSet();
+        var held = Conflicts.Select(c => c.Field).ToHashSet();
+        var readNow = new List<(PlacementField, string)>();
+        var refill = new List<(PlacementField, string)>();
+        foreach (var field in PlacementDay.FieldsOf(_saved, result.Day))
+        {
+            var value = result.Day.Value(field);
+            if (held.Contains(field) || value == _saved.Value(field))
+            {
+                continue;
+            }
+
+            if (sent.Contains(field) || !IsShown(field))
+            {
+                readNow.Add((field, value));
+            }
+            else if (!typed.Contains(field))
+            {
+                readNow.Add((field, value));
+                refill.Add((field, value));
+            }
+        }
+
+        TakeIn(readNow, refill);
+        return refill.Count > 0;
+    }
+
+    private void TakeIn(List<(PlacementField, string)> read, List<(PlacementField, string)> refill)
+    {
+        _saved = _saved.With(read);
+        Fill(refill);
+        foreach (var row in Rows)
+        {
+            row.SavedOpen = _saved.Value(PlacementField.Open(row.LocationId));
+            row.SavedClose = _saved.Value(PlacementField.Close(row.LocationId));
+            row.RefreshNames();
+        }
+    }
+
+    // ----- Phase 43D4: the file was changed by synchronization while this date is on screen -----
+
+    /// <summary>The fields whose text here isn't what was read: typed, not allowed, refused by a failed save, or in conflict.</summary>
+    internal HashSet<PlacementField> UnsavedFields() => [.. UnsavedEdit().Fields.Select(f => f.Field)];
+
+    internal bool HasUnsavedEntries => (IsDirty || HasFailedSave || Conflicts.Count > 0 || HasBlockedEntries) && UnsavedFields().Count > 0;
+
+    /// <summary>Whether the rows are exactly these locations, so nothing has to be laid out again.</summary>
+    internal bool Shows(IReadOnlyList<PlacementLocation> shown, IReadOnlyDictionary<string, string> colors) => CanKeepRows(shown, colors);
+
+    /// <summary>
+    /// The date as it is saved now. A field nobody is working on follows it. One with an entry that isn't saved, and the one with the
+    /// keyboard focus, keep their text and their older starting point: the next save then finds the newer value and asks, as always.
+    /// </summary>
+    /// <returns>Whether a field with the focus still waits, and whether the text on screen changed.</returns>
+    internal (bool IsWaiting, bool IsChanged) Follow(PlacementDay day, PlacementField? focused)
+    {
+        if (_isReplacement)
+        {
+            return (false, false); // a copied date is one change to the date as it was read
+        }
+
+        var typed = UnsavedFields();
+        var read = new List<(PlacementField, string)>();
+        var refill = new List<(PlacementField, string)>();
+        var isWaiting = false;
+        foreach (var field in PlacementDay.FieldsOf(_saved, day))
+        {
+            var value = day.Value(field);
+            if (value == _saved.Value(field) || typed.Contains(field))
+            {
+                continue;
+            }
+
+            if (field == focused)
+            {
+                isWaiting = true;
+                continue;
+            }
+
+            read.Add((field, value));
+            if (IsShown(field))
+            {
+                refill.Add((field, value));
+            }
+        }
+
+        if (read.Count > 0)
+        {
+            TakeIn(read, refill);
+            IsClosedAndEmpty = Hours.IsClosed && !_saved.Assignments.Any(a => a.HasNames) && _saved.Breakers.All(string.IsNullOrWhiteSpace) && typed.Count == 0;
+        }
+
+        return (isWaiting, refill.Count > 0);
+    }
+
+    /// <summary>The user keeps what is on screen: the saved values they were shown are now what the next save replaces.</summary>
+    internal void KeepEntries()
+    {
+        _saved = _saved.With(Conflicts.Select(c => (c.Field, c.Saved)));
+        Conflicts = [];
+        IsDirty = true;
+    }
+
+    /// <summary>The user takes the saved values for the conflicting fields; other unsaved entries stay. False for a copy, which is dropped as a whole by re-reading the date.</summary>
+    internal bool UseSavedValues()
+    {
+        var conflicts = Conflicts;
+        Conflicts = [];
+        if (_isReplacement)
+        {
+            IsDirty = false;
+            return false;
+        }
+
+        _saved = _saved.With(conflicts.Select(c => (c.Field, c.Saved)));
+        foreach (var row in Rows)
+        {
+            row.SavedOpen = _saved.Value(PlacementField.Open(row.LocationId));
+            row.SavedClose = _saved.Value(PlacementField.Close(row.LocationId));
+        }
+
+        Fill([.. conflicts.Select(c => (c.Field, c.Saved))]);
+        IsDirty = true; // anything else still unsaved goes with the next save
+        return true;
+    }
+
+    private bool IsShown(PlacementField field) => field.Kind == PlacementFieldKind.Breaker || Rows.Any(r => r.LocationId == field.LocationId);
+
+    /// <summary>Puts saved values in their fields without reporting an edit.</summary>
+    private void Fill(IReadOnlyList<(PlacementField Field, string Value)> values)
+    {
+        if (values.Count == 0)
+        {
+            return;
+        }
+
+        _isLoading = true;
+        try
+        {
+            foreach (var (field, value) in values)
+            {
+                if (field.Kind == PlacementFieldKind.Breaker)
+                {
+                    Breakers[field.Slot].Name = value;
+                }
+                else if (Rows.FirstOrDefault(r => r.LocationId == field.LocationId) is { } row)
+                {
+                    switch (field.Kind)
+                    {
+                        case PlacementFieldKind.Open: row.SavedOpen = row.Open = value; break;
+                        case PlacementFieldKind.Close: row.SavedClose = row.Close = value; break;
+                        default: row.IsClosed = value.Length > 0; break;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+
+        Refresh();
+    }
+
+    /// <summary>Copy from previous date: shows <paramref name="day"/> as one unsaved change to the date as it was read.</summary>
+    internal void Replace(IReadOnlyList<PlacementLocation> shown, IReadOnlyDictionary<string, string> colors, PlacementDay day, PlacementRuleSet rules)
+    {
+        var saved = _saved;
+        Load(shown, colors, day, rules);
+        _saved = saved;
+        foreach (var row in Rows)
+        {
+            // Phase 43D4A: what the copy replaces, not the copy itself, or a name refused meanwhile would count as saved.
+            row.SavedOpen = _saved.Value(PlacementField.Open(row.LocationId));
+            row.SavedClose = _saved.Value(PlacementField.Close(row.LocationId));
+            row.RefreshNames();
+        }
+
+        _isReplacement = true;
+        IsDirty = true;
+    }
+
     /// <summary>Lays out one row per location in <paramref name="shown"/> and fills them from <paramref name="day"/>.</summary>
     internal void Load(IReadOnlyList<PlacementLocation> shown, IReadOnlyDictionary<string, string> colors, PlacementDay day, PlacementRuleSet? rules = null)
     {
         _rules = rules ?? _rules;
+        _saved = day;
+        _isReplacement = false;
+        _isRestored = false;
+        HasFailedSave = false;
+        Conflicts = [];
         _isLoading = true;
         try
         {
@@ -184,7 +461,8 @@ public sealed partial class PlacementDayEditor : ObservableObject
     }
 
     /// <summary>
-    /// The placement as typed (trimmed). Locations not shown keep nothing. Phase 40D (R3): a new Admissions One entry that
+    /// The placement as shown (trimmed), for the picture, the panel and the comparison with what was read; it is never saved
+    /// as a whole (<see cref="PendingEdit"/>). Phase 40D (R3): a new Admissions One entry that
     /// isn't allowed is left out — the field's saved text is kept — so it is never saved or put in the picture.
     /// </summary>
     internal PlacementDay CurrentDay() => new(
@@ -205,18 +483,6 @@ public sealed partial class PlacementDayEditor : ObservableObject
         }
 
         return first;
-    }
-
-    /// <summary>Phase 40D: <paramref name="day"/> was saved — it becomes each row's saved text.</summary>
-    internal void MarkSaved(PlacementDay day)
-    {
-        foreach (var row in Rows)
-        {
-            var saved = day.For(row.LocationId);
-            row.SavedOpen = saved?.Open ?? string.Empty;
-            row.SavedClose = saved?.Close ?? string.Empty;
-            row.RefreshNames();
-        }
     }
 
     /// <summary>Phase 40D: the roster or known names changed.</summary>

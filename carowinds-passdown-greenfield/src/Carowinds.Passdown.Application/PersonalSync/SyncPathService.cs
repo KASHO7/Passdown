@@ -22,6 +22,7 @@ public static class SyncPathService
     private const string MonthlyErtFolderName = "monthly-ert";
     private const string ErtDateOverridesFolderName = "ert-date-overrides";
     private const string OfficialPriceHistoryFolderName = "official-price-history";
+    private const string AdmissionsPlacementFolderName = "admissions-placement";
 
     /// <summary>Invariant <c>yyyy-MM</c> format for monthly ERT filenames (Phase 17B) — matches <see cref="Ert.MonthlyErtConfiguration.YearMonthKey"/>.</summary>
     private const string MonthFormat = "yyyy-MM";
@@ -35,6 +36,10 @@ public static class SyncPathService
         ArgumentException.ThrowIfNullOrWhiteSpace(selectedRootPath);
         return Path.Combine(selectedRootPath, SyncFolderName);
     }
+
+    /// <summary>Phase 43D2B: the folder of the Admissions Placement exchange, with one subfolder per computer. Not used by any pass of Personal Sync.</summary>
+    public static string GetAdmissionsPlacementDirectoryPath(string selectedRootPath) =>
+        Path.Combine(GetSyncFolderPath(selectedRootPath), AdmissionsPlacementFolderName);
 
     public static string GetManifestFilePath(string selectedRootPath) =>
         Path.Combine(GetSyncFolderPath(selectedRootPath), ManifestFileName);

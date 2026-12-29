@@ -113,14 +113,20 @@ public sealed class MorningMessageBuilderTests
         Assert.Contains(document.Notices, notice => notice.Contains("Prices are left out", StringComparison.Ordinal));
     }
 
+    /// <summary>Owner decision (Phase 43B2): the message carries no pricing note and no gap where it was; the app still says so beside the preview.</summary>
     [Fact]
-    public void UnverifiedPrices_AddAnItalicNote_NeverInventPrices()
+    public void UnverifiedPrices_AddNothingToTheMessage_ButTheAppStillSaysSo()
     {
-        var prices = Build(Model(unverified: true)).Sections.Single(section => section.Kind == MorningMessageSectionKind.Prices);
+        var unverified = Build(Model(unverified: true));
+        var verified = Build(Model());
 
-        var note = Assert.IsType<MorningMessageLine>(prices.Blocks[^1]);
-        Assert.True(note.IsItalic);
-        Assert.Equal(MorningMessageBuilder.UnverifiedPricesNote, note.Text);
+        Assert.Equal(MorningMessagePlainTextRenderer.Render(verified), MorningMessagePlainTextRenderer.Render(unverified));
+        Assert.Equal(MorningMessageHtmlRenderer.Render(verified), MorningMessageHtmlRenderer.Render(unverified));
+        Assert.Equal(MorningMessagePlainTextRenderer.RenderRuns(verified), MorningMessagePlainTextRenderer.RenderRuns(unverified));
+        Assert.DoesNotContain("re-verified", MorningMessageHtmlRenderer.Render(unverified), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<i>", MorningMessageHtmlRenderer.Render(unverified), StringComparison.Ordinal);
+        Assert.Contains("Some prices are the last confirmed official prices (not re-verified today).", unverified.Notices);
+        Assert.DoesNotContain(verified.Notices, notice => notice.Contains("not re-verified", StringComparison.Ordinal));
     }
 
     /// <summary>Owner decision 2026-12-10: the Teams weather line carries no source or issue time, and never parentheses.</summary>
@@ -184,11 +190,12 @@ public sealed class MorningMessageBuilderTests
     {
         var html = MorningMessageHtmlRenderer.Render(Build());
 
-        Assert.Contains("<b>Park Hours:</b> 12:00 PM - 9:00 PM", html, StringComparison.Ordinal);
+        Assert.Contains("<b>Park Hours:</b> 12:00 PM - 9:00 PM<br>", html, StringComparison.Ordinal);
+        Assert.Contains("<b><span style=\"color:#6AAF3D\">Admission One:</span></b> Sample A <b><span style=\"color:#8054B3\">3:15</span></b> covered by Sample B", html, StringComparison.Ordinal);
         Assert.Contains("<ul><li>PreK registration is closed<ul><li>Sub point</li></ul></li><li>Continue audits</li></ul>", html, StringComparison.Ordinal);
         Assert.Contains("color:#4A90D9", html, StringComparison.Ordinal);
         var tags = System.Text.RegularExpressions.Regex.Matches(html, "</?([a-z]+)").Select(match => match.Groups[1].Value).Distinct();
-        Assert.All(tags, tag => Assert.Contains(tag, new[] { "p", "br", "b", "i", "span", "ul", "li" }));
+        Assert.All(tags, tag => Assert.Contains(tag, new[] { "p", "br", "b", "span", "ul", "li" }));
     }
 
     [Fact]
@@ -259,5 +266,112 @@ public sealed class MorningMessageBuilderTests
             Assert.DoesNotContain("<img", MorningMessageHtmlRenderer.Render(document), StringComparison.Ordinal);
             Assert.DoesNotContain(MorningMessageBuilder.PlacementPictureNotice, document.Notices);
         }
+    }
+
+    // ----- Phase 43B (spec §24.6): lighter typography — what is bold, and the same emphasis in preview and copy -----
+
+    private static string[] BoldInHtml(string html) => System.Text.RegularExpressions.Regex.Matches(html, "<b>(.*?)</b>")
+        .Select(match => System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(match.Groups[1].Value, "<[^>]+>", string.Empty)))
+        .ToArray();
+
+    private static string[] BoldInPreview(MorningMessageDocument document) => MorningMessagePlainTextRenderer.RenderRuns(document)
+        .Where(run => run.Emphasis != MorningMessageEmphasis.Regular).Select(run => run.Text).ToArray();
+
+    private static readonly string[] ApprovedBold =
+    [
+        "Good Morning!", "Park Hours:", "Avenue:", "North Gate:", "Projected Attendance:", "Pre-solds:", "ERT:", "Weather:", "DAP/Placement",
+        "Daily Admission", "Fast Lane", "Tentative Break Plan:", "Admission One:", "3:15", "Toll Plaza:", "Reminders:", "OD Notes:",
+    ];
+
+    /// <summary>The whole list: operations values, ticket names, prices, employee names and typed text are regular (Phase 43B2).</summary>
+    [Fact]
+    public void Bold_IsOnlyTheGreetingHeadingsOperationsLabelsAndBreaks_InCopyAndPreviewAlike()
+    {
+        var document = Build(Model(unverified: true), Content with { DapNote = "See the picture" });
+
+        Assert.Equal(ApprovedBold, BoldInHtml(MorningMessageHtmlRenderer.Render(document)));
+        Assert.Equal(ApprovedBold, BoldInPreview(document));
+    }
+
+    [Fact]
+    public void Headings_KeepTheirColoursAndTheGreetingItsSize()
+    {
+        var html = MorningMessageHtmlRenderer.Render(Build());
+
+        Assert.Contains("<b><span style=\"font-size:18pt\">Good Morning!</span></b>", html, StringComparison.Ordinal);
+        Assert.Contains("<b><span style=\"color:#4A90D9\">Tentative Break Plan:</span></b>", html, StringComparison.Ordinal);
+        Assert.Contains("<b><span style=\"color:#D24C9A\">Reminders:</span></b>", html, StringComparison.Ordinal);
+        Assert.Contains("<b><span style=\"color:#E08A2E\">OD Notes:</span></b>", html, StringComparison.Ordinal);
+    }
+
+    /// <summary>A typed warning keeps its words, escaped in the copy.</summary>
+    [Fact]
+    public void TypedWarnings_KeepTheirWords_Escaped()
+    {
+        var document = Build(content: Content with { Reminders = "WARNING: <Gate 2> & bridge closed" });
+
+        Assert.Contains("WARNING: &lt;Gate 2&gt; &amp; bridge closed", MorningMessageHtmlRenderer.Render(document), StringComparison.Ordinal);
+        Assert.Contains("WARNING: <Gate 2> & bridge closed", MorningMessagePlainTextRenderer.Render(document), StringComparison.Ordinal);
+    }
+
+    // ----- Phase 43B2: break times -----
+
+    [Theory]
+    [InlineData("Admission One: Sample A 3:15 covered by Sample B", "3:15")]
+    [InlineData("Admission One: Sample A 3:15 covered by Sample B, Sample C 3:45 covered by Sample B", "3:15|3:45")]
+    [InlineData("Guest Services: Sample A 4:30 - 5:30 PM covered by Sample B", "4:30 - 5:30 PM")]
+    [InlineData("Guest Services: Sample A 4:30pm covered by Sample B", "4:30pm")]
+    [InlineData("Sample A 5:15 covered by Sample B", "5:15")] // no location typed
+    [InlineData("Toll Plaza: Sample A covered by Sample B", "")] // no time yet
+    [InlineData("Toll Plaza: Sample A", "")]
+    [InlineData("Toll Plaza:", "")]
+    [InlineData("South Gate: Sample7 1270 2-3 $4:50 9:75 25:10 1:2:30", "")] // numbers that are not times
+    [InlineData("All breaks end before the 6:00 parade", "")] // a sentence, not a break
+    public void BreakTimes_AreTheOnlyMarkedText_AndTheLineIsUnchanged(string typed, string expected)
+    {
+        var line = Assert.IsType<MorningMessageLine>(Assert.Single(MorningMessageBuilder.FreeText(typed, labelled: true)));
+
+        Assert.Equal(expected, string.Join('|', line.Parts().Where(part => part.IsBreakTime).Select(part => part.Text)));
+        Assert.Equal(line.Text, string.Concat(line.Parts().Select(part => part.Text)));
+        Assert.All(line.Parts(), part => Assert.NotEmpty(part.Text));
+
+        var document = Build(content: MorningMessageContent.Empty with { BreakPlan = typed });
+        Assert.EndsWith("Tentative Break Plan:\r\n" + typed, MorningMessagePlainTextRenderer.Render(document), StringComparison.Ordinal);
+        var purple = System.Text.RegularExpressions.Regex.Matches(MorningMessageHtmlRenderer.Render(document), "<b><span style=\"color:#8054B3\">(.*?)</span></b>").Select(match => match.Groups[1].Value);
+        Assert.Equal(expected, string.Join('|', purple));
+        Assert.Equal(expected, string.Join('|', MorningMessagePlainTextRenderer.RenderRuns(document).Where(run => run.Emphasis == MorningMessageEmphasis.BreakTime).Select(run => run.Text)));
+    }
+
+    /// <summary>Hours, reminders, notes and the DAP note hold times too; only the Break Plan's are coloured. Typed markup beside a time stays escaped.</summary>
+    [Fact]
+    public void TimesElsewhere_AreNotMarked_AndBreakTextIsEscaped()
+    {
+        var html = MorningMessageHtmlRenderer.Render(Build(content: new MorningMessageContent(
+            "Sample A 2:00 covered by Sample B", "Gate <1>: <b>A</b> & C 3:15 covered by \"D\"", "Sample A 10:30 covered by Sample B", "- Outgate: 8:30 covered")));
+
+        Assert.Equal(1, html.Split("#8054B3").Length - 1);
+        Assert.Contains("Gate &lt;1&gt;:</span></b> &lt;b&gt;A&lt;/b&gt; &amp; C <b><span style=\"color:#8054B3\">3:15</span></b> covered by &quot;D&quot;", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PreviewRuns_JoinToExactlyThePlainText_ForEmptyAndLongMessages()
+    {
+        var none = MorningMessagePreferences.BuiltIn with { Greeting = "", IncludeWeather = false, IncludeDapPlacementHeading = false };
+        var longNotes = string.Join('\n', Enumerable.Range(1, 200).Select(i => $"- Sample note {i} with a longer sentence"));
+        foreach (var document in new[]
+        {
+            Build(),
+            Build(Model(categories: []), MorningMessageContent.Empty, none),
+            Build(content: Content with { OdNotes = longNotes }),
+            new MorningMessageDocument(Date, [], []),
+        })
+        {
+            var runs = MorningMessagePlainTextRenderer.RenderRuns(document);
+            Assert.Equal(MorningMessagePlainTextRenderer.Render(document), string.Concat(runs.Select(run => run.Text)));
+            Assert.All(runs, run => Assert.NotEmpty(run.Text));
+        }
+
+        Assert.Equal(["Park Hours:", "Avenue:", "North Gate:", "Projected Attendance:", "Pre-solds:", "ERT:"], BoldInPreview(Build(Model(categories: []), MorningMessageContent.Empty, none)));
+        Assert.Contains("Sample note 200 ", MorningMessageHtmlRenderer.Render(Build(content: Content with { OdNotes = longNotes })), StringComparison.Ordinal);
     }
 }

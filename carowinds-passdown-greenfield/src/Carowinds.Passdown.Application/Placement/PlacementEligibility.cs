@@ -14,6 +14,9 @@ public enum PlacementNameIssue
 
     /// <summary>Admissions One: the roster has no active Supervisor &amp; Above yet.</summary>
     NoSupervisors,
+
+    /// <summary>Phase 43D4A: Admissions One: synchronization received contradictory details about this name, and nobody has decided yet.</summary>
+    Unsettled,
 }
 
 public sealed record PlacementNameProblem(string Name, PlacementNameIssue Issue);
@@ -26,11 +29,33 @@ public sealed record PlacementNameCheck(IReadOnlyList<PlacementNameProblem> NotA
     public bool IsAllowed => NotAllowed.Count == 0;
 
     /// <summary>"Admissions One needs Supervisor &amp; Above: Synthetic Kim (Team Lead)." or null.</summary>
-    public string? Message => NotAllowed.Count == 0
-        ? null
-        : NotAllowed[0].Issue == PlacementNameIssue.NoSupervisors
-            ? "Admissions One needs Supervisor & Above, and the roster has none yet. Add them in Settings → Admissions Roster."
-            : "Admissions One needs Supervisor & Above: " + string.Join(", ", NotAllowed.Select(p => $"{p.Name} ({Describe(p.Issue)})")) + ".";
+    public string? Message
+    {
+        get
+        {
+            if (NotAllowed.Count == 0)
+            {
+                return null;
+            }
+
+            var unsettled = NotAllowed.Where(p => p.Issue == PlacementNameIssue.Unsettled).Select(p => p.Name).Distinct().ToArray();
+            var others = NotAllowed.Where(p => p.Issue != PlacementNameIssue.Unsettled).ToArray();
+            var parts = new List<string>();
+            if (unsettled.Length > 0)
+            {
+                parts.Add($"{(unsettled.Length == 1 ? unsettled[0] + "'s eligibility" : "The eligibility of " + string.Join(", ", unsettled))} for Admissions One is unresolved. Review the roster conflict before assigning them.");
+            }
+
+            if (others.Length > 0)
+            {
+                parts.Add(others[0].Issue == PlacementNameIssue.NoSupervisors
+                    ? "Admissions One needs Supervisor & Above, and the roster has none yet. Add them in Settings → Admissions Roster."
+                    : "Admissions One needs Supervisor & Above: " + string.Join(", ", others.Select(p => $"{p.Name} ({Describe(p.Issue)})")) + ".");
+            }
+
+            return string.Join(" ", parts);
+        }
+    }
 
     /// <summary>"Inactive on the roster: Synthetic Kim" or null.</summary>
     public string? Note => InactiveNotes.Count == 0 ? null : "Inactive on the roster: " + string.Join(", ", InactiveNotes);
@@ -48,6 +73,8 @@ public sealed record PlacementNameCheck(IReadOnlyList<PlacementNameProblem> NotA
 /// (stable id <see cref="AdmissionsOneId"/>) needs every name in the field to be an active Supervisor &amp; Above member;
 /// every other location and Breaker / Float take any text, with a quiet note for a known inactive member. A field holds
 /// several people as "A/B" or "A, B", exactly as placements always have. Pure; no I/O.
+/// Phase 43D4A (owner decision 4, 2026-12-20): a name whose eligibility synchronization left open is refused at Admissions One everywhere
+/// until someone decides (<see cref="AdmissionsRoster.IsUnsettled"/>).
 /// </summary>
 public static class PlacementEligibility
 {
@@ -77,7 +104,7 @@ public static class PlacementEligibility
             return inactive.Length == 0 ? PlacementNameCheck.Fine : new PlacementNameCheck([], inactive);
         }
 
-        if (!roster.HasActiveSupervisor)
+        if (!roster.HasActiveSupervisor && !names.Any(roster.IsUnsettled))
         {
             return new PlacementNameCheck([new PlacementNameProblem(names[0], PlacementNameIssue.NoSupervisors)], []);
         }
@@ -86,7 +113,7 @@ public static class PlacementEligibility
         foreach (var name in names)
         {
             var member = roster.Find(name);
-            var issue = member switch
+            var issue = roster.IsUnsettled(name) ? PlacementNameIssue.Unsettled : member switch
             {
                 null => PlacementNameIssue.NotOnRoster,
                 { IsActive: false } => PlacementNameIssue.Inactive,
@@ -142,6 +169,25 @@ public static class PlacementEligibility
         return removed.Count == 0 ? (text!.Trim(), []) : (string.Join("/", kept), removed);
     }
 
+    /// <summary>Phase 43D4A: a date without the names Admissions One doesn't allow; everything else as given. The names left out, with why.</summary>
+    public static (PlacementDay Day, IReadOnlyList<PlacementNameProblem> Removed) WithoutRefused(PlacementDay day, AdmissionsRoster roster)
+    {
+        ArgumentNullException.ThrowIfNull(day);
+        var removed = new List<PlacementNameProblem>();
+        var assignments = day.Assignments.Select(a =>
+        {
+            if (!IsRestricted(a.LocationId))
+            {
+                return a;
+            }
+
+            var (open, close) = (Filter(a.LocationId, a.Open, roster), Filter(a.LocationId, a.Close, roster));
+            removed.AddRange(open.Removed.Concat(close.Removed));
+            return a with { Open = open.Text, Close = close.Text };
+        }).ToArray();
+        return removed.Count == 0 ? (day, removed) : (new PlacementDay(assignments, day.Breakers), removed);
+    }
+
     /// <summary>
     /// Suggestions for a field, best first: for Admissions One the active Supervisor &amp; Above members; elsewhere every
     /// active member, then names used before that are not inactive roster members (no repeats, case and spaces ignored).
@@ -149,7 +195,7 @@ public static class PlacementEligibility
     public static IReadOnlyList<string> Suggestions(bool restricted, AdmissionsRoster roster, IEnumerable<string> knownNames)
     {
         ArgumentNullException.ThrowIfNull(roster);
-        var active = roster.Members.Where(m => m.IsActive && (!restricted || m.IsSupervisor)).Select(m => m.DisplayName);
+        var active = roster.Members.Where(m => m.IsActive && (!restricted || (m.IsSupervisor && !roster.IsUnsettled(m.DisplayName)))).Select(m => m.DisplayName);
         if (restricted)
         {
             return active.ToArray();

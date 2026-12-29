@@ -95,7 +95,7 @@ public sealed class PlacementInfrastructureTests : IDisposable
             [Date.AddDays(2)] = PlacementDay.Empty,
         });
 
-        Assert.Equal([Date.AddDays(1)], saved);
+        Assert.Equal([Date.AddDays(1)], saved.Dates);
         Assert.Equal("Kept", (await store.LoadDayAsync(Date)).Assignments[0].Open);
         Assert.Equal("New", (await store.LoadDayAsync(Date.AddDays(1))).Assignments[0].Open);
     }
@@ -135,7 +135,10 @@ public sealed class PlacementInfrastructureTests : IDisposable
 
         await store.SaveLocationsAsync(locations);
 
-        Assert.Equal(locations, await NewStore().LoadLocationsAsync());
+        // Phase 43D2A: a location the saving screen didn't list is kept (there is no removing, only hiding).
+        var stored = await NewStore().LoadLocationsAsync();
+        Assert.Equal(locations, stored.Where(locations.Contains));
+        Assert.Equal(PlacementDefaults.Locations.Append(locations[^1]).OrderBy(l => l.Id), stored.OrderBy(l => l.Id));
     }
 
     [Fact]

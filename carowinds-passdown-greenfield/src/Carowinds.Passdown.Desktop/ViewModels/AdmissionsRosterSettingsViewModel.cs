@@ -17,6 +17,15 @@ public sealed partial class AdmissionsRosterSettingsViewModel : ViewModelBase
     public const string SaveFailedMessage = "That change couldn't be saved on this computer, so nothing was changed.";
     public const string UnreadableMessage = "The roster file on this computer couldn't be read, so the roster can't be changed here. Placements are not affected.";
 
+    /// <summary>Phase 43D2A: why the roster file can't be changed, by what reading it found.</summary>
+    internal static string ProblemMessage(PlacementFileStatus status) => status switch
+    {
+        PlacementFileStatus.UnsupportedVersion => "The roster file on this computer is from a newer version of this app, so the roster can't be changed here. Placements are not affected.",
+        PlacementFileStatus.ConflictingIds => "Two people in the roster file on this computer share one id, so the roster can't be changed here. The file was left as it is.",
+        PlacementFileStatus.Inaccessible => "The roster file on this computer couldn't be opened, so the roster can't be changed now. Restart the app to try again.",
+        _ => UnreadableMessage,
+    };
+
     private readonly AdmissionsRosterState _state;
 
     public AdmissionsRosterSettingsViewModel(AdmissionsRosterState state)
@@ -175,21 +184,22 @@ public sealed partial class AdmissionsRosterSettingsViewModel : ViewModelBase
     private void Rebuild()
     {
         var roster = _state.Current;
-        CanEdit = _state.IsReadable;
-        if (!_state.IsReadable)
+        CanEdit = _state.CanChange;
+        if (!CanEdit)
         {
-            SetMessage(UnreadableMessage, isError: true);
+            SetMessage(ProblemMessage(_state.Status), isError: true);
         }
 
         var query = AdmissionsRoster.Clean(SearchText);
         // A name being typed for someone survives a change of the search or of somebody else.
-        var typed = Renames().ToDictionary(r => r.Id, r => r.EditName);
+        var typed = Renames().Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
         var shown = roster.Members
-            .Where(m => typed.ContainsKey(m.Id) || ((ShowInactive || m.IsActive)
+            .Where(m => typed.Contains(m.Id) || ((ShowInactive || m.IsActive)
                 && (query.Length == 0 || m.DisplayName.Contains(query, StringComparison.CurrentCultureIgnoreCase))))
             .ToArray();
-        Fill(Supervisors, shown.Where(m => m.IsSupervisor), typed);
-        Fill(TeamLeads, shown.Where(m => !m.IsSupervisor), typed);
+        var before = Supervisors.Concat(TeamLeads).DistinctBy(r => r.Id).ToDictionary(r => r.Id, StringComparer.Ordinal);
+        Fill(Supervisors, before, shown.Where(m => m.IsSupervisor));
+        Fill(TeamLeads, before, shown.Where(m => !m.IsSupervisor));
 
         var supervisors = roster.Members.Count(m => m.IsActive && m.IsSupervisor);
         var teamLeads = roster.Members.Count(m => m.IsActive && !m.IsSupervisor);
@@ -203,18 +213,43 @@ public sealed partial class AdmissionsRosterSettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasNoTeamLeadsShown));
     }
 
-    private void Fill(ObservableCollection<AdmissionsRosterMemberViewModel> target, IEnumerable<AdmissionsRosterMember> members, Dictionary<string, string> typed)
+    /// <summary>
+    /// Phase 43D4: only rows that say something else are exchanged. A row being renamed stays, with what was typed, also when the
+    /// person was changed elsewhere; saving then finds the newer name and says so.
+    /// </summary>
+    private void Fill(ObservableCollection<AdmissionsRosterMemberViewModel> target, Dictionary<string, AdmissionsRosterMemberViewModel> before, IEnumerable<AdmissionsRosterMember> members)
     {
-        target.Clear();
-        foreach (var member in members)
+        var rows = members.Select(m => before.GetValueOrDefault(m.Id) is { } row && (row.IsEditing || row.Shows(m)) ? row : new AdmissionsRosterMemberViewModel(m, this)).ToArray();
+        for (var i = 0; i < rows.Length; i++)
         {
-            var row = new AdmissionsRosterMemberViewModel(member, this);
-            if (typed.TryGetValue(member.Id, out var name) && !string.Equals(AdmissionsRoster.Clean(name), member.DisplayName, StringComparison.Ordinal))
+            if (i < target.Count && ReferenceEquals(target[i], rows[i]))
             {
-                row.ContinueRename(name);
+                continue;
             }
 
-            target.Add(row);
+            while (i < target.Count && !rows.Contains(target[i]))
+            {
+                target.RemoveAt(i);
+            }
+
+            if (i < target.Count && ReferenceEquals(target[i], rows[i]))
+            {
+                continue;
+            }
+
+            if (target.IndexOf(rows[i]) is >= 0 and var at)
+            {
+                target.Move(at, i);
+            }
+            else
+            {
+                target.Insert(i, rows[i]);
+            }
+        }
+
+        while (target.Count > rows.Length)
+        {
+            target.RemoveAt(target.Count - 1);
         }
     }
 
@@ -231,7 +266,7 @@ public sealed partial class AdmissionsRosterSettingsViewModel : ViewModelBase
         AddError = null;
         var name = AdmissionsRoster.Clean(NewName);
         var group = IsNewSupervisor ? AdmissionsRosterGroup.SupervisorAndAbove : AdmissionsRosterGroup.TeamLead;
-        return ApplyAsync(roster.Add(name, group), $"Added {name} to {AdmissionsRoster.GroupName(group)}.", () => NewName = string.Empty);
+        return ApplyAsync(roster, roster.Add(name, group), $"Added {name} to {AdmissionsRoster.GroupName(group)}.", () => NewName = string.Empty);
     }
 
     [RelayCommand]
@@ -268,8 +303,16 @@ public sealed partial class AdmissionsRosterSettingsViewModel : ViewModelBase
     {
         var group = IsBulkSupervisor ? AdmissionsRosterGroup.SupervisorAndAbove : AdmissionsRosterGroup.TeamLead;
         var count = BulkAddCount;
-        var updated = _state.Current.AddBulk(_bulkPreview, group);
-        return ApplyAsync(updated, $"Added {People(count)} to {AdmissionsRoster.GroupName(group)}.", () =>
+        var roster = _state.Current;
+        // Every previewed new name, not only those still free: the save adds everyone or no one.
+        var updated = _bulkPreview.Where(l => l.WillBeAdded).Any(l => roster.NameProblem(l.Name) is not null) ? null : roster.AddBulk(_bulkPreview, group);
+        if (updated is null)
+        {
+            SetMessage("The roster changed after you previewed this list. No one was added. Preview again.", isError: true);
+            return Task.CompletedTask;
+        }
+
+        return ApplyAsync(roster, updated, $"Added {People(count)} to {AdmissionsRoster.GroupName(group)}.", () =>
         {
             IsBulkOpen = false;
             BulkText = string.Empty;
@@ -317,6 +360,9 @@ public sealed partial class AdmissionsRosterSettingsViewModel : ViewModelBase
         SaveBulkText = count == 0 ? "Nothing to add" : $"Add {People(count)} to {AdmissionsRoster.GroupName(group)}";
     }
 
+    /// <summary>A rename was given up: a change received meanwhile shows now.</summary>
+    internal void ShowCurrent() => Rebuild();
+
     private static string People(int count) => count == 1 ? "1 person" : $"{count} people";
 
     // ----- Member actions (called by the rows) -----
@@ -331,43 +377,77 @@ public sealed partial class AdmissionsRosterSettingsViewModel : ViewModelBase
         }
 
         var clean = AdmissionsRoster.Clean(name);
-        return ApplyAsync(roster.Rename(row.Id, clean), $"Renamed to {clean}. Past placements keep the name they were saved with.");
+        // From the name the user saw when they began: a name received since is then noticed instead of replaced.
+        var seen = roster.Members.Any(m => m.Id == row.Id && m.DisplayName != row.Name) ? roster.Rename(row.Id, row.Name) : roster;
+        return ApplyAsync(seen, seen.Rename(row.Id, clean), $"Renamed to {clean}. Past placements keep the name they were saved with.", onDone: End, onConflict: End);
+
+        void End()
+        {
+            row.EndRename();
+            Rebuild();
+        }
     }
 
     internal Task MoveAsync(AdmissionsRosterMemberViewModel row)
     {
         var group = row.IsSupervisor ? AdmissionsRosterGroup.TeamLead : AdmissionsRosterGroup.SupervisorAndAbove;
-        return ApplyAsync(_state.Current.Move(row.Id, group), $"Moved {row.Name} to {AdmissionsRoster.GroupName(group)}.");
+        var roster = _state.Current;
+        return ApplyAsync(roster, roster.Move(row.Id, group), $"Moved {row.Name} to {AdmissionsRoster.GroupName(group)}.");
     }
 
-    internal Task SetActiveAsync(AdmissionsRosterMemberViewModel row, bool isActive) =>
-        ApplyAsync(
-            _state.Current.SetActive(row.Id, isActive),
-            isActive ? $"{row.Name} is active again." : $"{row.Name} is inactive: no longer suggested for new placements. Past placements are kept.");
-
-    private Task ApplyAsync(AdmissionsRoster updated, string done, Action? onSaved = null)
+    internal Task SetActiveAsync(AdmissionsRosterMemberViewModel row, bool isActive)
     {
-        PendingSave = ApplyCoreAsync(updated, done, onSaved);
+        var roster = _state.Current;
+        return ApplyAsync(
+            roster,
+            roster.SetActive(row.Id, isActive),
+            isActive ? $"{row.Name} is active again." : $"{row.Name} is inactive: no longer suggested for new placements. Past placements are kept.");
+    }
+
+    /// <summary>Saves one action: only what <paramref name="updated"/> changes in <paramref name="shown"/>, the roster it was made from.</summary>
+    private Task ApplyAsync(AdmissionsRoster shown, AdmissionsRoster updated, string done, Action? onDone = null, Action? onConflict = null)
+    {
+        PendingSave = ApplyCoreAsync(AdmissionsRosterEdit.Between(shown, updated), done, onDone, onConflict);
         return PendingSave;
     }
 
-    private async Task ApplyCoreAsync(AdmissionsRoster updated, string done, Action? onSaved)
+    private async Task ApplyCoreAsync(AdmissionsRosterEdit edit, string done, Action? onSaved, Action? onConflict)
     {
         if (!CanEdit)
         {
-            SetMessage(UnreadableMessage, isError: true);
+            SetMessage(ProblemMessage(_state.Status), isError: true);
             return;
         }
 
-        if (await _state.SaveAsync(updated).ConfigureAwait(true))
+        var result = await _state.ApplyAsync(edit).ConfigureAwait(true);
+        if (result is null)
+        {
+            SetMessage(_state.CanChange ? SaveFailedMessage : ProblemMessage(_state.Status), isError: true);
+        }
+        else if (result.Conflicts.Count > 0)
+        {
+            onConflict?.Invoke();
+            SetMessage(ConflictMessage(result.Conflicts[0]), isError: true);
+        }
+        else
         {
             onSaved?.Invoke();
             SetMessage(done, isError: false);
         }
-        else
+    }
+
+    /// <summary>Phase 43D2A: the roster was changed elsewhere after this screen read it. The lists now show the saved roster.</summary>
+    private static string ConflictMessage(AdmissionsRosterConflict conflict)
+    {
+        var (before, after) = (conflict.Change.Before, conflict.Change.After);
+        return conflict.Kind switch
         {
-            SetMessage(_state.IsReadable ? SaveFailedMessage : UnreadableMessage, isError: true);
-        }
+            AdmissionsRosterConflictKind.NameTaken => $"{conflict.Saved!.DisplayName} was added to the roster after you opened it, so {after.DisplayName} was not saved. Nothing was changed.",
+            AdmissionsRosterConflictKind.Missing => $"{before!.DisplayName} is no longer in the saved roster. Nothing was changed.",
+            _ when before!.DisplayName != after.DisplayName =>
+                $"{before.DisplayName} was renamed to {conflict.Saved!.DisplayName} after you opened the roster, so your name, {after.DisplayName}, was not saved. Rename again if it should be yours.",
+            _ => $"{conflict.Saved!.DisplayName} was changed after you opened the roster. Nothing was changed; the list now shows what is saved.",
+        };
     }
 
     private void SetMessage(string message, bool isError)
@@ -441,12 +521,6 @@ public sealed partial class AdmissionsRosterMemberViewModel : ObservableObject
         }
     }
 
-    internal void ContinueRename(string name)
-    {
-        EditName = name;
-        IsEditing = true;
-    }
-
     [RelayCommand]
     private void StartRename()
     {
@@ -458,9 +532,17 @@ public sealed partial class AdmissionsRosterMemberViewModel : ObservableObject
     [RelayCommand]
     private void CancelRename()
     {
+        EndRename();
+        _owner.ShowCurrent();
+    }
+
+    internal void EndRename()
+    {
         IsEditing = false;
         EditError = null;
     }
+
+    internal bool Shows(AdmissionsRosterMember member) => Name == member.DisplayName && IsSupervisor == member.IsSupervisor && IsActive == member.IsActive;
 
     [RelayCommand]
     private Task SaveRenameAsync() => _owner.RenameAsync(this, EditName);

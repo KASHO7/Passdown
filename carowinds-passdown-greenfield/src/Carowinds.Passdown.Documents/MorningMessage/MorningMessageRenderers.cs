@@ -5,25 +5,72 @@ namespace Carowinds.Passdown.Documents.MorningMessage;
 
 /// <summary>
 /// Phase 39: the Morning Message as plain text (Copy Plain Text, the plain half of Copy Formatted, and the preview).
-/// CRLF line breaks; sections a blank line apart; bullets as "• " and sub-bullets as "    ◦ ".
+/// CRLF line breaks; sections a blank line apart; bullets as "• " and sub-bullets as "    ◦ ". Phase 43B:
+/// <see cref="RenderRuns"/> is the same text split by emphasis for the preview, so the words cannot differ.
 /// </summary>
 public static class MorningMessagePlainTextRenderer
 {
     private const string LineBreak = "\r\n";
 
-    public static string Render(MorningMessageDocument document)
+    public static string Render(MorningMessageDocument document) =>
+        string.Concat(RenderRuns(document).Select(run => run.Text));
+
+    /// <summary>Neighbours with the same emphasis are one run, so the preview gets a handful of runs rather than one per line.</summary>
+    public static IReadOnlyList<MorningMessageTextRun> RenderRuns(MorningMessageDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        var sections = document.Sections.Select(RenderSection).Where(text => text.Length > 0);
-        return string.Join(LineBreak + LineBreak, sections);
+        var runs = new List<MorningMessageTextRun>();
+        var text = new StringBuilder();
+        var emphasis = MorningMessageEmphasis.Regular;
+        var isFirstSection = true;
+        foreach (var lines in document.Sections.Select(RenderSection).Where(lines => lines.Count > 0))
+        {
+            for (var i = 0; i < lines.Count; i++)
+            {
+                if (i > 0 || !isFirstSection)
+                {
+                    Append(i > 0 ? LineBreak : LineBreak + LineBreak, MorningMessageEmphasis.Regular);
+                }
+
+                foreach (var run in lines[i])
+                {
+                    Append(run.Text, run.Emphasis);
+                }
+            }
+
+            isFirstSection = false;
+        }
+
+        Flush();
+        return runs;
+
+        void Append(string value, MorningMessageEmphasis next)
+        {
+            if (next != emphasis)
+            {
+                Flush();
+                emphasis = next;
+            }
+
+            text.Append(value);
+        }
+
+        void Flush()
+        {
+            if (text.Length > 0)
+            {
+                runs.Add(new MorningMessageTextRun(text.ToString(), emphasis));
+                text.Clear();
+            }
+        }
     }
 
-    private static string RenderSection(MorningMessageSection section)
+    private static List<MorningMessageTextRun[]> RenderSection(MorningMessageSection section)
     {
-        var lines = new List<string>();
-        if (section.Heading is { } heading)
+        var lines = new List<MorningMessageTextRun[]>();
+        if (!string.IsNullOrEmpty(section.Heading))
         {
-            lines.Add(heading);
+            lines.Add([new(section.Heading, MorningMessageEmphasis.Bold)]);
         }
 
         for (var i = 0; i < section.Blocks.Count; i++)
@@ -33,29 +80,32 @@ public static class MorningMessagePlainTextRenderer
                 case MorningMessageSubheading subheading:
                     if (i > 0)
                     {
-                        lines.Add(string.Empty);
+                        lines.Add([]);
                     }
 
-                    lines.Add(subheading.Text);
+                    lines.Add([new(subheading.Text, MorningMessageEmphasis.Bold)]);
                     break;
                 case MorningMessageLine line:
-                    lines.Add(line.Label is null ? line.Text : $"{line.Label}: {line.Text}");
+                    var runs = line.Parts().Select(part => new MorningMessageTextRun(part.Text, part.IsBreakTime ? MorningMessageEmphasis.BreakTime : MorningMessageEmphasis.Regular));
+                    lines.Add(line.Label is null
+                        ? [.. runs]
+                        : [new($"{line.Label}:", line.IsLabelBold ? MorningMessageEmphasis.Bold : MorningMessageEmphasis.Regular), new(" ", MorningMessageEmphasis.Regular), .. runs]);
                     break;
                 case MorningMessageBullet bullet:
-                    lines.Add(bullet.Level > 1 ? $"    ◦ {bullet.Text}" : $"• {bullet.Text}");
+                    lines.Add([new(bullet.Level > 1 ? $"    ◦ {bullet.Text}" : $"• {bullet.Text}", MorningMessageEmphasis.Regular)]);
                     break;
                 case MorningMessagePlacementPicture:
                     break; // plain text cannot carry a picture (spec §24A.6); the preview notice says so.
             }
         }
 
-        return string.Join(LineBreak, lines);
+        return lines;
     }
 }
 
 /// <summary>
 /// Phase 39: the Morning Message as an HTML fragment for Copy Formatted. Uses only tags Teams keeps on paste
-/// (<c>p, br, b, i, span, ul, li</c>, and since Phase 40 one <c>img</c> for the placement picture as a PNG data URI) with inline colours; every piece of
+/// (<c>p, br, b, span, ul, li</c>, and since Phase 40 one <c>img</c> for the placement picture as a PNG data URI) with inline colours; every piece of
 /// text is HTML-encoded. Teams drops paragraph margins on paste, so sections are separated by an empty paragraph
 /// (Phase 40 fix). The Desktop clipboard writer wraps this fragment in the platform's clipboard format.
 /// </summary>
@@ -90,6 +140,7 @@ public static class MorningMessageHtmlRenderer
         MorningMessageAccent.Pink => "#D24C9A",
         MorningMessageAccent.Orange => "#E08A2E",
         MorningMessageAccent.Green => "#6AAF3D",
+        MorningMessageAccent.Purple => "#8054B3", // Phase 43B2: break times (5.5:1 on white)
         _ => null,
     };
 
@@ -130,8 +181,8 @@ public static class MorningMessageHtmlRenderer
                     paragraph.Add(Bold(subheading.Text, MorningMessageAccent.None));
                     break;
                 case MorningMessageLine line:
-                    var text = line.IsItalic ? $"<i>{Encode(line.Text)}</i>" : Encode(line.Text);
-                    paragraph.Add(line.Label is null ? text : $"{Bold(line.Label + ":", line.LabelAccent)} {text}");
+                    var text = string.Concat(line.Parts().Select(part => part.IsBreakTime ? Bold(part.Text, MorningMessageAccent.Purple) : Encode(part.Text)));
+                    paragraph.Add(line.Label is null ? text : $"{Label(line)} {text}");
                     break;
             }
         }
@@ -203,6 +254,11 @@ public static class MorningMessageHtmlRenderer
         html.Append("</ul>");
         bullets.Clear();
     }
+
+    /// <summary>Spec §24.6: operations labels and Break Plan locations are bold; ticket names are regular weight.</summary>
+    private static string Label(MorningMessageLine line) => line.IsLabelBold
+        ? Bold(line.Label + ":", line.LabelAccent)
+        : Encode(line.Label + ":");
 
     private static string Bold(string text, MorningMessageAccent accent) => ColorOf(accent) is { } color
         ? $"<b><span style=\"color:{color}\">{Encode(text)}</span></b>"

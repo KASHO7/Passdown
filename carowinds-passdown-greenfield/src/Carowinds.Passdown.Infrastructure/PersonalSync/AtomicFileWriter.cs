@@ -78,7 +78,9 @@ public static partial class AtomicFileWriter
     [GeneratedRegex(@"^(?<final>[^\\/]+)\.tmp-[0-9a-f]{32}$", RegexOptions.CultureInvariant)]
     private static partial Regex TempFileNamePattern();
 
-    internal static async Task WriteAsync(string path, ReadOnlyMemory<byte> content, IAtomicWriteFaults? faults, CancellationToken cancellationToken, bool overwrite = true, bool readBack = false)
+    /// <param name="replace">Another atomic way to put the finished file in place (Placement synchronization only); null is the ordinary one.</param>
+    internal static async Task WriteAsync(
+        string path, ReadOnlyMemory<byte> content, IAtomicWriteFaults? faults, CancellationToken cancellationToken, bool overwrite = true, bool readBack = false, Action<string, string>? replace = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         cancellationToken.ThrowIfCancellationRequested();
@@ -119,7 +121,14 @@ public static partial class AtomicFileWriter
                 throw new IOException("The file read back isn't the one that was written.");
             }
 
-            File.Move(tempPath, path, overwrite);
+            if (replace is null)
+            {
+                File.Move(tempPath, path, overwrite);
+            }
+            else
+            {
+                replace(tempPath, path);
+            }
         }
         catch
         {

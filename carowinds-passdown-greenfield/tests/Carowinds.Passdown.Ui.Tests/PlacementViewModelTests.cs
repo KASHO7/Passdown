@@ -26,36 +26,42 @@ public sealed class PlacementViewModelTests
 
         public Task<IReadOnlyList<PlacementLocation>> LoadLocationsAsync(CancellationToken cancellationToken = default) => Task.FromResult(Locations);
 
-        public Task SaveLocationsAsync(IReadOnlyList<PlacementLocation> locations, CancellationToken cancellationToken = default)
+        public PlacementFileStatus Status { get; set; } = PlacementFileStatus.Valid;
+
+        public Task<PlacementFileStatus> CheckAsync(CancellationToken cancellationToken = default) => Task.FromResult(Status);
+
+        public Task<PlacementLocationsEditResult> ApplyLocationsEditAsync(PlacementLocationsEdit edit, CancellationToken cancellationToken = default)
         {
-            Locations = locations;
-            return Task.CompletedTask;
+            var result = edit.ApplyTo(Locations);
+            Locations = result.Locations;
+            return Task.FromResult(result);
         }
 
         public Task<PlacementDay> LoadDayAsync(DateOnly date, CancellationToken cancellationToken = default) =>
             Task.FromResult(Days.GetValueOrDefault(date) ?? PlacementDay.Empty);
 
-        public Task SaveDayAsync(DateOnly date, PlacementDay day, CancellationToken cancellationToken = default)
+        public Task<PlacementEditResult> ApplyEditAsync(PlacementDayEdit edit, CancellationToken cancellationToken = default)
         {
             if (FailSavesWith is { } failure)
             {
                 throw failure;
             }
 
-            SavedDates.Add(date);
-            if (day.IsEmpty)
+            SavedDates.Add(edit.Date);
+            var result = edit.ApplyTo(Days.GetValueOrDefault(edit.Date) ?? PlacementDay.Empty);
+            if (result.Day.IsEmpty)
             {
-                Days.Remove(date);
+                Days.Remove(edit.Date);
             }
             else
             {
-                Days[date] = day;
+                Days[edit.Date] = result.Day;
             }
 
-            return Task.CompletedTask;
+            return Task.FromResult(result);
         }
 
-        public Task<IReadOnlyList<DateOnly>> SaveDaysIfEmptyAsync(IReadOnlyDictionary<DateOnly, PlacementDay> days, CancellationToken cancellationToken = default)
+        public Task<PlacementDaysSaved> SaveDaysIfEmptyAsync(IReadOnlyDictionary<DateOnly, PlacementDay> days, DateOnly checkedFrom = default, CancellationToken cancellationToken = default)
         {
             var saved = new List<DateOnly>();
             foreach (var (date, day) in days.OrderBy(p => p.Key))
@@ -67,7 +73,7 @@ public sealed class PlacementViewModelTests
                 }
             }
 
-            return Task.FromResult<IReadOnlyList<DateOnly>>(saved);
+            return Task.FromResult(new PlacementDaysSaved(saved, []));
         }
 
         public Task<IReadOnlyDictionary<DateOnly, PlacementDay>> LoadRangeAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken = default) =>
@@ -97,7 +103,7 @@ public sealed class PlacementViewModelTests
         }
     }
 
-    private sealed class FakeCopier : IPlacementImageCopier
+    internal sealed class FakeCopier : IPlacementImageCopier
     {
         public bool IsSupported { get; set; } = true;
 
@@ -126,7 +132,7 @@ public sealed class PlacementViewModelTests
         public Task<string?> PickAsync(CancellationToken cancellationToken = default) => Task.FromResult(path);
     }
 
-    private sealed class FakeFormattedWriter : IFormattedClipboardWriter
+    internal sealed class FakeFormattedWriter : IFormattedClipboardWriter
     {
         public bool IsSupported => true;
 
@@ -676,7 +682,8 @@ public sealed class PlacementViewModelTests
         Assert.True(h.Store.Locations[0].IsHidden);
         Assert.Equal("Admissions 1", h.Store.Locations[1].Name);
         Assert.Equal("Guest Services (1230)", h.Store.Locations[2].Name); // blank restores the name
-        Assert.Equal(new PlacementLocation("custom-1", "Scarowinds"), h.Store.Locations[^1]);
+        Assert.Equal("Scarowinds", h.Store.Locations[^1].Name);
+        Assert.Matches("^custom-[0-9a-f]{32}$", h.Store.Locations[^1].Id); // Phase 43D2A: unique across computers
         Assert.DoesNotContain(h.Placement.WeekRows, r => r.Cells[0].LocationId == "access-control");
         Assert.Equal("Scarowinds", h.Placement.WeekRows[^1].Location);
     }

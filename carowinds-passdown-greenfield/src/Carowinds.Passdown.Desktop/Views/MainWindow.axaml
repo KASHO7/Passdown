@@ -196,6 +196,17 @@
         <views:GuestShowsPrintView DataContext="{Binding Associate.GuestShows}" />
     </Border>
 
+    <!-- Phase 43D4: comparing, reviewing and restoring Placement, opened from Settings → Placement Sync or the notice in Placement. -->
+    <Border x:Name="PlacementSyncOverlay" IsVisible="{Binding Settings.PlacementSync.IsScreenOpen, FallbackValue=False}" Background="{DynamicResource PassdownOverlayScrimBrush}">
+        <Border.KeyBindings>
+            <KeyBinding Gesture="Escape" Command="{Binding Settings.PlacementSync.Screen.LeaveCommand, FallbackValue={x:Null}}" />
+        </Border.KeyBindings>
+        <Border Margin="24" CornerRadius="8" ClipToBounds="True" BorderThickness="1" BorderBrush="{DynamicResource PassdownDividerBrush}"
+                MaxWidth="1240" KeyboardNavigation.TabNavigation="Cycle">
+            <views:PlacementSyncView DataContext="{Binding Settings.PlacementSync.Screen, FallbackValue={x:Null}}" />
+        </Border>
+    </Border>
+
     <!-- Phase 23D: What's New — opened once after a confirmed in-app update, or from Settings → About this build. -->
     <Border IsVisible="{Binding IsWhatsNewOpen}" Background="{DynamicResource PassdownOverlayScrimBrush}">
         <views:WhatsNewView DataContext="{Binding WhatsNew}" />

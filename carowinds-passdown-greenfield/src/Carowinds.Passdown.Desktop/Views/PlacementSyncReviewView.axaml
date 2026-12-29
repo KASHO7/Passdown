@@ -1,0 +1,143 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Carowinds.Passdown.Desktop.ViewModels"
+             xmlns:views="using:Carowinds.Passdown.Desktop.Views"
+             x:Class="Carowinds.Passdown.Desktop.Views.PlacementSyncReviewView"
+             x:DataType="vm:PlacementSyncReviewViewModel">
+
+  <!-- Phase 43D3 (approved Phase 43C design §9): conflicts one at a time. Nothing is preselected, and there is no answer for all. -->
+  <Grid RowDefinitions="Auto,*,Auto">
+    <Border Grid.Row="0" Padding="{DynamicResource PassdownPageHeaderPadding}" BorderThickness="0,0,0,1"
+            BorderBrush="{DynamicResource PassdownDividerBrush}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+        <StackPanel Grid.Column="0" Spacing="4">
+          <TextBlock Classes="pageTitle" Text="{Binding Title}" AutomationProperties.HeadingLevel="1" />
+          <TextBlock x:Name="ProgressLine" Classes="muted" Text="{Binding ProgressText}" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+        <ComboBox Grid.Column="1" x:Name="FilterBox" VerticalAlignment="Center" MinWidth="170" IsVisible="{Binding HasFilters}"
+                  ItemsSource="{Binding Filters}" SelectedItem="{Binding Filter}" AutomationProperties.Name="Show">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:PlacementSyncFilter"><TextBlock Text="{Binding Name}" /></DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="1" ColumnDefinitions="320,*">
+      <Border Grid.Column="0" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource PassdownDividerBrush}">
+        <ListBox x:Name="ConflictList" Classes="selectableRows" Background="Transparent" ItemsSource="{Binding Items}" SelectedItem="{Binding Current}"
+                 AutomationProperties.Name="Conflicts" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.Styles>
+            <Style Selector="ListBoxItem" x:DataType="vm:PlacementSyncConflictViewModel">
+              <Setter Property="AutomationProperties.Name" Value="{Binding AutomationName}" />
+            </Style>
+          </ListBox.Styles>
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:PlacementSyncConflictViewModel">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <StackPanel Grid.Column="0" Spacing="1">
+                  <TextBlock Text="{Binding Text.Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Classes="muted" Text="{Binding Text.Context}" TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Grid.Column="1" Classes="statusBadge" Classes.warning="{Binding IsOpen}" Classes.success="{Binding !IsOpen}" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding StatusText}" />
+                </Border>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Border>
+
+      <ScrollViewer Grid.Column="1" x:Name="DetailScroll">
+        <StackPanel Spacing="14" Margin="{DynamicResource PassdownPagePadding}" MaxWidth="760">
+          <Border Classes="noticeBox" IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock x:Name="MessageText" Text="{Binding Message}" AutomationProperties.LiveSetting="Polite" />
+          </Border>
+          <TextBlock Text="Nothing needs review." IsVisible="{Binding !HasCurrent}" />
+
+          <ContentControl Content="{Binding Current}" HorizontalContentAlignment="Stretch">
+            <ContentControl.ContentTemplate>
+              <DataTemplate x:DataType="vm:PlacementSyncConflictViewModel">
+                <StackPanel Spacing="12">
+                  <StackPanel Spacing="3">
+                    <TextBlock Classes="detailTitle" Text="{Binding Text.Title}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="2" />
+                    <TextBlock Text="{Binding Text.Context}" TextWrapping="Wrap" />
+                    <TextBlock Classes="muted" Text="{Binding Text.Explanation}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ItemsControl ItemsSource="{Binding Choices}" IsVisible="{Binding CanChoose}" AutomationProperties.Name="Choices">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:PlacementSyncChoiceViewModel">
+                        <Border Classes="panel">
+                          <RadioButton IsChecked="{Binding IsSelected}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top"
+                                       AutomationProperties.Name="{Binding Choice.AutomationName}">
+                            <StackPanel Spacing="3" Margin="6,0,0,0">
+                              <TextBlock Text="{Binding Choice.Action}" Classes="muted" TextWrapping="Wrap" />
+                              <TextBlock Text="{Binding Choice.Text}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                              <TextBlock Classes="muted" Text="{Binding Choice.Source}" TextWrapping="Wrap" />
+                            </StackPanel>
+                          </RadioButton>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <!-- Settled: plain text, not disabled controls, so it stays readable -->
+                  <ItemsControl x:Name="SettledChoices" ItemsSource="{Binding Choices}" IsVisible="{Binding IsReadOnly}" AutomationProperties.Name="Settled. These were the choices">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:PlacementSyncChoiceViewModel">
+                        <Border Classes="panel">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <StackPanel Grid.Column="0" Spacing="3">
+                              <TextBlock Text="{Binding Choice.Text}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                              <TextBlock Classes="muted" Text="{Binding Choice.Source}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Border Grid.Column="1" Classes="statusBadge success" VerticalAlignment="Top" IsVisible="{Binding IsSelected}"><TextBlock Text="Your choice" /></Border>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <StackPanel Spacing="4" IsVisible="{Binding NeedsName}" SizeChanged="OnNameShown">
+                    <TextBlock Classes="fieldLabel" Text="New name for this roster entry" />
+                    <TextBox x:Name="NewNameBox" Text="{Binding NewName}" MaxLength="80" PlaceholderText="For example, add a middle initial"
+                             AutomationProperties.Name="New name for this roster entry" />
+                    <TextBlock Classes="fieldError" Text="{Binding NameProblem}" TextWrapping="Wrap" IsVisible="{Binding NameProblem, Converter={x:Static ObjectConverters.IsNotNull}}"
+                               AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock Classes="fieldHint" Text="Only the roster changes. Names already saved in placements are not rewritten." TextWrapping="Wrap" />
+                  </StackPanel>
+                </StackPanel>
+              </DataTemplate>
+            </ContentControl.ContentTemplate>
+          </ContentControl>
+
+          <Border Classes="noticeBox" IsVisible="{Binding HasSameNamedPlaces}">
+            <TextBlock x:Name="SameNamesText" Text="{Binding SameNamedPlaces}" />
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+
+    <Border Grid.Row="2" Padding="22,12" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource PassdownDividerBrush}">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+          <TextBlock Grid.Column="0" Classes="muted" Text="{Binding FooterText}" TextWrapping="Wrap" />
+          <TextBlock Grid.Column="1" Classes="muted" Text="{Binding PositionText}" />
+        </Grid>
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <Button Grid.Column="0" x:Name="CloseButton" Classes="secondaryAction" Content="{Binding CloseText}" Command="{Binding CloseCommand}" />
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
+            <Button x:Name="PreviousButton" Classes="secondaryAction" Content="Previous" Command="{Binding PreviousCommand}" />
+            <Button x:Name="NextButton" Classes="secondaryAction" Content="Next" Command="{Binding NextCommand}" />
+            <Button x:Name="LaterButton" Classes="secondaryAction" Content="Review later" Command="{Binding ReviewLaterCommand}" />
+            <Button x:Name="UseButton" Classes="primaryAction" Content="{Binding UseText}" Command="{Binding UseSelectedCommand}" />
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

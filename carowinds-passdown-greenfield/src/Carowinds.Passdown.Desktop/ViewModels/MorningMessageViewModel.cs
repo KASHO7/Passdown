@@ -36,6 +36,10 @@ public sealed partial class MorningMessageViewModel : ObservableObject
     private readonly IPlacementImageCopier? _pictureCopier;
     private readonly Func<PlacementTable, byte[]> _renderPng;
 
+    /// <summary>Phase 43D3A: a backup is only partly restored, so the placement files may not belong together.</summary>
+    private readonly Func<bool> _isPlacementPartlyRestored;
+    private bool _placementWaits;
+
     private MorningMessageSource? _source;
     private MorningMessagePlacementPicture? _placement;
     private bool _isLoading;
@@ -56,8 +60,10 @@ public sealed partial class MorningMessageViewModel : ObservableObject
         Func<TimeSpan, CancellationToken, Task>? saveDelay = null,
         Func<DateOnly, Task<PlacementTable?>>? loadPlacement = null,
         IPlacementImageCopier? pictureCopier = null,
-        Func<PlacementTable, byte[]>? renderPng = null)
+        Func<PlacementTable, byte[]>? renderPng = null,
+        Func<bool>? isPlacementPartlyRestored = null)
     {
+        _isPlacementPartlyRestored = isPlacementPartlyRestored ?? (() => false);
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _clipboard = clipboard ?? throw new ArgumentNullException(nameof(clipboard));
         _formattedWriter = formattedWriter;
@@ -116,6 +122,10 @@ public sealed partial class MorningMessageViewModel : ObservableObject
     [ObservableProperty]
     public partial string PreviewText { get; private set; } = string.Empty;
 
+    /// <summary>Phase 43B: <see cref="PreviewText"/> split by emphasis, so the preview shows the weights Copy Formatted uses.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<MorningMessageTextRun> PreviewRuns { get; private set; } = [];
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNotices))]
     public partial IReadOnlyList<string> Notices { get; private set; } = [];
@@ -158,6 +168,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
             var preferences = await _store.LoadPreferencesAsync().ConfigureAwait(true);
             var content = await _store.LoadContentAsync(source.OperatingDate).ConfigureAwait(true);
             var placement = await LoadPlacementAsync(source.OperatingDate).ConfigureAwait(true);
+            await LoadPlacementNoteAsync(source.OperatingDate).ConfigureAwait(true);
             if (generation != _openGeneration)
             {
                 return;
@@ -318,18 +329,89 @@ public sealed partial class MorningMessageViewModel : ObservableObject
         source.Weather,
         _placement);
 
+    /// <summary>
+    /// Phase 43D4: a sentence about what synchronization left open, for this screen only; never part of what is copied. Phase 43D4A: about
+    /// the open date only.
+    /// </summary>
+    public Func<DateOnly, Task<string?>>? PlacementNote { get; set; }
+
+    /// <summary>Phase 43D4A: what is open changed, though no saved placement did.</summary>
+    public void RefreshPlacementNote()
+    {
+        if (IsOpen && _source is not null)
+        {
+            PendingPlacementRefresh = RefreshAsync();
+        }
+
+        async Task RefreshAsync()
+        {
+            await LoadPlacementNoteAsync().ConfigureAwait(true);
+            RebuildPreview();
+        }
+    }
+
+    private async Task LoadPlacementNoteAsync(DateOnly? opening = null)
+    {
+        if (PlacementNote is not { } load || (opening ?? _source?.OperatingDate) is not { } date)
+        {
+            return;
+        }
+
+        var turn = ++_noteTurn;
+        string? text;
+        try
+        {
+            text = await load(date).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogWarning("What is open about the date's placement could not be read ({ExceptionType}).", ex.GetType().Name);
+            text = _note.Date == date ? _note.Text : null; // as it was last known
+        }
+
+        if (turn == _noteTurn)
+        {
+            _note = (date, text);
+        }
+    }
+
+    internal Task PendingPlacementRefresh { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Phase 43D4: saved placements changed while the message is open. Only the picture is read again; what was typed stays.</summary>
+    public void RefreshPlacement(IReadOnlySet<DateOnly>? dates)
+    {
+        if (IsOpen && _source is { } source && (dates is null || dates.Contains(source.OperatingDate)))
+        {
+            PendingPlacementRefresh = RefreshAsync();
+        }
+
+        async Task RefreshAsync()
+        {
+            await RefreshPlacementAsync().ConfigureAwait(true);
+            RebuildPreview();
+        }
+    }
+
     /// <summary>The latest saved placement for the open date (Placement may have been edited since opening).</summary>
     private async Task RefreshPlacementAsync()
     {
         if (_source is { } source)
         {
             var placement = await LoadPlacementAsync(source.OperatingDate).ConfigureAwait(true);
+            await LoadPlacementNoteAsync().ConfigureAwait(true);
             if (_source?.OperatingDate == source.OperatingDate)
             {
                 SetPlacement(placement);
             }
         }
     }
+
+    private const string PlacementWaits = "The placement picture is left out: a placement backup is only partly restored. Open Placement to finish restoring it.";
+
+    private const string PictureUsesSaved = "The placement picture uses the values saved on this computer.";
+
+    private (DateOnly Date, string? Text) _note;
+    private int _noteTurn;
 
     private void SetPlacement(MorningMessagePlacementPicture? placement)
     {
@@ -344,7 +426,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
         await RefreshPlacementAsync().ConfigureAwait(true);
         if (_placement is not { } picture)
         {
-            SetStatus("This date has no placement picture yet.", isError: false);
+            SetStatus(_placementWaits ? PlacementWaits : "This date has no placement picture yet.", isError: _placementWaits);
             return;
         }
 
@@ -376,7 +458,10 @@ public sealed partial class MorningMessageViewModel : ObservableObject
 
         try
         {
-            if (await _loadPlacement(date).ConfigureAwait(true) is not { IsEmpty: false } table)
+            var before = _isPlacementPartlyRestored();
+            var table = before ? null : await _loadPlacement(date).ConfigureAwait(true);
+            _placementWaits = before || _isPlacementPartlyRestored();
+            if (_placementWaits || table is not { IsEmpty: false })
             {
                 return null;
             }
@@ -401,8 +486,12 @@ public sealed partial class MorningMessageViewModel : ObservableObject
 
     private void ApplyPreview(MorningMessageDocument document)
     {
-        PreviewText = MorningMessagePlainTextRenderer.Render(document);
-        Notices = document.Notices;
+        PreviewRuns = MorningMessagePlainTextRenderer.RenderRuns(document);
+        PreviewText = string.Concat(PreviewRuns.Select(run => run.Text));
+        Notices = !IncludePlacement ? document.Notices
+            : _placementWaits ? [.. document.Notices, PlacementWaits]
+            : _note.Text is { } note && _note.Date == _source?.OperatingDate ? [.. document.Notices, _placement is null ? note : $"{note} {PictureUsesSaved}"]
+            : document.Notices;
     }
 
     private MorningMessageContent CurrentContent() => new(DapNote ?? string.Empty, BreakPlan ?? string.Empty, Reminders ?? string.Empty, OdNotes ?? string.Empty);

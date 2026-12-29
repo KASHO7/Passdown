@@ -10,6 +10,7 @@ using Carowinds.Passdown.Application.OperationalNotes;
 using Carowinds.Passdown.Application.PdfOutput;
 using Carowinds.Passdown.Application.PersonalSync;
 using Carowinds.Passdown.Application.Placement;
+using Carowinds.Passdown.Application.Placement.Sync;
 using Carowinds.Passdown.Application.Preferences;
 using Carowinds.Passdown.Desktop;
 using Carowinds.Passdown.Desktop.Services;
@@ -292,6 +293,16 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     ("P40C-OverviewSearch", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
         f.Vm.Placement!.ShowOverviewCommand.Execute(null); Thread.Sleep(800); Pump(10); f.Vm.Placement.Overview.ShowHistoryCommand.Execute(null); Thread.Sleep(300); Pump(5);
         f.Vm.Placement.Overview.SearchText = Phase40Fixtures.SearchName; Thread.Sleep(400); Pump(20); }),
+    // Phase 44B2: Placement Insights over a made-up season.
+    ("P44B2-People", () => new Fixture(placement: Phase44Fixtures.Store(), roster: Phase44Fixtures.Roster()), f => { Insights(f, PlacementInsightsPage.People);  }),
+    ("P44B2-Locations", () => new Fixture(placement: Phase44Fixtures.Store(), roster: Phase44Fixtures.Roster()), f => { Insights(f, PlacementInsightsPage.Locations);  }),
+    ("P44B2-LocationsBreaker", () => new Fixture(placement: Phase44Fixtures.Store(), roster: Phase44Fixtures.Roster()), f => { Insights(f, PlacementInsightsPage.Locations); f.Vm.Placement!.Insights.SelectedLocation = f.Vm.Placement.Insights.Locations[^1]; Pump(10); }),
+    ("P44B2-Matrix", () => new Fixture(placement: Phase44Fixtures.Store(), roster: Phase44Fixtures.Roster()), f => { Insights(f, PlacementInsightsPage.Matrix);  }),
+    ("P44B2-Matrix42", () => new Fixture(placement: Phase44Fixtures.Store(42), roster: Phase44Fixtures.Roster(42)), f => { Insights(f, PlacementInsightsPage.Matrix);  }),
+    ("P44B2-Gaps", () => new Fixture(placement: Phase44Fixtures.Store(), roster: Phase44Fixtures.Roster()), f => { Insights(f, PlacementInsightsPage.Gaps);  }),
+    ("P44B2-Names", () => new Fixture(placement: Phase44Fixtures.Store(), roster: Phase44Fixtures.Roster()), f => { Insights(f, PlacementInsightsPage.Names);  }),
+    ("P44B2-PeopleAll", () => new Fixture(placement: Phase44Fixtures.Store(), roster: Phase44Fixtures.Roster()), f => { Insights(f, PlacementInsightsPage.People); f.Vm.Placement!.Insights.SelectedPeriod = PlacementInsightsViewModel.PeriodOptions[3]; Pump(10); }),
+    ("P44B2-MatrixAll", () => new Fixture(placement: Phase44Fixtures.Store(42), roster: Phase44Fixtures.Roster(42)), f => { Insights(f, PlacementInsightsPage.Matrix); f.Vm.Placement!.Insights.SelectedPeriod = PlacementInsightsViewModel.PeriodOptions[3]; Pump(10); }),
     ("P40-Locations", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
         f.Vm.Placement!.EditLocationsCommand.Execute(null); Pump(10); }),
     // Phase 40C: Edit locations and operating rules with Waterpark Gate's seasonal ranges expanded.
@@ -307,6 +318,16 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     ("P41A-PrintShows-Closed", () => new Fixture(associateShows: d => new(d, Carowinds.Passdown.Application.Shows.ShowScheduleState.ParkClosed, [], false, Fixtures.Now.AddHours(-2), Fixtures.Now.AddHours(-2))), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(800); Pump(20); }),
     ("P41A-PrintShows-Stale", () => new Fixture(associateShows: d => Phase41AFixtures.Busy(d) with { LastCheckFailed = true }), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(3000); Pump(30); }),
     ("P40-MorningMessage", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenMorningMessageCommand.Execute(null); Thread.Sleep(2500); Pump(30); }),
+    // Phase 43B (docs/phase43b-morning-message-typography.md): the Morning Message preview, plus the copied HTML/plain text as files.
+    ("P43B-Typical", () => new Fixture(messageFolder: outDir), f => Message(f, Phase43BFixtures.Typical)),
+    ("P43B-Busy", () => new Fixture(messageFolder: outDir), f => Message(f, Phase43BFixtures.Busy)),
+    ("P43B-Minimal", () => new Fixture(messageFolder: outDir), f => Message(f, Carowinds.Passdown.Application.MorningMessage.MorningMessageContent.Empty, minimal: true)),
+    ("P43B-NoPrices", () => new Fixture(messageFolder: outDir), f => Message(f, Phase43BFixtures.Busy, withPrices: false)),
+    ("P43B-NoBreaks", () => new Fixture(messageFolder: outDir), f => Message(f, Phase43BFixtures.Typical with { BreakPlan = string.Empty })),
+    ("P43B-PartialBreaks", () => new Fixture(messageFolder: outDir), f => Message(f, Phase43BFixtures.PartialBreaks)),
+    ("P43B-LongNotes", () => new Fixture(messageFolder: outDir), f => Message(f, Phase43BFixtures.Long)),
+    ("P43B-Warnings", () => new Fixture(messageFolder: outDir), f => Message(f, Phase43BFixtures.Warnings)),
+    ("P43B-Placement", () => new Fixture(placement: Phase40Fixtures.Store(), messageFolder: outDir), f => Message(f, Phase43BFixtures.Typical)),
     // Phase 42A (docs/phase42a-focused-ux-corrections.md): what Include in Passdown will print (both on, Shows on with
     // nothing selected, Season Passes off), the Shows page with nothing selected, the Dashboard Daily Feature formula,
     // failure lines on Placement and the Morning Message (Copy Picture's real "works on Windows" message off Windows),
@@ -317,9 +338,79 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
         f.Vm.Associate.ClearShowsCommand.Execute(null); f.Vm.Associate.ShowOverviewSectionCommand.Execute(null); Pump(8); ScrollToName(f.Window, "Include in Passdown"); }),
     ("P42A-ChoicesPassesOff", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.IncludeSeasonPasses = false; f.Vm.Associate.IncludeShows = true;
         f.Vm.Associate.ShowOverviewSectionCommand.Execute(null); Pump(8); ScrollToName(f.Window, "Include in Passdown"); }),
+    // Phase 43D4: Settings → Placement Sync, its notice, the screens it opens, and Placement / Morning Message after received changes.
+    ("P43D4-SetOff", () => new Fixture(placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.Off)), f => SyncSection(f)),
+    ("P43D4-SetOnAlone", () => new Fixture(placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.On(PlacementSyncActivity.LocalComplete))), f => SyncSection(f)),
+    ("P43D4-SetBothOn", () => new Fixture(sync: SyncFixture.UpToDate, placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.On(PlacementSyncActivity.LocalComplete))), f => SyncSection(f)),
+    ("P43D4-SetFolderChosen", () => new Fixture(placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.Off, pick: Phase43D4Fixtures.ShownFolder)), f => { f.Vm.Settings.PlacementSync!.ChooseFolderCommand.Execute(null); SyncSection(f); }),
+    ("P43D4-SetRunning", () => new Fixture(placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.On(PlacementSyncActivity.Synchronizing))), f => SyncSection(f)),
+    ("P43D4-SetWaiting", () => new Fixture(placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.On(PlacementSyncActivity.ChangesWaiting))), f => SyncSection(f)),
+    ("P43D4-SetUnavailable", () => new Fixture(placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.On(PlacementSyncActivity.DestinationUnavailable, last: PlacementSyncStatus.FolderUnavailable))), f => SyncSection(f)),
+    ("P43D4-SetConfirm", () => new Fixture(placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.On(PlacementSyncActivity.ConfirmationRequired, last: PlacementSyncStatus.OtherFolder))), f => SyncSection(f)),
+    ("P43D4-SetConflicts", () => new Fixture(placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.On(PlacementSyncActivity.ConflictsNeedReview, conflicts: 2))), f => SyncSection(f)),
+    ("P43D4-SetRecovery", () => new Fixture(placementSync: Phase43D4Fixtures.Settings(new PlacementSyncOverview(PlacementSyncActivity.RecoveryRequired, false, Phase43D4Fixtures.ShownFolder))), f => SyncSection(f)),
+    ("P43D4-SetInterrupted", () => new Fixture(placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.On(PlacementSyncActivity.Interrupted, last: PlacementSyncStatus.Interrupted))), f => SyncSection(f)),
+    ("P43D4-SetUnreadable", () => new Fixture(placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.Off with { IsSettingUnreadable = true })), f => SyncSection(f)),
+    ("P43D4-ScreenCompare", () => { var lab = Phase43D4Fixtures.NewLab("Conflicts"); return new Fixture(placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.Off, lab, lab.Folder)); },
+        f => { Go(f, AppSection.Settings); f.Vm.Settings.PlacementSync!.IsEnabled = true; Phase43D4Fixtures.Opened(f.Vm.Settings.PlacementSync); Phase43D4Fixtures.Pump(); }),
+    ("P43D4-ScreenPrivacy", () => { var lab = Phase43D4Fixtures.NewLab("NoConflicts"); return new Fixture(placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.Off, lab, lab.Folder)); },
+        f => { Go(f, AppSection.Settings); f.Vm.Settings.PlacementSync!.IsEnabled = true; Phase43D4Fixtures.Opened(f.Vm.Settings.PlacementSync); Phase43D4Fixtures.Pump(); }),
+    ("P43D4-ScreenReview", () => { var lab = Phase43D4Fixtures.NewLab("Joined"); return new Fixture(placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.On(PlacementSyncActivity.ConflictsNeedReview, 2), lab)); },
+        f => { Go(f, AppSection.Settings); f.Vm.Settings.PlacementSync!.ReviewConflictsCommand.Execute(null); Phase43D4Fixtures.Opened(f.Vm.Settings.PlacementSync); Phase43D4Fixtures.Pump(); }),
+    ("P43D4-ScreenBackups", () => { var lab = Phase43D4Fixtures.NewLab("Backups"); return new Fixture(placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.Off, lab)); },
+        f => { Go(f, AppSection.Settings); f.Vm.Settings.PlacementSync!.OpenBackupsCommand.Execute(null); Phase43D4Fixtures.Opened(f.Vm.Settings.PlacementSync); Phase43D4Fixtures.Pump(); }),
+    ("P43D4-ScreenRestoreAsk", () => { var lab = Phase43D4Fixtures.NewLab("Backups"); return new Fixture(placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.Off, lab)); },
+        f => { Go(f, AppSection.Settings); var s = f.Vm.Settings.PlacementSync!; s.OpenBackupsCommand.Execute(null); Phase43D4Fixtures.Opened(s); s.Screen!.ChooseBackupCommand.Execute(s.Screen.Backups[0]); Phase43D4Fixtures.Pump(); }),
+    ("P43D4-ScreenUnfinished", () => { var lab = Phase43D4Fixtures.NewLab("InterruptedRestore"); return new Fixture(placementSync: Phase43D4Fixtures.Settings(new PlacementSyncOverview(PlacementSyncActivity.RecoveryRequired, false, lab.Folder), lab)); },
+        f => { Go(f, AppSection.Settings); f.Vm.Settings.PlacementSync!.OpenBackupsCommand.Execute(null); Phase43D4Fixtures.Opened(f.Vm.Settings.PlacementSync); Phase43D4Fixtures.Pump(); }),
+    ("P43D4-ScreenDamagedNote", () =>
+        {
+            var lab = Phase43D4Fixtures.NewLab("InterruptedRestore");
+            File.WriteAllText(Path.Combine(lab.Here.Local, "placement-sync-state", "restore.json"), "{ damaged");
+            return new Fixture(placementSync: Phase43D4Fixtures.Settings(new PlacementSyncOverview(PlacementSyncActivity.RecoveryRequired, false, lab.Folder), lab));
+        },
+        f => { Go(f, AppSection.Settings); f.Vm.Settings.PlacementSync!.OpenBackupsCommand.Execute(null); Phase43D4Fixtures.Opened(f.Vm.Settings.PlacementSync); Phase43D4Fixtures.Pump(); }),
+    ("P43D4-PlaceNotice", () => { var lab = Phase43D4Fixtures.NewLab("Joined"); return new Fixture(placement: lab.Here.Placement, placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.On(PlacementSyncActivity.ConflictsNeedReview, 2), lab)); },
+        f => { Go(f, AppSection.Placement); Thread.Sleep(800); Phase43D4Fixtures.Pump(); }),
+    ("P43D4-PlaceDayIncoming", () => { var lab = Phase43D4Fixtures.NewLab("Joined"); return new Fixture(placement: lab.Here.Placement, placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.On(PlacementSyncActivity.LocalComplete), lab)); },
+        f => { Go(f, AppSection.Placement); Thread.Sleep(800); Phase43D4Fixtures.Pump(); Phase43D4Fixtures.Arrive(f, Fixtures.Today, PlacementField.Close("sales"), "Synthetic Received Name"); }),
+    ("P43D4-PlaceWeekIncoming", () => { var lab = Phase43D4Fixtures.NewLab("Joined"); return new Fixture(placement: lab.Here.Placement, placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.On(PlacementSyncActivity.LocalComplete), lab)); },
+        f => { Go(f, AppSection.Placement); Thread.Sleep(800); f.Vm.Placement!.ShowWeekCommand.Execute(null); Thread.Sleep(600); Phase43D4Fixtures.Pump(); Phase43D4Fixtures.Arrive(f, Fixtures.Today.AddDays(1), PlacementField.Open("sales"), "Synthetic Received Name"); }),
+    ("P43D4-PlaceCombined", () => { var lab = Phase43D4Fixtures.NewLab("PlacesJoined"); Phase43D4Fixtures.Combine(lab); return new Fixture(placement: lab.Here.Placement, placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.On(PlacementSyncActivity.LocalComplete), lab)); },
+        f => { Go(f, AppSection.Placement); Thread.Sleep(800); Phase43D4Fixtures.Pump(); ScrollToEnd(f.Window); }),
+    ("P43D4-MessageIncoming", () => { var lab = Phase43D4Fixtures.NewLab("Joined"); return new Fixture(placement: lab.Here.Placement, placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.On(PlacementSyncActivity.ConflictsNeedReview, 2), lab)); },
+        f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenMorningMessageCommand.Execute(null); Thread.Sleep(2500); Pump(20);
+            Phase43D4Fixtures.Arrive(f, Fixtures.Today, PlacementField.Close("sales"), "Synthetic Received Name"); Thread.Sleep(1500); Pump(20); }),
+    // Phase 43D4A: turning off, failures, the Admissions One refusal, the Morning Message notice, a restore no backup can finish.
+    ("P43D4A-SetTurningOff", () => new Fixture(placementSync: Phase43D4Fixtures.Settings(Phase43D4AFixtures.TurningOff)), f => SyncSection(f)),
+    ("P43D4A-SetDisabled", () => new Fixture(placementSync: Phase43D4Fixtures.Settings(Phase43D4AFixtures.OffAgain)), f => SyncSection(f)),
+    ("P43D4A-SetNotSaved", () => new Fixture(placementSync: Phase43D4Fixtures.Settings(Phase43D4AFixtures.OffUnsaved)), f => SyncSection(f)),
+    ("P43D4A-WaitNotOpened", () => { var lab = Phase43D4Fixtures.NewLab("NoConflicts"); return new Fixture(placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.Off, lab, lab.Folder, failsAt: 1)); },
+        f => { Go(f, AppSection.Settings); f.Vm.Settings.PlacementSync!.IsEnabled = true; for (var i = 0; i < 400 && f.Vm.Settings.PlacementSync.Message is null; i++) { Pump(1); Thread.Sleep(5); } SyncSection(f); }),
+    ("P43D4A-WaitFailed", () => { var lab = Phase43D4Fixtures.NewLab("NoConflicts"); return new Fixture(placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.Off, lab, lab.Folder, failsAt: 2)); },
+        f => { Go(f, AppSection.Settings); var s = f.Vm.Settings.PlacementSync!; s.IsEnabled = true; Phase43D4Fixtures.Opened(s); Phase43D4AFixtures.Run(s.Screen!.LoadCommand); }),
+    ("P43D4A-WaitRecovered", () => { var lab = Phase43D4Fixtures.NewLab("NoConflicts"); return new Fixture(placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.Off, lab, lab.Folder, failsAt: 2)); },
+        f => { Go(f, AppSection.Settings); var s = f.Vm.Settings.PlacementSync!; s.IsEnabled = true; Phase43D4Fixtures.Opened(s); Phase43D4AFixtures.Run(s.Screen!.LoadCommand); Phase43D4AFixtures.Run(s.Screen!.LoadCommand); }),
+    ("P43D4A-OneRefusedDay", () => { var lab = Phase43D4AFixtures.Contradicted(); return new Fixture(placement: lab.Here.Placement, rosterStore: lab.Here.Roster, placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.On(PlacementSyncActivity.ConflictsNeedReview, 1), lab)); },
+        f => { Go(f, AppSection.Placement); Thread.Sleep(800); Phase43D4Fixtures.Pump(); Phase43D4AFixtures.Contradict(); f.Vm.Placement!.DayEditor!.Rows.Single(r => r.LocationId == PlacementEligibility.AdmissionsOneId).Open = "Synthetic Patel"; Phase43D4Fixtures.Wait(f.Vm.Placement.FlushAsync()); Phase43D4Fixtures.Pump(); }),
+    ("P43D4A-OneRefusedWeek", () => { var lab = Phase43D4AFixtures.Contradicted(); return new Fixture(placement: lab.Here.Placement, rosterStore: lab.Here.Roster, placementSync: Phase43D4Fixtures.Settings(Phase43D4Fixtures.On(PlacementSyncActivity.ConflictsNeedReview, 1), lab)); },
+        f => { Go(f, AppSection.Placement); Thread.Sleep(800); f.Vm.Placement!.ShowWeekCommand.Execute(null); Thread.Sleep(600); Phase43D4Fixtures.Pump(); Phase43D4AFixtures.Contradict(); f.Vm.Placement.WeekDays.Single(d => d.Date == Fixtures.Today).Rows.Single(r => r.LocationId == PlacementEligibility.AdmissionsOneId).Open = "Synthetic Patel"; Phase43D4Fixtures.Wait(f.Vm.Placement.FlushAsync()); Phase43D4Fixtures.Pump(); }),
+    ("P43D4A-MessageRelevant", () => Phase43D4AFixtures.Message(Phase43D4AFixtures.OnToday), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenMorningMessageCommand.Execute(null); Thread.Sleep(2500); Pump(20); }),
+    ("P43D4A-MessageUnrelated", () => Phase43D4AFixtures.Message(Phase43D4AFixtures.LongAgo), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenMorningMessageCommand.Execute(null); Thread.Sleep(2500); Pump(20); }),
+    ("P43D4A-MessageRosterOnly", () => Phase43D4AFixtures.Message(Phase43D4AFixtures.RosterOnly), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenMorningMessageCommand.Execute(null); Thread.Sleep(2500); Pump(20); }),
+    ("P43D4A-RecoverNoBackup", () => Phase43D4AFixtures.Unfinishable("NoBackupReady"), f => Phase43D4AFixtures.OpenBackups(f)),
+    ("P43D4A-RecoverDamaged", () => Phase43D4AFixtures.Unfinishable("NoBackupDamaged"), f => Phase43D4AFixtures.Run(Phase43D4AFixtures.OpenBackups(f).CheckCurrentCommand)),
+    ("P43D4A-RecoverMixed", () => Phase43D4AFixtures.Unfinishable("NoBackupMixed"), f => Phase43D4AFixtures.Run(Phase43D4AFixtures.OpenBackups(f).CheckCurrentCommand)),
+    ("P43D4A-RecoverReady", () => Phase43D4AFixtures.Unfinishable("NoBackupReady"), f => Phase43D4AFixtures.Run(Phase43D4AFixtures.OpenBackups(f).CheckCurrentCommand)),
+    ("P43D4A-RecoverDone", () => Phase43D4AFixtures.Unfinishable("NoBackupReady"), f => { var s = Phase43D4AFixtures.OpenBackups(f); Phase43D4AFixtures.Run(s.CheckCurrentCommand); Phase43D4AFixtures.Run(s.KeepCurrentCommand); }),
     ("P42A-ShowsPageNone", () => new Fixture(), f => { ShowsTab(f); f.Vm.Associate.IncludeShows = true; f.Vm.Associate.ClearShowsCommand.Execute(null); Pump(10); }),
     ("P42A-ShowsPageSome", () => new Fixture(), f => { ShowsTab(f); f.Vm.Associate.IncludeShows = true; Pump(10); }),
     ("P42A-DashboardMath", () => new Fixture(), f => { Go(f, AppSection.Dashboard); Thread.Sleep(1500); Pump(20); }),
+    // Phase 43D1: the saved value changed after the Day view read it; the message and its two choices.
+    ("P43D1-SaveConflict", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        var placement = f.Vm.Placement!; var row = placement.DayEditor!.Rows.First(r => r.LocationId == "guest-services");
+        Phase40Fixtures.LastStore!.ChangeElsewhere(placement.Date, "guest-services", "Synthetic Elsewhere"); row.Open = "Synthetic Evans";
+        placement.FlushAsync(); Thread.Sleep(300); Pump(20); }),
     ("P42A-PlacementError", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
         f.Vm.Placement!.CopyImageCommand.Execute(null); Thread.Sleep(600); Pump(20); }),
     ("P42A-MorningMessageError", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenMorningMessageCommand.Execute(null); Thread.Sleep(2500); Pump(20);
@@ -561,6 +652,12 @@ if (!CaptureBudget.TryLoad(out var budget, out var budgetError))
     return 2;
 }
 
+// Phase 43D3: screens the app doesn't show yet, so not a Fixture over the main window.
+if (filter is not null && filter.StartsWith("P43D3", StringComparison.OrdinalIgnoreCase))
+{
+    return Phase43D3Fixtures.Run(filter, sizes, budget, Shot);
+}
+
 var plannedCaptures = sizes.Length * appearanceModes.Length
     * scenarios.Count(s => filter is null || s.Name.Contains(filter, StringComparison.OrdinalIgnoreCase));
 if (plannedCaptures > budget.MaxCaptures)
@@ -751,10 +848,24 @@ static void Version(Fixture f, int daysBefore, int index)
     f.Vm.History.SelectedVersion = f.Vm.History.Versions[index]; Pump(10);
 }
 
+static void SyncSection(Fixture f)
+{
+    Go(f, AppSection.Settings);
+    Pump(6);
+    ScrollToName(f.Window, "Placement Sync");
+}
+
 static void Go(Fixture f, AppSection section)
 {
     f.Vm.SelectedSection = section;
     Pump(10);
+}
+
+static void Insights(Fixture f, PlacementInsightsPage view)
+{
+    Go(f, AppSection.Placement); Thread.Sleep(600); Pump(10);
+    f.Vm.Placement!.ShowInsightsCommand.Execute(null); Thread.Sleep(500); Pump(10);
+    f.Vm.Placement.Insights.ShowCommand.Execute(view); Pump(20);
 }
 
 static void Select(Fixture f, DateOnly date)
@@ -926,6 +1037,27 @@ static void FocusStartsWith(Window window, string prefix)
     Pump(8);
 }
 
+// Phase 43B: opens the Morning Message with synthetic text and runs Copy Formatted into files (never a real clipboard).
+void Message(Fixture f, Carowinds.Passdown.Application.MorningMessage.MorningMessageContent content, bool minimal = false, bool withPrices = true)
+{
+    Go(f, AppSection.AssociatePassdown);
+    if (minimal || !withPrices)
+    {
+        foreach (var row in f.Vm.Associate.ProductSections.SelectMany(s => s.Products)) row.IncludeOnPdf = false;
+        Pump(6);
+    }
+
+    f.Vm.Associate.OpenMorningMessageCommand.Execute(null); Thread.Sleep(1500); Pump(30);
+    var message = f.Vm.Associate.MorningMessage;
+    message.IncludeDapPlacementHeading = !minimal;
+    message.DapNote = content.DapNote;
+    message.BreakPlan = content.BreakPlan;
+    message.Reminders = content.Reminders;
+    message.OdNotes = content.OdNotes;
+    Phase43BFixtures.FileWriter.Name = $"{label}-{filter}";
+    message.CopyFormattedCommand.Execute(null); Thread.Sleep(1200); Pump(20);
+}
+
 static void ShowsTab(Fixture f) { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.ShowShowsSectionCommand.Execute(null); Pump(10); }
 
 static void NotesTab(Fixture f) { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.ShowNotesSectionCommand.Execute(null); Pump(10); }
@@ -991,10 +1123,13 @@ internal sealed class Fixture
         Func<DateOnly, Carowinds.Passdown.Application.Shows.ShowScheduleView>? associateShows = null,
         FakeFinalizedVersionReviewService? versions = null,
         FakeHistoryFolderCheckService? folderCheck = null,
-        FakeHistoryFolderRepairService? folderRepair = null)
+        FakeHistoryFolderRepairService? folderRepair = null,
+        string? messageFolder = null,
+        PlacementSyncSettingsViewModel? placementSync = null,
+        IAdmissionsRosterStore? rosterStore = null)
     {
         var clock = new FakeClock(Fixtures.Now);
-        var rosterState = new Carowinds.Passdown.Desktop.Services.AdmissionsRosterState(new Phase40Fixtures.MemoryRosterStore(roster ?? Phase40Fixtures.Roster()));
+        var rosterState = new Carowinds.Passdown.Desktop.Services.AdmissionsRosterState(rosterStore ?? new Phase40Fixtures.MemoryRosterStore(roster ?? Phase40Fixtures.Roster()));
         var passPerks = Phase32Fixtures.Service();
         var calendarDisplay = new CalendarDisplaySettingsViewModel(new Phase32Fixtures.MemoryCalendarStore(showPassPerks));
         calendarDisplay.PendingLoad.Wait(2000);
@@ -1072,13 +1207,16 @@ internal sealed class Fixture
                 previewWorkScheduler: new InlinePreviewWorkScheduler(),
                 previewDelay: (_, _) => Task.CompletedTask,
                 placementStore: placement,
+                formattedClipboardWriter: messageFolder is null ? null : new Phase43BFixtures.FileWriter(messageFolder),
                 calendarService: placement is null ? null : CalendarService),
             new OperationalNotesViewModel(notes, clock),
             new PassdownHistoryViewModel(history, new FakeFinalizedPassdownPdfRetrievalService(), versionReviews: versions, folderCheck: folderCheck),
             new PersonalSyncSettingsViewModel(settingsService, new FakeSyncFolderPicker(), conflicts, coordinator, buildIdentity: build, diagnostics: diagnostics,
                 appearance: new AppearanceSettingsViewModel(Appearance, motion), calendarDisplay: calendarDisplay,
                 // Phase 40D: an in-memory synthetic roster (never the real profile's file).
-                admissionsRoster: new AdmissionsRosterSettingsViewModel(rosterState), versionReviews: versions, folderCheck: folderCheck, clock: clock, folderRepair: folderRepair, folderLauncher: folderRepair),
+                admissionsRoster: new AdmissionsRosterSettingsViewModel(rosterState), versionReviews: versions, folderCheck: folderCheck, clock: clock, folderRepair: folderRepair, folderLauncher: folderRepair,
+                // Phase 43D4: a stand-in status and the simulated computers' files (Phase43D4Fixtures); never the real profile.
+                placementSync: placementSync),
             new PriceHistoryViewModel(priceHistory),
             whatsNew: null,
             // Phase 40: the Placement section over an in-memory synthetic store (never the real profile's file).

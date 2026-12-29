@@ -46,6 +46,69 @@ public sealed record PlacementDay
     public PlacementAssignment? For(string locationId) =>
         Assignments.FirstOrDefault(a => string.Equals(a.LocationId, locationId, StringComparison.Ordinal));
 
+    /// <summary>Phase 43D1: the text a set Closed choice has as a field value (not set is empty).</summary>
+    public const string ClosedValue = "Closed";
+
+    /// <summary>Phase 43D1: one field's value, trimmed; empty when nothing is saved for it.</summary>
+    public string Value(PlacementField field) => field.Kind switch
+    {
+        PlacementFieldKind.Open => (For(field.LocationId)?.Open ?? string.Empty).Trim(),
+        PlacementFieldKind.Close => (For(field.LocationId)?.Close ?? string.Empty).Trim(),
+        PlacementFieldKind.Closed => For(field.LocationId) is { IsClosed: true } ? ClosedValue : string.Empty,
+        PlacementFieldKind.Breaker => Breakers[field.Slot],
+        _ => throw new ArgumentOutOfRangeException(nameof(field)),
+    };
+
+    /// <summary>Phase 43D1: this date with only the given fields changed. Every other assignment stays as it is, in its place.</summary>
+    public PlacementDay With(IEnumerable<(PlacementField Field, string Value)> changes)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        var assignments = Assignments.ToList();
+        var breakers = Breakers.ToArray();
+        foreach (var (field, value) in changes)
+        {
+            if (field.Kind == PlacementFieldKind.Breaker)
+            {
+                breakers[field.Slot] = value;
+                continue;
+            }
+
+            var index = assignments.FindIndex(a => string.Equals(a.LocationId, field.LocationId, StringComparison.Ordinal));
+            if (index < 0)
+            {
+                index = assignments.Count;
+                assignments.Add(new PlacementAssignment(field.LocationId, string.Empty, string.Empty, false));
+            }
+
+            assignments[index] = field.Kind switch
+            {
+                PlacementFieldKind.Open => assignments[index] with { Open = value },
+                PlacementFieldKind.Close => assignments[index] with { Close = value },
+                _ => assignments[index] with { IsClosed = value.Length > 0 },
+            };
+        }
+
+        return new PlacementDay(assignments, breakers);
+    }
+
+    /// <summary>Phase 43D1: every field either date has a place for, once each.</summary>
+    public static IEnumerable<PlacementField> FieldsOf(PlacementDay one, PlacementDay other)
+    {
+        ArgumentNullException.ThrowIfNull(one);
+        ArgumentNullException.ThrowIfNull(other);
+        foreach (var id in one.Assignments.Concat(other.Assignments).Select(a => a.LocationId).Distinct(StringComparer.Ordinal))
+        {
+            yield return PlacementField.Open(id);
+            yield return PlacementField.Close(id);
+            yield return PlacementField.Closed(id);
+        }
+
+        for (var slot = 0; slot < BreakerSlotCount; slot++)
+        {
+            yield return PlacementField.Breaker(slot);
+        }
+    }
+
     /// <summary>Value equality over contents (records compare lists by reference).</summary>
     public bool SameAs(PlacementDay other) =>
         other is not null
@@ -71,19 +134,12 @@ public static class PlacementDefaults
         new("administration", "Administration / Office"),
     ];
 
-    /// <summary>A new, unused id for a location added by the user.</summary>
-    public static string NewLocationId(IEnumerable<PlacementLocation> existing)
-    {
-        var used = existing.Select(l => l.Id).ToHashSet(StringComparer.Ordinal);
-        for (var n = 1; ; n++)
-        {
-            var id = $"custom-{n}";
-            if (!used.Contains(id))
-            {
-                return id;
-            }
-        }
-    }
+    /// <summary>
+    /// The id of a location the user adds. Phase 43D2A (approved Phase 43C design §7.5): random, so computers that each add
+    /// one never choose the same id. It never depends on the name and is never used again. Locations added before keep their
+    /// "custom-1" style id.
+    /// </summary>
+    public static string NewLocationId() => $"custom-{Guid.NewGuid():N}";
 }
 
 /// <summary>
@@ -92,26 +148,37 @@ public static class PlacementDefaults
 /// </summary>
 public interface IPlacementStore
 {
+    /// <summary>Phase 43D2A: the state of the placement file, so an unreadable file is never taken for "nothing placed". Never throws.</summary>
+    Task<PlacementFileStatus> CheckAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Never throws: nothing saved returns <see cref="PlacementDefaults.Locations"/>.</summary>
     Task<IReadOnlyList<PlacementLocation>> LoadLocationsAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Writes atomically; may throw on an I/O failure or when the existing file cannot be read safely.</summary>
-    Task SaveLocationsAsync(IReadOnlyList<PlacementLocation> locations, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Phase 43D2A: makes only the edit's own changes to the locations as saved at that moment, or none of them when one runs
+    /// into a newer change. Throws on an I/O failure, and refuses a file that can't be read or whose ids are not unique.
+    /// </summary>
+    Task<PlacementLocationsEditResult> ApplyLocationsEditAsync(PlacementLocationsEdit edit, CancellationToken cancellationToken = default);
 
     /// <summary>Never throws: nothing saved (or an unreadable file) returns <see cref="PlacementDay.Empty"/>.</summary>
     Task<PlacementDay> LoadDayAsync(DateOnly date, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Saves one date atomically. Saving an empty day removes the date. Every other date is kept as it is. Refuses (throws)
-    /// rather than replace a file it cannot read, so saved history is never lost.
+    /// Phase 43D1: makes only the edit's own field changes, on the date as it is saved at that moment, in one
+    /// read-change-write step that no other save in this process can interleave with. A field that no longer has the value
+    /// the edit started from is not written and comes back as a conflict. Every other field and date is kept; a date left
+    /// with nothing is removed. Phase 43D4A: a new Admissions One name must be allowed by the roster as saved at that same moment, or
+    /// the field is not written and comes back as refused. Refuses (throws) rather than replace a file it cannot read. There is deliberately no way to
+    /// save a whole date from a screen.
     /// </summary>
-    Task SaveDayAsync(DateOnly date, PlacementDay day, CancellationToken cancellationToken = default);
+    Task<PlacementEditResult> ApplyEditAsync(PlacementDayEdit edit, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Saves each given date only when it has no placement yet, in one write. Returns the dates that were saved. Same
-    /// refusal rule as <see cref="SaveDayAsync"/>.
+    /// refusal rule as <see cref="ApplyEditAsync"/>. Phase 43D4A: from <paramref name="checkedFrom"/> on, names Admissions One doesn't
+    /// allow at that moment are left out and reported; earlier dates are a record of what was and are kept as they are.
     /// </summary>
-    Task<IReadOnlyList<DateOnly>> SaveDaysIfEmptyAsync(IReadOnlyDictionary<DateOnly, PlacementDay> days, CancellationToken cancellationToken = default);
+    Task<PlacementDaysSaved> SaveDaysIfEmptyAsync(IReadOnlyDictionary<DateOnly, PlacementDay> days, DateOnly checkedFrom = default, CancellationToken cancellationToken = default);
 
     /// <summary>The dates in <paramref name="from"/>..<paramref name="to"/> (inclusive) that have a placement. Never throws.</summary>
     Task<IReadOnlyDictionary<DateOnly, PlacementDay>> LoadRangeAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken = default);

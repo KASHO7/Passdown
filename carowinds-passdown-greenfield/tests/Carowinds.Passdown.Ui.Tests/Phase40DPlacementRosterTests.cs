@@ -3,6 +3,7 @@ using Carowinds.Passdown.Application.Placement;
 using Carowinds.Passdown.Desktop.Presentation;
 using Carowinds.Passdown.Desktop.Services;
 using Carowinds.Passdown.Desktop.ViewModels;
+using Carowinds.Passdown.Ui.Tests.TestSupport;
 
 namespace Carowinds.Passdown.Ui.Tests;
 
@@ -18,15 +19,22 @@ public sealed class Phase40DPlacementRosterTests
 
     internal sealed class MemoryRoster(AdmissionsRoster roster) : IAdmissionsRosterStore
     {
+        private AdmissionsRoster _roster = roster;
+
         public int Loads { get; private set; }
 
         public Task<AdmissionsRosterLoadResult> LoadAsync(CancellationToken cancellationToken = default)
         {
             Loads++;
-            return Task.FromResult(new AdmissionsRosterLoadResult(roster, true, true));
+            return Task.FromResult(new AdmissionsRosterLoadResult(_roster, true, true));
         }
 
-        public Task SaveAsync(AdmissionsRoster updated, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<AdmissionsRosterEditResult> ApplyEditAsync(AdmissionsRosterEdit edit, CancellationToken cancellationToken = default)
+        {
+            var result = edit.ApplyTo(_roster);
+            _roster = result.Roster;
+            return Task.FromResult(result);
+        }
     }
 
     private static AdmissionsRoster Roster()
@@ -41,14 +49,14 @@ public sealed class Phase40DPlacementRosterTests
 
     internal static async Task<(PlacementViewModel Placement, PlacementViewModelTests.InMemoryPlacementStore Store, AdmissionsRosterState State, MemoryRoster RosterStore)> CreateAsync(
         AdmissionsRoster? roster = null, Action<PlacementViewModelTests.InMemoryPlacementStore>? seed = null, bool withRoster = true,
-        IPlacementDisplayPreferenceStore? display = null)
+        IPlacementDisplayPreferenceStore? display = null, IPlacementImageCopier? copier = null, Func<Documents.Placement.PlacementTable, byte[]>? renderPng = null)
     {
         var store = new PlacementViewModelTests.InMemoryPlacementStore();
         seed?.Invoke(store);
         var rosterStore = new MemoryRoster(roster ?? Roster());
         var state = new AdmissionsRosterState(rosterStore);
         var placement = new PlacementViewModel(
-            store, null, null, null,
+            store, copier, null, null,
             month =>
             {
                 var map = new Dictionary<DateOnly, PlacementParkDay>();
@@ -61,7 +69,7 @@ public sealed class Phase40DPlacementRosterTests
             },
             () => Today,
             delay: (_, _) => Task.CompletedTask,
-            renderPng: _ => [1],
+            renderPng: renderPng ?? (_ => [1]),
             rulesStore: new Phase40CPlacementRulesTests.InMemoryRulesStore(null),
             roster: withRoster ? state : null,
             displayStore: display);

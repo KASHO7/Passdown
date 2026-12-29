@@ -32,10 +32,11 @@ internal static class Phase40Fixtures
         public Task<AdmissionsRosterLoadResult> LoadAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(new AdmissionsRosterLoadResult(_roster, IsReadable: true, Existed: true));
 
-        public Task SaveAsync(AdmissionsRoster updated, CancellationToken cancellationToken = default)
+        public Task<AdmissionsRosterEditResult> ApplyEditAsync(AdmissionsRosterEdit edit, CancellationToken cancellationToken = default)
         {
-            _roster = updated;
-            return Task.CompletedTask;
+            var result = edit.ApplyTo(_roster);
+            _roster = result.Roster;
+            return Task.FromResult(result);
         }
     }
 
@@ -96,37 +97,58 @@ internal static class Phase40Fixtures
         public Task<PlacementRulesLoadResult> LoadAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(new PlacementRulesLoadResult(_rules, IsReadable: true, Existed: true));
 
-        public Task SaveAsync(PlacementRuleSet rules, CancellationToken cancellationToken = default)
+        public Task<PlacementRulesEditResult> ApplyEditAsync(PlacementRulesEdit edit, CancellationToken cancellationToken = default)
         {
-            _rules = rules;
-            return Task.CompletedTask;
+            var result = edit.ApplyTo(_rules);
+            _rules = result.Rules;
+            return Task.FromResult(result);
         }
     }
 
-    private sealed class MemoryPlacementStore : IPlacementStore
+    /// <summary>Phase 43D1: the store the latest fixture uses, so a scenario can change a saved value behind the screen.</summary>
+    internal static MemoryPlacementStore? LastStore { get; private set; }
+
+    internal sealed class MemoryPlacementStore : IPlacementStore
     {
+        public MemoryPlacementStore() => LastStore = this;
+
+        public void ChangeElsewhere(DateOnly date, string locationId, string open) =>
+            Days[date] = (Days.GetValueOrDefault(date) ?? PlacementDay.Empty).With([(PlacementField.Open(locationId), open)]);
+
         public Dictionary<DateOnly, PlacementDay> Days { get; } = [];
 
         private IReadOnlyList<PlacementLocation> _locations = PlacementDefaults.Locations;
 
         public Task<IReadOnlyList<PlacementLocation>> LoadLocationsAsync(CancellationToken cancellationToken = default) => Task.FromResult(_locations);
 
-        public Task SaveLocationsAsync(IReadOnlyList<PlacementLocation> locations, CancellationToken cancellationToken = default)
+        public Task<PlacementFileStatus> CheckAsync(CancellationToken cancellationToken = default) => Task.FromResult(PlacementFileStatus.Valid);
+
+        public Task<PlacementLocationsEditResult> ApplyLocationsEditAsync(PlacementLocationsEdit edit, CancellationToken cancellationToken = default)
         {
-            _locations = locations;
-            return Task.CompletedTask;
+            var result = edit.ApplyTo(_locations);
+            _locations = result.Locations;
+            return Task.FromResult(result);
         }
 
         public Task<PlacementDay> LoadDayAsync(DateOnly date, CancellationToken cancellationToken = default) => Task.FromResult(Days.GetValueOrDefault(date) ?? PlacementDay.Empty);
 
-        public Task SaveDayAsync(DateOnly date, PlacementDay day, CancellationToken cancellationToken = default)
+        public Task<PlacementEditResult> ApplyEditAsync(PlacementDayEdit edit, CancellationToken cancellationToken = default)
         {
-            Days[date] = day;
-            return Task.CompletedTask;
+            var result = edit.ApplyTo(Days.GetValueOrDefault(edit.Date) ?? PlacementDay.Empty);
+            if (result.Day.IsEmpty)
+            {
+                Days.Remove(edit.Date);
+            }
+            else
+            {
+                Days[edit.Date] = result.Day;
+            }
+
+            return Task.FromResult(result);
         }
 
-        public Task<IReadOnlyList<DateOnly>> SaveDaysIfEmptyAsync(IReadOnlyDictionary<DateOnly, PlacementDay> days, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<DateOnly>>([]);
+        public Task<PlacementDaysSaved> SaveDaysIfEmptyAsync(IReadOnlyDictionary<DateOnly, PlacementDay> days, DateOnly checkedFrom = default, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new PlacementDaysSaved([], []));
 
         public Task<IReadOnlyDictionary<DateOnly, PlacementDay>> LoadRangeAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyDictionary<DateOnly, PlacementDay>>(Days.Where(p => p.Key >= from && p.Key <= to).ToDictionary(p => p.Key, p => p.Value));
