@@ -138,8 +138,8 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
     /// <summary>True while the open panel holds values whose last save failed: changing the date or closing the app must not drop them silently.</summary>
     internal bool HoldsRefusedText => IsDirty && (_monthlySaveFailed || _overrideSaveFailed);
 
-    /// <summary>What <see cref="HoldsRefusedText"/> is about, to tell one refused text from another.</summary>
-    internal object? RefusedText => HoldsRefusedText ? (TargetDate, CurrentErtEditorFields()) : null;
+    /// <summary>What is typed here and not saved, to tell one text from another (closing asks once per text).</summary>
+    internal object? UnsavedText => IsDirty ? (TargetDate, CurrentErtEditorFields()) : null;
 
     /// <summary>
     /// Every workspace replacement closes the panel and clears its save errors (the effective-ERT display reads the

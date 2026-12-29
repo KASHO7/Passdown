@@ -3,16 +3,19 @@ using Carowinds.Passdown.Application.Updates;
 namespace Carowinds.Passdown.Desktop.Services;
 
 /// <summary>
-/// Phase 23D: the two things Install Update needs from the running app shell — save the Associate draft
-/// through the existing Phase 23A path, and close the app once the external updater is running.
+/// Phase 23D: the two things Install Update needs from the running app shell — save everything
+/// typed through the existing Phase 23A path, and close the app once the external updater is running.
 /// </summary>
 public interface IUpdateRestartHost
 {
     /// <summary>True only when the edits on screen are confirmed saved (same rule as closing the window).</summary>
     Task<bool> SaveWorkBeforeRestartAsync();
 
-    /// <summary>Closes the app through the normal shutdown path (which flushes again and stops background work).</summary>
-    void CloseForUpdate();
+    /// <summary>Where unsaved text is after a save that reported false, in the words of the screens.</summary>
+    IReadOnlyList<string> UnsavedPlaces => [];
+
+    /// <summary>Saves once more and ends the app. False when something could not be saved: the app then stays open and works as before.</summary>
+    Task<bool> CloseForUpdateAsync();
 }
 
 /// <summary>
@@ -24,11 +27,15 @@ public sealed class DesktopUpdateRestartHost : IUpdateRestartHost
 {
     public Func<Task<bool>>? SaveWork { get; set; }
 
-    public Action? Close { get; set; }
+    public Func<IReadOnlyList<string>>? Unsaved { get; set; }
+
+    public Func<Task<bool>>? Close { get; set; }
 
     public Task<bool> SaveWorkBeforeRestartAsync() => SaveWork?.Invoke() ?? Task.FromResult(false);
 
-    public void CloseForUpdate() => Close?.Invoke();
+    public IReadOnlyList<string> UnsavedPlaces => Unsaved?.Invoke() ?? [];
+
+    public Task<bool> CloseForUpdateAsync() => Close?.Invoke() ?? Task.FromResult(false);
 }
 
 /// <summary>Phase 23D: the release notes bundled in this build (ReleaseNotes/release-notes.md, embedded) — available offline.</summary>

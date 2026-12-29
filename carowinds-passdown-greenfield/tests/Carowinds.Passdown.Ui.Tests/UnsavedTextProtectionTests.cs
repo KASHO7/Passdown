@@ -1,0 +1,587 @@
+using System.Reflection;
+using Avalonia.Controls.ApplicationLifetimes;
+using Carowinds.Passdown.Application.HistoricalBackfill;
+using Carowinds.Passdown.Application.MorningMessage;
+using Carowinds.Passdown.Application.PersonalSync;
+using Carowinds.Passdown.Application.Placement;
+using Carowinds.Passdown.Application.Refresh;
+using Carowinds.Passdown.Application.Updates;
+using Carowinds.Passdown.Desktop;
+using Carowinds.Passdown.Desktop.Presentation;
+using Carowinds.Passdown.Desktop.Services;
+using Carowinds.Passdown.Desktop.ViewModels;
+using Carowinds.Passdown.Domain.Updates;
+using Carowinds.Passdown.Infrastructure.Updates.Installation;
+using Carowinds.Passdown.Ui.Tests.TestSupport;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Carowinds.Passdown.Ui.Tests;
+
+/// <summary>
+/// docs/updater-unsaved-text-protection.md: installing an update never drops text silently, and closing warns first. The real update
+/// panel, shell, shutdown handler and editors with made-up data; only the desktop lifetime, the updater process and the stores are stand-ins.
+/// </summary>
+public sealed class UnsavedTextProtectionTests
+{
+    private static readonly DateOnly Day1 = new(2026, 9, 9);
+    private static readonly DateTimeOffset Now = new(2026, 9, 9, 14, 0, 0, TimeSpan.Zero);
+    private const string Typed = "Synthetic Person";
+
+    [Fact]
+    public Task EverythingSaved_InstallsOnce_AndTakesNoInputMeanwhile() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        app.Associate.ProjectedAttendanceText = "38,500";
+        app.Placement.DayEditor!.Breakers[2].Name = Typed;
+        app.WhenSyncStops = () => Assert.False(app.Main.IsInteractionEnabled);
+        Assert.True(app.Main.IsInteractionEnabled);
+
+        await app.RestartAndInstallAsync();
+
+        Assert.Equal((1, 1, 0), (app.Launches, app.Ended, app.SyncStarts));
+        Assert.False(app.Main.IsInteractionEnabled); // the app is ending
+        Assert.Equal(38500, app.Passdowns.StoredDraft(Day1)!.ProjectedAttendance);
+        Assert.Equal(Typed, app.Placements.Days[Day1].Breakers[2]);
+    });
+
+    [Theory]
+    [InlineData("placement", "Placement")]
+    [InlineData("placement location", "Placement")]
+    [InlineData("ride time", "Early Ride Time (in Passdown)")]
+    [InlineData("message", "Morning Message (in Passdown)")]
+    [InlineData("roster add", "Admissions Roster (in Settings)")]
+    [InlineData("roster list", "Admissions Roster (in Settings)")]
+    [InlineData("roster rename", "Admissions Roster (in Settings)")]
+    [InlineData("passdown", "Passdown")]
+    public Task UnsavedText_PostponesTheUpdate_NamesThePlace_AndIsKept(string kind, string place) => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        await app.TypeUnsavedAsync(kind);
+
+        await app.RestartAndInstallAsync();
+
+        Assert.Equal((0, 0, 0), (app.Launches, app.Ended, app.SyncStops));
+        Assert.Contains("not saved yet in: " + place + ".", app.Updates.ErrorText, StringComparison.Ordinal);
+        Assert.DoesNotContain("already waiting", app.Updates.ErrorText, StringComparison.Ordinal);
+        Assert.True(app.Main.IsInteractionEnabled);
+        Assert.True(app.Updates.RestartAndInstallCommand.CanExecute(null));
+        app.AssertStillTyped(kind);
+
+        await app.SettleAsync(kind);
+        await app.RestartAndInstallAsync();
+        Assert.Equal((1, 1), (app.Launches, app.Ended));
+        Assert.Null(app.Updates.ErrorText);
+    });
+
+    [Fact]
+    public Task FinalSaveFails_TheAppStaysOpen_SyncGoesOn_AndARetryUsesTheSameUpdater() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        app.WhenSyncStops = () => app.FailPassdown("38,500"); // unsaved after the updater was started
+
+        await app.RestartAndInstallAsync();
+
+        Assert.Equal((1, 0, 1, 1), (app.Launches, app.Ended, app.SyncStops, app.SyncStarts));
+        Assert.Equal("38,500", app.Associate.ProjectedAttendanceText);
+        Assert.True(app.Main.IsInteractionEnabled);
+        Assert.Contains("not saved yet in: Passdown.", app.Updates.ErrorText, StringComparison.Ordinal);
+        Assert.Contains("The updater is already waiting: if you close the app before 10:02 AM ET, the update is installed.", app.Updates.ErrorText, StringComparison.Ordinal);
+
+        // Still not saved: closing warns, and says that the update is installed too.
+        app.RequestClose();
+        await app.Idle();
+        Assert.Equal(0, app.Ended);
+        Assert.Contains("discard them and exit. The update that is waiting is then installed.", app.Associate.SaveBlockedMessage, StringComparison.Ordinal);
+
+        // The offer can be reopened without downloading again: the updater works from those files.
+        app.Updates.NotNowCommand.Execute(null);
+        await app.Updates.InstallUpdateCommand.ExecuteAsync(null);
+        Assert.Equal(1, app.Downloads);
+
+        app.WhenSyncStops = null;
+        app.Passdowns.SaveException = null;
+        await app.RestartAndInstallAsync();
+        Assert.Equal((1, 1), (app.Launches, app.Ended)); // no second updater
+        Assert.Equal(38500, app.Passdowns.StoredDraft(Day1)!.ProjectedAttendance);
+    });
+
+    [Theory]
+    [InlineData(165, false, 1)] // it gives up any moment: neither used nor doubled
+    [InlineData(165, true, 2)] // it says that it has ended
+    [InlineData(205, false, 2)] // it must have ended, whatever it could record
+    public Task AnUpdaterThatHasEnded_IsReplaced_ButNeverDoubled(int seconds, bool recorded, int launches) => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        app.WhenSyncStops = () => app.FailPassdown("38,500");
+        await app.RestartAndInstallAsync();
+        app.WhenSyncStops = null;
+        app.Passdowns.SaveException = null;
+        app.Time.Elapsed = TimeSpan.FromSeconds(seconds);
+        app.Outcome = recorded ? UpdateInstallStatus.NotInstalled : UpdateInstallStatus.InProgress;
+
+        await app.RestartAndInstallAsync();
+
+        Assert.Equal((launches, launches - 1), (app.Launches, app.Ended));
+        if (launches == 1)
+        {
+            Assert.Equal(ApplicationUpdatePresentation.UpdaterEndingText, app.Updates.ErrorText);
+            Assert.True(app.Main.IsInteractionEnabled);
+        }
+    });
+
+    [Fact]
+    public Task ALauncherThatThrows_GivesTheWindowBack() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        app.LaunchThrows = true;
+        await app.RestartAndInstallAsync();
+        Assert.Equal(0, app.Ended);
+        Assert.True(app.Main.IsInteractionEnabled);
+        Assert.True(app.Updates.IsReadyToInstall);
+        Assert.NotNull(app.Updates.ErrorText);
+    });
+
+    [Theory]
+    [InlineData("placement", "Placement")]
+    [InlineData("placement location", "Placement")]
+    [InlineData("ride time", "AssociatePassdown")]
+    [InlineData("message", "AssociatePassdown")]
+    [InlineData("roster add", "Settings")]
+    [InlineData("roster rename", "Settings")]
+    [InlineData("passdown", "AssociatePassdown")]
+    public Task Closing_WarnsWhereTheTextIs_AndClosingAgainDiscardsIt(string kind, string section) => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        await app.TypeUnsavedAsync(kind);
+        app.Main.SelectedSection = AppSection.History;
+        await app.Idle();
+
+        app.RequestClose();
+        await app.Idle();
+        Assert.Equal((0, section), (app.Ended, app.Main.SelectedSection.ToString()));
+        app.AssertStillTyped(kind);
+        var message = app.WarningFor(kind);
+        Assert.Contains("again", message, StringComparison.Ordinal);
+        Assert.Contains("discard", message, StringComparison.Ordinal);
+
+        app.RequestClose();
+        await app.Idle();
+        Assert.Equal(1, app.Ended);
+    });
+
+    [Fact]
+    public Task Closing_NamesEveryPlace_AndAsksAgainForOtherText() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        await app.TypeUnsavedAsync("placement");
+        await app.TypeUnsavedAsync("roster add");
+        app.RequestClose();
+        await app.Idle();
+        Assert.Contains("Also not saved, and discarded as well: Admissions Roster (in Settings).", app.Placement.StatusMessage, StringComparison.Ordinal);
+
+        app.Roster.NewName = "Another Synthetic";
+        app.RequestClose();
+        await app.Idle();
+        Assert.Equal(0, app.Ended); // not the text that was warned about
+
+        await app.SettleAsync("placement");
+        await app.SettleAsync("roster add");
+        app.RequestClose();
+        await app.Idle();
+        Assert.Equal(1, app.Ended);
+        Assert.Equal(Typed, app.Placements.Days[Day1].Breakers[2]);
+    });
+
+    [Fact]
+    public Task ClosingWhileTheUpdateIsPrepared_IsOneEnd() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        app.WhenSyncStops = app.RequestClose; // the title bar still works
+        await app.RestartAndInstallAsync();
+        await app.Idle();
+        Assert.Equal((1, 1), (app.Launches, app.Ended));
+    });
+
+    [Fact]
+    public Task AWarningThatIsRunningWhenTheUpdateCloses_KeepsTheAppOpenForBoth() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        app.WhenLaunched = () =>
+        {
+            app.Messages.Gate = new TaskCompletionSource(); // the close request is still saving when the update wants to close
+            app.Messages.Fail = true;
+            app.Associate.MorningMessage.OpenAsync().GetAwaiter().GetResult();
+            app.Associate.MorningMessage.Reminders = Typed;
+            app.RequestClose();
+        };
+        var update = app.RestartAndInstallAsync();
+        await app.Idle();
+        Assert.False(update.IsCompleted);
+        app.Messages.Gate!.SetResult();
+        await update;
+
+        Assert.Equal((1, 0, 0), (app.Launches, app.Ended, app.SyncStops));
+        Assert.Contains("not saved yet in: Morning Message", app.Updates.ErrorText, StringComparison.Ordinal);
+        Assert.True(app.Main.IsInteractionEnabled);
+        app.AssertStillTyped("message");
+    });
+
+    [Fact]
+    public Task PlacementEntriesThatCouldNotBeSaved_AreStillThereWhenTheScreenIsOpenedAgain() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        app.Main.SelectedSection = AppSection.Placement;
+        await app.Main.PendingPlacementTransition;
+        await app.TypeUnsavedAsync("placement");
+        app.Main.SelectedSection = AppSection.History;
+        await app.Main.PendingPlacementTransition;
+        app.Main.SelectedSection = AppSection.Placement;
+        await app.Main.PendingPlacementTransition;
+        app.AssertStillTyped("placement");
+        await app.SettleAsync("placement");
+        Assert.True(await app.Placement.FlushAsync());
+        Assert.Equal(Typed, app.Placements.Days[Day1].Breakers[2]);
+    });
+
+    [Fact]
+    public Task ASaveThatIsRunning_IsWaitedFor_AndItsFailureCounts() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        app.Messages.Gate = new TaskCompletionSource();
+        await app.Associate.MorningMessage.OpenAsync();
+        app.Associate.MorningMessage.Reminders = Typed;
+        var running = app.Associate.MorningMessage.FlushAsync();
+        var flush = app.Main.FlushPendingEditsAsync();
+        Assert.False(flush.IsCompleted);
+        app.Messages.Fail = true;
+        app.Messages.Gate.SetResult();
+        await running;
+        Assert.False(await flush);
+    });
+
+    [Fact]
+    public Task AMorningMessageThatCouldNotBeSaved_ComesBackWhenItIsOpenedAgain() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        await app.TypeUnsavedAsync("message");
+        var message = app.Associate.MorningMessage;
+        await message.CloseCommand.ExecuteAsync(null);
+        await message.OpenAsync();
+        Assert.Equal((true, Typed), (message.IsOpen, message.Reminders));
+
+        app.Messages.Fail = false;
+        await message.CloseCommand.ExecuteAsync(null);
+        Assert.Equal(Typed, app.Messages.Content.Reminders);
+        Assert.False(message.HasUnsavedText);
+    });
+
+    [Fact]
+    public Task ARenameBeingTyped_SurvivesSomebodyElsesChange() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        await app.TypeUnsavedAsync("roster rename");
+        app.Roster.NewName = "Another Synthetic";
+        await app.Roster.AddCommand.ExecuteAsync(null);
+        app.Roster.SearchText = "Another";
+        app.AssertStillTyped("roster rename");
+        await app.Roster.TeamLeads.Single(r => r.IsEditing).SaveRenameCommand.ExecuteAsync(null);
+        app.Roster.SearchText = string.Empty;
+        Assert.Contains(app.Roster.TeamLeads, r => r.Name == Typed);
+        Assert.DoesNotContain(app.Roster.TeamLeads, r => r.IsEditing);
+        Assert.False(app.Roster.HasUnsavedNames);
+    });
+
+    [Fact]
+    public void TheWaitingTime_IsTheUpdatersOwn() => Assert.Equal(UpdateInstaller.AppExitTimeout, ApplicationUpdatesViewModel.UpdaterPatience);
+
+    [Fact]
+    public void TheWholeWindow_IsOffWhileTheUpdateIsPrepared() =>
+        Assert.Contains("x:Name=\"ShellRoot\" IsEnabled=\"{Binding IsInteractionEnabled}\"", File.ReadAllText(MarkupFiles.Find("src/Carowinds.Passdown.Desktop/Views/MainWindow.axaml")), StringComparison.Ordinal);
+
+    private static async Task<Shell> OpenAsync()
+    {
+        var shell = new Shell();
+        await shell.StartAsync();
+        return shell;
+    }
+
+    public class StandIn : DispatchProxy
+    {
+        internal Func<string, object?[]?, object?>? On { get; set; }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            var type = targetMethod!.ReturnType;
+            return On?.Invoke(targetMethod.Name, args)
+                ?? (type == typeof(Task) ? Task.CompletedTask : type.IsValueType && type != typeof(void) ? Activator.CreateInstance(type) : null);
+        }
+    }
+
+    private static T Fake<T>(Func<string, object?[]?, object?>? on = null)
+        where T : class
+    {
+        var fake = DispatchProxy.Create<T, StandIn>();
+        ((StandIn)(object)fake).On = on;
+        return fake;
+    }
+
+    internal sealed class MessageStore : IMorningMessageStore
+    {
+        public bool Fail { get; set; }
+
+        public TaskCompletionSource? Gate { get; set; }
+
+        public MorningMessageContent Content { get; private set; } = MorningMessageContent.Empty;
+
+        public Task<MorningMessageContent> LoadContentAsync(DateOnly date, CancellationToken cancellationToken = default) => Task.FromResult(Content);
+
+        public Task<MorningMessagePreferences> LoadPreferencesAsync(CancellationToken cancellationToken = default) => Task.FromResult(MorningMessagePreferences.BuiltIn);
+
+        public async Task SaveContentAsync(DateOnly date, MorningMessageContent content, CancellationToken cancellationToken = default)
+        {
+            if (Gate is { } gate)
+            {
+                await gate.Task;
+            }
+
+            Content = Fail ? throw new IOException("synthetic") : content;
+        }
+
+        public Task<(DateOnly OperatingDate, MorningMessageContent Content)?> LoadMostRecentBeforeAsync(DateOnly date, CancellationToken cancellationToken = default) =>
+            Task.FromResult<(DateOnly OperatingDate, MorningMessageContent Content)?>(null);
+
+        public Task SavePreferencesAsync(MorningMessagePreferences preferences, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public TimeSpan Elapsed { get; set; }
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Elapsed.Ticks;
+
+        public override DateTimeOffset GetUtcNow() => Now + Elapsed;
+    }
+
+    private sealed class Shell
+    {
+        private Guid _request;
+        private event EventHandler<ShutdownRequestedEventArgs>? ShutdownRequested;
+
+        public FakeAssociatePassdownService Passdowns { get; } = new();
+
+        public PlacementViewModelTests.InMemoryPlacementStore Placements { get; } = new();
+
+        public MessageStore Messages { get; } = new();
+
+        public Clock Time { get; } = new();
+
+        public AssociateViewModel Associate { get; private set; } = null!;
+
+        public PlacementViewModel Placement { get; private set; } = null!;
+
+        public MainViewModel Main { get; private set; } = null!;
+
+        public ApplicationUpdatesViewModel Updates => Main.Settings.Updates;
+
+        public AdmissionsRosterSettingsViewModel Roster => Main.Settings.AdmissionsRoster;
+
+        public int Launches { get; private set; }
+
+        public int Downloads { get; private set; }
+
+        public int Ended { get; private set; }
+
+        public int SyncStops { get; private set; }
+
+        public int SyncStarts { get; private set; }
+
+        public bool LaunchThrows { get; set; }
+
+        public UpdateInstallStatus Outcome { get; set; } = UpdateInstallStatus.InProgress;
+
+        public Action? WhenSyncStops { get; set; }
+
+        public Action? WhenLaunched { get; set; }
+
+        public async Task StartAsync()
+        {
+            var clock = new FakeClock(Now);
+            var rides = new FakeErtConfigurationService();
+            Passdowns.WorkspaceFactory = date => FakeAssociatePassdownService.DefaultWorkspace(date) with { EarlyRideTime = rides.Resolve(date) };
+            Associate = new AssociateViewModel(Passdowns, clock, ertConfigurationService: rides, autosaveDelay: new ManualDebounceScheduler().Delay, morningMessageStore: Messages);
+            await Associate.PendingLoad;
+            Placement = new PlacementViewModel(Placements, null, null, null, null, () => Day1);
+            var version = SemanticVersion.Parse("0.1.0-rc.19");
+            var manifest = new UpdateManifest(1, UpdateManifest.CarowindsOperationsProductId, version, UpdateChannel.ReleaseCandidate, "win-x64", Now, "Synthetic", "Synthetic",
+                new UpdatePackageDescriptor(UpdateAssetNames.Package(version), 100, new string('a', 64), UpdateAssetNames.ReleaseName(version)), []);
+            var offer = new UpdateOffer(new ReleaseCandidate(UpdateAssetNames.Tag(version), version, null, null, false, []), manifest, 100);
+            var snapshot = new UpdateAvailabilitySnapshot(UpdateAvailabilityStatus.UpdateAvailable, offer, Now, null, null, false);
+            var host = new DesktopUpdateRestartHost();
+            var updates = new ApplicationUpdatesViewModel(
+                Fake<IApplicationUpdateCoordinator>((name, _) => name == "get_Current" ? snapshot : null),
+                Fake<IUpdatePackageStager>((name, _) =>
+                {
+                    Downloads += name == "StageAsync" ? 1 : 0;
+                    return name == "StageAsync" ? Task.FromResult(new StagedUpdate(offer, "/staging")) : null;
+                }),
+                Fake<IInstallationInspector>((_, _) => new InstallationReadiness(InstallationReadinessKind.Ready, "C:/Apps/Synthetic")),
+                Fake<IUpdateInstallLauncher>((_, _) =>
+                {
+                    Launches++;
+                    WhenLaunched?.Invoke();
+                    _request = Guid.NewGuid();
+                    return LaunchThrows ? throw new InvalidOperationException("synthetic") : new UpdateLaunchResult(UpdateLaunchFailureKind.None, _request);
+                }),
+                host,
+                Fake<IUpdateOutcomeStore>((name, _) => name == "LoadLatest" && _request != default ? new UpdateInstallOutcome(_request, "0.1.0-rc.18", "0.1.0-rc.19", Outcome, null, Now, null) : null),
+                dispatcher: new ImmediateUiDispatcher(), installedVersion: "0.1.0-rc.18", time: Time);
+            var roster = new AdmissionsRosterState();
+            await roster.SaveAsync(AdmissionsRoster.Empty.Add("Stored Synthetic", AdmissionsRosterGroup.TeamLead));
+            var sync = new FakePersonalSyncCoordinator();
+            Main = new MainViewModel(
+                new OperationsDashboardViewModel(new FakeOperationsDashboardService()),
+                new OperationsCalendarViewModel(new FakeOperationsCalendarService(), clock), Associate,
+                new OperationalNotesViewModel(new FakeOperationalNotesService(), clock),
+                new PassdownHistoryViewModel(new FakePassdownHistoryService(), new FakeFinalizedPassdownPdfRetrievalService()),
+                new PersonalSyncSettingsViewModel(new FakePersonalSyncSettingsService(), new FakeSyncFolderPicker(), new FakePersonalSyncConflictResolutionService(), sync,
+                    updates: updates, admissionsRoster: new AdmissionsRosterSettingsViewModel(roster)),
+                null, null, null, Placement);
+            await Roster.PendingLoad;
+            Main.SelectedSection = AppSection.Placement;
+            await Main.PendingPlacementTransition;
+
+            var close = App.AttachShutdownFlush(
+                Fake<IClassicDesktopStyleApplicationLifetime>((name, args) =>
+                {
+                    Ended += name == "Shutdown" ? 1 : 0;
+                    if (name == "add_ShutdownRequested")
+                    {
+                        ShutdownRequested += (EventHandler<ShutdownRequestedEventArgs>)args![0]!;
+                    }
+
+                    return null;
+                }),
+                Main,
+                Fake<IPersonalSyncCoordinator>((name, _) =>
+                {
+                    SyncStops += name == "StopAsync" ? 1 : 0;
+                    SyncStarts += name == "Start" ? 1 : 0;
+                    return name == "StopAsync" && WhenSyncStops is { } then ? Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(then).GetTask() : null;
+                }),
+                Fake<IOfficialDataRefreshCoordinator>(), Fake<IHistoricalBackfillService>(), NullLogger.Instance);
+            host.SaveWork = () => App.FlushPendingAutosaveBeforeShutdownAsync(Main, NullLogger.Instance);
+            host.Unsaved = () => Main.UnsavedPlaces;
+            host.Close = close;
+            Main.SelectedSection = AppSection.Settings;
+            await Main.PendingPlacementTransition;
+            await Updates.InstallUpdateCommand.ExecuteAsync(null);
+        }
+
+        public Task RestartAndInstallAsync() => Updates.RestartAndInstallCommand.ExecuteAsync(null);
+
+        public void RequestClose()
+        {
+            ShutdownRequested!(this, new ShutdownRequestedEventArgs());
+        }
+
+        /// <summary>Lets everything that was started run to its end.</summary>
+        public async Task Idle()
+        {
+            for (var i = 0; i < 20; i++)
+            {
+                await Task.Delay(5);
+            }
+        }
+
+        public void FailPassdown(string attendance)
+        {
+            Passdowns.SaveException = new IOException("synthetic");
+            Associate.ProjectedAttendanceText = attendance;
+        }
+
+        public async Task TypeUnsavedAsync(string kind)
+        {
+            switch (kind)
+            {
+                case "passdown":
+                    FailPassdown("38,500");
+                    break;
+                case "placement":
+                    Placement.DayEditor!.Breakers[2].Name = Typed;
+                    Placements.FailSavesWith = new IOException("synthetic");
+                    break;
+                case "placement location":
+                    await Placement.EditLocationsCommand.ExecuteAsync(null);
+                    Placement.LocationEditors[0].Name = Typed;
+                    break;
+                case "ride time":
+                    await Associate.EarlyRideTimeEditor.OpenErtEditorCommand.ExecuteAsync(null);
+                    Associate.EarlyRideTimeEditor.MonthlyErtRidesText = Typed;
+                    break;
+                case "message":
+                    Messages.Fail = true;
+                    await Associate.MorningMessage.OpenAsync();
+                    Associate.MorningMessage.Reminders = Typed;
+                    await Associate.MorningMessage.CloseCommand.ExecuteAsync(null);
+                    break;
+                case "roster add":
+                    Roster.NewName = Typed;
+                    break;
+                case "roster list":
+                    Roster.OpenBulkCommand.Execute(null);
+                    Roster.BulkText = Typed;
+                    break;
+                case "roster rename":
+                    Roster.TeamLeads[0].StartRenameCommand.Execute(null);
+                    Roster.TeamLeads[0].EditName = Typed;
+                    break;
+            }
+        }
+
+        public void AssertStillTyped(string kind) => Assert.Equal(kind == "passdown" ? "38,500" : Typed, kind switch
+        {
+            "passdown" => Associate.ProjectedAttendanceText,
+            "placement" => Placement.DayEditor!.Breakers[2].Name,
+            "placement location" => Placement.LocationEditors[0].Name,
+            "ride time" => Associate.EarlyRideTimeEditor.MonthlyErtRidesText,
+            "message" => Associate.MorningMessage.Reminders,
+            "roster add" => Roster.NewName,
+            "roster list" => Roster.BulkText,
+            _ => Roster.TeamLeads.Single(r => r.IsEditing).EditName,
+        });
+
+        public string? WarningFor(string kind) => kind switch
+        {
+            "placement" or "placement location" => Placement.StatusMessage,
+            "message" => Associate.MorningMessage.StatusMessage,
+            "roster add" or "roster rename" => Roster.Message,
+            _ => Associate.SaveBlockedMessage,
+        };
+
+        /// <summary>Saves the text the ordinary way, or gives it up.</summary>
+        public async Task SettleAsync(string kind)
+        {
+            Passdowns.SaveException = null;
+            Placements.FailSavesWith = null;
+            Messages.Fail = false;
+            Task done = kind switch
+            {
+                "placement location" => Placement.SaveLocationsCommand.ExecuteAsync(null),
+                "roster add" => Roster.AddCommand.ExecuteAsync(null),
+                "roster rename" => Roster.TeamLeads[0].SaveRenameCommand.ExecuteAsync(null),
+                _ => Task.CompletedTask,
+            };
+            await done;
+            if (kind == "ride time")
+            {
+                Associate.EarlyRideTimeEditor.CancelErtEditorCommand.Execute(null);
+            }
+            else if (kind == "roster list")
+            {
+                Roster.CancelBulkCommand.Execute(null);
+            }
+        }
+    }
+}

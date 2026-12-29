@@ -28,6 +28,20 @@ public static class ApplicationUpdatePresentation
     public const string SavePostponedText =
         "The update was postponed because text you typed could not be saved. It is still where you typed it: on the Passdown screen, in its Early Ride Time panel or in Operational Notes. Save or discard it there, then choose Restart and Install again.";
 
+    public const string UpdaterEndingText =
+        "The updater from the last try is just ending, and nothing was installed. Your work is saved. Choose Restart and Install again in a minute.";
+
+    /// <summary>Why the app stayed open, where the unsaved text is, and what an updater that is already waiting will do.</summary>
+    public static string NotSavedText(IReadOnlyList<string> places, DateTimeOffset? updaterWaitsUntil)
+    {
+        var text = places.Count == 0
+            ? SavePostponedText
+            : $"The update was postponed because something is not saved yet in: {string.Join(", ", places)}. It is still where you typed it. Save or discard it there, then choose Restart and Install again.";
+        return updaterWaitsUntil is { } until
+            ? text + $" The updater is already waiting: if you close the app before {EasternTimestampFormat.Time(until)}, the update is installed. After that nothing is installed until you choose Restart and Install again."
+            : text;
+    }
+
     public const string RemindLaterText = "You won't see the update reminder again for this version for 7 days.";
 
     public static string LastCheckedText(DateTimeOffset? lastSuccessfulCheckUtc) =>

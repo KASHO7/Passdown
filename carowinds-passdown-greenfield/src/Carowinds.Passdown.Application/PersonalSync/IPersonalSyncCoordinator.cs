@@ -150,6 +150,7 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
             _lifetimeCts = new CancellationTokenSource();
         }
 
+        _historyFolderCheck?.Start();
         _periodicLoopTask = RunPeriodicLoopAsync(_lifetimeCts!.Token);
         RequestSync(SyncTriggerReason.Startup);
     }

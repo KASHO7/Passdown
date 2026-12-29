@@ -385,6 +385,12 @@ public class PersonalSyncCoordinatorTests
         Assert.False(check.IsStopped);
         await coordinator.StopAsync().WaitAsync(TimeSpan.FromSeconds(10));
         Assert.True(check.IsStopped);
+
+        // An update was postponed: everything goes on, and a sync runs at once.
+        coordinator.Start();
+        Assert.False(check.IsStopped);
+        Assert.Equal((3, 3), (check.Started, check.Ended.Count));
+        await coordinator.StopAsync().WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -432,6 +438,8 @@ public class PersonalSyncCoordinatorTests
         }
 
         public void Stop() => IsStopped = true;
+
+        public void Start() => IsStopped = false;
     }
 
     private sealed class CancellablePass : IPersonalSyncService

@@ -236,4 +236,7 @@ public interface IHistoryFolderCheckService
 
     /// <summary>The app closes. Doesn't wait.</summary>
     void Stop();
+
+    /// <summary>The app stays open after all (an update was postponed): checks run again as before.</summary>
+    void Start();
 }
