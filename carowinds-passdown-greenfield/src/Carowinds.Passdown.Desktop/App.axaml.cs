@@ -752,6 +752,9 @@ public partial class App : global::Avalonia.Application
         // and the interactive startup catch-up (OfficialDataRefreshCoordinator) before either runs a source refresh.
         services.AddSingleton<IScheduledPassdownFinalizer, ScheduledPassdownFinalizer>();
 
+        // Only the park hours: every 30 minutes for today, once after midnight, and before finalization.
+        services.AddSingleton<IParkHoursCheck, ParkHoursCheck>();
+
         // Phase 9D: the read-only Passdown History screen. IPassdownHistoryService reads
         // IFinalizedPassdownRepository/FinalizedPassdownSnapshotSerializer only — it never generates a
         // PDF or touches the current Associate draft/catalog. IFinalizedPdfLauncher is the "Open Final

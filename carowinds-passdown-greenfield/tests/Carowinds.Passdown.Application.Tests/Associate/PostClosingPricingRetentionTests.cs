@@ -353,7 +353,7 @@ public class PostClosingPricingRetentionTests
     // ------------------------------------------------------------------ scope bounds
 
     [Fact]
-    public async Task ParkHours_AreOutsideTheRule_AndStillTakeTheLatestOfficialAnswer()
+    public async Task ParkHours_KeepTheirVerifiedValueToo_ByTheirOwnRule()
     {
         var env = Create();
         env.ParkHoursScript.Next = r => SourceResult<ParkHoursPayload>.Success("park-hours.official", Evidence(env.Clock.UtcNow, r.RequestedDate!.Value, RetrievalStatus.Verified),
@@ -365,8 +365,10 @@ public class PostClosingPricingRetentionTests
 
         var record = await env.Dated.GetAsync(new DatedResultKey(SourceCategory.ParkHours, Today));
 
-        Assert.Equal(RetrievalStatus.Unavailable, record!.SuccessEvidence!.Status);
-        Assert.Null(record.SuccessPayloadJson);
+        // Owner decision 2026-12-28 (docs/park-hours-pricing-reliability.md); before, this answer erased the hours.
+        Assert.Equal(RetrievalStatus.Verified, record!.SuccessEvidence!.Status);
+        Assert.Contains("22:00", record.SuccessPayloadJson);
+        Assert.Equal(RetrievalStatus.Unavailable, record.LastAttemptEvidence.Status);
     }
 
     [Fact]

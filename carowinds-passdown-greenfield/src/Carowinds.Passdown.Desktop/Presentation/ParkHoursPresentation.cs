@@ -73,6 +73,9 @@ public sealed record ParkHoursPresentation(
             AssociateVerificationState.Stale => view.Verification.LastVerifiedAt is { } staleAt
                 ? $"Using information from {FormatTimestamp(staleAt)} — may be out of date"
                 : "Using older information — may be out of date",
+            AssociateVerificationState.PreviouslyVerified => view.Verification.LastVerifiedAt is { } previousAt
+                ? $"Using information from {FormatTimestamp(previousAt)} — may be out of date"
+                : "Using older information — may be out of date",
             AssociateVerificationState.Closed => view.Verification.LastVerifiedAt is { } closedAt
                 ? $"Verified closed · Last checked {FormatTimestamp(closedAt)}"
                 : "Verified closed",
@@ -86,9 +89,13 @@ public sealed record ParkHoursPresentation(
         // official numbers themselves — an active manual/buyout override is the associate's own
         // authoritative input, not something "stale" official data undermines.
         string? staleNote = !effective.IsManualOverrideApplied && !effective.IsPrivateBuyoutApplied
-            && view.Verification.State == AssociateVerificationState.Stale
-                ? "Official hours could not be rechecked. Showing the last verified information."
-                : null;
+            ? view.Verification.State switch
+            {
+                AssociateVerificationState.Stale => "Official hours could not be rechecked. Showing the last verified information.",
+                AssociateVerificationState.PreviouslyVerified => "The latest check listed no hours for this date. Showing the last verified information.",
+                _ => null,
+            }
+            : null;
 
         string? waterparkHeadline = view.HasWaterparkHours
             ? $"{FormatTime(view.WaterparkOpening)} – {FormatTime(view.WaterparkClosing)}"

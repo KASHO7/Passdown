@@ -23,7 +23,8 @@ public enum AssociateVerificationState
     /// Pre-RC.15 (<see cref="Refresh.VerifiedDatedPriceRetention"/>): the value was verified for this exact
     /// date earlier, and the latest successful check found the date no longer offered (its sales window
     /// ended, or it was withdrawn). The value is shown as previously verified; current sales availability
-    /// is not confirmed. Distinct from <see cref="Stale"/>, where the latest check itself failed.
+    /// is not confirmed. For park hours (<see cref="Refresh.VerifiedParkHoursRetention"/>): the latest successful check
+    /// of today or a past date listed no hours. Distinct from <see cref="Stale"/>, where the latest check itself failed.
     /// </summary>
     PreviouslyVerified,
 }
@@ -51,9 +52,9 @@ public sealed record AssociateVerificationInfo(
             return NotCheckedYet;
         }
 
-        // Only VerifiedDatedPriceRetention writes a successful no-offer attempt beside an older verified
+        // Only VerifiedDatedPriceRetention and VerifiedParkHoursRetention write a successful no-offer attempt beside an older verified
         // success; every other successful completion replaces the success evidence too.
-        if (lastKnownGood is { IsStale: true, SuccessEvidence.Status: RetrievalStatus.Verified, LastAttemptEvidence.Status: RetrievalStatus.Unavailable or RetrievalStatus.NotPublished })
+        if (lastKnownGood is { IsStale: true, SuccessEvidence.Status: RetrievalStatus.Verified or RetrievalStatus.Closed, LastAttemptEvidence.Status: RetrievalStatus.Unavailable or RetrievalStatus.NotPublished })
         {
             return new AssociateVerificationInfo(
                 AssociateVerificationState.PreviouslyVerified,

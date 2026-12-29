@@ -1,6 +1,7 @@
 using Carowinds.Passdown.Application.Associate;
 using Carowinds.Passdown.Application.Persistence;
 using Carowinds.Passdown.Application.PersonalSync;
+using Carowinds.Passdown.Application.Refresh;
 using Carowinds.Passdown.Application.Time;
 using Microsoft.Extensions.Logging;
 
@@ -28,7 +29,8 @@ public sealed record ScheduledFinalizationSummary(
 /// Application-layer scheduled-finalization coordinator (spec Phase 9B Part K) — the sequencing
 /// piece that turns "it is past 6:00 AM Eastern for one or more saved drafts" into finalized
 /// <see cref="Persistence.FinalizedPassdown"/> rows, called by the Desktop scheduled host and startup
-/// catch-up path before either ever runs a source refresh (Part B/H). Deliberately has no knowledge
+/// catch-up path before either ever runs a source refresh (Part B/H); only the hours of the dates about to be
+/// frozen are checked first, through <see cref="IParkHoursCheck"/>. Deliberately has no knowledge
 /// of HTTP, Playwright, <see cref="Refresh.IRefreshOrchestrator"/>, or Windows Task Scheduler — it
 /// only reads what is already persisted locally (Part M) via
 /// <see cref="IAssociatePassdownService.LoadAssociateDateAsync"/>, which itself never triggers
@@ -48,7 +50,8 @@ public sealed class ScheduledPassdownFinalizer(
     IClock clock,
     ILogger<ScheduledPassdownFinalizer> logger,
     ISyncConfigurationStore? syncSettings = null,
-    ISyncEntityStateRepository? syncStates = null) : IScheduledPassdownFinalizer
+    ISyncEntityStateRepository? syncStates = null,
+    IParkHoursCheck? parkHoursCheck = null) : IScheduledPassdownFinalizer
 {
     public async Task<ScheduledFinalizationSummary> FinalizeEligibleAsync(CancellationToken cancellationToken = default)
     {
@@ -86,18 +89,31 @@ public sealed class ScheduledPassdownFinalizer(
         var finalized = new List<ScheduledFinalizationEntry>();
         var alreadyFinalizedCount = 0;
 
+        var pendingDates = new List<DateOnly>();
         foreach (var passdownDate in eligibleDates)
         {
             if (await finalizedPassdownRepository.ExistsForDateAsync(passdownDate, cancellationToken).ConfigureAwait(false))
             {
                 alreadyFinalizedCount++;
-                continue;
             }
+            else
+            {
+                pendingDates.Add(passdownDate);
+            }
+        }
 
+        // The only online step (owner decision 2026-12-28): a late correction of the hours should be in the record. It has a
+        // time limit and never fails; without an answer the stored hours are frozen as before. Prices aren't asked for.
+        if (parkHoursCheck is not null && pendingDates.Count > 0)
+        {
+            await parkHoursCheck.CheckBeforeFinalizationAsync(pendingDates, cancellationToken).ConfigureAwait(false);
+        }
+
+        foreach (var passdownDate in pendingDates)
+        {
             var origin = DetermineOrigin(passdownDate, todayEastern);
 
-            // Local-only composition (Part M/U) — never calls IRefreshOrchestrator/HTTP/Playwright, so
-            // this whole pass performs zero network calls. Phase 21A: the finalization load freezes the
+            // Local-only composition (Part M/U) — never calls IRefreshOrchestrator/HTTP/Playwright. Phase 21A: the finalization load freezes the
             // passdown as it stood at the end of its day, without the historical-view pricing rule.
             var workspace = await associatePassdownService.LoadAssociateDateForFinalizationAsync(passdownDate, cancellationToken).ConfigureAwait(false);
             var result = await finalizationService.FinalizeAsync(passdownDate, workspace, origin, now, cancellationToken).ConfigureAwait(false);

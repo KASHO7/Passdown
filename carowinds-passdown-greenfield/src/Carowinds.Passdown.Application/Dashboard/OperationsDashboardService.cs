@@ -300,7 +300,7 @@ public sealed class OperationsDashboardService(
         {
             // Park Hours has a full AssociateVerificationInfo, whose LastVerifiedAt is always
             // success-only (AssociateVerificationInfo.From), even while Stale — safe to surface directly.
-            new(SourceCategory.ParkHours, Classify(workspace.ParkHours.Verification.State), workspace.ParkHours.Verification.LastVerifiedAt, LastCheckedAt: null),
+            new(SourceCategory.ParkHours, ClassifyParkHours(workspace.ParkHours.Verification.State), workspace.ParkHours.Verification.LastVerifiedAt, LastCheckedAt: null),
         };
 
         // The three status-tracked dated categories only carry AssociateProductCategoryStatus.LastCheckedAt
@@ -382,6 +382,10 @@ public sealed class OperationsDashboardService(
         state is AssociateVerificationState.Unavailable or AssociateVerificationState.PreviouslyVerified && OptionalPromotionalDatedCategories.Contains(category)
             ? DashboardSourceStatus.NotApplicable
             : Classify(state);
+
+    /// <summary>Hours kept after an answer without hours are older information, not missing information.</summary>
+    private static DashboardSourceStatus ClassifyParkHours(AssociateVerificationState state) =>
+        state == AssociateVerificationState.PreviouslyVerified ? DashboardSourceStatus.Stale : Classify(state);
 
     private static DashboardSourceStatus Classify(AssociateVerificationState state) => state switch
     {

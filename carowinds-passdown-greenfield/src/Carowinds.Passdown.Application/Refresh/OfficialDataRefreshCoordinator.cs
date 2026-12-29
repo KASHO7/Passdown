@@ -85,7 +85,9 @@ public sealed class OfficialDataRefreshCoordinator : IOfficialDataRefreshCoordin
     private readonly IPersonalSyncCoordinator? _personalSyncCoordinator;
     private readonly Func<TimeSpan, CancellationToken, Task> _delayAsync;
     private readonly int _discoveryMonths;
+    private readonly IParkHoursCheck? _parkHoursCheck;
     private DateTimeOffset? _lastBackgroundMaintenanceAt;
+    private DateTimeOffset _nextParkHoursLookAt;
 
     private readonly Lock _lock = new();
     private readonly Dictionary<DateOnly, DateTimeOffset> _dateCheckCompletedAt = [];
@@ -110,7 +112,8 @@ public sealed class OfficialDataRefreshCoordinator : IOfficialDataRefreshCoordin
         IDeepRefreshStatusRepository? deepRefreshStatusRepository = null,
         IPersonalSyncCoordinator? personalSyncCoordinator = null,
         Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
-        RefreshOrchestratorOptions? refreshOptions = null)
+        RefreshOrchestratorOptions? refreshOptions = null,
+        IParkHoursCheck? parkHoursCheck = null)
     {
         _orchestrator = orchestrator ?? throw new ArgumentNullException(nameof(orchestrator));
         _registrations = registrations ?? throw new ArgumentNullException(nameof(registrations));
@@ -125,6 +128,7 @@ public sealed class OfficialDataRefreshCoordinator : IOfficialDataRefreshCoordin
         _maintenanceRunner = maintenanceRunner;
         _deepRefreshStatusRepository = deepRefreshStatusRepository;
         _personalSyncCoordinator = personalSyncCoordinator;
+        _parkHoursCheck = parkHoursCheck;
         _delayAsync = delayAsync ?? Task.Delay;
         _discoveryMonths = refreshOptions?.ParkHoursDiscoveryMonths ?? Freshness.ParkHoursCoveragePlanner.DefaultDiscoveryMonths;
 
@@ -420,11 +424,50 @@ public sealed class OfficialDataRefreshCoordinator : IOfficialDataRefreshCoordin
         }
 
         await RunMaintenanceIfDueAsync(cancellationToken).ConfigureAwait(false);
+        await RunParkHoursCheckIfDueAsync(cancellationToken).ConfigureAwait(false); // last: the checks above ask for today's hours too.
 
         now = _clock.UtcNow;
         var next = OfficialRefreshPolicy.NextAutomaticCheckAt(CurrentStatus, now);
         var untilNext = next is { } due && due > now ? due - now : OfficialRefreshPolicy.MaxSleepSlice;
+        if (_parkHoursCheck is not null && _nextParkHoursLookAt > now && _nextParkHoursLookAt - now < untilNext)
+        {
+            untilNext = _nextParkHoursLookAt - now;
+        }
+
         return untilNext < OfficialRefreshPolicy.MaxSleepSlice ? untilNext : OfficialRefreshPolicy.MaxSleepSlice;
+    }
+
+    /// <summary>
+    /// Today's park hours every 30 minutes, and an ended date's once after midnight (<see cref="IParkHoursCheck"/>). What is
+    /// due is read from the stored results, so the four-hour check and Check Online count too and nothing is asked twice.
+    /// Between two looks only the clock is compared, never the database.
+    /// </summary>
+    private async Task RunParkHoursCheckIfDueAsync(CancellationToken cancellationToken)
+    {
+        var now = _clock.UtcNow;
+        if (_parkHoursCheck is null || (now < _nextParkHoursLookAt && _nextParkHoursLookAt - now <= ParkHoursCheck.Interval))
+        {
+            return;
+        }
+
+        var due = await _parkHoursCheck.DueDatesAsync(cancellationToken).ConfigureAwait(false);
+        if (due.Count > 0)
+        {
+            var activity = new OfficialRefreshActivity(OfficialRefreshKind.ParkHours, due.Count == 1 ? due[0] : null);
+            using var entry = await _gate.TryEnterAsync(activity, waitForInProcessWork: true, cancellationToken).ConfigureAwait(false);
+            if (entry is null)
+            {
+                _logger?.LogInformation("Park-hours check postponed: another refresh (the scheduled task) is already running.");
+                _nextParkHoursLookAt = now + OfficialRefreshPolicy.MaxSleepSlice;
+                return;
+            }
+
+            // Whatever held the gate before may already have asked for them.
+            var stillDue = await _parkHoursCheck.DueDatesAsync(cancellationToken).ConfigureAwait(false);
+            await _parkHoursCheck.CheckAsync(due.Intersect(stillDue).ToList(), cancellationToken).ConfigureAwait(false);
+        }
+
+        _nextParkHoursLookAt = await _parkHoursCheck.NextLookAtAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async Task RunComprehensiveAsync(bool isStartup, CancellationToken cancellationToken)
@@ -625,7 +668,7 @@ public sealed class OfficialDataRefreshCoordinator : IOfficialDataRefreshCoordin
         }
 
         // Official cached data may have changed: invalidate local projections (no network involved).
-        _dataChangeNotifier?.Publish(new DataChange(DataChangeKind.OfficialData, activity.Kind == OfficialRefreshKind.DateCheck ? activity.Date : null));
+        _dataChangeNotifier?.Publish(new DataChange(DataChangeKind.OfficialData, activity.Kind is OfficialRefreshKind.DateCheck or OfficialRefreshKind.ParkHours ? activity.Date : null));
         _ = RefreshStatusAfterCompletionAsync(activity);
     }
 

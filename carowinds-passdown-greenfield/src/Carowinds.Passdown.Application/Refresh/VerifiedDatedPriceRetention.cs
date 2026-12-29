@@ -21,7 +21,8 @@ namespace Carowinds.Passdown.Application.Refresh;
 /// <see cref="RetrievalStatus.Verified"/> payload, and only for payload-less
 /// <see cref="RetrievalStatus.Unavailable"/>/<see cref="RetrievalStatus.NotPublished"/> answers. A new
 /// verified payload — a price change or a product removed while the date is still on sale — always
-/// replaces the stored one. Park hours, shows and catalog sources are unaffected.
+/// replaces the stored one. Shows and catalog sources are
+/// unaffected; park hours have their own rule (<see cref="VerifiedParkHoursRetention"/>).
 /// </para>
 /// </summary>
 public static class VerifiedDatedPriceRetention

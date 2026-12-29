@@ -31,7 +31,7 @@ public static class DatedResultProjectionExtensions
         if (record.LastAttemptEvidence != record.SuccessEvidence)
         {
             // Pre-RC.15: a successful no-offer attempt stored beside an older verified success is only ever
-            // written by VerifiedDatedPriceRetention, so it is replayed the same way — keeping the verified value.
+            // written by VerifiedDatedPriceRetention or VerifiedParkHoursRetention, so it is replayed the same way — keeping the verified value.
             projection = record.LastAttemptEvidence.Status is RetrievalStatus.Unavailable or RetrievalStatus.NotPublished
                 ? projection.RecordNoOfferAttemptRetainingVerified(record.LastAttemptEvidence)
                 : projection.RecordAttempt(record.LastAttemptEvidence, null);
