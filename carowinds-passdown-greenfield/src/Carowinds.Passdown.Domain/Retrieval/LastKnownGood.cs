@@ -44,7 +44,8 @@ public sealed record LastKnownGood<TValue>
     /// Pre-RC.15 post-closing pricing retention: records a successful payload-less
     /// <see cref="RetrievalStatus.Unavailable"/> or <see cref="RetrievalStatus.NotPublished"/> answer as the
     /// latest attempt while keeping a previously <see cref="RetrievalStatus.Verified"/> value — the answer
-    /// says the date is no longer offered, not that the value verified for it was wrong. Without a
+    /// says the date is no longer offered, not that the value verified for it was wrong. A confirmed
+    /// <see cref="RetrievalStatus.Closed"/>, which has no value, is kept the same way (park hours). Without a
     /// verified value this is the same as <see cref="RecordAttempt"/>.
     /// </summary>
     public LastKnownGood<TValue> RecordNoOfferAttemptRetainingVerified(SourceEvidence evidence)
@@ -55,7 +56,7 @@ public sealed record LastKnownGood<TValue>
             throw new ArgumentException($"Expected an Unavailable or NotPublished answer; got '{evidence.Status}'.", nameof(evidence));
         }
 
-        return SuccessEvidence is { Status: RetrievalStatus.Verified } && SuccessValue is not null
+        return SuccessEvidence is { Status: RetrievalStatus.Closed } || (SuccessEvidence is { Status: RetrievalStatus.Verified } && SuccessValue is not null)
             ? new LastKnownGood<TValue>(SuccessValue, SuccessEvidence, evidence)
             : RecordAttempt(evidence, default);
     }

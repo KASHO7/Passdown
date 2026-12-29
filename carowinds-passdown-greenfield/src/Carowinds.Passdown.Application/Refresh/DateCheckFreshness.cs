@@ -18,7 +18,7 @@ public static class DateCheckFreshness
 {
     /// <summary>
     /// True when any dated official category has no cached result for <paramref name="date"/>, its most
-    /// recent attempt failed, or its most recent success predates the category's current due boundary.
+    /// recent attempt failed (for today's park hours the most recent success counts), or its most recent success predates the category's current due boundary.
     /// Catalog sources are not date-specific and are kept current by the comprehensive check instead.
     /// </summary>
     public static bool IsMissingOrStale(
@@ -41,7 +41,11 @@ public static class DateCheckFreshness
                 return true;
             }
 
-            var latest = record.LastAttemptEvidence;
+            // Today's hours are asked for again within 30 minutes (IParkHoursCheck): their failure alone is no reason to ask for the prices too.
+            var latest = category == SourceCategory.ParkHours && date == DateOnly.FromDateTime(nowEastern.DateTime)
+                && record is { LastAttemptEvidence.Status: RetrievalStatus.Error, SuccessEvidence: { } success }
+                    ? success
+                    : record.LastAttemptEvidence;
             if (!latest.Status.IsSuccessfulCompletion())
             {
                 return true;

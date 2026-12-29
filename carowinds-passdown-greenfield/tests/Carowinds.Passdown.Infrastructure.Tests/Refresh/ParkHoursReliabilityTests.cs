@@ -128,7 +128,7 @@ public class ParkHoursReliabilityTests : IDisposable
     }
 
     /// <summary>The app at 9:00 AM after its startup check. Its clock moves only when a test says so.</summary>
-    private async Task<App> OpenAsync()
+    private async Task<App> OpenAsync(int finalizationLimitMs = 15_000)
     {
         var official = new Official();
         var clock = new FakeClock(Eastern(20, 9));
@@ -145,7 +145,7 @@ public class ParkHoursReliabilityTests : IDisposable
         var orchestrator = new RefreshOrchestrator(registrations, new FreshnessPlanner(states, clock, policies), new RollingDatePlanner(clock, new RollingWindowOptions()),
             states, policies, new UnavailableJobBrowserSessionFactory(), clock, new RefreshOrchestratorOptions());
         var gate = new OfficialRefreshGate();
-        var check = new ParkHoursCheck(registrations, dated, clock, finalizationTimeLimit: TimeSpan.FromMilliseconds(300));
+        var check = new ParkHoursCheck(registrations, dated, clock, finalizationTimeLimit: TimeSpan.FromMilliseconds(finalizationLimitMs));
         var notes = new OperationalNotesService(new SqliteOperationalNoteRepository(_fixture.ConnectionFactory), clock);
         var app = new App
         {
@@ -344,6 +344,44 @@ public class ParkHoursReliabilityTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AConfirmedClosure_IsNotErasedByAnAnswerWithoutHours_BeforeItIsFinalized(bool afterMidnight)
+    {
+        var app = await OpenAsync();
+        await app.SaveDraftAsync();
+        app.Official.Answer = "closed";
+        await app.At(Eastern(20, 9, 30));
+        app.Official.Answer = "blank";
+        await app.At(Eastern(20, 10));
+        Assert.Equal("Closed  $49.00", await app.StoredAsync());
+        if (afterMidnight)
+        {
+            await app.At(Eastern(21, 0, 5));
+        }
+
+        app.Clock.UtcNow = Eastern(21, 6);
+        var frozen = (await app.FinalizeAsync(app.Check)).ParkHours;
+        Assert.Equal("Closed", frozen.Effective.Status.ToString());
+        Assert.Equal(AssociateVerificationState.PreviouslyVerified, frozen.Verification.State);
+    }
+
+    [Fact]
+    public async Task AFailedHoursCheck_DoesNotMakeSelectingTodayAskForPrices()
+    {
+        var app = await OpenAsync();
+        app.Coordinator.Start();
+        await app.Coordinator.StartupCompletion;
+        app.Official.Answer = "offline";
+        app.Clock.UtcNow = Eastern(20, 9, 30);
+        await app.Check.CheckAsync([Day]);
+        var prices = app.Official.PriceRequests;
+        Assert.Equal(DateCheckOutcome.SkippedFresh, await app.Coordinator.CheckDateIfStaleAsync(Day));
+        Assert.Equal(prices, app.Official.PriceRequests);
+        await app.Coordinator.StopAsync();
+    }
+
     [Fact]
     public async Task HoursTakenBackForAFutureDate_AreStillTakenBack()
     {
@@ -403,7 +441,7 @@ public class ParkHoursReliabilityTests : IDisposable
     [InlineData("hangs")]
     public async Task Finalization_GoesOnWithTheStoredHours_WhenTheSourceDoesNotHelp(string answer)
     {
-        var app = await OpenAsync();
+        var app = await OpenAsync(answer == "hangs" ? 300 : 15_000);
         await app.SaveDraftAsync();
         app.Official.Answer = answer;
         app.Clock.UtcNow = Eastern(21, 6);

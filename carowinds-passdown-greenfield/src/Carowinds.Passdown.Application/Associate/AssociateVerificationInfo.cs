@@ -54,7 +54,7 @@ public sealed record AssociateVerificationInfo(
 
         // Only VerifiedDatedPriceRetention and VerifiedParkHoursRetention write a successful no-offer attempt beside an older verified
         // success; every other successful completion replaces the success evidence too.
-        if (lastKnownGood is { IsStale: true, SuccessEvidence.Status: RetrievalStatus.Verified, LastAttemptEvidence.Status: RetrievalStatus.Unavailable or RetrievalStatus.NotPublished })
+        if (lastKnownGood is { IsStale: true, SuccessEvidence.Status: RetrievalStatus.Verified or RetrievalStatus.Closed, LastAttemptEvidence.Status: RetrievalStatus.Unavailable or RetrievalStatus.NotPublished })
         {
             return new AssociateVerificationInfo(
                 AssociateVerificationState.PreviouslyVerified,

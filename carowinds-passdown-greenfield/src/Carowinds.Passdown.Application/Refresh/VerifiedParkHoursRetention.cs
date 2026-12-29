@@ -6,7 +6,7 @@ using Carowinds.Passdown.Domain.Retrieval;
 namespace Carowinds.Passdown.Application.Refresh;
 
 /// <summary>
-/// A successful answer without main-gate hours doesn't erase the hours verified for today or a past date
+/// A successful answer without main-gate hours doesn't erase the hours, or the closure, verified for today or a past date
 /// (docs/park-hours-pricing-reliability.md; owner decision 2026-12-28): it is recorded as the latest attempt only. New
 /// hours and an official closure (<see cref="RetrievalStatus.Closed"/>) always replace the stored value. A future date's
 /// hours can still be taken back by the source.
@@ -25,5 +25,5 @@ public static class VerifiedParkHoursRetention
 
     public static bool ShouldRetain(SourceCategory category, DateOnly date, DatedResultRecord? existing, SourceEvidence answer, bool hasPayload) =>
         MayRetain(category, date, answer, hasPayload)
-        && existing is { SuccessEvidence.Status: RetrievalStatus.Verified, SuccessPayloadJson: not null };
+        && existing is { SuccessEvidence.Status: RetrievalStatus.Verified, SuccessPayloadJson: not null } or { SuccessEvidence.Status: RetrievalStatus.Closed };
 }

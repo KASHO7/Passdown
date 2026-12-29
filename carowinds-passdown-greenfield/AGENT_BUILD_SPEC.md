@@ -405,7 +405,7 @@ When older verified information is used:
 
 **Previously verified park hours** (owner approval of 2026-12-28; not released). For today and past dates:
 
-- An answer without hours, or no answer, doesn't erase verified hours. They stay with their original verification time and are presented as older information.
+- An answer without hours, or no answer, doesn't erase verified hours or a confirmed closure. They stay with their original verification time and are presented as older information.
 - Newly published hours, earlier or later, and an explicit official closure for the date replace them.
 - The end of the operating day is not a closure, and the application never concludes a closure from missing hours.
 - Manual hours stay in effect whatever the source answers.

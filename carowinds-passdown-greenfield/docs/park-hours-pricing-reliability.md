@@ -23,8 +23,9 @@ had not changed since. Why late hours seemed to arrive before is not known.
   unless that happened since 6:00 AM of the next day. That step takes at most 15 seconds for all dates together and never stops
   finalization: without an answer the stored hours are frozen, as before. Closing the app during it leaves the date for the next start.
 - **C.** `VerifiedParkHoursRetention`: for today and past dates an answer without main-gate hours (not published, unavailable) is kept as
-  the latest attempt only. The hours stay, marked as older information. New hours and an official closure always replace them.
-  For a future date the source can still take its hours back.
+  the latest attempt only. The hours, or a confirmed closure, stay, marked as older information. New hours and an official closure always replace them.
+  For a future date a single-date answer can still take the hours back, as approved for published schedules (Phase 22E.1); the next check
+  that lists hours brings them back.
 
 **Closed for the day or closed for the night.** Only the source's own `isParkClosed` means a closure. The app never concludes one from
 the time of day or from missing hours. Past files of open days keep `isParkClosed: false` and their hours
@@ -40,10 +41,12 @@ shared files, settings, dependencies and the scheduled task's own times.
 - A correction published after the last check (12:05 AM, or the one before finalization) arrives only with Check Online for that date. It
   never changes a finalized record.
 - A computer that is off or offline gets the hours when it is next open and online.
-- A confirmed closure followed by an answer without hours is still shown as not published, as before.
 
 ## Tests
 
-`ParkHoursReliabilityTests` (26: real adapters, refresh, finalizer and SQLite with made-up answers), `ParkHoursKeptPresentationTests` (2),
-one composition test. With the three parts switched off, 18 of the 26 fail. `PostClosingPricingRetentionTests` had one test that expected the
+`ParkHoursReliabilityTests` (29: real adapters, refresh, finalizer and SQLite with made-up answers), `ParkHoursKeptPresentationTests` (2),
+one composition test. In the first version, with its three parts switched off, 18 of 26 failed. `PostClosingPricingRetentionTests` had one test that expected the
 hours to be erased; its expectation follows the owner's decision. Windows: [checklist](windows-checklist-park-hours.md), not run.
+
+The independent review (2026-12-28) found that the new checks could replace a confirmed closure by an answer without hours just before
+finalization, and that a failed hours check made selecting today ask for prices too. Both are corrected and tested; the review's own tests had shown them.
