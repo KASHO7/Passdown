@@ -42,6 +42,8 @@ updating, with `main`'s protection of unsaved text and the bounded stop of both 
 ## Limits
 
 - A folder whose identity file is lost for good needs that file back (for example from OneDrive's version history or recycle bin), or another folder.
+- If an updater is already waiting after a postponed update, closing the app installs it, as the message says. A placement that then can't be saved is kept on
+  this computer and closing goes on, so the update installs while that entry waits for the next start. It belongs to the open **Not Now** question below.
 - Skipped files are said in Settings → Placement Sync, not on the Placement page.
 - The restore checks ran on the Mac. OneDrive and Windows: [plan](windows-validation-rc18.md), not run.
 - RC.17 has no Placement Sync, so it ignores the Placement files in a shared folder. Personal Sync between RC.17 and RC.18 computers is not claimed to be safe:

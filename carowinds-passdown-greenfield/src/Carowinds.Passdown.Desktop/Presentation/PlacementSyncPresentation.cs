@@ -242,7 +242,7 @@ public static class PlacementSyncPresentation
     {
         PlacementSyncStatus.Busy => ("Another check is running", "Placement is being checked in another window or copy of the app. Try again in a moment."),
         PlacementSyncStatus.FolderUnavailable => ("The sync folder isn't available", "It can't be opened on this computer right now. Nothing was changed, and the folder is not treated as empty. If OneDrive is starting or paused, check again when it is ready."),
-        PlacementSyncStatus.FolderUnreadable => ("The sync folder can't be identified", "The file that identifies the folder (manifest.json) is missing, damaged or hasn't finished downloading. Nothing was changed. If it doesn't come back, restore it on a computer that has synchronized with this folder, or choose another folder."),
+        PlacementSyncStatus.FolderUnreadable => ("The sync folder can't be identified", "The file that identifies the folder (manifest.json) is missing, damaged or hasn't finished downloading. Nothing was changed. If it doesn't come back, restore that file in OneDrive or your cloud service, or choose another folder."),
         PlacementSyncStatus.UpdateNeeded => ("Update this computer", "The sync folder was used by a newer version of Carowinds Operations. Nothing was changed. Update this computer, then check again."),
         PlacementSyncStatus.LocalFileUnreadable => ("Placement on this computer can't be read", "One of this computer's Placement files is damaged or in use. Nothing was compared or shared. A backup can be restored."),
         PlacementSyncStatus.LocalFileMissing => ("A Placement file is missing on this computer", "This is not treated as clearing your placements, so nothing was shared. A backup can be restored."),

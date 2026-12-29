@@ -750,7 +750,9 @@ public sealed partial class Phase43D4CoordinatorTests
 
         public Task<bool> MarkShownAsync(IReadOnlyCollection<(string Id, string Token)> conflicts, CancellationToken cancellationToken = default) => Noted("Shown", true);
 
-        public Task<PlacementSyncDecisionResult> DecideAsync(string folder, PlacementSyncConflict conflict, PlacementSyncDecision decision, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<PlacementSyncDecisionResult> DecideAsync(string folder, PlacementSyncConflict conflict, PlacementSyncDecision decision, CancellationToken cancellationToken = default) => Noted("Decide", Decided ?? throw new NotSupportedException());
+
+        public PlacementSyncDecisionResult? Decided { get; set; }
 
         public Task<PlacementSyncConfirmResult> CombineAsync(string folder, PlacementSyncPlaceMerge merge, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 

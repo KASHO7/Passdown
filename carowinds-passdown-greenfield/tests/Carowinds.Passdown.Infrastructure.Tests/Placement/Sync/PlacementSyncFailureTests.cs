@@ -115,6 +115,22 @@ public sealed class PlacementSyncFailureTests : IDisposable
     }
 
     [Fact]
+    public async Task A_choice_that_comes_too_late_still_says_that_a_file_was_skipped()
+    {
+        var (a, b) = (_cloud.Add("a"), _cloud.Add("b"));
+        await a.SetAsync(SyncSimulation.Day, PlacementField.Open("sales"), "Synthetic One");
+        await a.JoinAsync();
+        _cloud.DeliverAll();
+        await b.JoinAsync();
+        await _cloud.SettleAsync();
+        await File.WriteAllTextAsync(Path.Combine(b.Exchange, a.Id, "setup.json"), "{");
+        Assert.Single((await b.SyncAsync()).Skipped);
+        var late = await b.Engine.DecideAsync(b.Folder, "day/2026-10-17/sales/open", "old", new PlacementSyncDecision(PlacementSyncDecisionKind.Use, "x"));
+        Assert.Equal(PlacementSyncDecisionStatus.NotFound, late.Status);
+        Assert.Single(late.Pass!.Skipped);
+    }
+
+    [Fact]
     public async Task A_stop_during_a_decision_keeps_the_conflict_or_the_decision_never_half()
     {
         foreach (var step in new[] { "NumberSaved", "RecordsSaved", "DatesWritten", "WrittenRecorded", "Published", "Done" })

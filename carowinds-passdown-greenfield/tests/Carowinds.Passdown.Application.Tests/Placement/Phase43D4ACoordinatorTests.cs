@@ -8,6 +8,26 @@ public sealed partial class Phase43D4CoordinatorTests
 {
     // ----- Regressions: each of these failed before the correction -----
 
+    /// <summary>Found by the independent review for RC.18: a refused choice shares nothing, so it isn't a pass.</summary>
+    [Theory]
+    [InlineData(PlacementSyncDecisionStatus.NotFound)]
+    [InlineData(PlacementSyncDecisionStatus.NotEligible)]
+    public async Task A_refused_choice_leaves_the_status_and_what_still_waits(PlacementSyncDecisionStatus refused)
+    {
+        var t = await Scene.OnAsync();
+        t.Workflow.Pass = new PlacementSyncPassResult(PlacementSyncStatus.Completed, Skipped: [new PlacementSyncSkippedFile("other", "setup.json", PlacementSyncFileStatus.Malformed)]);
+        await t.Coordinator.SyncNowAsync();
+        await t.SaveSomethingAsync();
+        var before = t.Now;
+        t.Workflow.Decided = new PlacementSyncDecisionResult(refused, new PlacementSyncPassResult(PlacementSyncStatus.Completed));
+        Assert.Equal(refused, (await t.Coordinator.Workflow.DecideAsync(Folder, null!, null!)).Status);
+        Assert.Equal(before, t.Now);
+
+        var passes = t.Workflow.Calls.Count(c => c == "Finish");
+        await t.Coordinator.StopAsync(PlacementSyncCoordinator.ClosingLimit);
+        Assert.Equal(passes + 1, t.Workflow.Calls.Count(c => c == "Finish")); // the saved change still goes out at closing
+    }
+
     [Fact]
     public async Task Off_is_saved_at_once_while_a_pass_that_cannot_stop_is_still_running()
     {

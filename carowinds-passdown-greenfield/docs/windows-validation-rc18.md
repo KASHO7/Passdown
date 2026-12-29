@@ -27,7 +27,7 @@ approval. Results of older packages don't count for it.
 | 3 | Enter names on several dates before today, one of them misspelled. Open Week and Overview. | The same placements everywhere. |
 | 4 | Placement → **Insights**: look at People, Locations, Matrix and Gaps. Click a date of a person. | The numbers match what you entered; the date opens in Day. |
 | 5 | Actions → **Names to check**. | The misspelled name with its date. Nothing can be changed there. |
-| 6 | Actions → Edit locations and rules: close a location for a range of dates. | Those dates show it closed in Day and Week. |
+| 6 | Placement → Day: open the **⋯** menu of a location, choose **Set for a date range…**, pick Closed and a few dates, and save. | Those dates show it closed in Day and Week. |
 | 7 | Switch Light and Dark in Placement and Insights, then try 125% and 150% scaling and a small window. | Everything can be read and reached; names and headings of the Matrix stay in place. |
 | 8 | Morning Message: check the preview, copy the placement picture and paste it into a Teams chat with yourself. | The text and the picture match the date's placement. |
 

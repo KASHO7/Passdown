@@ -88,7 +88,9 @@ public sealed partial class PlacementSyncCoordinator
 
                 var saves = Interlocked.Read(ref owner._saves);
                 var result = await Inner.DecideAsync(folder, conflict, decision, cancellationToken).ConfigureAwait(false);
-                if (result.Pass is { } pass)
+
+                // A choice that was refused shared nothing: it is no pass, and what was saved before still waits.
+                if (result.Pass is { } pass && (result.Status == PlacementSyncDecisionStatus.Decided || pass.Status != PlacementSyncStatus.Completed))
                 {
                     await owner.NoteAsync(pass, folder, saves, PlacementSyncTrigger.Manual).ConfigureAwait(false);
                 }

@@ -492,7 +492,7 @@ public sealed class PlacementSyncEngine : IPlacementSyncEngine
             });
             if (decided != PlacementSyncDecisionStatus.Decided)
             {
-                return (PlacementSyncPassResult.WithConflicts(PlacementSyncStatus.Completed, records.Conflicts()), decided);
+                return (PlacementSyncPassResult.WithConflicts(PlacementSyncStatus.Completed, records.Conflicts()) with { Skipped = found.Skipped }, decided);
             }
         }
 
@@ -586,7 +586,7 @@ public sealed class PlacementSyncEngine : IPlacementSyncEngine
                     if (!chosen.All(c => IsAllowed(now, c.Conflict, c.Decision)))
                     {
                         turn.Dispose();
-                        return (PlacementSyncPassResult.WithConflicts(PlacementSyncStatus.Completed, loaded.Conflicts()), PlacementSyncDecisionStatus.NotEligible);
+                        return (PlacementSyncPassResult.WithConflicts(PlacementSyncStatus.Completed, loaded.Conflicts()) with { Skipped = found.Skipped }, PlacementSyncDecisionStatus.NotEligible);
                     }
                 }
 
