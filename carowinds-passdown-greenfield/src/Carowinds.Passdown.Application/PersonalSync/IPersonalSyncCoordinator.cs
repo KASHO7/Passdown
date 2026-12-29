@@ -323,8 +323,8 @@ public sealed class PersonalSyncCoordinator : IPersonalSyncCoordinator
                 bool again;
                 lock (_lock)
                 {
-                    again = _runRequestedAgain;
-                    _runRequestedAgain = false;
+                    again = _runRequestedAgain && !stop.IsCancellationRequested; // a stopped pass leaves it to LetGo
+                    _runRequestedAgain &= !again;
                 }
 
                 if (!again)

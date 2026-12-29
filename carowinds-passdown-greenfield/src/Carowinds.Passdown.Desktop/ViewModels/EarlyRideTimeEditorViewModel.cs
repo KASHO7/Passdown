@@ -325,7 +325,7 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
             OverrideReasonText = null;
         }
 
-        await ShowSavedAsync(date, loaded => loaded with { UseOverride = false, OverrideNoErt = false, OverrideRides = null, OverrideReason = null }).ConfigureAwait(true);
+        await ShowSavedAsync(date, loaded => loaded with { UseOverride = false, OverrideNoErt = false, OverrideRides = "", OverrideReason = "" }).ConfigureAwait(true);
     }
 
     /// <summary>A failure that arrives when the panel shows another date names its own.</summary>

@@ -41,13 +41,15 @@ A checked backup and a tried restoration on each operational computer remain req
 
 - A new or changed operational note that was typed but never saved is not warned about on ordinary closing, as before. A note whose save failed is. An update can't be
   started while a note is being edited.
+- A time in the Passdown is taken over when its field is left (Tab, Enter or a click elsewhere). One still being typed when the window is closed isn't
+  seen, as before; found by reading, not part of this approval. Restart and Install can't meet it: choosing it leaves the field.
 - A price typed in the small price window and not saved is discarded when that window closes, as before.
 - A forced end (Windows shutting down, a crash, Task Manager) doesn't ask.
 - After a postponed update, closing the app within the time stated installs it, also after **Not Now**.
 
 ## Tests
 
-`UnsavedTextProtectionTests` (43, real update panel, shell, shutdown handler and editors; made-up data), and additions to
+`UnsavedTextProtectionTests` (45, real update panel, shell, shutdown handler and editors; made-up data), and additions to
 `PersonalSyncCoordinatorTests` and `HistoryFolderCheckTests` for the restart of Personal Sync. Its first 30 tests also ran against the source of `e2eb885`, with a shim that
 only makes them compile: 29 failed; one of these (the updater's waiting time) fails there only because the value didn't exist.
 
@@ -55,6 +57,8 @@ The independent review (2026-12-29) found no loss in Placement, Early Ride Time,
 dropped; the close warning stayed after the text was saved; Early Ride Time text typed and erased counted as unsaved; the first sync after a postponed
 update could be missing when a stopped sync was stuck; an error while showing the warning could have kept the app from closing. All are corrected. The first four were shown by
 the review's own tests and have regression tests now; the last was found by reading.
+Its check of these corrections, by reading, found that removing an Early Ride Time override and an invalid time in a switched-off field counted as unsaved, and a second way
+to miss that sync. These are corrected and tested too.
 
 ## Carried into the combined RC.18 validation
 

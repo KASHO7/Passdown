@@ -645,7 +645,7 @@ Changing dates must not mix information between separate drafts.
 
 Pending changes must be handled safely before operations that depend on the latest saved or captured draft.
 
-Closing the app (owner approval of 2026-12-29): when something typed is unsaved or could not be saved, in any of the places listed in §20.3, the app stays open once, shows where it is and says that closing again discards it. Closing again with the same text ends the app. Exception, as before: a note that was typed but never saved.
+Closing the app (owner approval of 2026-12-29): when something typed is unsaved or could not be saved, in any of the places listed in §20.3, the app stays open once, shows where it is and says that closing again discards it. Closing again with the same text ends the app. Not covered, as before: a note that was typed but never saved, and a time still being typed in its field.
 
 ---
 

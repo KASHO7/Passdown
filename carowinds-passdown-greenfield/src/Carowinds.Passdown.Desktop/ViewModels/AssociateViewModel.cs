@@ -133,13 +133,13 @@ public partial class AssociateViewModel : ViewModelBase
     /// <summary>True while an edit of the open Passdown is not confirmed saved.</summary>
     internal bool HasUnsavedEdits => _isDirty || _saveInFlight;
 
-    /// <summary>The entries that are marked as not a valid time or number, as typed: they are in no draft. Null when there are none.</summary>
+    /// <summary>The entries on screen that are marked as not a valid time or number, as typed: they are in no draft. Null when there are none.</summary>
     internal string? RejectedText => string.Join('\n', new[]
     {
-        _manualOpeningTimeParseError is null ? null : ManualOpeningTimeText,
-        _manualClosingTimeParseError is null ? null : ManualClosingTimeText,
-        _privateBuyoutOpeningTimeParseError is null ? null : PrivateBuyoutOpeningTimeText,
-        _privateBuyoutClosingTimeParseError is null ? null : PrivateBuyoutClosingTimeText,
+        !ManualHoursOverrideEnabled || _manualOpeningTimeParseError is null ? null : ManualOpeningTimeText,
+        !ManualHoursOverrideEnabled || _manualClosingTimeParseError is null ? null : ManualClosingTimeText,
+        !PrivateBuyoutEnabled || _privateBuyoutOpeningTimeParseError is null ? null : PrivateBuyoutOpeningTimeText,
+        !PrivateBuyoutEnabled || _privateBuyoutClosingTimeParseError is null ? null : PrivateBuyoutClosingTimeText,
         _northGateOverrideParseError is null ? null : NorthGateOverrideText,
         _avenueOverrideParseError is null ? null : AvenueOverrideText,
         ProjectedAttendanceError is null ? null : ProjectedAttendanceText,

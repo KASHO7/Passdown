@@ -207,6 +207,37 @@ public sealed class UnsavedTextProtectionTests
     });
 
     [Fact]
+    public Task SavingAndRemovingARideTimeOverride_LeavesNothingUnsaved() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        var rides = app.Associate.EarlyRideTimeEditor;
+        await rides.OpenErtEditorCommand.ExecuteAsync(null);
+        rides.ErtUseOverrideForDate = true;
+        rides.OverrideRidesText = Typed;
+        Assert.False(await app.Main.FlushPendingEditsAsync());
+        await rides.SaveOverrideCommand.ExecuteAsync(null);
+        Assert.True(rides.IsErtEditorOpen);
+        Assert.True(await app.Main.FlushPendingEditsAsync());
+        await rides.RemoveOverrideCommand.ExecuteAsync(null);
+        Assert.True(rides.IsErtEditorOpen);
+        Assert.True(await app.Main.FlushPendingEditsAsync());
+    });
+
+    [Fact]
+    public Task AnInvalidTimeInAFieldThatIsSwitchedOff_IsNotAnAlarm() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        app.Associate.ManualHoursOverrideEnabled = app.Associate.PrivateBuyoutEnabled = true;
+        app.Associate.ManualOpeningTimeText = Typed;
+        app.Associate.PrivateBuyoutClosingTimeText = Typed;
+        Assert.False(await app.Main.FlushPendingEditsAsync());
+        app.Associate.ManualHoursOverrideEnabled = false;
+        Assert.False(await app.Main.FlushPendingEditsAsync());
+        app.Associate.PrivateBuyoutEnabled = false;
+        Assert.True(await app.Main.FlushPendingEditsAsync());
+    });
+
+    [Fact]
     public Task Closing_NamesEveryPlace_AndAsksAgainForOtherText() => UiThreadPump.RunAsync(async () =>
     {
         var app = await OpenAsync();
