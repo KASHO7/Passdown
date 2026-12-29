@@ -281,4 +281,83 @@ public sealed partial class Phase43D4CoordinatorTests
         gate.SetResult();
         await off;
     }
+
+    // ----- Integration for RC.18: the app stays open after all (a postponed update) -----
+
+    [Fact]
+    public async Task Started_again_after_a_stop_it_synchronizes_by_itself_and_says_so()
+    {
+        var t = await Scene.OnAsync();
+        await t.Coordinator.StopAsync(PlacementSyncCoordinator.ClosingLimit);
+        await t.SaveSomethingAsync(); // while everything is stopped
+        var events = 0;
+        t.Coordinator.Changed += (_, _) => Interlocked.Increment(ref events);
+        await t.Coordinator.StartAsync();
+        await t.UntilAsync(() => t.Now is { Activity: PlacementSyncActivity.LocalComplete, HasWaitingChanges: false } && t.Workflow.Calls.Count == 2);
+        Assert.True(events > 0);
+
+        await t.UntilAsync(() => t.Time.Waiting.SequenceEqual([PlacementSyncCoordinator.PeriodicInterval])); // one timer, not two
+        await t.SaveSomethingAsync();
+        await t.Time.PassAsync(PlacementSyncCoordinator.QuietTime);
+        await t.UntilAsync(() => t.Workflow.Calls.Count == 3);
+        await t.Coordinator.SyncNowAsync();
+        Assert.Equal(4, t.Workflow.Calls.Count);
+
+        await t.SaveSomethingAsync();
+        await t.Coordinator.StopAsync(PlacementSyncCoordinator.ClosingLimit); // and stops again, with its last pass
+        Assert.Equal(5, t.Workflow.Calls.Count);
+        Assert.Empty(t.Time.Waiting);
+    }
+
+    [Fact]
+    public async Task Started_again_while_the_last_pass_is_still_stuck_it_goes_on_after_it()
+    {
+        var t = await Scene.OnAsync();
+        await t.SaveSomethingAsync();
+        t.Workflow.Hold(ignoresCancel: true);
+        var stop = t.Coordinator.StopAsync(TimeSpan.FromSeconds(2));
+        await t.UntilAsync(() => t.Workflow.Running == 1);
+        await t.Time.PassAsync(TimeSpan.FromSeconds(1.8));
+        await t.UntilAsync(() => t.Time.Waiting.Contains(TimeSpan.FromSeconds(0.2)));
+        await t.Time.PassAsync(TimeSpan.FromSeconds(0.2));
+        await stop;
+
+        await t.Coordinator.StartAsync();
+        Assert.Equal(2, t.Workflow.Calls.Count);
+        t.Workflow.Release();
+        await t.UntilAsync(() => t.Workflow.Calls.Count == 3 && t.Now is { Activity: PlacementSyncActivity.LocalComplete, HasWaitingChanges: false });
+        Assert.Equal(1, t.Workflow.Most);
+    }
+
+    [Fact]
+    public async Task What_the_last_pass_received_is_said_when_the_app_stays_open()
+    {
+        var t = await Scene.OnAsync();
+        await t.SaveSomethingAsync();
+        t.Workflow.Pass = new PlacementSyncPassResult(PlacementSyncStatus.Completed) { ChangedFields = ["order"] };
+        var received = 0;
+        t.Coordinator.Received += (_, _) => Interlocked.Increment(ref received);
+        await t.Coordinator.StopAsync(PlacementSyncCoordinator.ClosingLimit);
+        Assert.Equal(0, received);
+        t.Workflow.Pass = new PlacementSyncPassResult(PlacementSyncStatus.Completed);
+        await t.Coordinator.StartAsync();
+        await t.UntilAsync(() => received == 1);
+    }
+
+    [Fact]
+    public async Task Off_stays_off_when_the_app_stays_open_and_a_choice_that_was_not_saved_is_tried_again()
+    {
+        var t = await Scene.OnAsync();
+        t.Settings.Fails = true;
+        await t.Coordinator.DisableAsync();
+        await t.Coordinator.StopAsync(PlacementSyncCoordinator.ClosingLimit);
+        Assert.True(t.Settings.Current.IsEnabled); // the file still says on; the user's choice counts
+        t.Settings.Fails = false;
+        await t.Coordinator.StartAsync();
+        await t.UntilAsync(() => t.Now is { IsEnabled: false, IsSettingUnsaved: false });
+        Assert.False(t.Settings.Current.IsEnabled);
+        Assert.Single(t.Workflow.Calls);
+        Assert.Equal(PlacementSyncEnableResult.Enabled, await t.Coordinator.TryEnableAsync(Folder)); // it can be turned on
+        await t.UntilAsync(() => t.Workflow.Calls.Count(c => c == "Finish") == 2);
+    }
 }

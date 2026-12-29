@@ -216,6 +216,13 @@ public sealed class PlacementSyncFailureTests : IDisposable
         SyncSimulation.Deliver(a, b);
         Assert.Equal(1, (await b.SyncAsync()).Received);
         Assert.Equal("Synthetic A", await b.GetAsync(Day, Open));
+
+        // This computer's own file is written again in the same pass, so nothing is missing afterwards.
+        var own = Directory.GetFiles(Path.Combine(b.Exchange, b.Id), "setup.json").Single();
+        await File.WriteAllTextAsync(own, "{");
+        var repaired = await b.SyncAsync();
+        Assert.Equal((PlacementSyncStatus.Completed, 0), (repaired.Status, repaired.Skipped.Count));
+        Assert.True((await File.ReadAllTextAsync(own)).Length > 1);
     }
 
     [Fact]

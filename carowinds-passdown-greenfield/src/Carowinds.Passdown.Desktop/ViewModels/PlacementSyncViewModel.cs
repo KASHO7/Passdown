@@ -459,7 +459,7 @@ public sealed partial class PlacementSyncViewModel(IPlacementSyncWorkflow workfl
             PlacementSyncDestinationStatus.HasPlacements => $"This folder has Placement data from {PlacementSyncPresentation.Count(Math.Max(1, comparison.Labels?.Others.Count ?? 1), "computer")}.",
             PlacementSyncDestinationStatus.Copy => "This is a copy of the folder you confirmed before, which is still in its own place. Confirm only if you want to use the copy from now on.",
             PlacementSyncDestinationStatus.Unverified => "This folder has the same identity as the one you confirmed before, but it is in another place and the original can't be checked. It may be a copy. Confirm only if this is the folder you want to use from now on.",
-            PlacementSyncDestinationStatus.Reset => "This is the folder you confirmed before, but its Placement data or its identity is gone. If OneDrive is still catching up, check again later instead.",
+            PlacementSyncDestinationStatus.Reset => "This is the folder you confirmed before, but its data is gone. If OneDrive is still catching up, check again later instead.",
             _ => "This is a different folder than the one you confirmed before. The earlier folder is left as it is.",
         };
         (HereText, HereDates) = Amounts(comparison.Here);

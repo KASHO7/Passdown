@@ -328,7 +328,11 @@ public partial class App : global::Avalonia.Application
             () => StopPersonalSyncAsync(syncCoordinator, logger),
             StopOthersAsync,
             mainViewModel.HoldCloseForUnsavedText,
-            syncCoordinator.Start,
+            () =>
+            {
+                syncCoordinator.Start();
+                _ = placementSync?.StartAsync();
+            },
             () => desktop.Shutdown(),
             logger);
         desktop.ShutdownRequested += (_, e) =>

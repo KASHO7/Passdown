@@ -34,16 +34,33 @@ public sealed record PlacementSyncStatusPresentation(string Text, string? Detail
             PlacementSyncActivity.Synchronizing => ("Synchronizing", null, false, false),
             PlacementSyncActivity.LocalComplete => ("Local synchronization complete", $"This computer and the sync folder on it agree. {CloudNote}", false, false),
             PlacementSyncActivity.ChangesWaiting => ("Changes waiting to synchronize", "They are saved on this computer and go to the sync folder shortly.", false, false),
+            PlacementSyncActivity.DestinationUnavailable when overview.LastStatus == PlacementSyncStatus.FolderUnreadable =>
+                ("Destination unavailable", "The file that identifies the sync folder (manifest.json) is missing or damaged. Placement keeps working and nothing is shared until the file is back; it is tried again by itself.", true, false),
             PlacementSyncActivity.DestinationUnavailable => ("Destination unavailable", "The sync folder can't be used right now. Placement keeps working, nothing is lost, and it is tried again by itself.", true, false),
             PlacementSyncActivity.ConfirmationRequired when overview.ManyDatesToken is not null =>
                 ("Confirmation required", "Synchronizing would replace names on more than 20 dates. Nothing was changed yet.", false, true),
             PlacementSyncActivity.ConfirmationRequired => ("Confirmation required", "The sync folder isn't as it was when you confirmed it. Nothing is shared until you compare and confirm again.", false, true),
             PlacementSyncActivity.ConflictsNeedReview => ("Conflicts need review",
-                $"{PlacementSyncPresentation.Count(overview.Conflicts ?? 1, "synchronization conflict")} {(overview.Conflicts is null or 1 ? "needs" : "need")} review. Until then each computer keeps its own value; everything else is synchronized.", false, true),
+                $"{ConflictsText(overview)} Until then each computer keeps its own value; everything else is synchronized.", false, true),
             PlacementSyncActivity.RecoveryRequired => ("Recovery required", "A backup is only partly restored on this computer. Finish restoring it first; nothing is compared or shared until then.", true, false),
             PlacementSyncActivity.Interrupted => ("Synchronization interrupted", "A file was in use or couldn't be written. Nothing is lost; it continues by itself.", true, false),
             _ => ("Synchronization failed", overview.LastStatus is { } status ? $"{PlacementSyncPresentation.Problem(status).Title}. {PlacementSyncPresentation.Problem(status).Text}" : null, true, false),
         };
+        if (overview is { SkippedFiles: > 0, Activity: PlacementSyncActivity.LocalComplete or PlacementSyncActivity.ChangesWaiting or PlacementSyncActivity.ConflictsNeedReview })
+        {
+            // Another computer's changes may be in them, so nothing may read as if everything were here.
+            var files = $"{PlacementSyncPresentation.Count(overview.SkippedFiles, "file")} in the sync folder couldn't be used, so changes from another computer may be missing here. "
+                + (overview.IsUpdateNeeded ? "Another computer uses a newer version of the app: update this one."
+                    : "It is tried again by itself. If this stays, open the app on your other computers.");
+            (text, detail) = overview.Activity switch
+            {
+                PlacementSyncActivity.LocalComplete => (overview.IsUpdateNeeded ? "Update needed" : "Some files couldn't be used", files),
+                PlacementSyncActivity.ConflictsNeedReview => (text, $"{ConflictsText(overview)} Until then each computer keeps its own value. {files}"),
+                _ => (text, $"{detail} {files}"),
+            };
+            needsAttention |= overview.IsUpdateNeeded;
+        }
+
         if (overview.IsSettingUnsaved)
         {
             detail = overview.IsEnabled || overview.Activity is not (PlacementSyncActivity.Disabled or PlacementSyncActivity.TurningOff)
@@ -54,4 +71,7 @@ public sealed record PlacementSyncStatusPresentation(string Text, string? Detail
 
         return new PlacementSyncStatusPresentation(text, detail, isProblem, needsAttention && !isProblem, last);
     }
+
+    private static string ConflictsText(PlacementSyncOverview overview) =>
+        $"{PlacementSyncPresentation.Count(overview.Conflicts ?? 1, "synchronization conflict")} {(overview.Conflicts is null or 1 ? "needs" : "need")} review.";
 }

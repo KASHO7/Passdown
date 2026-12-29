@@ -401,6 +401,24 @@ public sealed class Phase43D4PlacementSyncSettingsTests
         Assert.False(notice.IsShown);
     }
 
+    /// <summary>Integration for RC.18: files of other computers that couldn't be used are never covered by a finished status.</summary>
+    [Theory]
+    [InlineData("LocalComplete", null)]
+    [InlineData("ConflictsNeedReview", 2)]
+    [InlineData("ChangesWaiting", null)]
+    public void Files_that_could_not_be_used_are_said_and_nothing_claims_agreement(string activity, int? conflicts)
+    {
+        var overview = new PlacementSyncOverview(Enum.Parse<PlacementSyncActivity>(activity), true, "/synthetic", conflicts, SkippedFiles: 2);
+        var shown = PlacementSyncStatusPresentation.Build(overview);
+        Assert.Contains("2 files", shown.Detail, StringComparison.Ordinal);
+        Assert.NotEqual("Local synchronization complete", shown.Text);
+        Assert.DoesNotContain("agree", shown.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("everything else is synchronized", shown.Detail, StringComparison.Ordinal);
+
+        var after = PlacementSyncStatusPresentation.Build(overview with { SkippedFiles = 0 });
+        Assert.DoesNotContain("couldn't be used", after.Detail, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Every_status_speaks_only_of_this_computer()
     {

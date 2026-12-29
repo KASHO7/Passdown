@@ -34,6 +34,11 @@ internal static class PlacementSyncDestinations
                 return Is(status.Value);
             }
 
+            if (space is null && !SyncManifestService.IsEmptySyncFolder(folder, besidesManifest: true))
+            {
+                return Is(PlacementSyncDestinationStatus.Unreadable); // in use, so it has an identity that isn't here (yet)
+            }
+
             var hasPlacements = HasPlacements(folder);
             if (joined is null)
             {

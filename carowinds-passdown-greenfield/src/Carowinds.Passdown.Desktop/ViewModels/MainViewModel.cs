@@ -339,6 +339,11 @@ public partial class MainViewModel : ViewModelBase
         saved &= await Associate.MorningMessage.FlushAsync().ConfigureAwait(true);
         if (Placement is not null)
         {
+            if (isForUpdate)
+            {
+                await Placement.LookForEarlierEntriesAsync().ConfigureAwait(true);
+            }
+
             saved &= await Placement.FlushAsync().ConfigureAwait(true) || (!isForUpdate && !Placement.HasEntriesToLose);
         }
 
@@ -354,7 +359,7 @@ public partial class MainViewModel : ViewModelBase
     private const string RosterPlace = "Admissions Roster (in Settings)";
 
     /// <summary>Where text is that the last save could not store, in the words of the screens.</summary>
-    internal IReadOnlyList<string> UnsavedPlaces => Places(Placement?.HasUnsavedEntries == true);
+    internal IReadOnlyList<string> UnsavedPlaces => Places(Placement is { HasUnsavedEntries: true } or { HasEarlierEntries: true });
 
     /// <summary>The same for closing: without placement entries that are kept for the next start.</summary>
     private IReadOnlyList<string> PlacesToLose => Places(Placement?.HasEntriesToLose == true);

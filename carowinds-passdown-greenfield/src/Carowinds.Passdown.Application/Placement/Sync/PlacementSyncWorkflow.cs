@@ -30,7 +30,7 @@ public enum PlacementSyncDestinationStatus
     /// <summary>Can't be opened now. Never taken for empty, and nothing is created.</summary>
     Unavailable,
 
-    /// <summary>The folder's identity file is damaged or not complete yet. It is left as it is.</summary>
+    /// <summary>The folder's identity file is damaged, not complete yet, or missing although the folder is in use. It is left as it is.</summary>
     Unreadable,
 
     /// <summary>The folder is from a newer version of the app.</summary>

@@ -86,6 +86,7 @@ public sealed class UnsavedTextProtectionTests
         await app.RestartAndInstallAsync();
 
         Assert.Equal((1, 0, 1), (app.Launches, app.Ended, app.SyncStarts));
+        Assert.Equal((1, 1), (app.PlacementSyncStops, app.PlacementSyncStarts)); // both synchronizations go on
         Assert.Equal("38,500", app.Associate.ProjectedAttendanceText);
         Assert.True(app.Main.IsInteractionEnabled);
         Assert.Contains("not saved yet in: Passdown.", app.Updates.ErrorText, StringComparison.Ordinal);
@@ -313,6 +314,98 @@ public sealed class UnsavedTextProtectionTests
         Assert.Equal(Typed, app.Placements.Days[Day1].Breakers[2]);
     });
 
+    /// <summary>Integration for RC.18: an entry kept for the next start may be closed with, but an update waits for it.</summary>
+    [Fact]
+    public Task APlacementEntryThatIsKept_PostponesTheUpdate_ButNotClosing() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync(new Kept());
+        await app.TypeUnsavedAsync("placement");
+        await app.RestartAndInstallAsync();
+        Assert.Equal((0, 0), (app.Launches, app.Ended));
+        Assert.Contains("not saved yet in: Placement.", app.Updates.ErrorText, StringComparison.Ordinal);
+        Assert.Equal(Typed, Assert.Single(Assert.Single(app.KeptEntries!.Saved).Fields).Value);
+
+        app.RequestClose();
+        await app.Idle();
+        Assert.Equal(1, app.Ended);
+        Assert.Equal(Typed, Assert.Single(Assert.Single(app.KeptEntries!.Saved).Fields).Value);
+    });
+
+    [Fact]
+    public Task APlacementEntryThatCannotBeKept_HoldsClosing_LikeAnyOtherText() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync(new Kept { Fails = true });
+        await app.TypeUnsavedAsync("placement");
+        app.RequestClose();
+        await app.Idle();
+        Assert.Equal((0, AppSection.Placement), (app.Ended, app.Main.SelectedSection));
+        Assert.Contains("discard", app.Placement.StatusMessage, StringComparison.Ordinal);
+        app.RequestClose();
+        await app.Idle();
+        Assert.Equal(1, app.Ended);
+    });
+
+    [Fact]
+    public Task EntriesKeptByAnEarlierRun_PostponeTheUpdate_UntilPlacementWasOpened() => UiThreadPump.RunAsync(async () =>
+    {
+        var kept = new Kept();
+        kept.Earlier.Add(new PlacementDayEdit(Day1, [new PlacementFieldEdit(PlacementField.Breaker(2), "", Typed)]));
+        var app = await OpenAsync(kept, opensPlacement: false);
+        await app.RestartAndInstallAsync();
+        Assert.Equal((0, 0), (app.Launches, app.Ended));
+        Assert.Contains("not saved yet in: Placement.", app.Updates.ErrorText, StringComparison.Ordinal);
+
+        app.Main.SelectedSection = AppSection.Placement;
+        await app.Main.PendingPlacementTransition;
+        Assert.Equal(Typed, app.Placements.Days[Day1].Breakers[2]); // saved now
+        await app.RestartAndInstallAsync();
+        Assert.Equal((1, 1), (app.Launches, app.Ended));
+    });
+
+    [Fact]
+    public Task EntriesKeptByAnEarlierRun_NeverHoldClosing() => UiThreadPump.RunAsync(async () =>
+    {
+        var kept = new Kept();
+        kept.Earlier.Add(new PlacementDayEdit(Day1, [new PlacementFieldEdit(PlacementField.Breaker(2), "", Typed)]));
+        var app = await OpenAsync(kept, opensPlacement: false);
+        await app.RestartAndInstallAsync();
+        app.RequestClose();
+        await app.Idle();
+        Assert.Equal(1, app.Ended);
+        Assert.Single(kept.Earlier);
+    });
+
+    internal sealed class Kept : IPlacementRecoveryStore
+    {
+        public List<PlacementDayEdit> Earlier { get; } = [];
+
+        public IReadOnlyList<PlacementDayEdit> Saved { get; private set; } = [];
+
+        public bool Fails { get; set; }
+
+        private bool _isTaken;
+
+        /// <summary>As the real one: what was taken over once isn't given a second time.</summary>
+        public Task<PlacementRecoveryLoadResult> LoadAsync(CancellationToken cancellationToken = default)
+        {
+            var result = new PlacementRecoveryLoadResult(_isTaken ? [] : [.. Earlier], 0);
+            _isTaken = true;
+            return Task.FromResult(result);
+        }
+
+        public Task SaveAsync(IReadOnlyList<PlacementDayEdit> edits, CancellationToken cancellationToken = default)
+        {
+            if (Fails)
+            {
+                throw new IOException("synthetic");
+            }
+
+            Saved = edits;
+            Earlier.Clear();
+            return Task.CompletedTask;
+        }
+    }
+
     [Fact]
     public Task ASaveThatIsRunning_IsWaitedFor_AndItsFailureCounts() => UiThreadPump.RunAsync(async () =>
     {
@@ -368,9 +461,9 @@ public sealed class UnsavedTextProtectionTests
     public void TheWholeWindow_IsOffWhileTheUpdateIsPrepared() =>
         Assert.Contains("x:Name=\"ShellRoot\" IsEnabled=\"{Binding IsInteractionEnabled}\"", File.ReadAllText(MarkupFiles.Find("src/Carowinds.Passdown.Desktop/Views/MainWindow.axaml")), StringComparison.Ordinal);
 
-    private static async Task<Shell> OpenAsync()
+    private static async Task<Shell> OpenAsync(Kept? kept = null, bool opensPlacement = true)
     {
-        var shell = new Shell();
+        var shell = new Shell { KeptEntries = kept, OpensPlacement = opensPlacement };
         await shell.StartAsync();
         return shell;
     }
@@ -467,6 +560,14 @@ public sealed class UnsavedTextProtectionTests
 
         public int SyncStarts { get; private set; }
 
+        public int PlacementSyncStops { get; private set; }
+
+        public int PlacementSyncStarts { get; private set; }
+
+        public Kept? KeptEntries { get; init; }
+
+        public bool OpensPlacement { get; init; }
+
         public bool LaunchThrows { get; set; }
 
         public UpdateInstallStatus Outcome { get; set; } = UpdateInstallStatus.InProgress;
@@ -482,7 +583,7 @@ public sealed class UnsavedTextProtectionTests
             Passdowns.WorkspaceFactory = date => FakeAssociatePassdownService.DefaultWorkspace(date) with { EarlyRideTime = rides.Resolve(date) };
             Associate = new AssociateViewModel(Passdowns, clock, ertConfigurationService: rides, autosaveDelay: new ManualDebounceScheduler().Delay, morningMessageStore: Messages);
             await Associate.PendingLoad;
-            Placement = new PlacementViewModel(Placements, null, null, null, null, () => Day1);
+            Placement = new PlacementViewModel(Placements, null, null, null, null, () => Day1, recovery: KeptEntries);
             var version = SemanticVersion.Parse("0.1.0-rc.19");
             var manifest = new UpdateManifest(1, UpdateManifest.CarowindsOperationsProductId, version, UpdateChannel.ReleaseCandidate, "win-x64", Now, "Synthetic", "Synthetic",
                 new UpdatePackageDescriptor(UpdateAssetNames.Package(version), 100, new string('a', 64), UpdateAssetNames.ReleaseName(version)), []);
@@ -519,8 +620,11 @@ public sealed class UnsavedTextProtectionTests
                     updates: updates, admissionsRoster: new AdmissionsRosterSettingsViewModel(roster)),
                 null, null, null, Placement);
             await Roster.PendingLoad;
-            Main.SelectedSection = AppSection.Placement;
-            await Main.PendingPlacementTransition;
+            if (OpensPlacement)
+            {
+                Main.SelectedSection = AppSection.Placement;
+                await Main.PendingPlacementTransition;
+            }
 
             var shutdown = App.AttachShutdownFlush(
                 Fake<IClassicDesktopStyleApplicationLifetime>((name, args) =>
@@ -540,7 +644,13 @@ public sealed class UnsavedTextProtectionTests
                     SyncStarts += name == "Start" ? 1 : 0;
                     return name == "StopAsync" && WhenSyncStops is { } then ? Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(then).GetTask() : null;
                 }),
-                Fake<IOfficialDataRefreshCoordinator>(), Fake<IHistoricalBackfillService>(), NullLogger.Instance);
+                Fake<IOfficialDataRefreshCoordinator>(), Fake<IHistoricalBackfillService>(), NullLogger.Instance,
+                placementSync: Fake<Carowinds.Passdown.Application.Placement.Sync.IPlacementSyncCoordinator>((name, _) =>
+                {
+                    PlacementSyncStops += name == "StopAsync" ? 1 : 0;
+                    PlacementSyncStarts += name == "StartAsync" ? 1 : 0;
+                    return null;
+                }));
             host.SaveWork = () => App.FlushPendingAutosaveBeforeShutdownAsync(Main, NullLogger.Instance, isForUpdate: true);
             host.Unsaved = () => Main.UnsavedPlaces;
             host.Close = shutdown.CloseForUpdateAsync;

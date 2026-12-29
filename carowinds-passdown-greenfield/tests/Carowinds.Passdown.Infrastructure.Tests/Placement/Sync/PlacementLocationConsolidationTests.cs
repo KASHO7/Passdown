@@ -1,5 +1,6 @@
 using Carowinds.Passdown.Application.Placement;
 using Carowinds.Passdown.Application.Placement.Sync;
+using Carowinds.Passdown.Infrastructure.PersonalSync;
 using Carowinds.Passdown.Infrastructure.Placement;
 
 namespace Carowinds.Passdown.Infrastructure.Tests.Placement.Sync;
@@ -18,6 +19,7 @@ public sealed class PlacementLocationConsolidationTests : IDisposable
     private static readonly PlacementField Closed = PlacementField.Closed("custom-1");
 
     private readonly SyncSimulation _cloud = new();
+    private readonly Guid _space = Guid.NewGuid();
 
     public void Dispose() => _cloud.Dispose();
 
@@ -37,6 +39,7 @@ public sealed class PlacementLocationConsolidationTests : IDisposable
         foreach (var computer in computers)
         {
             await computer.JoinAsync();
+            await SyncManifestService.WriteIdentityAsync(computer.Folder, _space, DateTimeOffset.UnixEpoch); // the cloud service brings it too
             _cloud.DeliverAll();
         }
 
@@ -89,6 +92,71 @@ public sealed class PlacementLocationConsolidationTests : IDisposable
         }
 
         static async Task<string> Ids(SimulatedComputer c) => string.Join('\n', (await c.ConflictsAsync()).Select(x => $"{x.Id} {x.Token}"));
+    }
+
+    // Integration for RC.18: closed date ranges
+
+    private static Func<SimulatedComputer, Task> ClosedFor(string id, int from, int to) => c => c.EditRulesAsync(
+        new PlacementAddExceptionChange(new PlacementLocationException(id, "custom-1", Day.AddDays(from), Day.AddDays(to), PlacementExceptionState.Closed, DateTimeOffset.UnixEpoch)));
+
+    /// <summary>The rules file itself, not <see cref="SimulatedComputer.ShownAsync"/>, which shows a range under its remaining location either way.</summary>
+    private static async Task AssertRangesOnTheRowAsync(SimulatedComputer computer, params string[] ranges)
+    {
+        var row = Assert.Single(await BoothsAsync(computer)).Id;
+        var rules = (await computer.Rules.LoadAsync()).Rules;
+        Assert.Equal(ranges, rules.Exceptions.Where(e => !e.IsSingleDate && e.LocationId == row).Select(e => e.Id).Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(rules.Exceptions, e => !e.IsSingleDate && e.LocationId != row);
+    }
+
+    [Fact]
+    public async Task Closed_date_ranges_of_both_locations_stay_in_force_and_later_passes_are_quiet()
+    {
+        var computers = await ConnectedAsync(ClosedFor("range-a", 1, 5), ClosedFor("range-b", 10, 15));
+        await CombineAsync(computers[0]);
+        await _cloud.SettleAsync();
+        foreach (var computer in computers)
+        {
+            await AssertRangesOnTheRowAsync(computer, "range-a", "range-b");
+        }
+
+        foreach (var computer in computers)
+        {
+            var before = computer.Outbox();
+            var pass = await computer.SyncAsync();
+            Assert.Equal((0, 0, 0), (pass.LocalEdits, pass.Received, pass.Published));
+            Assert.Equal(before, computer.Outbox());
+        }
+    }
+
+    /// <summary>What an earlier test version left behind: the ranges on a location that isn't there any more.</summary>
+    [Fact]
+    public async Task A_range_already_left_on_a_missing_location_is_moved_by_the_next_pass()
+    {
+        var computers = await ConnectedAsync(ClosedFor("range-a", 1, 5), ClosedFor("range-b", 10, 15));
+        var rows = new Dictionary<SimulatedComputer, string[]>();
+        foreach (var computer in computers)
+        {
+            rows[computer] = [.. (await BoothsAsync(computer)).Select(l => l.Id)];
+        }
+
+        await CombineAsync(computers[0]);
+        await _cloud.SettleAsync();
+        foreach (var computer in computers)
+        {
+            var path = Path.Combine(computer.Local, "admissions-placement-rules.json");
+            var row = Assert.Single(await BoothsAsync(computer)).Id;
+            var file = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(path))!;
+            var range = file["Exceptions"]!.AsArray().First(e => (string?)e!["Id"] == "range-b")!;
+            Assert.Equal(row, (string?)range["LocationId"]);
+            range["LocationId"] = rows[computer].Single(r => r != row);
+            await File.WriteAllTextAsync(path, file.ToJsonString());
+        }
+
+        await _cloud.SettleAsync();
+        foreach (var computer in computers)
+        {
+            await AssertRangesOnTheRowAsync(computer, "range-a", "range-b");
+        }
     }
 
     // Separate by default, explicit

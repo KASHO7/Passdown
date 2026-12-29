@@ -72,7 +72,8 @@ public sealed class FilePlacementRulesStore(string filePath, ILogger<FilePlaceme
 
     /// <summary>
     /// The new content: what the edit changed is written, every other entry stays exactly as it was read, including one that
-    /// isn't understood (it is ignored when reading, but not this edit's to delete).
+    /// isn't understood (it is ignored when reading, but not this edit's to delete). An edit only adds and removes exceptions, but
+    /// combining two locations moves one's date ranges to the other, under the same ids.
     /// </summary>
     private static StoreFile Merge(StoreFile? file, PlacementRuleSet before, PlacementRuleSet after)
     {
@@ -85,12 +86,13 @@ public sealed class FilePlacementRulesStore(string filePath, ILogger<FilePlaceme
         var locations = written.Locations!.Select(l => ReferenceEquals(before.For(l!.LocationId!), after.For(l.LocationId!))
             ? (file.Locations ?? []).First(o => o?.LocationId == l.LocationId)
             : l);
-        var known = before.Exceptions.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
-        var exceptions = written.Exceptions!.Select(e => known.Contains(e!.Id!) ? file.Exceptions!.First(o => o?.Id == e.Id) : e);
+        var known = before.Exceptions.ToDictionary(e => e.Id, StringComparer.Ordinal);
+        var now = after.Exceptions.ToDictionary(e => e.Id, StringComparer.Ordinal);
+        var exceptions = written.Exceptions!.Select(e => known.GetValueOrDefault(e!.Id!) == now[e.Id!] ? file.Exceptions!.First(o => o?.Id == e.Id) : e);
         return new StoreFile(
             CurrentVersion,
             [.. locations, .. (file.Locations ?? []).Where(l => string.IsNullOrWhiteSpace(l?.LocationId))],
-            [.. exceptions, .. (file.Exceptions ?? []).Where(e => e?.Id is null || !known.Contains(e.Id))]);
+            [.. exceptions, .. (file.Exceptions ?? []).Where(e => e?.Id is null || !known.ContainsKey(e.Id))]);
     }
 
     private static PlacementRuleSet ToRules(StoreFile file)

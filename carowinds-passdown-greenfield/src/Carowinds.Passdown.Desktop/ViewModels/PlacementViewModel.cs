@@ -913,6 +913,13 @@ public sealed partial class PlacementViewModel : ObservableObject
     /// <summary>False when something typed is neither saved nor kept for the next start: closing now would lose it.</summary>
     internal bool IsEverythingKept { get; private set; } = true;
 
+    private Task<PlacementRecoveryLoadResult>? _earlier;
+
+    /// <summary>Entries an earlier run kept, while this screen hasn't been opened. An update waits for them; closing doesn't, they stay kept.</summary>
+    internal bool HasEarlierEntries => !_recoveryRead && _earlier is { IsCompletedSuccessfully: true, Result.Edits.Count: > 0 };
+
+    internal Task LookForEarlierEntriesAsync() => _recovery is null || _recoveryRead ? Task.CompletedTask : _earlier ??= _recovery.LoadAsync();
+
     /// <summary>
     /// Once per run: entries the last run couldn't save are tried again, each through an editor of its own date, so every rule
     /// that applies to typing applies here. What still can't be saved is opened on its date with its reason and choices.
@@ -925,7 +932,7 @@ public sealed partial class PlacementViewModel : ObservableObject
         }
 
         _recoveryRead = true;
-        var found = await _recovery.LoadAsync().ConfigureAwait(true);
+        var found = await (_earlier ??= _recovery.LoadAsync()).ConfigureAwait(true);
         var saved = new SortedSet<DateOnly>();
         foreach (var edit in found.Edits)
         {

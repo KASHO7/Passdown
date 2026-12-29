@@ -57,7 +57,8 @@ public enum PlacementSyncEnableResult
 /// <param name="Conflicts">Open conflicts, or null when not known yet.</param>
 /// <param name="LastStatus">How the last pass ended, or null.</param>
 /// <param name="ManyDatesToken">A pass waits for the user to confirm a change on many dates.</param>
-/// <param name="SkippedFiles">Files of other computers the last pass couldn't use.</param>
+/// <param name="SkippedFiles">Files in the folder the last pass couldn't use, without this computer's own that it wrote again.</param>
+/// <param name="IsUpdateNeeded">One of them is from a newer version of the app.</param>
 /// <param name="IsSettingUnreadable">The saved choice could not be read, so synchronization is off.</param>
 /// <param name="IsSettingUnsaved">The choice could not be saved, so it is not in force after a restart (or, for turning on, not at all). Turning off is tried again by itself.</param>
 /// <param name="IsOffSaved">With <see cref="PlacementSyncActivity.TurningOff"/>: the choice is saved, only the step that had begun isn't over.</param>
@@ -75,7 +76,8 @@ public sealed record PlacementSyncOverview(
     bool IsSettingUnreadable = false,
     bool IsSettingUnsaved = false,
     bool IsOffSaved = false,
-    string? ConflictsToken = null);
+    string? ConflictsToken = null,
+    bool IsUpdateNeeded = false);
 
 /// <summary>Local files were changed by a pass or a restore, so what is on screen may be old.</summary>
 /// <param name="Fields">The fields, or null when anything may have changed.</param>
@@ -97,10 +99,10 @@ public interface IPlacementSyncCoordinator
 {
     PlacementSyncOverview Current { get; }
 
-    /// <summary>May be raised on any thread, never after <see cref="StopAsync"/>.</summary>
+    /// <summary>May be raised on any thread, never between <see cref="StopAsync"/> and a new <see cref="StartAsync"/>.</summary>
     event EventHandler? Changed;
 
-    /// <summary>May be raised on any thread, never after <see cref="StopAsync"/>.</summary>
+    /// <summary>May be raised on any thread, never between <see cref="StopAsync"/> and a new <see cref="StartAsync"/>, which says what was missed.</summary>
     event EventHandler<PlacementSyncReceivedEventArgs>? Received;
 
     /// <summary>
@@ -109,7 +111,10 @@ public interface IPlacementSyncCoordinator
     /// </summary>
     IPlacementSyncWorkflow Workflow { get; }
 
-    /// <summary>Reads the setting and, only when it says so, begins. Never blocks; failures leave synchronization off.</summary>
+    /// <summary>
+    /// Reads the setting and, only when it says so, begins. Never blocks; failures leave synchronization off. Also goes on after
+    /// <see cref="StopAsync"/> when the app stays open after all (an update that was postponed), with the choice as it was then.
+    /// </summary>
     Task StartAsync();
 
     void Request(PlacementSyncTrigger trigger);
@@ -190,6 +195,10 @@ public sealed partial class PlacementSyncCoordinator : IPlacementSyncCoordinator
     private int _holds;
     private int _failures;
     private bool _isStopped;
+    private bool _isLoaded;
+
+    /// <summary>Local files were changed after <see cref="StopAsync"/> began, when nobody was told.</summary>
+    private bool _isReceivedUnsaid;
 
     /// <param name="delay">For tests: time passes when they say so.</param>
     public PlacementSyncCoordinator(
@@ -244,6 +253,11 @@ public sealed partial class PlacementSyncCoordinator : IPlacementSyncCoordinator
 
     public async Task StartAsync()
     {
+        if (TryGoOn())
+        {
+            return;
+        }
+
         var settings = await _settingsStore.LoadAsync().ConfigureAwait(false);
         if (settings.IsEnabled && _restore.Check() != PlacementRestoreState.None)
         {
@@ -264,12 +278,57 @@ public sealed partial class PlacementSyncCoordinator : IPlacementSyncCoordinator
                 return;
             }
 
-            _settings = settings;
+            (_settings, _isLoaded) = (settings, true);
         }
 
         _logger?.LogInformation("Placement synchronization is {State} at startup (setting readable: {Readable}).", settings.IsEnabled ? "on" : "off", !settings.IsUnreadable);
         Begin(PlacementSyncTrigger.Startup);
         Publish();
+    }
+
+    /// <summary>After <see cref="StopAsync"/>: the user's choice in memory counts, because "off" may not have been saved.</summary>
+    private bool TryGoOn()
+    {
+        bool mustSaveOff;
+        bool isUnsaid;
+        lock (_lock)
+        {
+            if (!_isStopped)
+            {
+                return false;
+            }
+
+            _isStopped = false;
+            if (!_isLoaded)
+            {
+                return false; // stopped before it had begun
+            }
+
+            mustSaveOff = _isUnsaved && !_settings.IsEnabled;
+            (isUnsaid, _isReceivedUnsaid) = (_isReceivedUnsaid, false);
+        }
+
+        _logger?.LogInformation("Placement synchronization goes on; the app stays open.");
+        if (mustSaveOff)
+        {
+            _ = SaveOffAndSayAsync();
+        }
+
+        Begin(PlacementSyncTrigger.Startup);
+        Publish();
+        Changed?.Invoke(this, EventArgs.Empty); // what changed meanwhile was recorded without a word
+        if (isUnsaid)
+        {
+            RaiseReceived(null);
+        }
+
+        return true;
+
+        async Task SaveOffAndSayAsync()
+        {
+            await SaveOffAsync().ConfigureAwait(false);
+            Publish();
+        }
     }
 
     public void Request(PlacementSyncTrigger trigger)
@@ -479,6 +538,7 @@ public sealed partial class PlacementSyncCoordinator : IPlacementSyncCoordinator
         finally
         {
             _turn.Release();
+            RunDue(); // only when the app stayed open and this pass was still in the way
         }
     }
 
@@ -928,7 +988,8 @@ public sealed partial class PlacementSyncCoordinator : IPlacementSyncCoordinator
             var isOn = _settings.IsEnabled;
             var now = new PlacementSyncOverview(
                 Activity(), isOn, _settings.Folder, _conflicts, isOn && HasWaiting(), _lastCompleted, _last?.Status,
-                isOn ? _last?.ManyDatesToken : null, _last?.Skipped.Count ?? 0, _settings.IsUnreadable, _isUnsaved, _turningOff > 0 && !isOn && _isOffSaved, _conflictsToken);
+                isOn ? _last?.ManyDatesToken : null, _last?.Skipped.Count ?? 0, _settings.IsUnreadable, _isUnsaved, _turningOff > 0 && !isOn && _isOffSaved, _conflictsToken,
+                _last?.Skipped.Any(s => s.Status == PlacementSyncFileStatus.UnsupportedVersion) == true);
             if (now == _current)
             {
                 return;
@@ -985,6 +1046,7 @@ public sealed partial class PlacementSyncCoordinator : IPlacementSyncCoordinator
         {
             if (_isStopped)
             {
+                _isReceivedUnsaid = true;
                 return;
             }
         }

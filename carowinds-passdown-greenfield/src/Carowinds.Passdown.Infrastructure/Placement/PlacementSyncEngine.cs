@@ -176,7 +176,13 @@ public sealed class PlacementSyncEngine : IPlacementSyncEngine
         var space = destination.Space;
         if (space is null)
         {
-            // The folder's first use: Personal Sync's own step, which never replaces an identity that is there.
+            // The folder's first use: Personal Sync's own step, which never replaces an identity that is there, and its rule that only an
+            // empty folder gets one. Looked at again, because files may have arrived since the comparison.
+            if ((await PlacementSyncDestinations.LookAsync(folder, state, cancellationToken).ConfigureAwait(false)) is { IsUsable: false } now)
+            {
+                return (new PlacementSyncPassResult(StatusOf(now)), made, false);
+            }
+
             var ensured = await SyncManifestService.WriteIdentityAsync(folder, Guid.NewGuid(), _time.GetUtcNow(), cancellationToken: cancellationToken).ConfigureAwait(false);
             if (ensured.Outcome != SyncManifestOutcome.Ready)
             {
@@ -560,10 +566,12 @@ public sealed class PlacementSyncEngine : IPlacementSyncEngine
 
         var received = new List<string>();
         var published = 0;
+        bool IsWrittenAgain(PlacementSyncSkippedFile file) => file.Computer == state.Computer
+            && Path.GetFileNameWithoutExtension(file.File) is var part && publish.ContainsKey(part) && blocked.All(b => b.Part != part);
         PlacementSyncPassResult Result(PlacementSyncStatus status) => PlacementSyncPassResult.WithConflicts(status, records.Conflicts()) with
         {
             LocalEdits = capture.Edits.Count, Received = received.Count, Published = published, Waiting = plan.Waiting, Held = plan.Held,
-            ChangedFields = received, Skipped = found.Skipped, Blocked = blocked,
+            ChangedFields = received, Skipped = [.. found.Skipped.Where(s => !IsWrittenAgain(s))], Blocked = blocked,
         };
         try
         {

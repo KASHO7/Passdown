@@ -149,24 +149,93 @@ public sealed class PlacementSyncWorkflowTests : IDisposable
     }
 
     [Theory]
-    [InlineData("identity")]
     [InlineData("placements")]
     [InlineData("everything")]
     public async Task A_reset_folder_needs_a_new_confirmation(string gone)
     {
         var (a, workflow) = await JoinedAsync();
-        if (gone == "identity")
-        {
-            File.Delete(Manifest(a.Folder));
-        }
-        else
-        {
-            Directory.Delete(gone == "placements" ? a.Exchange : SyncPathService.GetSyncFolderPath(a.Folder), recursive: true);
-        }
+        Directory.Delete(gone == "placements" ? a.Exchange : SyncPathService.GetSyncFolderPath(a.Folder), recursive: true);
 
         Assert.Equal(PlacementSyncDestinationStatus.Reset, (await workflow.LookAsync(a.Folder)).Destination.Status);
         Assert.Equal(PlacementSyncStatus.OtherFolder, (await workflow.FinishAsync(a.Folder)).Status);
         Assert.Equal("Synthetic Rivera", await a.GetAsync(Day, Open));
+    }
+
+    /// <summary>Integration for RC.18: the same rule as Personal Sync's. A folder that something is in has an identity already, only not here yet.</summary>
+    [Theory]
+    [InlineData("placements of another computer", false)]
+    [InlineData("placements of another computer", true)]
+    [InlineData("personal sync data", false)]
+    [InlineData("personal sync data", true)]
+    [InlineData("something unknown", false)]
+    public async Task A_folder_in_use_never_gets_a_new_identity(string inside, bool hasManifestWithoutIdentity)
+    {
+        var b = _simulation.Add("B");
+        await b.SetAsync(Day, Open, "Synthetic Patel");
+        if (inside == "placements of another computer")
+        {
+            var (a, _) = await JoinedAsync();
+            DeliverFolder(a, b);
+            File.Delete(Manifest(b.Folder));
+        }
+        else
+        {
+            var path = Path.Combine(SyncPathService.GetSyncFolderPath(b.Folder), inside == "something unknown" ? "later" : "notes", "synthetic.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "{}");
+        }
+
+        if (hasManifestWithoutIdentity)
+        {
+            File.WriteAllText(Manifest(b.Folder), """{"SyncSchemaVersion":1,"Product":"Carowinds Passdown Personal Sync","CreatedUtc":"2026-01-01T00:00:00+00:00"}""");
+        }
+
+        var before = Snapshot(b.Folder);
+        var workflow = Workflow(b);
+        var preview = await workflow.CompareAsync(b.Folder);
+        if (preview.Comparison is not null)
+        {
+            await workflow.ConfirmAsync(preview);
+        }
+
+        Assert.Equal(before, Snapshot(b.Folder));
+        Assert.Equal(PlacementSyncStatus.FolderUnreadable, preview.Status);
+        Assert.Equal("Synthetic Patel", await b.GetAsync(Day, Open));
+    }
+
+    [Fact]
+    public async Task An_identity_that_is_away_stops_everything_and_it_goes_on_when_it_is_back()
+    {
+        var (a, workflow) = await JoinedAsync();
+        var manifest = await File.ReadAllBytesAsync(Manifest(a.Folder));
+        File.Delete(Manifest(a.Folder));
+        await a.SetAsync(Day, Close, "Synthetic Patel");
+        var before = Snapshot(a.Folder);
+        Assert.Equal(PlacementSyncStatus.FolderUnreadable, (await workflow.FinishAsync(a.Folder)).Status);
+        Assert.Null((await workflow.CompareAsync(a.Folder)).Comparison); // nothing to confirm either
+        Assert.Equal(before, Snapshot(a.Folder));
+
+        await File.WriteAllBytesAsync(Manifest(a.Folder), manifest);
+        var pass = await workflow.FinishAsync(a.Folder);
+        Assert.Equal((PlacementSyncStatus.Completed, 1), (pass.Status, pass.Published));
+    }
+
+    [Fact]
+    public async Task Data_that_arrives_while_confirming_stops_the_new_identity()
+    {
+        var a = _simulation.Add("A");
+        await a.SetAsync(Day, Open, "Synthetic Rivera");
+        var workflow = Workflow(a);
+        var preview = await workflow.CompareAsync(a.Folder);
+        workflow.Engine.At = step =>
+        {
+            if (step == "BackedUp")
+            {
+                Directory.CreateDirectory(Path.Combine(SyncPathService.GetSyncFolderPath(a.Folder), "notes"));
+            }
+        };
+        Assert.Equal(PlacementSyncStatus.FolderUnreadable, (await workflow.ConfirmAsync(preview)).Status);
+        Assert.False(File.Exists(Manifest(a.Folder)));
     }
 
     [Fact]
