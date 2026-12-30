@@ -1,4 +1,4 @@
-Carowinds Operations 0.1.0-rc.17 — Tester Guide
+Carowinds Operations 0.1.0-rc.18 — Tester Guide
 =================================================
 
 Thanks for testing this app. You do not need any technical background. Follow the
@@ -22,9 +22,17 @@ backup on a separate, encrypted USB drive:
   3. In the extracted folder, double-click "Back Up Operational Data.cmd" and
      choose the drive.
   4. Wait for "RESULT: OK - complete and checked". Anything else is not a backup.
-  5. Eject the drive in Windows and keep it away from this computer.
+  5. Test the backup: double-click "Restore Operational Data.cmd" in the same
+     folder and choose the test. It does not touch the app's data.
+  6. Eject the drive in Windows and keep it away from this computer.
 
 A copy in your Documents folder is NOT enough: it is on the same computer.
+
+UPDATING AN EXISTING rc.17 FROM INSIDE THE APP? rc.17 does not contain the backup
+helpers. Extract the rc.18 ZIP into a separate, new folder first (step 3) and do
+the backup and its test from that folder. Do not open the app there. Then open
+your existing installation, save everything, close open editors, start the update
+and leave the app alone meanwhile: rc.17 can't protect unsaved text during it.
 
 Going back: copying an older app over this one is NOT a safe way to undo the
 upgrade. Close the app, double-click "Restore Operational Data.cmd", restore the
@@ -39,12 +47,13 @@ older, and could finalize past days again from an unfinished text. The restore
 helper prevents that for rc.18 and newer if Personal Sync is on in the backup.
 It never deletes the present data.
 
-Coming from rc.11 through rc.16 there is no database change. Coming from rc.10 or
-older, this version changes the format of the app's database the first time it starts (it
-adds one table for official reference pages; nothing you saved is changed).
+Coming from rc.17 or older, this version changes the format of the app's database
+the first time it starts. It adds one table for finalized versions of other
+computers (from rc.10 or older also one for official reference pages); nothing you
+saved is changed.
 Before it does, it saves its own checked copy in the "backups" folder inside
 %LOCALAPPDATA%\Carowinds Passdown. Your own backup (above) is still the safest
-way back: rc.10 and older CANNOT open the updated database.
+way back: rc.17 and older CANNOT open the updated database.
 
 
 *** 2. UPGRADE ALL COMPUTERS SHARING A SYNC FOLDER TOGETHER ***
@@ -54,6 +63,8 @@ If more than one computer uses Personal Sync with the same shared folder:
     "Shows" section.
   - Older versions may not understand the latest Show draft selections and may
     discard them on re-save. That loss then syncs to the other computers.
+  - Computers with different versions may lose each other's changes, also in
+    drafts and notes.
   - The app does NOT stop an older version from saving. Upgrading everything
     together is the only protection.
   - Back up the shared sync folder (copy it somewhere else) before testing on
@@ -67,7 +78,7 @@ If more than one computer uses Personal Sync with the same shared folder:
 
 3. Extract the ZIP
 -------------------
-Right-click Carowinds-Operations-0.1.0-rc.17-win-x64.zip and choose
+Right-click Carowinds-Operations-0.1.0-rc.18-win-x64.zip and choose
 "Extract All...". Pick a NEW, empty folder you can write to (Desktop, Documents).
 Do NOT run the app from inside the ZIP without extracting it first.
 
@@ -89,7 +100,7 @@ then "Run anyway" only if you got the ZIP from the person who asked you to test.
 Click "Settings" at the bottom of the navigation on the left, then "About" in the
 list of Settings sections. "About this build" should say:
 
-    Version 0.1.0-rc.17 (followed by a short code in brackets)
+    Version 0.1.0-rc.18 (followed by a short code in brackets)
     Running from  <the folder you just extracted>
 
 If it shows an older number, or a different folder, you opened an older copy (for
@@ -97,7 +108,7 @@ example through Windows Search or the Start menu). Close it and start
 Carowinds.Passdown.Desktop.exe from the folder you just extracted.
 
 About the single .exe file: you may also see
-Carowinds-Operations-0.1.0-rc.17-win-x64-singlefile.exe. It is EXPERIMENTAL.
+Carowinds-Operations-0.1.0-rc.18-win-x64-singlefile.exe. It is EXPERIMENTAL.
 Please test with the ZIP. The single .exe does not carry the license notices or
 the automatic-refresh helpers, so it must not be handed out on its own. It also
 cannot update itself: its Settings › Application Updates says "Manual update
@@ -105,11 +116,11 @@ required".
 
 Installing this version by hand from the ZIP (as described above) does NOT open
 "What's New" when it first starts — that only happens after an update installed
-from inside the app. Only use rc.16's in-app "Install Update" for rc.17 if whoever
+from inside the app. Only use rc.17's in-app "Install Update" for rc.18 if whoever
 asked you to test gave you a special test update and a backed-up test profile.
 
 If you used a special pre-release test build before (its About shows LOCALTEST in
-the version), it will not offer rc.17 as an update.
+the version), it will not offer rc.18 as an update.
 Extract this ZIP into a new folder instead.
 
 
@@ -425,9 +436,6 @@ If an update was interrupted and the app no longer starts:
      the new folder.
 If records are missing or the app still does not start, stop and ask whoever asked
 you to test.
-
-Known issue: text typed at the same moment an operational note is being saved may
-be lost. Let the note finish saving before you continue typing.
 
 For anything else:
   - Write down exactly what you were doing, what you expected, and what happened

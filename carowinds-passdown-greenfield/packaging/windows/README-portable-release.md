@@ -84,6 +84,10 @@ Before upgrading from an older version
   "Backing up and restoring your data" below). Newer versions add data that older
   versions do not understand, so going back to an older version is not guaranteed
   to be safe.
+- Coming from rc.17 or older: that version does not contain the backup helpers.
+  Extract the rc.18 ZIP into a separate, new folder first, start the backup from
+  that folder, and test it there with "Restore Operational Data.cmd". Do not open
+  the app in the new folder yet. Only then update your existing installation.
 - Personal Sync users: upgrade EVERY computer that shares the sync folder before
   selecting any Shows. An older version that edits and saves a passdown drops its
   show selections.
@@ -183,6 +187,25 @@ through rc.16 changes nothing in the database. Upgrading from rc.10 or older
 performs the rc.11 upgrade described above. Update every computer that uses
 Personal Sync: a computer that still runs an older version keeps the problems
 corrected in rc.17.
+
+Database upgrade (rc.18)
+-------------------------
+Version 0.1.0-rc.18 changes the database format again the first time it starts:
+it adds one table for finalized versions of other computers and changes nothing
+you saved. It first writes a checked copy of the database to the "backups"
+folder. rc.17 and older cannot open the upgraded database, so going back means
+restoring a backup, and everything changed after that backup is then missing.
+
+Before updating to rc.18, on every computer:
+1. Extract the rc.18 ZIP into a separate, new folder. Do not open the app there.
+2. Close the app. In the new folder double-click "Back Up Operational Data.cmd"
+   and wait for "RESULT: OK - complete and checked".
+3. Test that backup with "Restore Operational Data.cmd" in the same folder.
+4. Open your existing installation, save everything and close open editors. Then
+   update it and leave the app alone meanwhile: rc.17 can't protect unsaved text
+   during this one update.
+Update all computers that share a sync folder together. Computers with different
+versions may lose each other's changes.
 
 If an update is interrupted
 ----------------------------
