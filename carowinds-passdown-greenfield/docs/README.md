@@ -27,8 +27,8 @@ verification against source and tests.
 | [architecture/testing-and-performance.md](architecture/testing-and-performance.md) | Test partitions, benchmarks, open concerns |
 | [placement-integration-rc18.md](placement-integration-rc18.md) | Placement and Insights brought onto `main` for RC.18: what, checks, open points |
 | [rc18-final-corrections.md](rc18-final-corrections.md) | Not Now, future park hours, unsaved input when updating, two intermittent tests |
-| [print-band-buffer.md](print-band-buffer.md) | Windows printing with one reused buffer per job: measurements, checks, open Windows check |
-| [windows-validation-rc18.md](windows-validation-rc18.md) | The one Windows plan for RC.18 (not run) |
+| [print-band-buffer.md](print-band-buffer.md) | Windows printing with one reused buffer per job: measurements, checks |
+| [windows-validation-rc18.md](windows-validation-rc18.md) | The one Windows plan for RC.18 (all 15 scenarios performed, accepted overall 2026-12-30) |
 | [operational-data-backup.md](operational-data-backup.md) | Operational computers: backup and restore of the app's data |
 | [storage-and-backup.md](storage-and-backup.md) | Development computer: storage rules, storage report, project backup |
 | [retrieval/pricing-semantics.md](retrieval/pricing-semantics.md) | Price vocabulary (authoritative vocabulary; verify against source) |
@@ -47,6 +47,7 @@ verification against source and tests.
 | [releases/](releases/) | Release readiness, notes, installation guides and Windows checklists per RC; latest published: [rc15-release-preparation.md](releases/rc15-release-preparation.md) (RC.15, §21); previous: [rc14-release-readiness.md](releases/rc14-release-readiness.md) |
 | [releases/rc16-release-preparation.md](releases/rc16-release-preparation.md) | RC.16 release preparation, publication (2026-12-12 UTC prerelease, §21), owner-confirmed RC.15 → RC.16 Windows update (§22) and release closure (§23). GitHub notes: [releases/rc16-release-notes.md](releases/rc16-release-notes.md) |
 | [releases/rc17-release-preparation.md](releases/rc17-release-preparation.md) | RC.17 "Reliability Update" release: scope, database library update, package and checks, publication (2026-12-25 prerelease, §10), owner-confirmed RC.16 → RC.17 Windows update (§11) and closure (§12). GitHub notes: [releases/rc17-release-notes.md](releases/rc17-release-notes.md) |
+| [releases/rc18-release-preparation.md](releases/rc18-release-preparation.md) | RC.18 "Placement and Reliability Update" release preparation: scope, compatibility, package and checks; **not published**. GitHub notes: [releases/rc18-release-notes.md](releases/rc18-release-notes.md) |
 | [rc16-development-closeout.md](rc16-development-closeout.md) | RC.16 development close-out (2026-12-11): feature inventory since RC.15, Windows acceptance summary, compatibility review, Claude Code files untracked; RC.16 not yet prepared |
 
 ## Source investigation records (historical evidence of official-source behavior)

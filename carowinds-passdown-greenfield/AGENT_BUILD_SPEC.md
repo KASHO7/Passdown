@@ -2012,7 +2012,7 @@ Approved by the product owner on 2026-12-11 ("Approve all", decisions R1–R10 i
 
 ---
 
-### 24A.15 Placement Insights (Phase 44B2; designs approved by the owner 2026-12-22; planned for RC.18 by the owner's decision of 2026-12-29; not yet tested on Windows)
+### 24A.15 Placement Insights (Phase 44B2; designs approved by the owner 2026-12-22; planned for RC.18 by the owner's decision of 2026-12-29; accepted on Windows overall in the combined RC.18 check, 2026-12-30)
 
 A fourth, read-only Placement view beside Day, Week and Overview: **People**, **Locations**, **Matrix** and **Gaps**, all from one calculation. Plan: `docs/phase44a-placement-insights-plan.md`; approved pictures: `docs/phase44b-placement-insights-visual-design.md`; record: `docs/phase44b2-placement-insights-implementation.md`.
 

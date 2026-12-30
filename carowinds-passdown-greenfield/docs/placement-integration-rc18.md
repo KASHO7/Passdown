@@ -45,7 +45,7 @@ updating, with `main`'s protection of unsaved text and the bounded stop of both 
 - If an updater is already waiting after a postponed update, closing the app installs it, as the message says. A placement that then can't be saved is kept on
   this computer and closing goes on, so the update installs while that entry waits for the next start. **Not Now** cancels the waiting updater since the [RC.18 final corrections](rc18-final-corrections.md).
 - Skipped files are said in Settings → Placement Sync, not on the Placement page.
-- The restore checks ran on the Mac. OneDrive and Windows: [plan](windows-validation-rc18.md), not run.
+- The restore checks ran on the Mac. OneDrive and Windows: [plan](windows-validation-rc18.md), performed and accepted by the owner overall on 2026-12-30.
 - RC.17 has no Placement Sync, so it ignores the Placement files in a shared folder. Personal Sync between RC.17 and RC.18 computers is not claimed to be safe:
   all computers are updated together.
 - Two intermittent tests, future park hours and **Not Now** were open here and are settled in the [RC.18 final corrections](rc18-final-corrections.md).
