@@ -1,6 +1,8 @@
 # One buffer per print job
 
-Status: merged as PR #41 (`main` `e06197c`, 2026-12-29), which supersedes the implementation of the draft PR #16. Not released. The seven Windows printing checks are open.
+Status: merged as PR #41 (`main` `e06197c`, 2026-12-29), which supersedes the implementation of the draft PR #16. Not released.
+Windows: the owner performed the combined RC.18 check, which contains the seven printing checks, and accepted it overall on 2026-12-30 ("It works"); single results were not reported
+([Windows plan](windows-validation-rc18.md)).
 Authorized by the owner on 2026-12-29 for RC.18 (PRINT BUFFER WINS). The change itself is draft pull request 16 of 2026-12-24, applied to the current source without conflicts.
 
 ## Change

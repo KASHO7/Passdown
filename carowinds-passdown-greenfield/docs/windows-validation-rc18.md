@@ -1,7 +1,21 @@
 # Windows plan for RC.18
 
-Status: **package prepared on 2026-12-29, not run.** One plan for everything RC.18 still owes on Windows. The unsigned local package `RC18-Combined-Check`
-is built from `main` `e06197c` and brings its own guided checklist, which takes the place of the lists below while testing. Results of older packages don't count for it.
+Status: **run on Windows and accepted by the owner overall on 2026-12-30.** One plan for everything RC.18 owed on Windows. The unsigned local package `RC18-Combined-Check`
+is built from `main` `e06197c` and brings its own guided checklist, which took the place of the lists below while testing. Results of older packages don't count for it.
+Part E is still open: it belongs to the installation of RC.18 on each operational computer.
+
+## Result
+
+- The owner performed all 15 scenarios of the package's checklist, including the overnight check and the synchronization of two computers through OneDrive.
+- The owner's overall result, in their words: "It works".
+- **Results of individual scenarios were not reported separately**, so none is recorded as passed by itself.
+- The owner accepts this overall result for the outstanding Windows validation of Placement, Placement Insights, Personal Sync, Placement Sync, the print buffer, the updater, and park
+  hours and pricing.
+- The limits stated in this plan, in the package's checklist and in the linked records stay as they are.
+
+The package holds for `e06197c`. The parts below are kept as they were planned.
+
+## How the package's checklist differs
 
 Two things the checklist does differently, and why:
 
@@ -79,8 +93,12 @@ Use made-up content. Print the comparison pages with RC.17 first, from the same 
 
 ## E. Before RC.18 is installed on an operational computer
 
+Open. The combined check doesn't replace it.
+
 On each one: make a backup with the helper and do its test restore, as described in [operational-data-backup.md](operational-data-backup.md). Then save
 everything, close open editors, leave the app idle, and update. Update all computers that share a folder together.
+
+The test accounts and test folders are kept until RC.18 is released.
 
 ## Automated only
 
