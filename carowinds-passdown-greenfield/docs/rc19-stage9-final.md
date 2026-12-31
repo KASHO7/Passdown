@@ -42,6 +42,18 @@ The preview lists each location with the columns its opening and closing names c
 
 No function, saved data, rule or sync behaviour changed on these screens.
 
+## Follow-up of 2026-12-31 (owner's requests)
+
+| Request | Now |
+|---|---|
+| Perks by month | Month headings in History, newest first |
+| Bring-A-Friend and Park Ticket are no deals | Left out of History's Deals and the Calendar unless something is special; still recorded and found by name |
+| Season Pass buying and renewal offers | Read from the official Season Pass page. On 2026-12-31 it had: renew 12/1–12/31 with a free Daily Fast Lane Plus (Gold, Prestige), free upgrade to Gold until 12/31, Gold $95 (saves $14), Prestige renewal $239. Offers gone from the site can't be added |
+| December 24 | The official schedule saved on 2026-10-17 already says closed, and so does the day's file, last written on December 25. An earlier plan to open isn't in the official data. Waits for the owner |
+| Earlier early closings | The official files of all 207 days from March 25 to October 17 were read on 2026-12-31 (public, no personal data). They hold only the last published hours. A clue: on 166 of the 172 open days read (31 of them after October 17), restaurants close with the gate; the exceptions include November 22, which is known. By that, suspected: July 23 (closed 2 PM, restaurants until 8 PM), August 2 (7:30, 9 PM), August 4 (6:30, 8 PM), August 6 (6, 8 PM), April 5 (4, 8 PM; Easter, may have been planned). August 30 (7, 10 PM) looks like a mistake in the restaurant hours, as other Sundays closed at 7. Without that clue but short for their weekday: October 10 (11 AM–3 PM), August 21 (10 AM–4:30 PM). Nothing was added; waits for the owner |
+
+Found on the way, not changed: the products list takes the headline price of the special-offers page also where the page shows choices instead (Gold Tier $99 beside "Gold Pass $95").
+
 ## All nine stages
 
 | Stage | Accepted | Record |
@@ -65,6 +77,7 @@ Compared with RC.18, only two files of the sync feature differ, both of its Sett
 | Check | Result |
 |---|---|
 | Complete automated run from a clean build, 2026-12-31 | 9,074 passed, 0 failed, 0 skipped: domain 533, application 1,812, storage 2,611, PDF 740, screens 3,378. 0 warnings |
+| Follow-up of 2026-12-31, all five test projects, not from a clean build | 9,080 passed, 0 failed, 0 skipped, 0 warnings. Afterwards only the picture tool and documents changed |
 | Import | Synthetic workbooks for every row of the table above, renamed locations, protected dates |
 | Pictures with synthetic data, 1920×1080 and 960×640, Light and Dark | Notes, Settings, comparison, price history and import preview rendered on the Mac; a selection looked at closely |
 | Windows test package | Built from `8c5ef7f`, contents and real-ZIP test passed; identity in the [Windows plan](windows-validation-rc19.md) |
@@ -74,7 +87,7 @@ Changed expectations: a test wanted three lines in every row of the Notes list; 
 
 ## Documentation maintenance
 
-**Product specification:** Updated — §16.4, §24A.7.
+**Product specification:** Updated — §14.5, §16.4, §24A.7.
 
 **Architecture documentation:** Updated — `desktop-ui.md`, `domain-and-application.md`.
 

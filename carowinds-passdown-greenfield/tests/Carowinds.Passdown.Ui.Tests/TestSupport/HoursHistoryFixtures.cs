@@ -70,6 +70,14 @@ internal sealed class FakeOfficialHistoryLookup : IOfficialHistoryLookup
         };
     }
 
+    /// <summary>Synthetic perks of two months, the older one seen last.</summary>
+    public static RecordedOffers PerksOfTwoMonths { get; } = new(
+        [
+            new RecordedOffer("Synthetic Free Churro", Since.AddDays(61), Since.AddDays(121), true) { Key = "churro", Month = new(2026, 11, 1), Group = "November Perks" },
+            new RecordedOffer("Synthetic Free Cocoa", Since.AddDays(91), Since.AddDays(120), true) { Key = "cocoa", Month = new(2026, 12, 1), Group = "December Perks" },
+            new RecordedOffer("Synthetic Photo", Since.AddDays(91), Since.AddDays(119), false) { Key = "photo", Month = new(2026, 12, 1), Group = "December Perks" },
+        ], Since);
+
     public static HistoryLookupResult Empty(string query) => new(query, null, false, [], Since, true, RecordedOffers.NotRecorded, new RecordedOffers([], Since));
 
     public static HistoryLookupResult ClosedEarly(string query) => Empty(query) with { AsksForHours = true, Changes = KnownParkHoursChanges.All.Reverse().ToList() };

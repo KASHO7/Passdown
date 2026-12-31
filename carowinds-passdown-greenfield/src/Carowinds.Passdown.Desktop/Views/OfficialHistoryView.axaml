@@ -12,6 +12,8 @@
       <Setter Property="CornerRadius" Value="0" />
       <Setter Property="BorderThickness" Value="0,0,0,1" />
       <Setter Property="BorderBrush" Value="{DynamicResource PassdownDividerBrush}" />
+      <!-- A month over its perks can't be chosen; the arrow keys pass over it. -->
+      <Setter Property="IsEnabled" Value="{Binding IsRecord, DataType=vm:OfficialHistoryRow, FallbackValue=True}" />
     </Style>
   </UserControl.Styles>
 
@@ -46,17 +48,20 @@
             <!-- With nothing to list, the answer stands where the list would begin; otherwise under it. -->
             <TextBlock x:Name="EmptyAnswer" Text="{Binding CoverageText}" Margin="16,14" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" IsVisible="{Binding !HasRows}" />
           </StackPanel>
-          <ListBox x:Name="OfficialList" Grid.Row="2" Classes="selectableRows officialList" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}"
+          <ListBox x:Name="OfficialList" Grid.Row="2" Classes="selectableRows officialList" ItemsSource="{Binding ListItems}" SelectedItem="{Binding SelectedRow}"
                    Background="Transparent" BorderThickness="0" AutomationProperties.Name="{Binding ListTitle}">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:OfficialHistoryRow">
-                <StackPanel Spacing="4" AutomationProperties.Name="{Binding AccessibleText}">
+                <Panel>
+                <TextBlock Text="{Binding TitleText}" Classes="sectionTitle" Margin="0" IsVisible="{Binding IsHeading}" AutomationProperties.HeadingLevel="3" />
+                <StackPanel Spacing="4" AutomationProperties.Name="{Binding AccessibleText}" IsVisible="{Binding IsRecord}">
                   <TextBlock Text="{Binding TitleText}" FontWeight="SemiBold" TextWrapping="Wrap" />
                   <Border Classes="statePill" HorizontalAlignment="Left" IsVisible="{Binding TagText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                     <TextBlock Text="{Binding TagText}" />
                   </Border>
                   <TextBlock Text="{Binding DetailText}" Classes="muted" TextWrapping="Wrap" />
                 </StackPanel>
+                </Panel>
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>

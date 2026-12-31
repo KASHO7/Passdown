@@ -51,6 +51,28 @@ public class Stage6HistoryTests
     }
 
     [Fact]
+    public async Task Perks_AreGroupedByMonth_NewestFirst()
+    {
+        var lookup = FakeOfficialHistoryLookup.WithRecords();
+        lookup.Perks = FakeOfficialHistoryLookup.PerksOfTwoMonths;
+
+        var vm = await Shown(lookup, HistorySection.PassPerks);
+
+        Assert.Equal(["December 2026", "Synthetic Free Cocoa", "Synthetic Photo", "November 2026", "Synthetic Free Churro"], vm.ListItems.Select(row => row.TitleText));
+        Assert.Equal([true, false, false, true, false], vm.ListItems.Select(row => row.IsHeading));
+        Assert.Equal("3", vm.CountText); // the months don't count
+        Assert.Equal("Synthetic Free Cocoa", vm.SelectedRow!.TitleText);
+
+        vm.SearchText = "churro";
+        await vm.PendingLoad;
+        Assert.Equal(["November 2026", "Synthetic Free Churro"], vm.ListItems.Select(row => row.TitleText));
+
+        vm.ShowCommand.Execute(HistorySection.Deals);
+        await vm.PendingLoad;
+        Assert.DoesNotContain(vm.ListItems, row => row.IsHeading);
+    }
+
+    [Fact]
     public void AnEndThatWasNotRecorded_AndACheckThatCouldNotTell_SaySo()
     {
         var offer = new RecordedOffer("Synthetic", Now, Now, false);

@@ -36,6 +36,9 @@ internal sealed record OfferCard(
     /// paragraph ("^Purchase a Season Pass…") only applies to a card that references the marker.
     /// </summary>
     public IReadOnlyList<string> FinePrintBlocks { get; init; } = [];
+
+    /// <summary>The page shows the payment options instead of the headline price, which can then be an outdated one (seen 2026-12-31: $99 behind "Gold Pass $95").</summary>
+    public bool ShowsOptionsInsteadOfPrice { get; init; }
 }
 
 /// <summary>A page-level campaign statement with a date, e.g. "Hurry! Black Friday Deal Ends 11/27".</summary>
@@ -73,6 +76,7 @@ internal static partial class OfficialOfferPageParser
                 Options: ReadOptions(obj))
             {
                 FinePrintBlocks = ReadFinePrint(obj),
+                ShowsOptionsInsteadOfPrice = NextFlightPayload.GetText(obj, "paymentDisplayType") == "paymentOptions",
             });
         }
 
@@ -167,7 +171,7 @@ internal static partial class OfficialOfferPageParser
 
     /// <summary>
     /// Page-level "… Ends M/D" statements from the visible page text (hero, promo bars). The campaign
-    /// phrase is the wording before "Ends" (after any "Hurry!"; before any ":" headline split), used
+    /// phrase is the wording before "Ends" (after any "Hurry!" or "Offer Extended!"; before any ":" headline split), used
     /// only to match offers whose own title or highlight names the same campaign.
     /// </summary>
     public static IReadOnlyList<CampaignStatement> ParseCampaignStatements(string html, DateOnly observedOn)
@@ -220,6 +224,6 @@ internal static partial class OfficialOfferPageParser
     [GeneratedRegex(@"^(?<phrase>.{4,120}?)\s*[.!]?\s*\bEnds\s+\d{1,2}/\d{1,2}", RegexOptions.IgnoreCase)]
     private static partial Regex CampaignEndRegex();
 
-    [GeneratedRegex(@"^\s*Hurry!?\s*", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*(?:(?:Hurry|Offer Extended|Last Chance)\b[!.:]?\s*)+", RegexOptions.IgnoreCase)]
     private static partial Regex HurryRegex();
 }

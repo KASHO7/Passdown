@@ -18,6 +18,11 @@ public enum HistorySection
 /// <summary>One row of a list of official records. The key keeps the choice when the list is read again.</summary>
 public sealed record OfficialHistoryRow(string Key, string TitleText, string DetailText, string? TagText)
 {
+    /// <summary>A month over the perks listed for it: neither a record nor selectable.</summary>
+    public bool IsHeading { get; init; }
+
+    public bool IsRecord => !IsHeading;
+
     public string AccessibleText => string.Join(". ", new[] { TitleText, TagText, DetailText }.Where(text => !string.IsNullOrEmpty(text)));
 }
 
@@ -55,6 +60,10 @@ public sealed partial class OfficialHistoryViewModel(IOfficialHistoryLookup look
     [NotifyPropertyChangedFor(nameof(CountText))]
     [NotifyPropertyChangedFor(nameof(HasRows))]
     public partial IReadOnlyList<OfficialHistoryRow> Rows { get; private set; } = [];
+
+    /// <summary><see cref="Rows"/> with the month headings between them.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<OfficialHistoryRow> ListItems { get; private set; } = [];
 
     [ObservableProperty]
     public partial OfficialHistoryRow? SelectedRow { get; set; }
@@ -127,7 +136,7 @@ public sealed partial class OfficialHistoryViewModel(IOfficialHistoryLookup look
         if (section != Section)
         {
             Section = section;
-            Rows = [];
+            Rows = ListItems = [];
             (SelectedRow, Hours, Offer, CoverageText, DayAnswerText, ErrorText) = (null, null, null, null, null, null);
             Refresh();
         }
@@ -219,7 +228,7 @@ public sealed partial class OfficialHistoryViewModel(IOfficialHistoryLookup look
                 Replace(found.Items.Select(offer => new OfficialHistoryRow(
                     offer.Key, offer.Title,
                     $"Seen {HoursChangePresentation.Day(offer.FirstSeenAt)} to {HoursChangePresentation.Day(offer.LastSeenAt)}" + (offer.WasListedAtLastCheck ? " · still listed" : string.Empty),
-                    offer.Earlier.Count > 0 ? "Changed" : null)).ToList());
+                    offer.Earlier.Count > 0 ? "Changed" : null)).ToList(), found.Items.Select(offer => offer.Month).ToList());
             }
 
             ErrorText = null;
@@ -242,18 +251,35 @@ public sealed partial class OfficialHistoryViewModel(IOfficialHistoryLookup look
     }
 
     /// <summary>Keeps the choice while it is among the rows, otherwise shows the first.</summary>
-    private void Replace(IReadOnlyList<OfficialHistoryRow> rows)
+    private void Replace(IReadOnlyList<OfficialHistoryRow> rows, IReadOnlyList<DateOnly?>? months = null)
     {
         var key = SelectedRow?.Key;
         _isReplacingRows = true;
         if (!rows.SequenceEqual(Rows))
         {
             Rows = rows;
+            ListItems = months is null ? rows : WithMonths(rows, months);
         }
 
         SelectedRow = rows.FirstOrDefault(row => row.Key == key) ?? rows.FirstOrDefault();
         _isReplacingRows = false;
         ShowSelected();
+    }
+
+    private static List<OfficialHistoryRow> WithMonths(IReadOnlyList<OfficialHistoryRow> rows, IReadOnlyList<DateOnly?> months)
+    {
+        var items = new List<OfficialHistoryRow>();
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (months[i] is { } month && (i == 0 || months[i - 1] != month))
+            {
+                items.Add(new OfficialHistoryRow($"month:{month:yyyy-MM}", month.ToString("MMMM yyyy", Domain.PresentationCulture.UnitedStates), string.Empty, null) { IsHeading = true });
+            }
+
+            items.Add(rows[i]);
+        }
+
+        return items;
     }
 
     private void ShowSelected()

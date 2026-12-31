@@ -171,4 +171,29 @@ public class OfferHistoryTests
         Assert.True(offers.HasUnreadable);
         Assert.Null(offers.RecordedSince);
     }
+
+    [Fact]
+    public async Task TicketsSoldEveryDay_AreNoDeals_UnlessSomethingIsSpecial_AndAreFoundByName()
+    {
+        var friend = Deal("$40", T0, "offer:friend", "Bring-A-Friend Ticket") with { RegularPriceAmount = 80m, SavingsText = "Save up to $40" };
+        var park = Deal("$45", T0, "offer:park", "Park Ticket");
+        var documents = new InMemoryOfficialReferenceDocumentRepository();
+        var lookup = new OfficialHistoryLookup(null!, documents, new FakeClock(T0));
+        async Task<IEnumerable<string>> Listed(string search, params OfficialPromotion[] deals)
+        {
+            await documents.SaveSuccessAsync(OfficialReferenceDocumentIds.Deals, new SourceEvidence("Deals", Offers, T0, RetrievalStatus.Verified, "Synthetic.", RetrievalStrategy.Html, null, null, null),
+                OfficialSeasonJson.Serialize(new OfficialDealsDocument(deals)));
+            return OfficialHistoryLookup.Find(await lookup.GetOffersAsync(RecordedOfferKind.Deals), HistoryQuery.Parse(search, Today), RecordedOfferKind.Deals).Items.Select(d => d.Title);
+        }
+
+        Assert.Equal(["Synthetic Other"], await Listed("", friend, park, Other(0)));
+        Assert.Equal(["Synthetic Other"], await Listed("Nov 2026", friend, park, Other(0)));
+        Assert.Equal(["Synthetic Other"], (await lookup.GetDealsSeenAsync(new DateOnly(2026, 11, 21))).Items.Select(d => d.Title));
+        Assert.Equal(["Bring-A-Friend Ticket"], await Listed("bring-a-friend", friend, park, Other(0)));
+
+        Assert.Equal(["Park Ticket"], await Listed("", friend, park with { SavingsText = "Save $20" }));
+        Assert.Equal(["Bring-A-Friend Ticket"], await Listed("", park, friend with { Highlight = "Synthetic weekend special" }));
+        Assert.Equal(["Park Ticket"], await Listed("", friend, park with { PreviousVersions = [new(T0, T0, park with { SavingsText = "Save $20" })] }));
+        Assert.Equal(["Synthetic Friend Duo"], await Listed("", park, friend with { Title = "Synthetic Friend Duo" }));
+    }
 }

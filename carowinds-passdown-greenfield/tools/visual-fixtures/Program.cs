@@ -505,6 +505,7 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     // RC.19 Stage 6: History's other lists, over the synthetic records of HoursHistoryFixtures.
     ("S6-Hours", () => new Fixture(), f => { Go(f, AppSection.History); f.Vm.History.Official!.ShowCommand.Execute(HistorySection.ChangedHours); Pump(8); }),
     ("S6-Perks", () => new Fixture(), f => { Go(f, AppSection.History); f.Vm.History.Official!.ShowCommand.Execute(HistorySection.PassPerks); Pump(8); }),
+    ("S6-PerkMonths", () => new Fixture(officialHistory: WithPerkMonths()), f => { Go(f, AppSection.History); f.Vm.History.Official!.ShowCommand.Execute(HistorySection.PassPerks); Pump(8); }),
     ("S6-Deals", () => new Fixture(), f => { Go(f, AppSection.History); f.Vm.History.Official!.ShowCommand.Execute(HistorySection.Deals); Pump(8); }),
     ("S6-NoMatch", () => new Fixture(), f => { Go(f, AppSection.History); f.Vm.History.Official!.ShowCommand.Execute(HistorySection.Deals); Pump(8); f.Vm.History.Official.SearchText = "Jul 2026"; Pump(8); }),
     ("S6-Day", () => new Fixture(), f =>
@@ -772,6 +773,13 @@ void Shot(Window window, string name)
     using var frame = window.CaptureRenderedFrame();
     // Phase 36B: the non-obsolete overload (CS0618); PNG with the default options, the same encoder as before.
     frame?.Save(Path.Combine(outDir, $"{label}-{name}.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+}
+
+static FakeOfficialHistoryLookup WithPerkMonths()
+{
+    var lookup = FakeOfficialHistoryLookup.WithRecords();
+    lookup.Perks = FakeOfficialHistoryLookup.PerksOfTwoMonths;
+    return lookup;
 }
 
 static void Collapse(Fixture f)
@@ -1159,7 +1167,7 @@ internal sealed class Fixture
     public MainViewModel Vm { get; }
     public MainWindow Window { get; }
 
-    public Fixture(bool includedNote = false, bool emptyNotes = false, bool emptyHistory = false, SyncFixture sync = SyncFixture.Off, Carowinds.Passdown.Application.Shows.ShowScheduleView? dashboardShows = null, bool showPassPerks = true,
+    public Fixture(FakeOfficialHistoryLookup? officialHistory = null, bool includedNote = false, bool emptyNotes = false, bool emptyHistory = false, SyncFixture sync = SyncFixture.Off, Carowinds.Passdown.Application.Shows.ShowScheduleView? dashboardShows = null, bool showPassPerks = true,
         PdfPreviewLayoutPreferences? preview = null, InterfaceMotionController? motion = null, DashboardVariant dashboardVariant = DashboardVariant.Typical,
         string? weatherState = null, bool weatherExpanded = false, string? calendarWeatherState = null,
         Carowinds.Passdown.Application.Placement.IPlacementStore? placement = null,
@@ -1267,7 +1275,7 @@ internal sealed class Fixture
                 calendarService: placement is null ? null : CalendarService),
             new OperationalNotesViewModel(notes, clock),
             new PassdownHistoryViewModel(history, new FakeFinalizedPassdownPdfRetrievalService(), versionReviews: versions, folderCheck: folderCheck,
-                official: new OfficialHistoryViewModel(FakeOfficialHistoryLookup.WithRecords(), clock)),
+                official: new OfficialHistoryViewModel(officialHistory ?? FakeOfficialHistoryLookup.WithRecords(), clock)),
             new PersonalSyncSettingsViewModel(settingsService, new FakeSyncFolderPicker(), conflicts, coordinator, buildIdentity: build, diagnostics: diagnostics,
                 appearance: new AppearanceSettingsViewModel(Appearance, motion), calendarDisplay: calendarDisplay,
                 // Phase 40D: an in-memory synthetic roster (never the real profile's file).

@@ -5,6 +5,7 @@ using Carowinds.Passdown.Application.Persistence;
 using Carowinds.Passdown.Application.Seasons;
 using Carowinds.Passdown.Application.Time;
 using Carowinds.Passdown.Domain;
+using Carowinds.Passdown.Domain.Promotions;
 
 namespace Carowinds.Passdown.Application.HoursHistory;
 
@@ -16,6 +17,14 @@ public sealed record RecordedOffer(string Title, DateTimeOffset FirstSeenAt, Dat
 
     /// <summary>The official heading it was listed under, for perks: "November Perks".</summary>
     public string? Group { get; init; }
+
+    /// <summary>The first day of the month it was listed for; perks only.</summary>
+    public DateOnly? Month { get; init; }
+
+    /// <summary>
+    /// A ticket sold every open day with nothing special about it (owner, 2026-12-31): left out of lists of deals, found when its name is searched. It is still recorded.
+    /// </summary>
+    public bool IsEveryday { get; init; }
 
     /// <summary>The last successful check couldn't tell whether it is still listed.</summary>
     public bool IsUnconfirmed { get; init; }
@@ -175,7 +184,7 @@ public sealed partial class OfficialHistoryLookup(IParkHoursHistoryService hours
     public async Task<RecordedOffers> GetDealsSeenAsync(DateOnly date, CancellationToken cancellationToken = default)
     {
         var deals = await GetOffersAsync(RecordedOfferKind.Deals, cancellationToken).ConfigureAwait(false);
-        return deals with { Items = deals.Items.Where(deal => deal.WasSeenBetween(date, date)).ToList() };
+        return deals with { Items = deals.Items.Where(deal => !deal.IsEveryday && deal.WasSeenBetween(date, date)).ToList() };
     }
 
     /// <summary>"Nov 22", "11/22", "November 22, 2026", "2026-11-22", "yesterday". Without a year: the nearest such date.</summary>
@@ -235,9 +244,10 @@ public sealed partial class OfficialHistoryLookup(IParkHoursHistoryService hours
         return offers with
         {
             Items = offers.Items
+                .Where(offer => !offer.IsEveryday || (wanted.Count > 0 && wanted.All(word => offer.Title.Contains(word, StringComparison.OrdinalIgnoreCase))))
                 .Where(offer => asksForAll
                     || (query is { From: { } from, To: { } to } ? offer.WasSeenBetween(from, to) : wanted.Any(word => word.Length > 1) && wanted.All(word => Mentions(offer, word))))
-                .OrderByDescending(offer => offer.LastSeenAt).ThenBy(offer => offer.Title, StringComparer.Ordinal).ToList(),
+                .OrderByDescending(offer => offer.Month).ThenByDescending(offer => offer.LastSeenAt).ThenBy(offer => offer.Title, StringComparer.Ordinal).ToList(),
         };
     }
 
@@ -254,6 +264,7 @@ public sealed partial class OfficialHistoryLookup(IParkHoursHistoryService hours
         {
             Key = perk.PerkId,
             Group = perk.Campaign.OfficialHeading,
+            Month = perk.Campaign.FirstDay,
             IsUnconfirmed = perk.LastCheckIncomplete,
             NoLongerListedSince = perk.NoLongerListedSince,
             Fields = PublishedOfferFields.Of(perk),
@@ -271,6 +282,7 @@ public sealed partial class OfficialHistoryLookup(IParkHoursHistoryService hours
             deal.Title, deal.FirstSeenAt == default ? deal.LastVerifiedAt : deal.FirstSeenAt, deal.LastVerifiedAt, !deal.LastCheckUnreadable && deal.LastVerifiedAt >= record!.SuccessCheckedAt)
         {
             Key = deal.PromotionId,
+            IsEveryday = IsEveryday(deal) && deal.PreviousVersions.All(version => IsEveryday(version.Offer)),
             IsUnconfirmed = deal.LastCheckUnreadable,
             NoLongerListedSince = deal.NoLongerListedSince,
             Fields = PublishedOfferFields.Of(deal),
@@ -278,6 +290,18 @@ public sealed partial class OfficialHistoryLookup(IParkHoursHistoryService hours
             Earlier = deal.PreviousVersions.Select(version => new RecordedOfferVersion(version.LastVerifiedAt, PublishedOfferFields.Of(version.Offer))).ToList(),
             Gaps = deal.ListingGaps,
         }));
+    }
+
+    /// <summary>The usual saving of Bring-A-Friend is not special; a price cut on the Park Ticket is. A highlight, own dates or choices make either a deal.</summary>
+    private static bool IsEveryday(OfficialPromotion deal)
+    {
+        var isPlain = deal.Highlight is null && deal.PurchaseDeadline is null && deal.PurchaseStart is null && deal.CampaignEnd is null && deal.PriceOptions.Count == 0;
+        return isPlain && deal.Title.Trim().ToUpperInvariant() switch
+        {
+            "BRING-A-FRIEND TICKET" => true,
+            "PARK TICKET" => deal.RegularPriceAmount is null && deal.SavingsText is null,
+            _ => false,
+        };
     }
 
     private static RecordedOffers Recorded(OfficialReferenceDocumentRecord? record, bool? hasUnreadablePast, IEnumerable<RecordedOffer>? offers)

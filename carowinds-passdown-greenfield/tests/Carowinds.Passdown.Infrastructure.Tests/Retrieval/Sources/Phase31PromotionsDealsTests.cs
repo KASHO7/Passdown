@@ -47,8 +47,8 @@ public class Phase31PromotionsDealsTests
         var (result, client) = await RetrieveAsync();
 
         Assert.Equal(RetrievalStatus.Verified, result.Evidence.Status);
-        Assert.Equal(3, client.Requests.Count);
-        Assert.Equal(BlackFridayPage, client.Requests[2].Uri); // discovered from the offers page's own tabs
+        // The two offer pages, the campaign page discovered from the offers page's own tabs, and the Season Pass page for its deals.
+        Assert.Equal([SpecialOffers, new("https://www.sixflags.com/carowinds/daily-tickets"), BlackFridayPage, SeasonPassCatalogSource.PageUrl], client.Requests.Select(r => r.Uri));
     }
 
     [Fact]
@@ -193,6 +193,60 @@ public class Phase31PromotionsDealsTests
         Assert.Equal(RetrievalStatus.Verified, result.Evidence.Status);
         Assert.Contains("offer:zW5psPpDcAAPtqwYTcDpfB", result.Payload!.Deals!.UnreadableOfferIds);
         Assert.Contains(result.Payload.UnconfirmedProductKeys, k => k.ToString() == "Promotions:id:zw5pspdcaaaptqwytcdpfb" || k.ToString().EndsWith("zW5psPpDcAAPtqwYTcDpfB", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static async Task<(SourceResult<CatalogPayload> Result, StubHttpClient Client)> RetrieveWithPassPageAsync(RetrievalHttpResponse passPage)
+    {
+        var client = new StubHttpClient([Html(Text("special-offers.html")), Html(Text("daily-tickets.html")), Html(Text("black-friday-deal.html")), passPage]);
+        var source = new PromotionsCatalogSource(client, new FakeClock(new DateTimeOffset(2026, 12, 31, 15, 0, 0, TimeSpan.Zero)));
+        return (await source.RetrieveAsync(new RetrievalRequest(source.SourceId, source.Category), CancellationToken.None), client);
+    }
+
+    [Fact]
+    public async Task SeasonPassPage_AddsItsBuyingAndRenewalOffersAsDeals_ButNoProducts()
+    {
+        var (before, _) = await RetrieveAsync();
+        var (result, client) = await RetrieveWithPassPageAsync(Html(Text("season-pass-page-2026-12-31.html")));
+
+        Assert.Equal(SeasonPassCatalogSource.PageUrl, client.Requests[^1].Uri);
+        Assert.Equal(before.Payload!.Products.Select(p => p.Key.ToString()), result.Payload!.Products.Select(p => p.Key.ToString()));
+        Assert.Empty(result.Payload.Deals!.UnreachablePageUrls);
+
+        var gold = Deal(result, "Gold Tier");
+        Assert.Contains(gold.Terms, term => term.Contains("Renew 12/1-12/31 and get a free Daily Fast Lane Plus", StringComparison.Ordinal));
+        Assert.Contains(gold.PriceOptions, option => option is { Title: "Gold Pass", PriceAmount: 95m, SavingsText: "Save $14" });
+        Assert.Null(gold.AdvertisedPriceAmount); // $99 stands in the data, but the page shows the choices instead
+
+        Assert.Contains(Deal(result, "Prestige Tier").PriceOptions, option => option is { Title: "Prestige Pass", PriceAmount: 249m, SavingsText: "Renewals Just $239" });
+        Assert.Equal((new DateOnly(2026, 12, 31), "Offer Extended! Free Upgrade to Gold Ends 12/31"), (Deal(result, "Silver Tier").CampaignEnd!.Date, Deal(result, "Silver Tier").CampaignEnd!.SourceText));
+    }
+
+    [Fact]
+    public async Task SeasonPassWithoutAnOffer_IsNoDeal()
+    {
+        var plain = Text("season-pass-page-2026-12-31.html");
+        foreach (var offer in new[] { "RENEWAL SPECIAL! Renew 12/1-12/31 and get a free Daily Fast Lane Plus to use any day through Labor Day 2027.^", "Renewals Just $239" })
+        {
+            Assert.Contains(offer, plain, StringComparison.Ordinal);
+            plain = plain.Replace(offer, "Every visit", StringComparison.Ordinal);
+        }
+
+        var (result, _) = await RetrieveWithPassPageAsync(Html(plain));
+
+        Assert.DoesNotContain(result.Payload!.Deals!.Promotions, deal => deal.Title == "Prestige Tier");
+        Assert.Contains(result.Payload.Deals.Promotions, deal => deal.Title == "Gold Tier"); // still "NOW AT SILVER PRICE"
+    }
+
+    [Fact]
+    public async Task SeasonPassPageFailing_KeepsItsDeals_AndDoesNotFailTheCheck()
+    {
+        foreach (var failed in new[] { new RetrievalHttpResponse(HttpStatusCode.BadGateway, "text/html", "oops"), Html("<html></html>") })
+        {
+            var (result, _) = await RetrieveWithPassPageAsync(failed);
+
+            Assert.Equal(RetrievalStatus.Verified, result.Evidence.Status);
+            Assert.Contains(SeasonPassCatalogSource.PageUrl, result.Payload!.Deals!.UnreachablePageUrls);
+        }
     }
 
     [Fact]

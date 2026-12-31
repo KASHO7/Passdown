@@ -12,6 +12,25 @@ namespace Carowinds.Passdown.Ui.Tests;
 /// <summary>RC.19 Stage 6: History's sections in a real window, at both sizes.</summary>
 public partial class Phase15ERealWindowLayoutTests
 {
+    [Fact]
+    public async Task PerkMonths_AreHeadings_ThatTheArrowKeysPassOver()
+    {
+        var lookup = FakeOfficialHistoryLookup.WithRecords();
+        lookup.Perks = FakeOfficialHistoryLookup.PerksOfTwoMonths;
+        var official = await Stage6HistoryTests.Shown(lookup, HistorySection.PassPerks);
+        var window = RealizeInWindow(new HistoryView { DataContext = Stage6HistoryTests.History(official) }, 960, 640);
+        var list = window.GetVisualDescendants().OfType<ListBox>().Single(control => control.Name == "OfficialList");
+
+        Assert.False(list.ContainerFromIndex(0)!.IsEnabled);
+        Assert.True(list.ContainerFromIndex(2)!.IsEnabled);
+        Assert.True(list.ContainerFromIndex(2)!.Focus());
+        window.KeyPressQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal("Synthetic Free Churro", official.Offer!.Title);
+        AssertNoControlClipsHorizontally(window);
+        window.Close();
+    }
+
     [Theory]
     [InlineData(1280d, 860d)]
     [InlineData(904d, 640d)] // the smallest window without its narrow sidebar
