@@ -2025,6 +2025,11 @@ Redesign approved by the product owner on 2026-12-10 after testing the first ver
 - Reads one year's sheet (for example `2026`) of an `.xlsx` workbook the user chooses: dates in column A, each location's Open and Close names in the columns under its name, and Breaker / Float AM 1–PM 2.
 - Reads only stored cell values; formulas are not evaluated. The workbook is never changed.
 - Shows a summary before saving (dates found, dates that already have a placement, columns it could not match). It fills only dates with no placement, so running it again is safe.
+- **RC.19 Stage 9 (owner's correction request of 2026-12-31, after an import brought in only one field):**
+  - A heading matches with its number before, after or missing, and with "Admissions" in front. A location renamed here is still found by its original name or number. A heading that fits two locations matches neither.
+  - A location's columns end where the next heading begins; one location's names never go into another's field. Without an Open/Close row the dates start directly under the headings.
+  - The preview lists every location and Breaker / Float with the column each field comes from and on how many dates it has names, or "Not found in this sheet". Under "Not imported" it names every column with text that has no place here, rows with names but no date, and dates that are in the sheet twice (the lowest row is used).
+  - A date that already has anything saved is kept whole, also where a field is empty; the preview says so and names the dates when they are few.
 - Phase 43D4A (owner brief 2026-12-20; released in RC.18): from today on, names Admissions One doesn't allow (§24A.14) are left out of the import and reported; the rest of the date is imported. Past dates are imported as written.
 
 ### 24A.8 Storage and privacy

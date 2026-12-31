@@ -843,6 +843,20 @@ public sealed partial class PlacementViewModel : ObservableObject
     [ObservableProperty]
     public partial string? ImportSummary { get; private set; }
 
+    /// <summary>RC.19 Stage 9: where each location's names come from, or that the sheet doesn't have it.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasImportRows))]
+    public partial IReadOnlyList<PlacementImportRow> ImportRows { get; private set; } = [];
+
+    public bool HasImportRows => ImportRows.Count > 0;
+
+    /// <summary>RC.19 Stage 9: what has names in the sheet and isn't imported, one line each.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasImportNotes))]
+    public partial IReadOnlyList<string> ImportNotes { get; private set; } = [];
+
+    public bool HasImportNotes => ImportNotes.Count > 0;
+
     [ObservableProperty]
     public partial IReadOnlyList<string> ImportSheets { get; private set; } = [];
 
@@ -1699,15 +1713,17 @@ public sealed partial class PlacementViewModel : ObservableObject
 
         CanConfirmImport = false;
         ImportSummary = "Reading the workbook…";
+        (ImportRows, ImportNotes) = ([], []);
         try
         {
             var result = await _workbookReader.ReadAsync(_importPath, sheet, _locations).ConfigureAwait(true);
             _importResult = result;
             ImportSheets = result.AvailableSheets;
             ImportSheet = result.SheetName;
+            (ImportRows, ImportNotes) = PlacementImportRow.Describe(result, _locations);
             if (!result.HasDays)
             {
-                ImportSummary = $"Sheet {result.SheetName} has no placement this app can read.";
+                ImportSummary = $"Sheet {result.SheetName} has no placement this app can read. It looks for the location names in row 1, Open and Close in row 2, and dates in column A.";
                 return;
             }
 
@@ -1716,11 +1732,7 @@ public sealed partial class PlacementViewModel : ObservableObject
             var summary = $"Found {Days(result.Days.Count)} in sheet {result.SheetName}, {result.FirstDate.Value.ToString("MMM d, yyyy", UnitedStates)} to {result.LastDate.Value.ToString("MMM d, yyyy", UnitedStates)}.";
             summary += alreadyHere == 0
                 ? " None of them has a placement here yet."
-                : $" {Days(alreadyHere)} already {(alreadyHere == 1 ? "has" : "have")} a placement here and will be kept as {(alreadyHere == 1 ? "it is" : "they are")}.";
-            if (result.UnmatchedColumns.Count > 0)
-            {
-                summary += $" Columns not imported: {string.Join(", ", result.UnmatchedColumns)}.";
-            }
+                : $" {Days(alreadyHere)} already {(alreadyHere == 1 ? "has" : "have")} a placement here and will be kept as {(alreadyHere == 1 ? "it is" : "they are")}, even where a field is empty{KeptDates(result.Days.Keys.Where(existing.ContainsKey))}.";
 
             if (Names.IsEnforced)
             {
@@ -1736,6 +1748,13 @@ public sealed partial class PlacementViewModel : ObservableObject
             _importResult = null;
             ImportSummary = ex is InvalidDataException ? ex.Message : "This file couldn't be read as an Excel workbook (.xlsx).";
         }
+    }
+
+    /// <summary>": Dec 30 and Dec 31" when there are few enough to name.</summary>
+    private static string KeptDates(IEnumerable<DateOnly> dates)
+    {
+        var names = dates.Order().Take(7).Select(d => d.ToString("MMM d", UnitedStates)).ToArray();
+        return names.Length > 6 ? string.Empty : ": " + string.Join(", ", names);
     }
 
     // ----- Loading -----

@@ -1157,23 +1157,60 @@
         </StackPanel>
       </Border>
 
-      <!-- ===== Import preview ===== -->
-      <Border Classes="workCard" Padding="16,12" VerticalAlignment="Top" IsVisible="{Binding IsImporting}">
-        <StackPanel Spacing="10" MaxWidth="720" HorizontalAlignment="Left">
-          <TextBlock Text="Import from Excel" Classes="subsectionTitle" AutomationProperties.HeadingLevel="2" />
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <TextBlock Text="Sheet" VerticalAlignment="Center" />
-            <ComboBox ItemsSource="{Binding ImportSheets}" SelectedItem="{Binding ImportSheet}" MinWidth="120"
-                      AutomationProperties.Name="Workbook sheet to import" />
+      <!-- ===== Import preview (RC.19 Stage 9: which fields come from where, and what doesn't) ===== -->
+      <Border x:Name="ImportPreview" Classes="workCard" Padding="16,12" VerticalAlignment="Top" IsVisible="{Binding IsImporting}">
+        <Grid RowDefinitions="Auto,*,Auto" MaxWidth="760" HorizontalAlignment="Left">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Import from Excel" Classes="subsectionTitle" AutomationProperties.HeadingLevel="2" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="Sheet" VerticalAlignment="Center" />
+              <ComboBox ItemsSource="{Binding ImportSheets}" SelectedItem="{Binding ImportSheet}" MinWidth="120"
+                        AutomationProperties.Name="Workbook sheet to import" />
+            </StackPanel>
+            <TextBlock Text="{Binding ImportSummary}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                       AutomationProperties.Name="{Binding ImportSummary}" />
           </StackPanel>
-          <TextBlock Text="{Binding ImportSummary}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
-                     AutomationProperties.Name="{Binding ImportSummary}" />
-          <StackPanel Orientation="Horizontal" Spacing="8">
+          <ScrollViewer Grid.Row="1" Margin="0,10" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasImportRows}"
+                        AutomationProperties.Name="What the import takes from the sheet">
+            <StackPanel Margin="0,0,14,0">
+              <StackPanel Margin="0,0,0,12" IsVisible="{Binding HasImportNotes}">
+                <TextBlock Text="Not imported" FontWeight="SemiBold" AutomationProperties.HeadingLevel="3" />
+                <ItemsControl x:Name="ImportNotImported" ItemsSource="{Binding ImportNotes}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <TextBlock Text="{Binding}" Classes="fieldWarning" TextWrapping="Wrap" Margin="0,3,0,0" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+              <Grid ColumnDefinitions="*,190,190" Margin="0,0,0,4">
+                <TextBlock Text="Location" Classes="muted" />
+                <TextBlock Grid.Column="1" Text="Opening names" Classes="muted" />
+                <TextBlock Grid.Column="2" Text="Closing names" Classes="muted" />
+              </Grid>
+              <ItemsControl x:Name="ImportFields" ItemsSource="{Binding ImportRows}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PlacementImportRow">
+                    <Border BorderBrush="{DynamicResource PassdownDividerBrush}" BorderThickness="0,1,0,0" Padding="0,5"
+                            AutomationProperties.Name="{Binding AccessibleName}">
+                      <Grid ColumnDefinitions="*,190,190">
+                        <TextBlock Text="{Binding Location}" TextWrapping="Wrap" Margin="0,0,12,0" />
+                        <TextBlock Grid.Column="1" Text="{Binding Opening}" IsVisible="{Binding IsFound}" />
+                        <TextBlock Grid.Column="2" Text="{Binding Closing}" IsVisible="{Binding IsFound}" />
+                        <TextBlock Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Opening}" Classes="fieldWarning" IsVisible="{Binding IsMissing}" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
             <Button Content="Cancel" Command="{Binding CancelImportCommand}" Classes="secondaryAction" />
             <Button Content="Import" Command="{Binding ConfirmImportCommand}" Classes="primaryAction" IsEnabled="{Binding CanConfirmImport}"
                     AutomationProperties.Name="Import these dates" />
           </StackPanel>
-        </StackPanel>
+        </Grid>
       </Border>
     </Panel>
 

@@ -692,7 +692,12 @@ public sealed class PlacementViewModelTests
     public async Task Import_Previews_ThenFillsOnlyEmptyDates()
     {
         var days = new Dictionary<DateOnly, PlacementDay> { [Today] = Sample("Imported"), [Today.AddDays(1)] = Sample("Imported") };
-        var reader = new FakeReader(new PlacementWorkbookReadResult("2026", days, ["Festival of Music"], ["2026", "2025"]));
+        var reader = new FakeReader(new PlacementWorkbookReadResult("2026", days, ["Festival of Music"], ["2026", "2025"])
+        {
+            Locations = [new("admissions-one", "Admissions One", "D", "E", 2, 0)],
+            SkippedColumns = [new("F", "Festival of Music", 2)],
+            RowsWithoutDate = [9],
+        });
         var h = await ActivatedAsync(reader, new FakePicker("/synthetic/book.xlsx"), s => s.Days[Today] = Sample("Mine"));
 
         await h.Placement.ImportCommand.ExecuteAsync(null);
@@ -701,7 +706,11 @@ public sealed class PlacementViewModelTests
         Assert.True(h.Placement.CanConfirmImport);
         Assert.Contains("Found 2 dates in sheet 2026", h.Placement.ImportSummary, StringComparison.Ordinal);
         Assert.Contains("1 date already has a placement here", h.Placement.ImportSummary, StringComparison.Ordinal);
-        Assert.Contains("Festival of Music", h.Placement.ImportSummary, StringComparison.Ordinal);
+        Assert.Contains(Today.ToString("MMM d", System.Globalization.CultureInfo.GetCultureInfo("en-US")), h.Placement.ImportSummary, StringComparison.Ordinal);
+        Assert.Equal(["Column F, under “Festival of Music”: text on 2 dates", "Row 9: it has names but no date in column A"], h.Placement.ImportNotes);
+        Assert.Equal(new PlacementImportRow("Admissions One", "Column D: 2 dates", "Column E: no names", true), h.Placement.ImportRows[0]);
+        Assert.Equal("Not found in this sheet", h.Placement.ImportRows[1].Opening); // every other location is named as missing
+        Assert.Equal(h.Store.Locations.Count(l => !l.IsHidden) + 1, h.Placement.ImportRows.Count);
         Assert.Equal("Mine", h.Store.Days[Today].For("admissions-one")!.Open); // nothing saved before confirming
 
         await h.Placement.ConfirmImportCommand.ExecuteAsync(null);

@@ -265,6 +265,9 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
         f.Vm.Placement!.TogglePreviewCommand.Execute(null); Thread.Sleep(2500); Pump(30); }),
     ("P40C-DayClosedFilter", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
         f.Vm.Placement!.SetFilterCommand.Execute(PlacementDayFilter.Closed); Pump(12); }),
+    // RC.19 Stage 9: the import preview, with a location the sheet doesn't have and columns that aren't imported.
+    ("RC19-Import", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.ImportCommand.Execute(null); Thread.Sleep(300); Pump(12); }),
     ("P40C-DayRange", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
         f.Vm.Placement!.StartRangeCommand.Execute(f.Vm.Placement.DayEditor!.Rows.First(r => r.LocationId == "guest-services")); Pump(12); }),
     // Phase 40D Milestone C: a Team Lead typed into Admissions One (field left: not saved, reason shown), an inactive member
@@ -1275,7 +1278,7 @@ internal sealed class Fixture
             whatsNew: null,
             // Phase 40: the Placement section over an in-memory synthetic store (never the real profile's file).
             placement: placement is null ? null : new PlacementViewModel(
-                placement, null, null, null, new PlacementHoursSource(CalendarService).LoadMonthAsync, () => Fixtures.Today,
+                placement, null, new Phase40Fixtures.Workbook(), new Phase40Fixtures.WorkbookPicker(), new PlacementHoursSource(CalendarService).LoadMonthAsync, () => Fixtures.Today,
                 rulesStore: Phase40Fixtures.Rules(),
                 // Phase 40D: the same in-memory synthetic roster as Settings, so suggestions and the Admissions One rule apply.
                 roster: rosterState));

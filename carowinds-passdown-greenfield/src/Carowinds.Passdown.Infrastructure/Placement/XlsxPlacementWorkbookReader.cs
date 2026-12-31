@@ -15,7 +15,8 @@ namespace Carowinds.Passdown.Infrastructure.Placement;
 /// <para>
 /// Layout it expects (the yearly sheets of the workbook): row 1 holds the date header in column A and each location's
 /// name above its Open column, with Close immediately to its right; row 2 holds Open/Close (and AM 1 … PM 2 under
-/// Breaker / Float); data starts on row 3 with an Excel date in column A.
+/// Breaker / Float) and may be missing; every row after that with a date in column A is read. RC.19 Stage 9: a location's
+/// columns end where the next heading begins, and whatever has names but no place here is reported, never dropped silently.
 /// </para>
 /// </summary>
 public sealed partial class XlsxPlacementWorkbookReader(ILogger<XlsxPlacementWorkbookReader>? logger = null) : IPlacementWorkbookReader
@@ -54,8 +55,7 @@ public sealed partial class XlsxPlacementWorkbookReader(ILogger<XlsxPlacementWor
 
             var sharedStrings = ReadSharedStrings(zip);
             var cells = ReadCells(zip, sheetPart, sharedStrings, cancellationToken);
-            var (days, unmatched) = Interpret(cells, locations);
-            return new PlacementWorkbookReadResult(chosen, days, unmatched, yearSheets.Length > 0 ? yearSheets : [.. sheets.Keys]);
+            return Interpret(cells, locations, YearPattern().IsMatch(chosen.Trim()) ? chosen.Trim() : null) with { SheetName = chosen, AvailableSheets = yearSheets.Length > 0 ? yearSheets : [.. sheets.Keys] };
         }
         catch (Exception ex) when (ex is InvalidDataException or XmlException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
@@ -64,91 +64,163 @@ public sealed partial class XlsxPlacementWorkbookReader(ILogger<XlsxPlacementWor
         }
     }
 
-    /// <summary>Turns the sheet's cells into dated placements. Internal for tests.</summary>
-    internal static (IReadOnlyDictionary<DateOnly, PlacementDay> Days, IReadOnlyList<string> Unmatched) Interpret(
-        IReadOnlyDictionary<(int Row, int Column), string> cells,
-        IReadOnlyList<PlacementLocation> locations)
+    private sealed record LocationColumns(string LocationId, string Heading, int? Open, int? Close);
+
+    /// <summary>Turns the sheet's cells into dated placements. The sheet names are the caller's.</summary>
+    private static PlacementWorkbookReadResult Interpret(IReadOnlyDictionary<(int Row, int Column), string> cells, IReadOnlyList<PlacementLocation> locations, string? sheetYear)
     {
-        var header = cells.Where(c => c.Key.Row == 1).OrderBy(c => c.Key.Column).ToArray();
-        var subHeader = cells.Where(c => c.Key.Row == 2).ToDictionary(c => c.Key.Column, c => PlacementLocationMatcher.Normalize(c.Value));
+        // Without an Open/Close row the dates start directly under the headings.
+        var firstRow = cells.TryGetValue((2, 1), out var second) && TryParseDate(second, sheetYear, out _) ? 2 : 3;
+        var labels = cells.Where(c => c.Key.Row == 2 && firstRow == 3).ToDictionary(c => c.Key.Column, c => PlacementLocationMatcher.Normalize(c.Value));
+        var header = cells.Where(c => c.Key.Row == 1 && c.Key.Column > 1 && PlacementLocationMatcher.Normalize(c.Value).Length > 0)
+            .OrderBy(c => c.Key.Column).Select(c => (c.Key.Column, Text: c.Value.Trim())).ToArray();
+        var lastColumn = cells.Keys.Select(k => k.Column).DefaultIfEmpty(1).Max();
 
-        var locationColumns = new List<(string LocationId, int OpenColumn)>();
-        var breakerColumns = new List<int>();
+        var found = new List<LocationColumns>();
+        var breakers = new Dictionary<int, int>(); // column → slot
+        var ignored = new HashSet<int> { 1 };
         var unmatched = new List<string>();
-        foreach (var ((_, column), text) in header)
+        var headings = new Dictionary<int, string>();
+        for (var i = 0; i < header.Length; i++)
         {
+            var (column, text) = header[i];
             var key = PlacementLocationMatcher.Normalize(text);
-            if (key.Length == 0 || column == 1 || key.All(char.IsDigit) || key is "date" or "hours" or "opday")
+            var location = PlacementLocationMatcher.Match(text, locations);
+
+            // The name written over both columns, instead of over merged ones, is one heading.
+            while (location is not null && i + 1 < header.Length && header[i + 1].Column == header[i].Column + 1
+                && PlacementLocationMatcher.Match(header[i + 1].Text, locations)?.Id == location.Id)
             {
-                continue;
+                i++;
             }
 
-            if (BreakerHeaders.Contains(key))
+            var end = i + 1 < header.Length ? header[i + 1].Column - 1 : lastColumn;
+            for (var c = column; c <= end; c++)
             {
-                for (var c = column; c < column + PlacementDay.BreakerSlotCount; c++)
+                headings[c] = text;
+            }
+
+            if (key.All(char.IsDigit) && location is null || key is "date" or "hours" or "opday")
+            {
+                ignored.UnionWith(Enumerable.Range(column, Math.Max(0, end - column + 1)));
+            }
+            else if (BreakerHeaders.Contains(key))
+            {
+                for (var c = column; c <= end && c < column + PlacementDay.BreakerSlotCount; c++)
                 {
-                    breakerColumns.Add(c);
+                    breakers[c] = labels.GetValueOrDefault(c) switch { "am1" or "am" => 0, "am2" => 1, "pm1" or "pm" => 2, "pm2" => 3, _ => c - column };
                 }
-
-                continue;
             }
-
-            if (PlacementLocationMatcher.Match(text, locations) is { } location
-                && locationColumns.All(l => l.LocationId != location.Id))
+            else if (location is not null && found.All(l => l.LocationId != location.Id))
             {
-                locationColumns.Add((location.Id, column));
+                found.Add(ColumnsOf(location.Id, text, column, end, labels));
             }
             else
             {
-                unmatched.Add(text.Trim());
+                unmatched.Add(text);
             }
         }
 
         var days = new Dictionary<DateOnly, PlacementDay>();
-        foreach (var row in cells.Keys.Select(k => k.Row).Where(r => r >= 3).Distinct().Order())
+        var dated = new HashSet<int>();
+        var seen = new HashSet<DateOnly>();
+        var repeated = new SortedSet<DateOnly>();
+        var withoutDate = new List<int>();
+        var used = found.SelectMany(l => new[] { l.Open, l.Close }).OfType<int>().Concat(breakers.Keys).ToHashSet();
+        foreach (var row in cells.Keys.Select(k => k.Row).Where(r => r >= firstRow).Distinct().Order())
         {
-            if (!cells.TryGetValue((row, 1), out var dateText) || !TryParseDate(dateText, out var date))
+            string At(int? column) => column is { } c ? Clean(cells.GetValueOrDefault((row, c))) : string.Empty;
+
+            if (!cells.TryGetValue((row, 1), out var dateText) || !TryParseDate(dateText, sheetYear, out var date))
             {
+                if (used.Any(c => At(c) is { Length: > 0 } text && !IsClosedWord(text)))
+                {
+                    withoutDate.Add(row);
+                }
+
                 continue;
             }
 
-            var assignments = new List<PlacementAssignment>();
-            foreach (var (locationId, openColumn) in locationColumns)
+            dated.Add(row);
+            if (!seen.Add(date))
             {
-                var closeColumn = openColumn + 1;
-                if (subHeader.TryGetValue(closeColumn, out var closeLabel) && closeLabel.Length > 0 && closeLabel != "close")
-                {
-                    closeColumn = -1; // a single-column location: no Close name
-                }
+                repeated.Add(date);
+            }
 
-                var open = Clean(cells.GetValueOrDefault((row, openColumn)));
-                var close = closeColumn > 0 ? Clean(cells.GetValueOrDefault((row, closeColumn))) : string.Empty;
+            var assignments = new List<PlacementAssignment>();
+            foreach (var location in found)
+            {
+                var (open, close) = (At(location.Open), At(location.Close));
                 var openClosed = IsClosedWord(open);
                 var closeClosed = IsClosedWord(close);
                 if ((openClosed || open.Length == 0) && (closeClosed || close.Length == 0) && (openClosed || closeClosed))
                 {
-                    assignments.Add(new PlacementAssignment(locationId, string.Empty, string.Empty, IsClosed: true));
+                    assignments.Add(new PlacementAssignment(location.LocationId, string.Empty, string.Empty, IsClosed: true));
                 }
                 else if (open.Length > 0 || close.Length > 0)
                 {
-                    assignments.Add(new PlacementAssignment(locationId, openClosed ? string.Empty : open, closeClosed ? string.Empty : close, IsClosed: false));
+                    assignments.Add(new PlacementAssignment(location.LocationId, openClosed ? string.Empty : open, closeClosed ? string.Empty : close, IsClosed: false));
                 }
             }
 
-            var breakers = breakerColumns.Select(c => Clean(cells.GetValueOrDefault((row, c)))).Select(b => IsClosedWord(b) ? string.Empty : b).ToArray();
-            var day = new PlacementDay(assignments, breakers);
+            var slots = new string[PlacementDay.BreakerSlotCount];
+            foreach (var (column, slot) in breakers)
+            {
+                slots[slot] = IsClosedWord(At(column)) ? string.Empty : At(column);
+            }
+
+            var day = new PlacementDay(assignments, slots);
 
             // A row with only "Closed" everywhere (a closed park day) is not a placement worth importing.
-            if (!day.IsEmpty && (day.Assignments.Any(a => a.HasNames) || day.Breakers.Any(b => b.Length > 0)))
+            if (day.Assignments.Any(a => a.HasNames) || day.Breakers.Any(b => b.Length > 0))
             {
                 days[date] = day;
             }
         }
 
-        return (days, unmatched);
+        var skipped = cells.Where(c => dated.Contains(c.Key.Row) && !used.Contains(c.Key.Column) && !ignored.Contains(c.Key.Column) && Clean(c.Value) is { Length: > 0 } text && !IsClosedWord(text))
+            .GroupBy(c => c.Key.Column).OrderBy(g => g.Key)
+            .Select(g => new PlacementWorkbookSkippedColumn(ColumnName(g.Key), headings.GetValueOrDefault(g.Key, string.Empty), g.Count())).ToArray();
+        int Dates(Func<PlacementDay, bool> has) => days.Values.Count(has);
+        return new PlacementWorkbookReadResult(string.Empty, days, unmatched, [])
+        {
+            Locations = [.. found.Select(l => new PlacementWorkbookLocation(l.LocationId, l.Heading,
+                l.Open is { } open ? ColumnName(open) : null, l.Close is { } close ? ColumnName(close) : null,
+                Dates(d => d.For(l.LocationId) is { Open.Length: > 0 }), Dates(d => d.For(l.LocationId) is { Close.Length: > 0 })))],
+            BreakerColumns = breakers.Count == 0 ? null : breakers.Count == 1 ? ColumnName(breakers.Keys.Min()) : $"{ColumnName(breakers.Keys.Min())}–{ColumnName(breakers.Keys.Max())}",
+            BreakerDates = Dates(d => d.Breakers.Any(b => b.Length > 0)),
+            SkippedColumns = skipped,
+            RowsWithoutDate = withoutDate,
+            RepeatedDates = [.. repeated],
+        };
     }
 
-    private static bool TryParseDate(string text, out DateOnly date)
+    /// <summary>The columns labelled Open and Close under a heading; without labels the first is Open and the next, if it has no heading of its own, Close.</summary>
+    private static LocationColumns ColumnsOf(string locationId, string heading, int column, int end, Dictionary<int, string> labels)
+    {
+        int? Labelled(params string[] words) => Enumerable.Range(column, end - column + 1).Where(c => words.Contains(labels.GetValueOrDefault(c))).Select(c => (int?)c).FirstOrDefault();
+        var close = Labelled("close", "closing");
+        int? open = Labelled("open", "opening") ?? (close == column ? null : column);
+        if (close is null && open < end && !labels.ContainsKey(open.Value + 1))
+        {
+            close = open + 1;
+        }
+
+        return new LocationColumns(locationId, heading, open, close);
+    }
+
+    private static string ColumnName(int number)
+    {
+        var name = string.Empty;
+        for (; number > 0; number = (number - 1) / 26)
+        {
+            name = (char)('A' + ((number - 1) % 26)) + name;
+        }
+
+        return name;
+    }
+
+    private static bool TryParseDate(string text, string? sheetYear, out DateOnly date)
     {
         date = default;
         if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var serial) && serial is > 20000 and < 80000)
@@ -157,7 +229,9 @@ public sealed partial class XlsxPlacementWorkbookReader(ILogger<XlsxPlacementWor
             return true;
         }
 
-        return DateOnly.TryParse(text, CultureInfo.GetCultureInfo("en-US"), DateTimeStyles.None, out date);
+        // "December 12" belongs to the sheet's year, not to the year it is read in. A weekday that doesn't fit is no date.
+        var full = YearInDate().IsMatch(text) || sheetYear is null ? text : $"{text.Trim().TrimEnd(',')}{(text.Contains('/', StringComparison.Ordinal) ? "/" : ", ")}{sheetYear}";
+        return DateOnly.TryParse(full, CultureInfo.GetCultureInfo("en-US"), DateTimeStyles.None, out date);
     }
 
     private static string Clean(string? value)
@@ -347,6 +421,9 @@ public sealed partial class XlsxPlacementWorkbookReader(ILogger<XlsxPlacementWor
             CloseInput = true,
         });
     }
+
+    [GeneratedRegex(@"\d{4}|\d+[/\-.]\d+[/\-.]\d+|\d+-\p{L}+-\d+")]
+    private static partial Regex YearInDate();
 
     [GeneratedRegex(@"^\d{4}$")]
     private static partial Regex YearPattern();

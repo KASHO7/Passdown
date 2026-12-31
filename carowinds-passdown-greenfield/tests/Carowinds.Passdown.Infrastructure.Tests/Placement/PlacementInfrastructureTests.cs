@@ -222,6 +222,121 @@ public sealed class PlacementInfrastructureTests : IDisposable
     public void LocationMatcher_MatchesWorkbookHeaders(string header, string? expectedId) =>
         Assert.Equal(expectedId, PlacementLocationMatcher.Match(header, PlacementDefaults.Locations)?.Id);
 
+    // ----- RC.19 Stage 9: every location and field, or said that it isn't imported -----
+
+    private static readonly string[] Names = [.. PlacementDefaults.Locations.Select(l => l.Name.Split(" (")[0])];
+    private static readonly string[] Numbers = [.. PlacementDefaults.Locations.Select(l => l.Name.Contains('(', StringComparison.Ordinal) ? l.Name.Split('(', ')')[1] : string.Empty)];
+    private static readonly string[] Labels = ["", "", "", .. Enumerable.Repeat(new[] { "Open", "Close" }, 11).SelectMany(x => x), "AM 1", "AM 2", "PM 1", "PM 2"];
+    private static readonly string[] FullRow = ["46368", "12:00 - 20:00", "170", .. Enumerable.Range(1, 26).Select(i => $"Synthetic N{i:00}")];
+
+    private static string[] Headings(Func<string, string, string> heading) => ["Date", "Hours", "Op Day", .. Names.Zip(Numbers, heading).SelectMany(h => new[] { h, "" }), "Breaker / Float"];
+
+    private async Task<PlacementWorkbookReadResult> ReadAsync(IReadOnlyList<PlacementLocation> locations, params string[][] rows) =>
+        await new XlsxPlacementWorkbookReader().ReadAsync(WriteWorkbook(new() { ["2026"] = rows }), null, locations);
+
+    private static void AssertFullDay(PlacementDay day)
+    {
+        for (var i = 0; i < 11; i++)
+        {
+            Assert.Equal(new PlacementAssignment(PlacementDefaults.Locations[i].Id, $"Synthetic N{(2 * i) + 1:00}", $"Synthetic N{(2 * i) + 2:00}", false), day.For(PlacementDefaults.Locations[i].Id));
+        }
+
+        Assert.Equal(["Synthetic N23", "Synthetic N24", "Synthetic N25", "Synthetic N26"], day.Breakers);
+    }
+
+    [Theory]
+    [InlineData("name")]
+    [InlineData("name (number)")]
+    [InlineData("number name")] // imported only Admissions One, Training and the office before RC.19
+    [InlineData("number - name")]
+    [InlineData("(number) name")]
+    [InlineData("Admissions name")] // imported only Admissions One before RC.19
+    public async Task Workbook_EveryLocationAndField_IsRead_HoweverTheHeadingIsWritten(string form)
+    {
+        string Heading(string name, string number) => number.Length == 0
+            ? form.StartsWith("Admissions", StringComparison.Ordinal) && !name.StartsWith("Admissions", StringComparison.Ordinal) ? "Admissions " + name : name
+            : form.Replace("name", name, StringComparison.Ordinal).Replace("number", number, StringComparison.Ordinal);
+
+        var result = await ReadAsync(PlacementDefaults.Locations, Headings(Heading), Labels, FullRow);
+
+        AssertFullDay(Assert.Single(result.Days).Value);
+        Assert.Equal(PlacementDefaults.Locations.Select(l => l.Id), result.Locations.Select(l => l.LocationId));
+        Assert.All(result.Locations, l => Assert.Equal((1, 1), (l.OpenDates, l.CloseDates)));
+        Assert.Equal(("D", "E"), (result.Locations[0].OpenColumn, result.Locations[0].CloseColumn));
+        Assert.Equal(("Z–AC", 1), (result.BreakerColumns, result.BreakerDates));
+        Assert.Empty(result.UnmatchedColumns);
+        Assert.Empty(result.SkippedColumns);
+        Assert.Empty(result.RowsWithoutDate);
+    }
+
+    [Fact]
+    public async Task Workbook_LocationsRenamedHere_AreStillFound()
+    {
+        var numberFirst = PlacementDefaults.Locations.Select((l, i) => Numbers[i].Length > 0 ? l with { Name = $"{Numbers[i]} {Names[i]}" } : l).ToArray();
+        AssertFullDay(Assert.Single((await ReadAsync(numberFirst, Headings((name, _) => name), Labels, FullRow)).Days).Value);
+
+        var otherNames = PlacementDefaults.Locations.Select((l, i) => l with { Name = $"Synthetic Place {(char)('A' + i)}" }).ToArray();
+        AssertFullDay(Assert.Single((await ReadAsync(otherNames, Headings((name, _) => name), Labels, FullRow)).Days).Value);
+    }
+
+    [Fact]
+    public async Task Workbook_OneColumnPerLocation_NeverTakesTheNextLocationsNames()
+    {
+        var result = await ReadAsync(PlacementDefaults.Locations, ["Date", "Admissions One", "Sales", "Toll Plaza"], ["46368", "Synthetic A", "Synthetic B", "Synthetic C"], ["46369", "Synthetic D"]);
+
+        Assert.Equal(2, result.Days.Count); // no Open/Close row: the first date is directly under the headings
+        var day = result.Days[Date];
+        Assert.Equal(("Synthetic A", ""), (day.For("admissions-one")!.Open, day.For("admissions-one")!.Close));
+        Assert.Equal(("Synthetic B", ""), (day.For("sales")!.Open, day.For("sales")!.Close));
+        Assert.All(result.Locations, l => Assert.Null(l.CloseColumn));
+    }
+
+    [Fact]
+    public async Task Workbook_TwoBreakerColumns_NeverTakeTheNextLocationsNames()
+    {
+        var result = await ReadAsync(PlacementDefaults.Locations, ["Date", "Breaker", "", "Sales"], ["", "AM", "PM", "Open", "Close"], ["46368", "Synthetic A", "Synthetic B", "Synthetic C", "Synthetic D"]);
+
+        var day = Assert.Single(result.Days).Value;
+        Assert.Equal(["Synthetic A", "", "Synthetic B", ""], day.Breakers);
+        Assert.Equal(("Synthetic C", "Synthetic D"), (day.For("sales")!.Open, day.For("sales")!.Close));
+    }
+
+    [Fact]
+    public async Task Workbook_WhatIsNotImported_IsReported()
+    {
+        var result = await ReadAsync(PlacementDefaults.Locations,
+            ["Date", "Sales", "", "", "Festival of Music", "", "Guest"],
+            ["", "Open", "Close", "Mid", "Open", "Close", "Open"],
+            ["46368", "Synthetic A", "Synthetic B", "Synthetic C", "Synthetic D", "", "Synthetic E"],
+            ["", "Synthetic F"],
+            ["46368", "Synthetic G"]);
+
+        Assert.Equal(["Festival of Music", "Guest"], result.UnmatchedColumns); // "Guest" fits two locations, so neither is guessed
+        Assert.Equal([("D", "Sales", 1), ("E", "Festival of Music", 1), ("G", "Guest", 1)], result.SkippedColumns.Select(c => (c.Column, c.Heading, c.Dates)));
+        Assert.Equal([4], result.RowsWithoutDate);
+        Assert.Equal([Date], result.RepeatedDates);
+        Assert.Equal("Synthetic G", Assert.Single(result.Days).Value.For("sales")!.Open);
+    }
+
+    [Theory]
+    [InlineData("46002", "2025-12-11")]
+    [InlineData("46002.5", "2025-12-11")]
+    [InlineData("12/11/2025", "2025-12-11")]
+    [InlineData("12/11", "2025-12-11")] // the sheet's year, not the year it is read in
+    [InlineData("December 11", "2025-12-11")]
+    [InlineData("Thursday, December 11", "2025-12-11")]
+    [InlineData("1/3/2026", "2026-01-03")] // a sheet may run into the next year
+    [InlineData("Friday, December 11", null)] // the weekday doesn't fit: reported, not guessed
+    [InlineData("Week 3", null)]
+    public async Task Workbook_Dates(string cell, string? expected)
+    {
+        var path = WriteWorkbook(new() { ["2025"] = [["Date", "Sales"], ["", "Open", "Close"], [cell, "Synthetic A"]] });
+        var result = await new XlsxPlacementWorkbookReader().ReadAsync(path, "2025", PlacementDefaults.Locations);
+
+        Assert.Equal(expected, result.FirstDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(expected is null ? 1 : 0, result.RowsWithoutDate.Count);
+    }
+
     /// <summary>Writes a minimal .xlsx with inline strings and numbers.</summary>
     private string WriteWorkbook(Dictionary<string, string[][]> sheets)
     {
