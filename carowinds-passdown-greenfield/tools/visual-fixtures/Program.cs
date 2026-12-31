@@ -506,6 +506,8 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     ("S6-Hours", () => new Fixture(), f => { Go(f, AppSection.History); f.Vm.History.Official!.ShowCommand.Execute(HistorySection.ChangedHours); Pump(8); }),
     ("S6-Perks", () => new Fixture(), f => { Go(f, AppSection.History); f.Vm.History.Official!.ShowCommand.Execute(HistorySection.PassPerks); Pump(8); }),
     ("S6-PerkMonths", () => new Fixture(officialHistory: WithPerkMonths()), f => { Go(f, AppSection.History); f.Vm.History.Official!.ShowCommand.Execute(HistorySection.PassPerks); Pump(8); }),
+    ("S6-KnownHours", () => new Fixture(officialHistory: WithKnown()), f => { Go(f, AppSection.History); f.Vm.History.Official!.ShowCommand.Execute(HistorySection.ChangedHours); Pump(8); f.Vm.History.Official.SearchText = "Dec 24"; Pump(8); f.Vm.History.Official.SearchText = ""; Pump(8); }),
+    ("S6-KnownDeal", () => new Fixture(officialHistory: WithKnown()), f => { Go(f, AppSection.History); f.Vm.History.Official!.ShowCommand.Execute(HistorySection.Deals); Pump(8); f.Vm.History.Official.SearchText = "renew"; Pump(8); }),
     ("S6-Deals", () => new Fixture(), f => { Go(f, AppSection.History); f.Vm.History.Official!.ShowCommand.Execute(HistorySection.Deals); Pump(8); }),
     ("S6-NoMatch", () => new Fixture(), f => { Go(f, AppSection.History); f.Vm.History.Official!.ShowCommand.Execute(HistorySection.Deals); Pump(8); f.Vm.History.Official.SearchText = "Jul 2026"; Pump(8); }),
     ("S6-Day", () => new Fixture(), f =>
@@ -774,6 +776,12 @@ void Shot(Window window, string name)
     // Phase 36B: the non-obsolete overload (CS0618); PNG with the default options, the same encoder as before.
     frame?.Save(Path.Combine(outDir, $"{label}-{name}.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
 }
+
+static FakeOfficialHistoryLookup WithKnown() => new()
+{
+    Changes = new(Carowinds.Passdown.Application.HoursHistory.KnownParkHoursChanges.All.Reverse().ToList(), FakeOfficialHistoryLookup.Since, false),
+    Deals = new(Carowinds.Passdown.Application.HoursHistory.KnownOffers.Deals, null),
+};
 
 static FakeOfficialHistoryLookup WithPerkMonths()
 {

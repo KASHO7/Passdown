@@ -154,7 +154,7 @@ public class OfferHistoryTests
         Assert.Equal(["Synthetic Mug Monday"], Titles(offers, "monday mug"));
         Assert.Equal(["Synthetic Mug Monday"], Titles(offers, "$20"));
         Assert.Equal(["Synthetic Mug Monday"], Titles(offers, "valid"));
-        Assert.Equal(2, Titles(offers, "").Count());
+        Assert.Equal(["Free Upgrade to Gold", "Renewal Special", "Synthetic Mug Monday", "Synthetic Other"], Titles(offers, "").Order());
         Assert.Equal(2, Titles(offers, "Nov 2026").Count());
         Assert.Equal(["Synthetic Other"], Titles(offers, "11/22/2026")); // the mug was gone that day
         Assert.Empty(Titles(offers, "Oct 2026"));
@@ -183,7 +183,7 @@ public class OfferHistoryTests
         {
             await documents.SaveSuccessAsync(OfficialReferenceDocumentIds.Deals, new SourceEvidence("Deals", Offers, T0, RetrievalStatus.Verified, "Synthetic.", RetrievalStrategy.Html, null, null, null),
                 OfficialSeasonJson.Serialize(new OfficialDealsDocument(deals)));
-            return OfficialHistoryLookup.Find(await lookup.GetOffersAsync(RecordedOfferKind.Deals), HistoryQuery.Parse(search, Today), RecordedOfferKind.Deals).Items.Select(d => d.Title);
+            return OfficialHistoryLookup.Find(await lookup.GetOffersAsync(RecordedOfferKind.Deals), HistoryQuery.Parse(search, Today), RecordedOfferKind.Deals).Items.Where(d => !d.IsFromApplication).Select(d => d.Title);
         }
 
         Assert.Equal(["Synthetic Other"], await Listed("", friend, park, Other(0)));

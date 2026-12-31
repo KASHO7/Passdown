@@ -51,7 +51,7 @@ public sealed class ParkHoursHistoryService(IParkHoursHistoryRepository history,
             var own = Describe(date, stored.GetValueOrDefault(date), rows.GetValueOrDefault(date));
             result[date] = known.TryGetValue(date, out var change) && (own.Change is null || own.Change.Revised == change.Revised)
                 // Versions this computer saw itself, with their times, are better evidence than the comparison made afterwards.
-                ? new ParkHoursDayHistory(date, ParkHoursHistoryState.Changed, own.Change is null ? change : change with { Versions = own.Change.Versions, IsFoundAfterwards = false }, own.Since)
+                ? new ParkHoursDayHistory(date, ParkHoursHistoryState.Changed, own.Change is null ? change : change with { Versions = own.Change.Versions, FirstHours = FirstHoursSource.Observed }, own.Since)
                 : own;
         }
 

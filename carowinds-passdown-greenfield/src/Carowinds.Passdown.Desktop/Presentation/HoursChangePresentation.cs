@@ -26,20 +26,27 @@ public sealed record HoursChangePresentation(
             change.Date,
             change.Date.ToString("ddd, MMM d, yyyy", PresentationCulture.UnitedStates),
             mark, shortMark, headline,
-            Hours(change.Original), Hours(change.Revised),
-            change.IsFoundAfterwards
-                ? $"Official schedule saved {KnownParkHoursChanges.OriginalsSavedOn.ToString("MMM d, yyyy", PresentationCulture.UnitedStates)}"
-                : Seen(change.Versions[0]),
+            change.FirstHours == FirstHoursSource.Unknown ? "Planned to be open" : Hours(change.Original), Hours(change.Revised),
+            change.FirstHours switch
+            {
+                FirstHoursSource.SavedSchedule => $"Official schedule saved {KnownParkHoursChanges.OriginalsSavedOn.ToString("MMM d, yyyy", PresentationCulture.UnitedStates)}",
+                FirstHoursSource.AdmissionsRecord => "From Admissions' record of early closings",
+                FirstHoursSource.EventTimes => "From the day's official event times",
+                FirstHoursSource.Unknown => "The planned hours weren't recorded",
+                _ => Seen(change.Versions[0]),
+            },
             change.IsFoundAfterwards ? "Not recorded" : EasternTimestampFormat.DateYearAndTime(change.Versions[^1].FirstSeenAt),
             change.Versions.Skip(1).SkipLast(1).Select(version => new HoursVersionRow(Hours(version.Hours), Seen(version))).ToList(),
-            change.Certainty switch
+            (change.Certainty, change.Kind) switch
             {
-                HoursChangeCertainty.Confirmed => "Early closing confirmed",
-                HoursChangeCertainty.Suspected => "Suspected",
+                (HoursChangeCertainty.Confirmed, HoursChangeKind.ClosedAllDay) => "Closure confirmed",
+                (HoursChangeCertainty.Confirmed, _) => "Early closing confirmed",
+                (HoursChangeCertainty.Suspected, _) => "Suspected",
                 _ => "Published schedule",
             },
             (change.Certainty, change.Kind) switch
             {
+                (HoursChangeCertainty.Confirmed, HoursChangeKind.ClosedAllDay) => "Closure confirmed: the park was planned to be open and stayed closed.",
                 (HoursChangeCertainty.Confirmed, _) => "Early closing confirmed. The hours are the published ones.",
                 (HoursChangeCertainty.Suspected, _) => "Suspected early closing, not confirmed. The hours are the published ones.",
                 (_, HoursChangeKind.ClosedAllDay) => "Published as closed all day.",
@@ -60,7 +67,7 @@ public sealed record HoursChangePresentation(
             _ => $"Yesterday's published closing was moved {LongDuration(change.Minutes)} earlier",
         };
         return change.Kind == HoursChangeKind.ClosedAllDay
-            ? $"{what}. First published: {presentation.OriginalText}."
+            ? $"{what}. {(change.FirstHours == FirstHoursSource.Unknown ? string.Empty : "First published: ")}{presentation.OriginalText}."
             : $"{what}: {presentation.RevisedText} instead of {presentation.OriginalText}.";
     }
 

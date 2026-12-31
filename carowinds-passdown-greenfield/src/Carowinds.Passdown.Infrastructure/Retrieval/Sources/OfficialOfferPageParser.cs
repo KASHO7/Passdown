@@ -6,7 +6,11 @@ using Carowinds.Passdown.Domain.Promotions;
 namespace Carowinds.Passdown.Infrastructure.Retrieval.Sources;
 
 /// <summary>One official purchase option inside a structured offer card (<c>paymentOptions[]</c>).</summary>
-internal sealed record OfferCardOption(string Key, string Title, string? Subtitle, string? PriceText, string? PriceUnitText, string? SavingsText, string? Keyword);
+internal sealed record OfferCardOption(string Key, string Title, string? Subtitle, string? PriceText, string? PriceUnitText, string? SavingsText, string? Keyword)
+{
+    /// <summary>The struck-through price beside the option (<c>pricePretense</c>).</summary>
+    public string? RegularPriceText { get; init; }
+}
 
 /// <summary>
 /// Phase 31: one official offer card as published in the page's structured CMS data
@@ -132,7 +136,10 @@ internal static partial class OfficialOfferPageParser
                 PriceText: NextFlightPayload.GetText(option, "price"),
                 PriceUnitText: NextFlightPayload.GetText(option, "priceFrequency"),
                 SavingsText: NextFlightPayload.GetText(option, "priceSavings"),
-                Keyword: NextFlightPayload.GetText(option, "accessoKeyword")));
+                Keyword: NextFlightPayload.GetText(option, "accessoKeyword"))
+            {
+                RegularPriceText = NextFlightPayload.GetText(option, "pricePretense"),
+            });
         }
 
         return result;

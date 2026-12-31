@@ -26,6 +26,12 @@ public sealed record RecordedOffer(string Title, DateTimeOffset FirstSeenAt, Dat
     /// </summary>
     public bool IsEveryday { get; init; }
 
+    /// <summary>Comes with the application (<see cref="KnownOffers"/>); this computer didn't see it itself. Its days are when the page was saved.</summary>
+    public bool IsFromApplication { get; init; }
+
+    /// <summary>The first day the offer itself states, where it was only seen later.</summary>
+    public DateOnly? OfficialStart { get; init; }
+
     /// <summary>The last successful check couldn't tell whether it is still listed.</summary>
     public bool IsUnconfirmed { get; init; }
 
@@ -44,7 +50,7 @@ public sealed record RecordedOffer(string Title, DateTimeOffset FirstSeenAt, Dat
 
     /// <summary>Seen on or around at least one day of the period: first seen by its end, last seen from its start, and not in a pause.</summary>
     public bool WasSeenBetween(DateOnly from, DateOnly to) =>
-        ParkHoursChange.EasternDate(FirstSeenAt) <= to && ParkHoursChange.EasternDate(LastSeenAt) >= from
+        (OfficialStart ?? ParkHoursChange.EasternDate(FirstSeenAt)) <= to && ParkHoursChange.EasternDate(LastSeenAt) >= from
         && !Gaps.Any(gap => ParkHoursChange.EasternDate(gap.LastSeenAt) < from && ParkHoursChange.EasternDate(gap.ListedAgainAt) > to);
 }
 
@@ -278,7 +284,7 @@ public sealed partial class OfficialHistoryLookup(IParkHoursHistoryService hours
     {
         var record = await documents.GetAsync(OfficialReferenceDocumentIds.Deals, cancellationToken).ConfigureAwait(false);
         var document = OfficialSeasonJson.TryDeserialize<OfficialDealsDocument>(record?.SuccessPayloadJson);
-        return Recorded(record, document?.HasUnreadablePast, document?.Promotions?.Select(deal => new RecordedOffer(
+        var recorded = Recorded(record, document?.HasUnreadablePast, document?.Promotions?.Select(deal => new RecordedOffer(
             deal.Title, deal.FirstSeenAt == default ? deal.LastVerifiedAt : deal.FirstSeenAt, deal.LastVerifiedAt, !deal.LastCheckUnreadable && deal.LastVerifiedAt >= record!.SuccessCheckedAt)
         {
             Key = deal.PromotionId,
@@ -290,6 +296,7 @@ public sealed partial class OfficialHistoryLookup(IParkHoursHistoryService hours
             Earlier = deal.PreviousVersions.Select(version => new RecordedOfferVersion(version.LastVerifiedAt, PublishedOfferFields.Of(version.Offer))).ToList(),
             Gaps = deal.ListingGaps,
         }));
+        return recorded with { Items = [.. recorded.Items, .. KnownOffers.Deals] };
     }
 
     /// <summary>The usual saving of Bring-A-Friend is not special; a price cut on the Park Ticket is. A highlight, own dates or choices make either a deal.</summary>

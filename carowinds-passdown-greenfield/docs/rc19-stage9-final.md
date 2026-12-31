@@ -49,10 +49,10 @@ No function, saved data, rule or sync behaviour changed on these screens.
 | Perks by month | Month headings in History, newest first |
 | Bring-A-Friend and Park Ticket are no deals | Left out of History's Deals and the Calendar unless something is special; still recorded and found by name |
 | Season Pass buying and renewal offers | Read from the official Season Pass page. On 2026-12-31 it had: renew 12/1–12/31 with a free Daily Fast Lane Plus (Gold, Prestige), free upgrade to Gold until 12/31, Gold $95 (saves $14), Prestige renewal $239. Offers gone from the site can't be added |
-| December 24 | The official schedule saved on 2026-10-17 already says closed, and so does the day's file, last written on December 25. An earlier plan to open isn't in the official data. Waits for the owner |
-| Earlier early closings | The official files of all 207 days from March 25 to October 17 were read on 2026-12-31 (public, no personal data). They hold only the last published hours. A clue: on 166 of the 172 open days read (31 of them after October 17), restaurants close with the gate; the exceptions include November 22, which is known. By that, suspected: July 23 (closed 2 PM, restaurants until 8 PM), August 2 (7:30, 9 PM), August 4 (6:30, 8 PM), August 6 (6, 8 PM), April 5 (4, 8 PM; Easter, may have been planned). August 30 (7, 10 PM) looks like a mistake in the restaurant hours, as other Sundays closed at 7. Without that clue but short for their weekday: October 10 (11 AM–3 PM), August 21 (10 AM–4:30 PM). Nothing was added; waits for the owner |
+| December 23 and 24 | Owner: both were planned to be open and stayed closed. The official schedule saved on 2026-10-17 has 12–8 PM for the 23rd and says closed for the 24th, so the planned hours of the 24th aren't known and the application says so |
+| Earlier early closings | The official files of all 207 days from March 25 to October 17 were read (public, no personal data); they hold only the last published hours. The planned hours came from the owner's Admissions record (April 5, July 13 and 23, August 2, 4, 6, 21; only date, planned and closing hours were used). It agrees with the official files, except August 2: 7 PM there, 7:30 PM officially, shown as published. The two July rows had no visible date and were matched by their hours. October 10: confirmed by the owner, planned hours from the official event times of the day (11 AM to midnight). May 23 in that record is the water park, which is not part of changed hours (spec §9.4) |
 
-Found on the way, not changed: the products list takes the headline price of the special-offers page also where the page shows choices instead (Gold Tier $99 beside "Gold Pass $95").
+Found on the way and corrected (owner: Gold is $95, the same as Silver): the products list took the hidden headline price of a card that shows choices ($99); it now takes the visible one ($95, regular $109). The row keeps its identity, so the price history will show the correction as a change.
 
 ## All nine stages
 
@@ -77,7 +77,7 @@ Compared with RC.18, only two files of the sync feature differ, both of its Sett
 | Check | Result |
 |---|---|
 | Complete automated run from a clean build, 2026-12-31 | 9,074 passed, 0 failed, 0 skipped: domain 533, application 1,812, storage 2,611, PDF 740, screens 3,378. 0 warnings |
-| Follow-up of 2026-12-31, all five test projects, not from a clean build | 9,080 passed, 0 failed, 0 skipped, 0 warnings. Afterwards only the picture tool and documents changed |
+| Follow-ups of 2026-12-31, complete run from a clean build | 9,084 passed, 0 failed, 0 skipped: domain 533, application 1,813, storage 2,615, PDF 740, screens 3,383. 0 warnings |
 | Import | Synthetic workbooks for every row of the table above, renamed locations, protected dates |
 | Pictures with synthetic data, 1920×1080 and 960×640, Light and Dark | Notes, Settings, comparison, price history and import preview rendered on the Mac; a selection looked at closely |
 | Windows test package | Built from `8c5ef7f`, contents and real-ZIP test passed; identity in the [Windows plan](windows-validation-rc19.md) |

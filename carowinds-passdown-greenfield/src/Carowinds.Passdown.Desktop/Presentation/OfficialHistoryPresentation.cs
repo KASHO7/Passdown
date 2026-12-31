@@ -17,6 +17,8 @@ public sealed record OfferHistoryPresentation(
     string Title, string? GroupText, string StateText, IReadOnlyList<HistoryFact> Seen, string? StartNote, IReadOnlyList<HistoryFact> OfficialDates,
     IReadOnlyList<HistoryFact> Published, IReadOnlyList<HistoryRevision> Revisions, string? RevisionNote)
 {
+    public string SeenHeading { get; init; } = "Seen by this computer";
+
     public bool HasOfficialDates => OfficialDates.Count > 0;
 
     public bool HasPublished => Published.Count > 0;
@@ -27,6 +29,14 @@ public sealed record OfferHistoryPresentation(
     {
         ArgumentNullException.ThrowIfNull(offer);
         ArgumentNullException.ThrowIfNull(all);
+
+        if (offer.IsFromApplication)
+        {
+            return new OfferHistoryPresentation(
+                offer.Title, offer.Group, "Ended", [new("Saved from the website", Day(offer.LastSeenAt))], "Comes with the application. This computer didn't record it itself.",
+                offer.Fields.Where(field => field.IsOfficialDate).Select(Fact).ToList(),
+                offer.Fields.Where(field => !field.IsOfficialDate && field.Label != "Name").Select(Fact).ToList(), [], null) { SeenHeading = "Where this comes from" };
+        }
 
         var seen = new List<HistoryFact> { new("First seen", Day(offer.FirstSeenAt)), new("Last seen", Day(offer.LastSeenAt)) };
         if (!offer.WasListedAtLastCheck && !offer.IsUnconfirmed)
@@ -87,7 +97,9 @@ public static class HistoryCoverage
         {
             return found.HasUnreadable
                 ? $"This computer's saved {name} can't be read, so it can't tell. They were kept."
-                : $"This computer has no saved {name} yet, so it can't tell.";
+                : found.Items.Count > 0
+                    ? $"This computer hasn't recorded any {name} itself yet, so others aren't known."
+                    : $"This computer has no saved {name} yet, so it can't tell.";
         }
 
         var unreadable = found.HasUnreadable ? " An earlier record can't be read; it was kept." : string.Empty;

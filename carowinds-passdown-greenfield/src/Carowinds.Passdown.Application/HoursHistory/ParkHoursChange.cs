@@ -27,13 +27,34 @@ public enum HoursChangeCertainty
     Confirmed,
 }
 
+/// <summary>Where the first hours of a change come from.</summary>
+public enum FirstHoursSource
+{
+    /// <summary>This computer saw them itself.</summary>
+    Observed,
+
+    /// <summary>The official schedule saved on <see cref="KnownParkHoursChanges.OriginalsSavedOn"/>.</summary>
+    SavedSchedule,
+
+    /// <summary>Admissions' own record of early closings (owner, 2026-12-31).</summary>
+    AdmissionsRecord,
+
+    /// <summary>The day's events, which the official file kept at their planned times.</summary>
+    EventTimes,
+
+    /// <summary>The park was planned to be open (owner), but at which hours was never recorded.</summary>
+    Unknown,
+}
+
 /// <summary>A date's official hours changed after they were first seen.</summary>
 /// <param name="Minutes">How much earlier the closing moved, or how much longer the day became; 0 when not applicable.</param>
 /// <param name="Versions">Every version, oldest first. For evidence found afterwards: the original and the final one.</param>
 public sealed record ParkHoursChange(DateOnly Date, HoursChangeKind Kind, HoursChangeCertainty Certainty, int Minutes, IReadOnlyList<ParkHoursSeen> Versions)
 {
-    /// <summary>Established later from saved official files, not observed by this computer when it happened: the time of the change is unknown.</summary>
-    public bool IsFoundAfterwards { get; init; }
+    public FirstHoursSource FirstHours { get; init; }
+
+    /// <summary>Established later, not observed by this computer when it happened: the time of the change is unknown.</summary>
+    public bool IsFoundAfterwards => FirstHours != FirstHoursSource.Observed;
 
     public PublishedHours Original => Versions[0].Hours;
 
@@ -89,8 +110,8 @@ public sealed record ParkHoursChange(DateOnly Date, HoursChangeKind Kind, HoursC
 }
 
 /// <summary>
-/// The three changes established before recording began (docs/rc19-stage5-changed-hours.md): official month files saved on 2026-10-17 compared with the
-/// official single-date files read on 2026-12-29 UTC. Part of the application, not written into any computer's records.
+/// Changes established outside this computer's own recording (docs/rc19-stage5-changed-hours.md and docs/rc19-stage9-final.md): the final hours are those
+/// of the official single-date files; each early closing or closure is confirmed by the owner. Part of the application, not written into any computer's records.
 /// </summary>
 public static class KnownParkHoursChanges
 {
@@ -99,16 +120,36 @@ public static class KnownParkHoursChanges
 
     private static readonly DateTimeOffset Saved = new(2026, 10, 17, 16, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Compared = new(2026, 12, 29, 17, 8, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset ReadLater = new(2026, 12, 31, 20, 0, 0, TimeSpan.Zero);
 
+    /// <summary>Oldest first.</summary>
     public static IReadOnlyList<ParkHoursChange> All { get; } =
     [
-        Change(new(2026, 11, 22), HoursChangeKind.EarlierClosing, HoursChangeCertainty.Suspected, 300, Hours(11, 18), Hours(11, 13), Compared),
-        Change(new(2026, 12, 23), HoursChangeKind.ClosedAllDay, HoursChangeCertainty.Recorded, 0, Hours(12, 20), PublishedHours.Closed, Compared),
-        Change(new(2026, 12, 27), HoursChangeKind.EarlierClosing, HoursChangeCertainty.Confirmed, 360, Hours(12, 20), Hours(12, 14), new(2026, 12, 29, 3, 58, 0, TimeSpan.Zero)),
+        ClosedEarly(new(2026, 4, 5), Hours(10, 20), new(16, 0), FirstHoursSource.AdmissionsRecord),
+        ClosedEarly(new(2026, 7, 13), Hours(10, 21), new(19, 0), FirstHoursSource.AdmissionsRecord),
+        ClosedEarly(new(2026, 7, 23), Hours(10, 20), new(14, 0), FirstHoursSource.AdmissionsRecord),
+        ClosedEarly(new(2026, 8, 2), Hours(10, 21), new(19, 30), FirstHoursSource.AdmissionsRecord),
+        ClosedEarly(new(2026, 8, 4), Hours(10, 20), new(18, 30), FirstHoursSource.AdmissionsRecord),
+        ClosedEarly(new(2026, 8, 6), Hours(10, 20), new(18, 0), FirstHoursSource.AdmissionsRecord),
+        ClosedEarly(new(2026, 8, 21), Hours(10, 21), new(16, 30), FirstHoursSource.AdmissionsRecord),
+        ClosedEarly(new(2026, 10, 10), Hours(11, 0), new(15, 0), FirstHoursSource.EventTimes),
+        ClosedEarly(new(2026, 11, 22), Hours(11, 18), new(13, 0), FirstHoursSource.SavedSchedule, Compared),
+        ClosedAllDay(new(2026, 12, 23), Hours(12, 20), FirstHoursSource.SavedSchedule, Compared),
+        ClosedAllDay(new(2026, 12, 24), PublishedHours.Closed, FirstHoursSource.Unknown, ReadLater), // the saved schedule already said closed
+        ClosedEarly(new(2026, 12, 27), Hours(12, 20), new(14, 0), FirstHoursSource.SavedSchedule, new(2026, 12, 29, 3, 58, 0, TimeSpan.Zero)),
     ];
 
     private static PublishedHours Hours(int opens, int closes) => new(new TimeOnly(opens, 0), new TimeOnly(closes, 0));
 
-    private static ParkHoursChange Change(DateOnly date, HoursChangeKind kind, HoursChangeCertainty certainty, int minutes, PublishedHours original, PublishedHours final, DateTimeOffset readAt) =>
-        new(date, kind, certainty, minutes, [new ParkHoursSeen(original, Saved, null), new ParkHoursSeen(final, readAt, readAt)]) { IsFoundAfterwards = true };
+    private static ParkHoursChange ClosedEarly(DateOnly date, PublishedHours first, TimeOnly closes, FirstHoursSource source, DateTimeOffset? readAt = null)
+    {
+        var final = new PublishedHours(first.Opens, closes);
+        return Change(date, HoursChangeKind.EarlierClosing, first.ClosesAtMinute - final.ClosesAtMinute, first, final, source, readAt ?? ReadLater);
+    }
+
+    private static ParkHoursChange ClosedAllDay(DateOnly date, PublishedHours first, FirstHoursSource source, DateTimeOffset readAt) =>
+        Change(date, HoursChangeKind.ClosedAllDay, 0, first, PublishedHours.Closed, source, readAt);
+
+    private static ParkHoursChange Change(DateOnly date, HoursChangeKind kind, int minutes, PublishedHours first, PublishedHours final, FirstHoursSource source, DateTimeOffset readAt) =>
+        new(date, kind, HoursChangeCertainty.Confirmed, minutes, [new ParkHoursSeen(first, Saved, null), new ParkHoursSeen(final, readAt, readAt)]) { FirstHours = source };
 }

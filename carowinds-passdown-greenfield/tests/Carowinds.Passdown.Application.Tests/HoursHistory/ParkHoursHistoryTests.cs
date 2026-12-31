@@ -89,19 +89,30 @@ public class ParkHoursHistoryTests
     public void AnswersWithoutHours_SayNothing(string status, string? payload) =>
         Assert.Null(PublishedHours.From(Enum.Parse<RetrievalStatus>(status), payload));
 
-    // ------------------------------------------------------------------ the three known dates
+    // ------------------------------------------------------------------ the known dates
 
     [Fact]
-    public void TheThreeKnownDates_KeepTheirEvidence()
+    public void TheKnownDates_KeepTheirEvidence()
     {
+        const HoursChangeKind Early = HoursChangeKind.EarlierClosing;
+        static PublishedHours Until(int opens, int closes, int minute) => new(new TimeOnly(opens, 0), new TimeOnly(closes, minute));
         Assert.Equal(
             [
-                (new DateOnly(2026, 11, 22), HoursChangeKind.EarlierClosing, HoursChangeCertainty.Suspected, 300, H(11, 18), H(11, 13)),
-                (new DateOnly(2026, 12, 23), HoursChangeKind.ClosedAllDay, HoursChangeCertainty.Recorded, 0, H(12, 20), PublishedHours.Closed),
-                (new DateOnly(2026, 12, 27), HoursChangeKind.EarlierClosing, HoursChangeCertainty.Confirmed, 360, H(12, 20), H(12, 14)),
+                (new DateOnly(2026, 4, 5), Early, 240, H(10, 20), H(10, 16), FirstHoursSource.AdmissionsRecord),
+                (new DateOnly(2026, 7, 13), Early, 120, H(10, 21), H(10, 19), FirstHoursSource.AdmissionsRecord),
+                (new DateOnly(2026, 7, 23), Early, 360, H(10, 20), H(10, 14), FirstHoursSource.AdmissionsRecord),
+                (new DateOnly(2026, 8, 2), Early, 90, H(10, 21), Until(10, 19, 30), FirstHoursSource.AdmissionsRecord),
+                (new DateOnly(2026, 8, 4), Early, 90, H(10, 20), Until(10, 18, 30), FirstHoursSource.AdmissionsRecord),
+                (new DateOnly(2026, 8, 6), Early, 120, H(10, 20), H(10, 18), FirstHoursSource.AdmissionsRecord),
+                (new DateOnly(2026, 8, 21), Early, 270, H(10, 21), Until(10, 16, 30), FirstHoursSource.AdmissionsRecord),
+                (new DateOnly(2026, 10, 10), Early, 540, H(11, 0), H(11, 15), FirstHoursSource.EventTimes),
+                (new DateOnly(2026, 11, 22), Early, 300, H(11, 18), H(11, 13), FirstHoursSource.SavedSchedule),
+                (new DateOnly(2026, 12, 23), HoursChangeKind.ClosedAllDay, 0, H(12, 20), PublishedHours.Closed, FirstHoursSource.SavedSchedule),
+                (new DateOnly(2026, 12, 24), HoursChangeKind.ClosedAllDay, 0, PublishedHours.Closed, PublishedHours.Closed, FirstHoursSource.Unknown),
+                (new DateOnly(2026, 12, 27), Early, 360, H(12, 20), H(12, 14), FirstHoursSource.SavedSchedule),
             ],
-            KnownParkHoursChanges.All.Select(c => (c.Date, c.Kind, c.Certainty, c.Minutes, c.Original, c.Revised)));
-        Assert.All(KnownParkHoursChanges.All, c => Assert.True(c.IsFoundAfterwards));
+            KnownParkHoursChanges.All.Select(c => (c.Date, c.Kind, c.Minutes, c.Original, c.Revised, c.FirstHours)));
+        Assert.All(KnownParkHoursChanges.All, c => Assert.Equal((true, HoursChangeCertainty.Confirmed), (c.IsFoundAfterwards, c.Certainty)));
     }
 
     // ------------------------------------------------------------------ coverage
@@ -175,12 +186,17 @@ public class ParkHoursHistoryTests
     [InlineData("closed early")]
     [InlineData("Closed EARLY?")]
     [InlineData("closures")]
-    public async Task ClosedEarly_FindsTheThreeDates_NewestFirst(string query)
+    public async Task ClosedEarly_FindsTheKnownDates_NewestFirst(string query)
     {
         var result = await Lookup.SearchAsync(query);
 
         Assert.True(result.AsksForHours);
-        Assert.Equal([new DateOnly(2026, 12, 27), new(2026, 12, 23), new(2026, 11, 22)], result.Changes.Select(c => c.Date));
+        Assert.Equal(
+            [
+                new DateOnly(2026, 12, 27), new(2026, 12, 24), new(2026, 12, 23), new(2026, 11, 22), new(2026, 10, 10), new(2026, 8, 21),
+                new(2026, 8, 6), new(2026, 8, 4), new(2026, 8, 2), new(2026, 7, 23), new(2026, 7, 13), new(2026, 4, 5),
+            ],
+            result.Changes.Select(c => c.Date));
         Assert.Null(result.HoursRecordedSince);
     }
 
@@ -190,8 +206,8 @@ public class ParkHoursHistoryTests
         Add(new(2026, 12, 19), Seen(H(12, 20), Morning.AddYears(-1)), Seen(H(12, 22), Morning.AddYears(-1).AddDays(1)));
 
         Assert.Equal([new DateOnly(2026, 12, 19)], (await Lookup.SearchAsync("extended")).Changes.Select(c => c.Date));
-        Assert.Equal([new DateOnly(2026, 12, 23)], (await Lookup.SearchAsync("closed all day")).Changes.Select(c => c.Date));
-        Assert.Equal(4, (await Lookup.SearchAsync("changed hours")).Changes.Count);
+        Assert.Equal([new DateOnly(2026, 12, 24), new(2026, 12, 23)], (await Lookup.SearchAsync("closed all day")).Changes.Select(c => c.Date));
+        Assert.Equal(13, (await Lookup.SearchAsync("changed hours")).Changes.Count); // twelve known, one recorded
         Assert.NotNull((await Lookup.SearchAsync("extended")).HoursRecordedSince);
     }
 
@@ -206,7 +222,7 @@ public class ParkHoursHistoryTests
         var result = await Lookup.SearchAsync(query);
 
         Assert.Equal(new DateOnly(2026, 11, 22), result.Date!.Date);
-        Assert.Equal(HoursChangeCertainty.Suspected, result.Date.Change!.Certainty);
+        Assert.Equal(HoursChangeCertainty.Confirmed, result.Date.Change!.Certainty);
     }
 
     [Fact]
@@ -237,7 +253,10 @@ public class ParkHoursHistoryTests
         Assert.Empty(other.Deals.Items);
         Assert.Equal(Now.AddDays(-30), other.Deals.RecordedSince);
 
-        Assert.Equal(2, (await Lookup.SearchAsync("all deals")).Deals.Items.Count);
+        Assert.Equal(
+            ["Synthetic Family Bundle", "Synthetic Mug Monday", "Free Upgrade to Gold", "Renewal Special"],
+            (await Lookup.SearchAsync("all deals")).Deals.Items.OrderBy(i => i.IsFromApplication).ThenBy(i => i.Title).Select(i => i.Title));
+        Assert.Equal(["Renewal Special"], (await Lookup.SearchAsync("renew")).Deals.Items.Select(i => i.Title));
     }
 
     [Fact]
@@ -245,8 +264,9 @@ public class ParkHoursHistoryTests
     {
         await SaveDeals(("Synthetic Mug Monday", 10, 2), ("Synthetic Family Bundle", 30, 0));
 
-        Assert.Equal(2, (await Lookup.GetDealsSeenAsync(new DateOnly(2026, 12, 25))).Items.Count);
-        Assert.Equal(["Synthetic Family Bundle"], (await Lookup.GetDealsSeenAsync(new DateOnly(2026, 12, 31))).Items.Select(i => i.Title));
+        // The renewal special itself says 12/1-12/31; the upgrade only when it ends, so it stands on the day its page was saved.
+        Assert.Equal(["Synthetic Family Bundle", "Synthetic Mug Monday", "Renewal Special"], (await Lookup.GetDealsSeenAsync(new DateOnly(2026, 12, 25))).Items.OrderBy(i => i.IsFromApplication).ThenBy(i => i.Title).Select(i => i.Title));
+        Assert.Equal(["Synthetic Family Bundle", "Free Upgrade to Gold", "Renewal Special"], (await Lookup.GetDealsSeenAsync(new DateOnly(2026, 12, 31))).Items.OrderBy(i => i.IsFromApplication).ThenBy(i => i.Title).Select(i => i.Title));
         Assert.Empty((await Lookup.GetDealsSeenAsync(new DateOnly(2026, 10, 1))).Items);
     }
 

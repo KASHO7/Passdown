@@ -11,7 +11,7 @@ public class Stage5ChangedHoursTests
 {
     private static readonly DateOnly Day = new(2026, 10, 10);
 
-    private static ParkHoursChange Known(int month, int day) => KnownParkHoursChanges.All.Single(c => c.Date == new DateOnly(2026, month, day));
+    private static ParkHoursChange Known(int month, int day) => FakeOfficialHistoryLookup.ThreeDates.Single(c => c.Date == new DateOnly(2026, month, day));
 
     // ------------------------------------------------------------------ words
 
@@ -29,7 +29,7 @@ public class Stage5ChangedHoursTests
     }
 
     [Fact]
-    public void TheThreeKnownDates_SayHowSureTheyAre()
+    public void TheWords_SayHowSureAChangeIs()
     {
         var suspected = HoursChangePresentation.Build(Known(11, 22));
         var closure = HoursChangePresentation.Build(Known(12, 23));
@@ -42,6 +42,20 @@ public class Stage5ChangedHoursTests
         Assert.Equal(("Closed 6 hours early", "Early closing confirmed"), (confirmed.Headline, confirmed.CertaintyLabel));
         Assert.All([suspected, closure, confirmed], p => Assert.Equal("Not recorded", p.ChangeSeenText));
         Assert.Contains("not confirmed", HoursChangePresentation.YesterdayText(Known(11, 22)));
+    }
+
+    [Fact]
+    public void KnownDates_SayWhereTheirFirstHoursComeFrom()
+    {
+        static HoursChangePresentation Of(int month, int day) => HoursChangePresentation.Build(KnownParkHoursChanges.All.Single(c => c.Date == new DateOnly(2026, month, day)));
+
+        Assert.Equal(("Closed 6 hours early", "10 AM – 8 PM", "From Admissions' record of early closings"), (Of(7, 23).Headline, Of(7, 23).OriginalText, Of(7, 23).OriginalSeenText));
+        Assert.Equal(("Closed 9 hours early", "11 AM – 12 AM", "From the day's official event times"), (Of(10, 10).Headline, Of(10, 10).OriginalText, Of(10, 10).OriginalSeenText));
+        Assert.Equal("Official schedule saved Oct 17, 2026", Of(11, 22).OriginalSeenText);
+
+        var planned = Of(12, 24);
+        Assert.Equal(("Planned to be open", "The planned hours weren't recorded", "Closed", "Closure confirmed"), (planned.OriginalText, planned.OriginalSeenText, planned.RevisedText, planned.CertaintyLabel));
+        Assert.DoesNotContain("First published", HoursChangePresentation.YesterdayText(KnownParkHoursChanges.All.Single(c => c.Date == new DateOnly(2026, 12, 24))));
     }
 
     [Fact]
@@ -133,6 +147,17 @@ public class Stage5ChangedHoursTests
 
         Assert.Equal("This computer has no saved Pass Perks yet, so it can't tell.", lookup.PerksNoteText);
         Assert.Equal("No match among the deals seen since Sep 1, 2026. Earlier ones aren't known.", lookup.DealsNoteText);
+    }
+
+    [Fact]
+    public async Task AnOfferThatComesWithTheApplication_IsNotSaidToBeSeen()
+    {
+        var (_, lookup, service) = await CalendarWithLookup();
+        service.Respond = query => FakeOfficialHistoryLookup.Empty(query) with { Deals = new RecordedOffers(KnownOffers.Deals, null) };
+
+        await Search(lookup, "all deals");
+
+        Assert.Equal(["Saved from the website Dec 31, 2026", "Saved from the website Dec 31, 2026"], lookup.Deals.Select(d => d.SeenText));
     }
 
     [Fact]

@@ -25,6 +25,23 @@ internal static partial class OfficialOfferMapper
             yield break;
         }
 
+        // The page shows the choices, so the hidden headline price can be outdated (Gold: $99 behind "Gold Pass $95"). The one choice that is bought
+        // outright, not paid monthly, is the price of the card; its row keeps its identity. Without exactly one, the headline stays.
+        if (card.ShowsOptionsInsteadOfPrice && card.CurrentPriceText is not null
+            && card.Options.Where(o => o.PriceText is not null && o.PriceUnitText?.TrimStart().StartsWith("/ea", StringComparison.OrdinalIgnoreCase) == true).ToList() is [var bought])
+        {
+            yield return new ParsedProductCard(
+                SanityProductId: card.OfficialId,
+                AccessoKeyword: card.Keyword,
+                DisplayName: card.Title,
+                CurrentDisplayPrice: bought.PriceText!,
+                CurrentPriceAmount: OfficialOfferText.ParseCurrencyAmount(bought.PriceText),
+                ComparisonDisplayPrice: bought.RegularPriceText,
+                ComparisonPriceAmount: OfficialOfferText.ParseCurrencyAmount(bought.RegularPriceText),
+                PriceQualifier: null);
+            yield break;
+        }
+
         if (card.CurrentPriceText is not null)
         {
             yield return new ParsedProductCard(

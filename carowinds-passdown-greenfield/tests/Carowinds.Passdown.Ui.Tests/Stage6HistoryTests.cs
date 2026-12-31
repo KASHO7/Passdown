@@ -51,6 +51,19 @@ public class Stage6HistoryTests
     }
 
     [Fact]
+    public void AnOfferThatComesWithTheApplication_IsNotSaidToBeSeenByThisComputer()
+    {
+        var shown = OfferHistoryPresentation.Build(KnownOffers.Deals[0], RecordedOffers.NotRecorded);
+
+        Assert.Equal(("Renewal Special", "Ended"), (shown.Title, shown.StateText));
+        Assert.Equal([new("Saved from the website", "Dec 31, 2026")], shown.Seen);
+        Assert.Equal("Where this comes from", shown.SeenHeading);
+        Assert.Contains("didn't record it itself", shown.StartNote);
+        Assert.Contains(shown.OfficialDates, fact => fact.Value.StartsWith("Renew 12/1-12/31", StringComparison.Ordinal));
+        Assert.DoesNotContain("can't tell", HistoryCoverage.Offers(new RecordedOffers(KnownOffers.Deals, null), RecordedOfferKind.Deals, HistoryQuery.Parse("", new(2027, 1, 5))));
+    }
+
+    [Fact]
     public async Task Perks_AreGroupedByMonth_NewestFirst()
     {
         var lookup = FakeOfficialHistoryLookup.WithRecords();

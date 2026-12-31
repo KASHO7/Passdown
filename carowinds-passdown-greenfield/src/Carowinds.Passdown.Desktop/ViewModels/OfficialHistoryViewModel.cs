@@ -227,7 +227,8 @@ public sealed partial class OfficialHistoryViewModel(IOfficialHistoryLookup look
                 CoverageText = HistoryCoverage.Offers(found, Kind, query);
                 Replace(found.Items.Select(offer => new OfficialHistoryRow(
                     offer.Key, offer.Title,
-                    $"Seen {HoursChangePresentation.Day(offer.FirstSeenAt)} to {HoursChangePresentation.Day(offer.LastSeenAt)}" + (offer.WasListedAtLastCheck ? " · still listed" : string.Empty),
+                    offer.IsFromApplication ? $"Saved from the website {HoursChangePresentation.Day(offer.LastSeenAt)}"
+                    : $"Seen {HoursChangePresentation.Day(offer.FirstSeenAt)} to {HoursChangePresentation.Day(offer.LastSeenAt)}" + (offer.WasListedAtLastCheck ? " · still listed" : string.Empty),
                     offer.Earlier.Count > 0 ? "Changed" : null)).ToList(), found.Items.Select(offer => offer.Month).ToList());
             }
 

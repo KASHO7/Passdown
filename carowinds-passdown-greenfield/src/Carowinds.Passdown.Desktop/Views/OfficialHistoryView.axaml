@@ -176,7 +176,7 @@
                 </ItemsControl>
               </StackPanel>
               <StackPanel>
-                <TextBlock Text="Seen by this computer" Classes="sectionTitle" Margin="0,0,0,4" />
+                <TextBlock Text="{Binding Offer.SeenHeading}" Classes="sectionTitle" Margin="0,0,0,4" />
                 <ItemsControl ItemsSource="{Binding Offer.Seen}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="presentation:HistoryFact">

@@ -135,7 +135,7 @@ public sealed partial class CalendarLookupViewModel(IOfficialHistoryLookup looku
 
     internal static IReadOnlyList<CalendarLookupOfferRow> Rows(RecordedOffers? offers) => offers?.Items.Select(offer => new CalendarLookupOfferRow(
         offer.Title,
-        $"First seen {Day(offer.FirstSeenAt)} · " + (offer.WasListedAtLastCheck ? "listed at the last check" : $"last seen {Day(offer.LastSeenAt)}"))).ToList() ?? [];
+        offer.IsFromApplication ? $"Saved from the website {Day(offer.LastSeenAt)}" : $"First seen {Day(offer.FirstSeenAt)} · " + (offer.WasListedAtLastCheck ? "listed at the last check" : $"last seen {Day(offer.LastSeenAt)}"))).ToList() ?? [];
 
     private string? OfferNote(RecordedOffers? offers, RecordedOfferKind kind) =>
         Result is not { Date: null, AsksForOffers: true } result || offers is null || (result.AsksForHours && offers.Items.Count == 0 && Asked(result).From is null)

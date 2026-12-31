@@ -562,13 +562,22 @@ Owner decisions of 2026-12-30 and 2026-12-31 (build plan with amendments; Stage 
 
 A shortened schedule says what was published, not when the park actually closed. "Closed early" is said only where the early closing itself is confirmed, and as a question or "may have" where it is suspected.
 
-**Known from before recording** (official schedules saved 2026-10-17 compared with those read on 2026-12-29 UTC; when they changed is not recorded). They come with the application:
+**Known without recording** (owner decisions of 2026-12-30 and 2026-12-31). They come with the application. The final hours are those of the official single-date files; when they changed is not recorded. Every one is confirmed by the owner, which supersedes "suspected" for 2026-11-22:
 
-| Date | First hours | Final hours | Certainty |
+| Date | First hours | Final hours | First hours from |
 |---|---|---|---|
-| 2026-11-22 | 11 AM–6 PM | 11 AM–1 PM | Suspected early closing |
-| 2026-12-23 | 12–8 PM | Closed | Published full-day closure |
-| 2026-12-27 | 12–8 PM | 12–2 PM | Confirmed early closing |
+| 2026-04-05 | 10 AM–8 PM | 10 AM–4 PM | Admissions' record of early closings |
+| 2026-07-13 | 10 AM–9 PM | 10 AM–7 PM | Admissions' record |
+| 2026-07-23 | 10 AM–8 PM | 10 AM–2 PM | Admissions' record |
+| 2026-08-02 | 10 AM–9 PM | 10 AM–7:30 PM | Admissions' record (it gives 7 PM as the closing) |
+| 2026-08-04 | 10 AM–8 PM | 10 AM–6:30 PM | Admissions' record |
+| 2026-08-06 | 10 AM–8 PM | 10 AM–6 PM | Admissions' record |
+| 2026-08-21 | 10 AM–9 PM | 10 AM–4:30 PM | Admissions' record |
+| 2026-10-10 | 11 AM–12 AM | 11 AM–3 PM | The day's official event times |
+| 2026-11-22 | 11 AM–6 PM | 11 AM–1 PM | Official schedule saved 2026-10-17 |
+| 2026-12-23 | 12–8 PM | Closed | Official schedule saved 2026-10-17 |
+| 2026-12-24 | Planned to be open, hours not recorded | Closed | Owner; the saved schedule already said closed |
+| 2026-12-27 | 12–8 PM | 12–2 PM | Official schedule saved 2026-10-17 |
 
 **What isn't known:** a date without a record, a date first seen after it was over, a date without a change since a stated day, and an unreadable record are different statements. None of the others may read as "unchanged".
 
@@ -1018,7 +1027,7 @@ Owner-approved prototype and build plan of 2026-12-30; Stage 6 authorized 2026-1
 - The last three read the records of §9.3 and §9.4 on this computer, work offline and are read-only. They can be searched by date, month or year; changed hours also by kind ("closed early"), perks and deals by name, price or any published words, earlier ones included.
 - A perk or deal shows its official dates, what was published, what changed (before and after) and when this computer saw it. Official dates and days seen are always apart and named.
 - Owner decisions of 2026-12-31: Pass Perks are grouped by the month they are listed for, newest first. The ordinary Bring-A-Friend Ticket and Park Ticket are sold every open day and are not listed as deals in History or the Calendar, unless something is special about them (a highlighted offer, its own dates or choices, or a price cut on the Park Ticket). They are still recorded, and searching for their name finds them.
-- Owner decision of 2026-12-31: offers for buying or renewing a Season Pass on the official Season Pass page (a saving, a renewal price or special, a highlighted offer, a free upgrade) are recorded as deals. A pass at its plain price is not one. The page adds no product and no price to a Passdown. Offers that were no longer published when first checked can't be added.
+- Owner decision of 2026-12-31: offers for buying or renewing a Season Pass on the official Season Pass page (a saving, a renewal price or special, a highlighted offer, a free upgrade) are recorded as deals. A pass at its plain price is not one. The page adds no product and no price to a Passdown. Offers that were no longer published when first checked can't be added. The two on the page on 2026-12-31 (Renewal Special, Free Upgrade to Gold) come with the application, marked as not recorded by this computer.
 - "No match", "recorded only since …, so it can't tell", "nothing recorded yet" and "can't be read" are different answers.
 - A changed date can be opened in the Calendar.
 - Beside a finalized Passdown stand the hours, perks and deals recorded around its date, marked as not part of the record. They never change the record, its PDF, its versions or its review.
@@ -1723,7 +1732,7 @@ Distinguish development-host measurements from actual Windows performance result
 - Selected-date details remain consistent.
 - Date navigation does not trigger unintended retrieval.
 - Changed hours show the first and final hours and when the change was seen; a failed check changes nothing.
-- "closed early" finds the three known dates, with 2026-11-22 as suspected.
+- "closed early" finds the twelve known dates of §9.4, all confirmed.
 - A date without a record is never presented as unchanged.
 
 ### 22.6 Operational Notes

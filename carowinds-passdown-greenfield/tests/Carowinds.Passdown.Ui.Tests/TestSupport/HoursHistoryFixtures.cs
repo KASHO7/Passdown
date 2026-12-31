@@ -5,6 +5,16 @@ namespace Carowinds.Passdown.Ui.Tests.TestSupport;
 /// <summary>RC.19 Stage 5: synthetic records of changed hours, and a scripted lookup over them.</summary>
 internal sealed class FakeOfficialHistoryLookup : IOfficialHistoryLookup
 {
+    /// <summary>One of each certainty: a suspected early closing, a closure and a confirmed early closing.</summary>
+    public static IReadOnlyList<ParkHoursChange> ThreeDates { get; } =
+    [
+        Known(11, 22) with { Certainty = HoursChangeCertainty.Suspected },
+        Known(12, 23) with { Certainty = HoursChangeCertainty.Recorded },
+        Known(12, 27),
+    ];
+
+    private static ParkHoursChange Known(int month, int day) => KnownParkHoursChanges.All.Single(change => change.Date == new DateOnly(2026, month, day));
+
     public static readonly DateTimeOffset Since = new(2026, 9, 1, 14, 0, 0, TimeSpan.Zero);
 
     public List<string> Queries { get; } = [];
@@ -46,7 +56,7 @@ internal sealed class FakeOfficialHistoryLookup : IOfficialHistoryLookup
         PublishedOfferField[] bundle = [new("Name", "Synthetic Family Bundle"), new("Price", "$129.00"), new("Regular price", "$180.00"), new("Buy by", "Offer ends January 3, 2027", true), new("Terms", "Four tickets for one visit.\nNot valid with other offers.")];
         return new FakeOfficialHistoryLookup
         {
-            Changes = new([Observed(new DateOnly(2026, 12, 29), 17), .. KnownParkHoursChanges.All.Reverse()], Since, false),
+            Changes = new([Observed(new DateOnly(2026, 12, 29), 17), .. ThreeDates.Reverse()], Since, false),
             Deals = new(
             [
                 new RecordedOffer("Synthetic Family Bundle", Since, Since.AddDays(120), true)
@@ -80,7 +90,7 @@ internal sealed class FakeOfficialHistoryLookup : IOfficialHistoryLookup
 
     public static HistoryLookupResult Empty(string query) => new(query, null, false, [], Since, true, RecordedOffers.NotRecorded, new RecordedOffers([], Since));
 
-    public static HistoryLookupResult ClosedEarly(string query) => Empty(query) with { AsksForHours = true, Changes = KnownParkHoursChanges.All.Reverse().ToList() };
+    public static HistoryLookupResult ClosedEarly(string query) => Empty(query) with { AsksForHours = true, Changes = ThreeDates.Reverse().ToList() };
 
     public static HistoryLookupResult AllDeals(string query) => Empty(query) with { Deals = SampleDeals };
 

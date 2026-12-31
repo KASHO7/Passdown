@@ -222,6 +222,19 @@ public class Phase31PromotionsDealsTests
     }
 
     [Fact]
+    public async Task ACardThatShowsItsChoices_IsListedAtTheVisiblePrice_WithItsIdentity()
+    {
+        var client = new StubHttpClient([Html(Text("season-pass-page-2026-12-31.html")), Html(Text("daily-tickets.html"))]);
+        var source = new PromotionsCatalogSource(client, new FakeClock(Nov21));
+
+        var result = await source.RetrieveAsync(new RetrievalRequest(source.SourceId, source.Category), CancellationToken.None);
+
+        var gold = Assert.Single(result.Payload!.Products, p => p.DisplayName == "Gold Tier");
+        Assert.Equal("Promotions:id:587a322f-d66d-4183-9d6a-19d7f67fc582", gold.Key.ToString());
+        Assert.Equal((95m, 109m), (gold.CurrentPriceAmount, gold.ComparisonPriceAmount)); // the hidden headline says $99 and $115
+    }
+
+    [Fact]
     public async Task SeasonPassWithoutAnOffer_IsNoDeal()
     {
         var plain = Text("season-pass-page-2026-12-31.html");
