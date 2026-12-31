@@ -82,7 +82,7 @@ Compared with RC.18, only two files of the sync feature differ, both of its Sett
 | Follow-ups of 2026-12-31, complete run from a clean build | 9,091 passed, 0 failed, 0 skipped: domain 533, application 1,815, storage 2,618, PDF 740, screens 3,385. 0 warnings |
 | Import | Synthetic workbooks for every row of the table above, renamed locations, protected dates |
 | Pictures with synthetic data, 1920×1080 and 960×640, Light and Dark | Notes, Settings, comparison, price history and import preview rendered on the Mac; a selection looked at closely |
-| Windows test package | Current one built from `76a9cb5` with the follow-ups, contents and real-ZIP test passed; identity in the [Windows plan](windows-validation-rc19.md) |
+| Windows test package | Current one built from `0ea1cbe` with the follow-ups, contents and real-ZIP test passed; identity in the [Windows plan](windows-validation-rc19.md) |
 | Windows validation of stages 5 to 9 | NOT EXECUTED |
 
 Changed expectations: a test wanted three lines in every row of the Notes list; it now wants two for a note without details and three with, and that the placeholder is gone. It failed in the first complete run and passed in the second. Two tests look for the new wording in Settings.
