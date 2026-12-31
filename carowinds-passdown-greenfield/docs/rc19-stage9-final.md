@@ -1,6 +1,6 @@
 # RC.19 Stage 9 — Remaining screens, Excel import, final check
 
-Status: implemented locally. Not reviewed by the owner yet, not checked on Windows, not merged, not released.
+Status: implemented locally and accepted by the owner on 2026-12-31 at `cc23e8c`, with all follow-ups. Not checked on Windows yet, not merged, not released.
 
 | | |
 |---|---|
@@ -68,7 +68,7 @@ Found on the way and corrected (owner: Gold is $95, the same as Silver): the pro
 | 6 History | `22b6863` | [record](rc19-stage6-history.md) |
 | 7 Placement and Insights | `e7ebf8b` | [record](rc19-stage7-placement-insights.md) |
 | 8 Print Shows | `8e7b9ea` | [record](rc19-stage8-print-shows.md) |
-| 9 This stage | Waiting for the owner | |
+| 9 This stage | `cc23e8c` | This record |
 
 Approved changes of scope: Excel stays the shared planning tool; no placement panel in the Morning Message, only the link; Matrix and Gaps removed, "This year" kept (2026-12-31); readability before one page; changed hours, perks and deals are kept for good and not shared between computers; no closure reason.
 
