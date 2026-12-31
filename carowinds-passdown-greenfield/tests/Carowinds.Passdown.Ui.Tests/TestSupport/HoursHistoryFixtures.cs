@@ -21,6 +21,55 @@ internal sealed class FakeOfficialHistoryLookup : IOfficialHistoryLookup
 
     public Task<RecordedOffers> GetDealsSeenAsync(DateOnly date, CancellationToken cancellationToken = default) => Task.FromResult(DealsOnDate);
 
+    public RecordedOffers Perks { get; set; } = RecordedOffers.NotRecorded;
+
+    public RecordedOffers Deals { get; set; } = RecordedOffers.NotRecorded;
+
+    public ParkHoursChangesOverview Changes { get; set; } = new([], null, false);
+
+    public Func<DateOnly, ParkHoursDayHistory>? Hours { get; set; }
+
+    public Exception? ReadError { get; set; }
+
+    public Task<RecordedOffers> GetOffersAsync(RecordedOfferKind kind, CancellationToken cancellationToken = default) =>
+        ReadError is { } error ? Task.FromException<RecordedOffers>(error) : Task.FromResult(kind == RecordedOfferKind.PassPerks ? Perks : Deals);
+
+    public Task<ParkHoursChangesOverview> GetChangesAsync(CancellationToken cancellationToken = default) =>
+        ReadError is { } error ? Task.FromException<ParkHoursChangesOverview>(error) : Task.FromResult(Changes);
+
+    public Task<ParkHoursDayHistory> GetHoursAsync(DateOnly date, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Hours?.Invoke(date) ?? new ParkHoursDayHistory(date, ParkHoursHistoryState.NotRecorded, null, null));
+
+    /// <summary>Synthetic records for History: a deal with an earlier price, an ended one and a perk with official dates.</summary>
+    public static FakeOfficialHistoryLookup WithRecords()
+    {
+        PublishedOfferField[] bundle = [new("Name", "Synthetic Family Bundle"), new("Price", "$129.00"), new("Regular price", "$180.00"), new("Buy by", "Offer ends January 3, 2027", true), new("Terms", "Four tickets for one visit.\nNot valid with other offers.")];
+        return new FakeOfficialHistoryLookup
+        {
+            Changes = new([Observed(new DateOnly(2026, 12, 29), 17), .. KnownParkHoursChanges.All.Reverse()], Since, false),
+            Deals = new(
+            [
+                new RecordedOffer("Synthetic Family Bundle", Since, Since.AddDays(120), true)
+                {
+                    Key = "bundle", Fields = bundle, CurrentSince = Since.AddDays(80),
+                    Earlier = [new(Since.AddDays(79), [bundle[0], new("Price", "$149.00"), bundle[2], bundle[4]])],
+                },
+                new RecordedOffer("Synthetic Mug Monday", Since.AddDays(5), Since.AddDays(30), false)
+                {
+                    Key = "mug", NoLongerListedSince = Since.AddDays(31), Fields = [new("Name", "Synthetic Mug Monday"), new("Price", "$20.00")],
+                },
+            ], Since) { LastCheckedAt = Since.AddDays(120) },
+            Perks = new(
+            [
+                new RecordedOffer("Synthetic Free Churro", Since.AddDays(61), Since.AddDays(90), false)
+                {
+                    Key = "churro", Group = "November Perks", NoLongerListedSince = Since.AddDays(91), CurrentSince = Since.AddDays(61),
+                    Fields = [new("Name", "Synthetic Free Churro"), new("Dates", "November 1 - November 30", true), new("Description", "Passholders can redeem one (1).")],
+                },
+            ], Since.AddDays(61)) { LastCheckedAt = Since.AddDays(120) },
+        };
+    }
+
     public static HistoryLookupResult Empty(string query) => new(query, null, false, [], Since, true, RecordedOffers.NotRecorded, new RecordedOffers([], Since));
 
     public static HistoryLookupResult ClosedEarly(string query) => Empty(query) with { AsksForHours = true, Changes = KnownParkHoursChanges.All.Reverse().ToList() };

@@ -1,5 +1,7 @@
 using System.Text.Json;
+using Carowinds.Passdown.Application.HoursHistory;
 using Carowinds.Passdown.Application.Persistence;
+using Carowinds.Passdown.Domain;
 using Carowinds.Passdown.Domain.Promotions;
 using Carowinds.Passdown.Domain.Seasons;
 
@@ -33,6 +35,9 @@ public sealed record OfficialDealsObservation(IReadOnlyList<OfficialPromotion> P
 
     public IReadOnlyList<Uri> UnreachablePageUrls { get; init; } = [];
 
+    /// <summary>False when something on the pages couldn't be read and it isn't known what: an offer that is missing then may still be listed.</summary>
+    public bool IsComplete { get; init; } = true;
+
     public IReadOnlyList<string> Warnings { get; init; } = [];
 }
 
@@ -43,56 +48,77 @@ public sealed record OfficialDealsDocument(IReadOnlyList<OfficialPromotion> Prom
 
     public IReadOnlyList<string> Warnings { get; init; } = [];
 
-    /// <summary>How long a no-longer-listed offer is kept for the history view.</summary>
-    public static readonly TimeSpan HistoryRetention = TimeSpan.FromDays(400);
+    /// <summary>An earlier document couldn't be read. It was kept aside; what it said is not known here.</summary>
+    public bool HasUnreadablePast { get; init; }
 
     /// <summary>
-    /// Merges a successful observation into the previous document: observed offers replace their
-    /// previous version (keeping <see cref="OfficialPromotion.FirstSeenAt"/>); unreadable offers, and
-    /// offers last seen only on a page that could not be reached, keep their previous details flagged
-    /// <see cref="OfficialPromotion.LastCheckUnreadable"/>; every other previous offer is kept as it
-    /// was (so the status rules see it as no longer listed) until the retention window passes.
+    /// Merges a successful check. Nothing is ever dropped (RC.19 Stage 6, owner decision of 2026-12-30):
+    /// <list type="bullet">
+    /// <item>a listed offer keeps when it was first seen; if its price or wording changed, the previous one is added to
+    /// <see cref="OfficialPromotion.PreviousVersions"/>, and a time it was not listed to <see cref="OfficialPromotion.ListingGaps"/>;</item>
+    /// <item>an offer that is missing is marked <see cref="OfficialPromotion.NoLongerListedSince"/> only when the check could tell. If its card or
+    /// page couldn't be read, or the check found no offers at all, it is kept as last verified, flagged <see cref="OfficialPromotion.LastCheckUnreadable"/>.</item>
+    /// </list>
     /// </summary>
-    public OfficialDealsDocument Merge(OfficialDealsObservation observation, DateTimeOffset checkedAt)
+    /// <param name="previousCheckedAt">The successful check before this one. An offer last verified earlier than that had already ended; when, was not recorded.</param>
+    public OfficialDealsDocument Merge(OfficialDealsObservation observation, DateTimeOffset checkedAt, DateTimeOffset? previousCheckedAt = null)
     {
         ArgumentNullException.ThrowIfNull(observation);
 
+        var canTell = observation.IsComplete && observation.Promotions.Count > 0;
+        var isReadInFull = observation.IsComplete && observation.UnreachablePageUrls.Count == 0;
         var previousById = Promotions.ToDictionary(p => p.PromotionId, StringComparer.Ordinal);
         var merged = new Dictionary<string, OfficialPromotion>(StringComparer.Ordinal);
+
+        bool HasEnded(OfficialPromotion offer) =>
+            offer.NoLongerListedSince is not null || (!offer.LastCheckUnreadable && offer.LastVerifiedAt < previousCheckedAt);
 
         foreach (var fresh in observation.Promotions)
         {
             merged[fresh.PromotionId] = previousById.TryGetValue(fresh.PromotionId, out var previous)
-                ? fresh with { FirstSeenAt = previous.FirstSeenAt == default ? fresh.FirstSeenAt : Min(previous.FirstSeenAt, fresh.FirstSeenAt) }
-                : fresh;
+                ? Update(previous, fresh, checkedAt, isReadInFull, HasEnded(previous))
+                : fresh with { TermsFirstSeenAt = checkedAt };
         }
 
         var unreadable = observation.UnreadableOfferIds.ToHashSet(StringComparer.Ordinal);
         var unreachable = observation.UnreachablePageUrls.Select(u => u.AbsoluteUri).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var previous in Promotions)
+        foreach (var previous in Promotions.Where(offer => !merged.ContainsKey(offer.PromotionId)))
         {
-            if (merged.ContainsKey(previous.PromotionId))
-            {
-                continue;
-            }
-
-            var onlyOnUnreachablePage = previous.SourceUrls.Count > 0 &&
-                previous.SourceUrls.All(u => unreachable.Contains(u.AbsoluteUri));
-            if (unreadable.Contains(previous.PromotionId) || onlyOnUnreachablePage)
-            {
-                merged[previous.PromotionId] = previous with { LastCheckUnreadable = true };
-                continue;
-            }
-
-            if (checkedAt - previous.LastVerifiedAt <= HistoryRetention)
-            {
-                merged[previous.PromotionId] = previous with { LastCheckUnreadable = false };
-            }
+            var onlyOnUnreachablePage = previous.SourceUrls.Count > 0 && previous.SourceUrls.All(u => unreachable.Contains(u.AbsoluteUri));
+            merged[previous.PromotionId] = unreadable.Contains(previous.PromotionId)
+                ? previous with { LastCheckUnreadable = true }
+                : HasEnded(previous)
+                    ? previous with { LastCheckUnreadable = false }
+                    : onlyOnUnreachablePage || !canTell
+                        ? previous with { LastCheckUnreadable = true }
+                        : previous with { LastCheckUnreadable = false, NoLongerListedSince = checkedAt };
         }
 
         return new OfficialDealsDocument(merged.Values.OrderBy(p => p.Title, StringComparer.Ordinal).ToList())
         {
             Warnings = observation.Warnings,
+            HasUnreadablePast = HasUnreadablePast,
+        };
+    }
+
+    private static OfficialPromotion Update(OfficialPromotion previous, OfficialPromotion fresh, DateTimeOffset checkedAt, bool isReadInFull, bool hadEnded)
+    {
+        var isPartial = fresh.IsPartialReading || !isReadInFull;
+        var isSame = PublishedOfferFields.AreSame(previous, fresh, ignoreMissing: isPartial || previous.IsPartialReading);
+
+        // A check that read less, and nothing different, confirms the fuller details instead of replacing them.
+        var current = isSame && isPartial && !previous.IsPartialReading ? previous : fresh;
+        return current with
+        {
+            FirstSeenAt = previous.FirstSeenAt == default ? fresh.FirstSeenAt : Min(previous.FirstSeenAt, fresh.FirstSeenAt),
+            LastVerifiedAt = fresh.LastVerifiedAt,
+            LastCheckUnreadable = false,
+            NoLongerListedSince = null,
+            TermsFirstSeenAt = isSame ? previous.TermsFirstSeenAt : checkedAt,
+            ListingGaps = hadEnded ? [.. previous.ListingGaps, new OfficialListingGap(previous.LastVerifiedAt, previous.NoLongerListedSince, checkedAt)] : previous.ListingGaps,
+            PreviousVersions = isSame
+                ? previous.PreviousVersions
+                : [.. previous.PreviousVersions, new OfficialPromotionVersion(previous.TermsFirstSeenAt, previous.LastVerifiedAt, previous with { PreviousVersions = [], ListingGaps = [] })],
         };
     }
 

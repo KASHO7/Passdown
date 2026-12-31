@@ -73,22 +73,19 @@ public sealed partial class CalendarLookupViewModel(IOfficialHistoryLookup looku
     /// <summary>Under or in place of the list of changes: since when this computer knows, and that earlier ones aren't known.</summary>
     public string? HoursNoteText => Result is not { AsksForHours: true } result
         ? null
-        : (HasChanges ? string.Empty : "No such change is recorded. ")
-            + (result.HoursRecordedSince is { } since
-                ? $"This computer has recorded hour changes since {Day(since)}. Other changes before that aren't known."
-                : "This computer hasn't recorded any hours yet, so other changes aren't known.");
+        : HistoryCoverage.Hours(HasChanges, result.HoursRecordedSince, Asked(result));
 
     public IReadOnlyList<CalendarLookupOfferRow> Perks => Rows(Result?.Perks);
 
     public bool HasPerks => Perks.Count > 0;
 
-    public string? PerksNoteText => OfferNote(Result?.Perks, "Pass Perks");
+    public string? PerksNoteText => OfferNote(Result?.Perks, RecordedOfferKind.PassPerks);
 
     public IReadOnlyList<CalendarLookupOfferRow> Deals => Rows(Result?.Deals);
 
     public bool HasDeals => Deals.Count > 0;
 
-    public string? DealsNoteText => OfferNote(Result?.Deals, "deals");
+    public string? DealsNoteText => OfferNote(Result?.Deals, RecordedOfferKind.Deals);
 
     partial void OnQueryTextChanged(string value) => PendingSearch = SearchAsync(value);
 
@@ -140,13 +137,12 @@ public sealed partial class CalendarLookupViewModel(IOfficialHistoryLookup looku
         offer.Title,
         $"First seen {Day(offer.FirstSeenAt)} · " + (offer.WasListedAtLastCheck ? "listed at the last check" : $"last seen {Day(offer.LastSeenAt)}"))).ToList() ?? [];
 
-    private string? OfferNote(RecordedOffers? offers, string kind) => Result is not { Date: null, AsksForOffers: true } result || offers is null || (result.AsksForHours && offers.Items.Count == 0)
-        ? null
-        : offers.RecordedSince is not { } since
-            ? $"This computer has no saved {kind} yet, so it can't tell."
-            : offers.Items.Count == 0
-                ? $"No match among the {kind} seen since {Day(since)}. Earlier ones aren't known."
-                : $"This computer has seen {kind} since {Day(since)}. Earlier ones aren't known.";
+    private string? OfferNote(RecordedOffers? offers, RecordedOfferKind kind) =>
+        Result is not { Date: null, AsksForOffers: true } result || offers is null || (result.AsksForHours && offers.Items.Count == 0 && Asked(result).From is null)
+            ? null
+            : HistoryCoverage.Offers(offers, kind, Asked(result));
+
+    private HistoryQuery Asked(HistoryLookupResult result) => HistoryQuery.Parse(result.Query, today());
 
     private static string Day(DateTimeOffset instant) => HoursChangePresentation.Day(instant);
 }

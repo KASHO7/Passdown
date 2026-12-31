@@ -1,6 +1,6 @@
 # RC.19 Stage 5 — Changed hours and Calendar
 
-Status: implemented locally. Not checked on Windows, not reviewed by the owner yet, not merged, not released.
+Status: accepted by the owner at `35fae7d` on 2026-12-31, with its differences and limitations. Local only; not checked on Windows, not merged, not released.
 
 | | |
 |---|---|
@@ -72,5 +72,5 @@ Changed expectations, all for approved changes: state labels in ordinary letters
 - Recording begins with the first check after this version is installed. Earlier changes, other than the three, aren't known.
 - A change is seen only when the application checks; "Change seen" is that time, not when it was published. If the application was closed on the day, it can only say "Hours changed".
 - Each computer has its own record, so they can differ.
-- Perks and deals are still dropped 400 days after they were last seen; keeping them for good, and deal revisions, is Stage 6.
+- Perks and deals are still dropped 400 days after they were last seen; keeping them for good, and deal revisions, is Stage 6 (done there, `rc19-stage6-history.md`).
 - Windows, Narrator and scaling are unchecked for this stage; they belong to the check after Stage 9.

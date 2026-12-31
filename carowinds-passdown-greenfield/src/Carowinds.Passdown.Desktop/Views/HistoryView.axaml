@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Carowinds.Passdown.Desktop.ViewModels"
+             xmlns:views="using:Carowinds.Passdown.Desktop.Views"
              xmlns:presentation="using:Carowinds.Passdown.Desktop.Presentation"
              xmlns:converters="using:Carowinds.Passdown.Desktop.Converters"
              xmlns:finalization="using:Carowinds.Passdown.Application.Finalization"
@@ -135,17 +136,29 @@
     <Border Grid.Row="0" Classes="pageHeader">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Grid.Column="0" Spacing="4" VerticalAlignment="Center">
-          <TextBlock Text="Passdown History" Classes="pageTitle" />
+          <TextBlock Text="History" Classes="pageTitle" />
           <TextBlock Text="Finalized passdowns, newest first. Historical records are read-only."
-                     Classes="muted" TextWrapping="Wrap" />
+                     Classes="muted" TextWrapping="Wrap" IsVisible="{Binding ShowPassdowns}" />
+          <TextBlock Text="Official hours, perks and deals as this computer saw them."
+                     Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !ShowPassdowns}" />
         </StackPanel>
-        <TextBlock Grid.Column="1" Text="Frozen records · Original PDFs" Classes="muted"
-                   VerticalAlignment="Center" Margin="16,0,0,0" />
+        <!-- RC.19 Stage 6: the four lists of History. -->
+        <StackPanel x:Name="HistorySections" Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Margin="16,0,0,0"
+                    DataContext="{Binding Official}" IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.Name="History section">
+          <Button Classes="segment" Classes.active="{Binding IsPassdowns}" Content="Passdowns"
+                  Command="{Binding ShowCommand}" CommandParameter="{x:Static vm:HistorySection.Passdowns}" />
+          <Button Classes="segment" Classes.active="{Binding IsChangedHours}" Content="Changed hours"
+                  Command="{Binding ShowCommand}" CommandParameter="{x:Static vm:HistorySection.ChangedHours}" />
+          <Button Classes="segment" Classes.active="{Binding IsPassPerks}" Content="Pass Perks"
+                  Command="{Binding ShowCommand}" CommandParameter="{x:Static vm:HistorySection.PassPerks}" />
+          <Button Classes="segment" Classes.active="{Binding IsDeals}" Content="Deals"
+                  Command="{Binding ShowCommand}" CommandParameter="{x:Static vm:HistorySection.Deals}" />
+        </StackPanel>
       </Grid>
     </Border>
 
     <!-- Phase 35F: search (record metadata only), record type, year. -->
-    <Border Grid.Row="1" Classes="filterBar">
+    <Border Grid.Row="1" Classes="filterBar" IsVisible="{Binding ShowPassdowns}">
       <WrapPanel Orientation="Horizontal" ItemSpacing="12" LineSpacing="8">
         <TextBox x:Name="HistorySearchBox" Classes="searchBox" Width="360" Text="{Binding SearchText}"
                  PlaceholderText="Search dates, record type or PDF status" VerticalAlignment="Center"
@@ -195,7 +208,7 @@
       </WrapPanel>
     </Border>
 
-    <Grid Grid.Row="2" ColumnDefinitions="320,*" ColumnSpacing="16" Margin="22,18,22,18">
+    <Grid Grid.Row="2" ColumnDefinitions="320,*" ColumnSpacing="16" Margin="22,18,22,18" IsVisible="{Binding ShowPassdowns}">
 
       <!-- List (spec Part B/L): metadata-only rows; selecting one loads its detail on demand. -->
       <Border Grid.Column="0" Classes="workspaceCard">
@@ -558,12 +571,42 @@
 
               </StackPanel>
 
-              <TextBlock Text="Read-only record · Nothing on this page can be edited, regenerated or refinalized." Classes="muted" />
+              <TextBlock Text="Read-only record · Nothing on this page can be edited, regenerated or refinalized." Classes="muted" TextWrapping="Wrap" />
             </StackPanel>
+
+            <!-- RC.19 Stage 6: what this computer recorded around that date. Never read from or written to the finalized record. -->
+            <Border x:Name="DayRecords" Classes="panel" DataContext="{Binding Official}" IsVisible="{Binding HasDayRecords, FallbackValue=False}">
+              <StackPanel Spacing="10">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Also seen around this date" Classes="sectionTitle" Margin="0" />
+                  <TextBlock Text="From this computer's official records. Not part of the finalized record or its PDF." Classes="muted" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Park hours" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding DayRecords.HoursText}" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Pass Perks" FontWeight="SemiBold" />
+                  <ItemsControl ItemsSource="{Binding DayRecords.Perks}">
+                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap" /></DataTemplate></ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Text="{Binding DayRecords.PerksNote}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding DayRecords.PerksNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                </StackPanel>
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Deals" FontWeight="SemiBold" />
+                  <ItemsControl ItemsSource="{Binding DayRecords.Deals}">
+                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap" /></DataTemplate></ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Text="{Binding DayRecords.DealsNote}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding DayRecords.DealsNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
           </StackPanel>
         </ScrollViewer>
       </Border>
     </Grid>
+
+    <views:OfficialHistoryView Grid.Row="1" Grid.RowSpan="2" DataContext="{Binding Official}" IsVisible="{Binding !IsPassdowns, FallbackValue=False}" />
   </Grid>
 
 </UserControl>

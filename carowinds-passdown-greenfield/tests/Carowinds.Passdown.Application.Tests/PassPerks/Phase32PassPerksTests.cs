@@ -120,13 +120,32 @@ public class Phase32PassPerksTests
     }
 
     [Fact]
-    public void HistoryRetention_DropsVeryOldRemovedPerks()
+    public void RemovedPerks_AreKeptForGood()
     {
         var first = PassPerksDocument.Empty.Merge(Observe(November, Pretzel, Mug), Nov21);
 
-        var muchLater = first.Merge(Observe(December, Perk(December, "BOGO 50% Off Churro", "December 1 - December 31")), Nov21.AddDays(401));
+        var churro = Perk(December, "BOGO 50% Off Churro", "December 1 - December 31");
+        var gone = first.Merge(Observe(December, churro), Nov21.AddDays(401));
+        var tenYearsLater = gone.Merge(Observe(December, churro), Nov21.AddYears(10));
 
-        Assert.Equal(["BOGO 50% Off Churro"], muchLater.Perks.Select(p => p.Title));
+        Assert.Equal(3, tenYearsLater.Perks.Count);
+        var pretzel = tenYearsLater.Perks.Single(p => p.Title == Pretzel.Title);
+        Assert.Equal((Nov21, Nov21, Nov21.AddDays(401)), (pretzel.FirstSeenAt, pretzel.LastVerifiedAt, pretzel.NoLongerListedSince!.Value));
+    }
+
+    [Fact]
+    public void APauseAndTheTimeOfAChange_AreKept()
+    {
+        var changed = Perk(November, Mug.Title, "November 27 - January 10");
+        var document = PassPerksDocument.Empty
+            .Merge(Observe(November, Pretzel, Mug), Nov21)
+            .Merge(Observe(November, Pretzel), Nov21.AddDays(1))
+            .Merge(Observe(November, Pretzel, changed), Nov21.AddDays(3));
+
+        var mug = document.Perks.Single(p => p.Title == Mug.Title);
+        Assert.Equal(new OfficialListingGap(Nov21, Nov21.AddDays(1), Nov21.AddDays(3)), Assert.Single(mug.ListingGaps));
+        Assert.Equal(Nov21.AddDays(3), mug.TermsFirstSeenAt);
+        Assert.Equal("November 27 - January 3", Assert.Single(mug.PreviousVersions).DateText);
     }
 
     [Fact]

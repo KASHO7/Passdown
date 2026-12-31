@@ -124,7 +124,25 @@ public sealed record OfficialPromotion
 
     /// <summary>True when a successful check could not read this offer's card (kept, but not re-confirmed).</summary>
     public bool LastCheckUnreadable { get; init; }
+
+    /// <summary>Read from a page without structured data: only name and prices are known, so what is missing says nothing.</summary>
+    public bool IsPartialReading { get; init; }
+
+    /// <summary>The first readable check that no longer listed it. Null while listed, and for offers that ended before RC.19 recorded it.</summary>
+    public DateTimeOffset? NoLongerListedSince { get; init; }
+
+    /// <summary>The check that first found the current price and wording; null when recorded before RC.19 kept it.</summary>
+    public DateTimeOffset? TermsFirstSeenAt { get; init; }
+
+    /// <summary>Times it was not listed before being listed again, oldest first.</summary>
+    public IReadOnlyList<OfficialListingGap> ListingGaps { get; init; } = [];
+
+    /// <summary>Earlier prices and wordings, oldest first. Kept since RC.19; earlier ones were replaced and aren't known.</summary>
+    public IReadOnlyList<OfficialPromotionVersion> PreviousVersions { get; init; } = [];
 }
+
+/// <summary>RC.19 Stage 6: an offer as it was published before a change, complete, without a history of its own.</summary>
+public sealed record OfficialPromotionVersion(DateTimeOffset? FirstSeenAt, DateTimeOffset LastVerifiedAt, OfficialPromotion Offer);
 
 /// <summary>Phase 31: the presented status of an official offer.</summary>
 public enum PromotionStatus

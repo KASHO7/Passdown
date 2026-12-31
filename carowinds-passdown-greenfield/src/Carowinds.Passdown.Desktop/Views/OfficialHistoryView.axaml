@@ -1,0 +1,194 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Carowinds.Passdown.Desktop.ViewModels"
+             xmlns:presentation="using:Carowinds.Passdown.Desktop.Presentation"
+             x:Class="Carowinds.Passdown.Desktop.Views.OfficialHistoryView"
+             x:DataType="vm:OfficialHistoryViewModel">
+
+  <!-- RC.19 Stage 6 (spec §14.5): History's Changed hours, Pass Perks and Deals. One list and one page for all three; read only. -->
+  <UserControl.Styles>
+    <Style Selector="ListBox.officialList ListBoxItem">
+      <Setter Property="Padding" Value="15,12" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PassdownDividerBrush}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,*">
+    <Border Classes="filterBar">
+      <WrapPanel ItemSpacing="12" LineSpacing="8">
+        <TextBox x:Name="OfficialSearchBox" Classes="searchBox" Width="360" Text="{Binding SearchText}" PlaceholderText="{Binding SearchHint}"
+                 AutomationProperties.Name="{Binding SearchName}"
+                 AutomationProperties.HelpText="Searches this computer's saved records. Works offline.">
+          <TextBox.InnerLeftContent>
+            <PathIcon Data="{StaticResource PassdownSearchIconGeometry}" />
+          </TextBox.InnerLeftContent>
+        </TextBox>
+        <Button Classes="textAction" Content="Clear search" Command="{Binding ClearSearchCommand}" VerticalAlignment="Center" IsVisible="{Binding HasSearch}" />
+      </WrapPanel>
+    </Border>
+
+    <Grid Grid.Row="1" ColumnDefinitions="320,*" ColumnSpacing="16" Margin="22,18,22,18">
+      <Border Classes="workspaceCard">
+        <Grid RowDefinitions="Auto,Auto,*,Auto">
+          <Border Classes="listHeader">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="{Binding ListTitle}" FontWeight="SemiBold" />
+              <TextBlock Grid.Column="1" Text="{Binding CountText}" Classes="muted" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+            </Grid>
+          </Border>
+          <StackPanel Grid.Row="1" Spacing="4">
+            <TextBlock Text="{Binding ErrorText}" Classes="fieldError" Margin="16,14" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                       IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock x:Name="DayAnswer" Text="{Binding DayAnswerText}" FontWeight="SemiBold" Margin="16,14" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                       IsVisible="{Binding DayAnswerText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <!-- With nothing to list, the answer stands where the list would begin; otherwise under it. -->
+            <TextBlock x:Name="EmptyAnswer" Text="{Binding CoverageText}" Margin="16,14" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" IsVisible="{Binding !HasRows}" />
+          </StackPanel>
+          <ListBox x:Name="OfficialList" Grid.Row="2" Classes="selectableRows officialList" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}"
+                   Background="Transparent" BorderThickness="0" AutomationProperties.Name="{Binding ListTitle}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:OfficialHistoryRow">
+                <StackPanel Spacing="4" AutomationProperties.Name="{Binding AccessibleText}">
+                  <TextBlock Text="{Binding TitleText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <Border Classes="statePill" HorizontalAlignment="Left" IsVisible="{Binding TagText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                    <TextBlock Text="{Binding TagText}" />
+                  </Border>
+                  <TextBlock Text="{Binding DetailText}" Classes="muted" TextWrapping="Wrap" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <Border Grid.Row="3" BorderBrush="{DynamicResource PassdownDividerBrush}" BorderThickness="0,1,0,0" Padding="16,12"
+                  IsVisible="{Binding HasRows}">
+            <TextBlock x:Name="Coverage" Text="{Binding CoverageText}" Classes="muted" TextWrapping="Wrap" />
+          </Border>
+        </Grid>
+      </Border>
+
+      <Border Grid.Column="1" Classes="workspaceCard">
+        <ScrollViewer>
+          <Panel Margin="30,26,30,36">
+            <StackPanel x:Name="HoursPage" Spacing="14" MaxWidth="1100" HorizontalAlignment="Stretch" IsVisible="{Binding HasHours}">
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding Hours.DateText}" Classes="muted" />
+                <TextBlock Text="{Binding Hours.Headline}" Classes="detailTitle" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Hours.CertaintyText}" TextWrapping="Wrap" />
+              </StackPanel>
+              <StackPanel>
+                <Grid ColumnDefinitions="150,*" ColumnSpacing="12" Margin="0,3">
+                  <TextBlock Text="First hours" Classes="muted" />
+                  <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding Hours.OriginalText}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Hours.OriginalSeenText}" Classes="muted" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Grid>
+                <ItemsControl ItemsSource="{Binding Hours.Between}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="presentation:HoursVersionRow">
+                      <Grid ColumnDefinitions="150,*" ColumnSpacing="12" Margin="0,3">
+                        <TextBlock Text="Then" Classes="muted" />
+                        <StackPanel Grid.Column="1">
+                          <TextBlock Text="{Binding HoursText}" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding SeenText}" Classes="muted" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Grid ColumnDefinitions="150,*" ColumnSpacing="12" Margin="0,3">
+                  <TextBlock Text="Final hours" Classes="muted" />
+                  <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding Hours.RevisedText}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="150,*" ColumnSpacing="12" Margin="0,3">
+                  <TextBlock Text="Change seen" Classes="muted" />
+                  <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding Hours.ChangeSeenText}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Grid>
+              </StackPanel>
+              <Button Content="Show in Calendar" Classes="secondaryAction" Command="{Binding OpenInCalendarCommand}" HorizontalAlignment="Left" />
+            </StackPanel>
+
+            <StackPanel x:Name="OfferPage" Spacing="18" MaxWidth="1100" HorizontalAlignment="Stretch" IsVisible="{Binding HasOffer}">
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding Offer.GroupText}" Classes="muted" IsVisible="{Binding Offer.GroupText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                <TextBlock Text="{Binding Offer.Title}" Classes="detailTitle" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Offer.StateText}" TextWrapping="Wrap" />
+              </StackPanel>
+              <StackPanel IsVisible="{Binding Offer.HasOfficialDates, FallbackValue=False}">
+                <TextBlock Text="Official dates" Classes="sectionTitle" Margin="0,0,0,4" />
+                <ItemsControl ItemsSource="{Binding Offer.OfficialDates}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="presentation:HistoryFact">
+                      <Grid ColumnDefinitions="150,*" ColumnSpacing="12" Margin="0,3">
+                        <TextBlock Text="{Binding Label}" Classes="muted" TextWrapping="Wrap" />
+                        <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+              <StackPanel IsVisible="{Binding Offer.HasPublished, FallbackValue=False}">
+                <TextBlock Text="As published" Classes="sectionTitle" Margin="0,0,0,4" />
+                <ItemsControl ItemsSource="{Binding Offer.Published}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="presentation:HistoryFact">
+                      <Grid ColumnDefinitions="150,*" ColumnSpacing="12" Margin="0,3">
+                        <TextBlock Text="{Binding Label}" Classes="muted" TextWrapping="Wrap" />
+                        <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+              <StackPanel x:Name="OfferRevisions" Spacing="10" IsVisible="{Binding Offer.HasRevisions, FallbackValue=False}">
+                <TextBlock Text="What changed" Classes="sectionTitle" Margin="0" />
+                <ItemsControl ItemsSource="{Binding Offer.Revisions}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="presentation:HistoryRevision">
+                      <StackPanel Margin="0,0,0,12" Spacing="4">
+                        <TextBlock Text="{Binding HeadingText}" FontWeight="SemiBold" />
+                        <ItemsControl ItemsSource="{Binding Changes}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="presentation:HistoryValueChange">
+                              <Grid ColumnDefinitions="150,*" ColumnSpacing="12" Margin="0,3">
+                                <TextBlock Text="{Binding Label}" Classes="muted" TextWrapping="Wrap" />
+                                <StackPanel Grid.Column="1" Spacing="2">
+                                  <SelectableTextBlock Text="{Binding Before, StringFormat='Before: {0}'}" TextWrapping="Wrap" />
+                                  <SelectableTextBlock Text="{Binding After, StringFormat='After: {0}'}" TextWrapping="Wrap" />
+                                </StackPanel>
+                              </Grid>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Text="Seen by this computer" Classes="sectionTitle" Margin="0,0,0,4" />
+                <ItemsControl ItemsSource="{Binding Offer.Seen}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="presentation:HistoryFact">
+                      <Grid ColumnDefinitions="150,*" ColumnSpacing="12" Margin="0,3">
+                        <TextBlock Text="{Binding Label}" Classes="muted" TextWrapping="Wrap" />
+                        <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding Offer.StartNote}" Classes="muted" TextWrapping="Wrap" Margin="0,4,0,0" IsVisible="{Binding Offer.StartNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                <TextBlock Text="{Binding Offer.RevisionNote}" Classes="muted" TextWrapping="Wrap" Margin="0,4,0,0" IsVisible="{Binding Offer.RevisionNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+              </StackPanel>
+            </StackPanel>
+          </Panel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

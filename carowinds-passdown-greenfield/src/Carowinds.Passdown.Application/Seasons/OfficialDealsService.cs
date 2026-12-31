@@ -46,6 +46,9 @@ public sealed class OfficialDealsService(IOfficialReferenceDocumentRepository do
         return Group(document, status, today, now);
     }
 
+    /// <summary>Products lists ended offers this long, as before; all of them are in History (RC.19 Stage 6).</summary>
+    public static readonly TimeSpan EndedOffersInProducts = TimeSpan.FromDays(400);
+
     public static DealsOverview Group(OfficialDealsDocument document, OfficialDocumentStatus status, DateOnly today, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -61,7 +64,7 @@ public sealed class OfficialDealsService(IOfficialReferenceDocumentRepository do
             .ToList();
 
         var expired = entries
-            .Where(e => e.Assessment.Status == PromotionStatus.Expired)
+            .Where(e => e.Assessment.Status == PromotionStatus.Expired && now - e.Promotion.LastVerifiedAt <= EndedOffersInProducts)
             .OrderByDescending(e => e.Promotion.LastVerifiedAt)
             .ToList();
 

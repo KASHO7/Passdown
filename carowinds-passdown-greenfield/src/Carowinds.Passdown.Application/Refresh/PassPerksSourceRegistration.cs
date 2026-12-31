@@ -31,10 +31,13 @@ public sealed class PassPerksSourceRegistration(
 
         if (result.Evidence.Status == RetrievalStatus.Verified && result.Payload is { Perks.Count: > 0 } observation)
         {
-            var previousRecord = await documents.GetAsync(PassPerksDocumentIds.PassPerks, cancellationToken).ConfigureAwait(false);
-            var previous = OfficialSeasonJson.TryDeserialize<PassPerksDocument>(previousRecord?.SuccessPayloadJson) ?? PassPerksDocument.Empty;
-            var merged = previous.Merge(observation, result.Evidence.TimeChecked);
-            await documents.SaveSuccessAsync(PassPerksDocumentIds.PassPerks, result.Evidence, OfficialSeasonJson.Serialize(merged), cancellationToken).ConfigureAwait(false);
+            await documents.MergeSuccessAsync(PassPerksDocumentIds.PassPerks, result.Evidence, (json, _) =>
+            {
+                var stored = OfficialSeasonJson.TryDeserialize<PassPerksDocument>(json) is { Perks: not null } readable ? readable : null;
+                var isUnreadable = stored is null && !string.IsNullOrWhiteSpace(json);
+                var merged = (stored ?? PassPerksDocument.Empty with { HasUnreadablePast = isUnreadable }).Merge(observation, result.Evidence.TimeChecked);
+                return new(OfficialSeasonJson.Serialize(merged), isUnreadable);
+            }, cancellationToken).ConfigureAwait(false);
             return SourceOperationResult.Success(source.SourceId, source.Category, requestedDate: null, result.Evidence.Status, result.Evidence.Detail);
         }
 

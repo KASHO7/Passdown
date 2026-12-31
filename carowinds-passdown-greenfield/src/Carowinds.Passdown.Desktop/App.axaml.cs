@@ -840,6 +840,7 @@ public partial class App : global::Avalonia.Application
         // PDF" seam; Save PDF Copy reuses the already-registered IPdfSaveFilePicker.
         services.AddSingleton<IPassdownHistoryService, PassdownHistoryService>();
         services.AddSingleton<IFinalizedPdfLauncher, TempFileFinalizedPdfLauncher>();
+        services.AddTransient<OfficialHistoryViewModel>();
         services.AddTransient<PassdownHistoryViewModel>();
 
         // Phase 10A: the Operations Dashboard foundation. IOperationsDashboardService reads

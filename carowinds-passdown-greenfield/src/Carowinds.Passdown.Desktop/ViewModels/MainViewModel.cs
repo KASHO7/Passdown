@@ -244,6 +244,16 @@ public partial class MainViewModel : ViewModelBase
             ShowOperationsCalendarSection();
         };
 
+        // RC.19 Stage 6: a changed date from History, in the Calendar's month; the Passdown date is not touched.
+        if (History.Official is { } officialHistory)
+        {
+            officialHistory.OpenCalendarRequested += (_, date) =>
+            {
+                Calendar.SelectDateCommand.Execute(date);
+                ShowOperationsCalendarSection();
+            };
+        }
+
         // Phase 11C Part O/P: generic navigation to the existing Operational Notes section — never
         // resets Notes.LifecycleFilter/SelectedNote, so a supervisor's existing filter/selection state
         // there is preserved exactly as it was before Dashboard routed here.

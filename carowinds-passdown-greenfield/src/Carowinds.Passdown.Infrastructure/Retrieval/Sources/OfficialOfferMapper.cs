@@ -194,6 +194,7 @@ internal static class OfficialOfferMapper
         AdvertisedPriceAmount = card.CurrentPriceAmount,
         PriceQualifier = card.PriceQualifier,
         RegularPriceAmount = card.ComparisonPriceAmount,
+        IsPartialReading = true,
         PrimarySourceUrl = pageUrl,
         SourceUrls = [pageUrl],
         Keyword = card.AccessoKeyword,

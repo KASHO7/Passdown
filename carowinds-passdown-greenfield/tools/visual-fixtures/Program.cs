@@ -497,6 +497,16 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
         Go(f, AppSection.History);
         if (f.Vm.History.HistoryItems.Count > 0) { f.Vm.History.SelectedItem = f.Vm.History.HistoryItems[0]; Pump(10); }
     }),
+    // RC.19 Stage 6: History's other lists, over the synthetic records of HoursHistoryFixtures.
+    ("S6-Hours", () => new Fixture(), f => { Go(f, AppSection.History); f.Vm.History.Official!.ShowCommand.Execute(HistorySection.ChangedHours); Pump(8); }),
+    ("S6-Perks", () => new Fixture(), f => { Go(f, AppSection.History); f.Vm.History.Official!.ShowCommand.Execute(HistorySection.PassPerks); Pump(8); }),
+    ("S6-Deals", () => new Fixture(), f => { Go(f, AppSection.History); f.Vm.History.Official!.ShowCommand.Execute(HistorySection.Deals); Pump(8); }),
+    ("S6-NoMatch", () => new Fixture(), f => { Go(f, AppSection.History); f.Vm.History.Official!.ShowCommand.Execute(HistorySection.Deals); Pump(8); f.Vm.History.Official.SearchText = "Jul 2026"; Pump(8); }),
+    ("S6-Day", () => new Fixture(), f =>
+    {
+        Go(f, AppSection.History); f.Vm.History.SelectedItem = f.Vm.History.HistoryItems[0]; Pump(10);
+        f.Window.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.Name == "HistoryDetailScroll").ScrollToEnd(); Pump(6);
+    }),
     ("History-Empty", () => new Fixture(emptyHistory: true), f => Go(f, AppSection.History)),
     // Phase 35F: Operational Notes list-detail, editor dialog, resolved, search and empty search.
     ("P35F-Notes", () => new Fixture(), f => { Go(f, AppSection.OperationalNotes); if (f.Vm.Notes.Notes.Count > 0) { f.Vm.Notes.SelectedNote = f.Vm.Notes.Notes[0]; Pump(6); } }),
@@ -1251,7 +1261,8 @@ internal sealed class Fixture
                 formattedClipboardWriter: messageFolder is null ? null : new Phase43BFixtures.FileWriter(messageFolder),
                 calendarService: placement is null ? null : CalendarService),
             new OperationalNotesViewModel(notes, clock),
-            new PassdownHistoryViewModel(history, new FakeFinalizedPassdownPdfRetrievalService(), versionReviews: versions, folderCheck: folderCheck),
+            new PassdownHistoryViewModel(history, new FakeFinalizedPassdownPdfRetrievalService(), versionReviews: versions, folderCheck: folderCheck,
+                official: new OfficialHistoryViewModel(FakeOfficialHistoryLookup.WithRecords(), clock)),
             new PersonalSyncSettingsViewModel(settingsService, new FakeSyncFolderPicker(), conflicts, coordinator, buildIdentity: build, diagnostics: diagnostics,
                 appearance: new AppearanceSettingsViewModel(Appearance, motion), calendarDisplay: calendarDisplay,
                 // Phase 40D: an in-memory synthetic roster (never the real profile's file).

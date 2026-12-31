@@ -151,6 +151,7 @@ public sealed class PromotionsCatalogSource(IRetrievalHttpClient httpClient, ICl
         var catalogCards = new List<ParsedProductCard>();
         var promotions = new Dictionary<string, OfficialPromotion>(StringComparer.Ordinal);
         var unreadableOfferIds = new List<string>();
+        var isComplete = NextFlightPayload.Extract(pages[0].Body) is not null; // otherwise the links to the campaign pages are not known
         var unconfirmedKeys = new List<CatalogProductKey>();
         var details = new Dictionary<string, OfficialProductDetails>(StringComparer.Ordinal);
         var unreadableDetailIds = new List<string>();
@@ -195,6 +196,7 @@ public sealed class PromotionsCatalogSource(IRetrievalHttpClient httpClient, ICl
                 if (card.Title is null)
                 {
                     var id = card.OfficialId ?? card.Keyword;
+                    isComplete &= id is not null; // any missing offer could be this one
                     warnings.Add($"An offer card on {page.Url} could not be read{(id is null ? string.Empty : $" ({id})")}.");
                     if (id is not null)
                     {
@@ -225,6 +227,7 @@ public sealed class PromotionsCatalogSource(IRetrievalHttpClient httpClient, ICl
         {
             UnreadableOfferIds = unreadableOfferIds,
             UnreachablePageUrls = unreachable,
+            IsComplete = isComplete,
             Warnings = warnings,
         };
 

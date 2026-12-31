@@ -529,6 +529,15 @@ Do not interpret an unsuccessful retrieval as evidence that a previously known p
 
 Maintain appropriate historical information and provenance.
 
+**Permanent history of perks and deals** (owner decisions of 2026-12-30 and 2026-12-31; Stage 6 authorized 2026-12-31; implemented, not released). It replaces the former limit of 400 days:
+
+- No recorded perk or deal is ever dropped.
+- When the published price, wording or dates of one change, the earlier version is kept whole, with when it was last seen, and when the new one was first seen. Spacing and the order of lines are no change.
+- "No longer listed" needs a successful check that could tell. A failed check, a page or offer that couldn't be read, or an answer without any deal ends nothing. A time it wasn't listed before being listed again is kept too.
+- What wasn't recorded is said to be unknown, never filled in: deal versions from before this version of the application, and when a deal that had already ended was first missing.
+- Reading, merging and saving happen in one step or not at all. A record that can't be read is kept aside, never overwritten, and mentioned.
+- It stays on the computer (§16.3) and causes no request. Products still lists ended deals for 400 days; all of them are in History (§14.5).
+
 ### 9.4 Changed hours and lookup
 
 Owner decisions of 2026-12-30 and 2026-12-31 (build plan with amendments; Stage 5 authorized 2026-12-31). Implemented, not released.
@@ -986,6 +995,8 @@ Preserve the approved read-only History experience, including:
 - Opening the stored final PDF.
 - Saving a copy of the stored final PDF.
 
+Since RC.19 this is History's first section; §14.5 has the others.
+
 History search must not introduce unintended searches through PDF content or unrelated private note content.
 
 Saving a PDF copy must not modify the original finalized record.
@@ -997,6 +1008,17 @@ Finalized versions of other computers (§16.4) stand beside the record of their 
 - Text and PDF on screen always belong to the chosen version. A missing or unverified PDF is never replaced by another.
 - "Reviewed" marks one version as seen on this computer and can be taken back. It decides nothing, changes no record, text or PDF, and is not sent. Later versions are not covered by it.
 - A count that can't be read is shown as unknown, not as zero.
+
+### 14.5 Changed hours, Pass Perks and Deals
+
+Owner-approved prototype and build plan of 2026-12-30; Stage 6 authorized 2026-12-31. Implemented, not released.
+
+- History has four sections: Passdowns, Changed hours, Pass Perks and Deals. A date opened from the Calendar shows Passdowns.
+- The last three read the records of §9.3 and §9.4 on this computer, work offline and are read-only. They can be searched by date, month or year; changed hours also by kind ("closed early"), perks and deals by name, price or any published words, earlier ones included.
+- A perk or deal shows its official dates, what was published, what changed (before and after) and when this computer saw it. Official dates and days seen are always apart and named.
+- "No match", "recorded only since …, so it can't tell", "nothing recorded yet" and "can't be read" are different answers.
+- A changed date can be opened in the Calendar.
+- Beside a finalized Passdown stand the hours, perks and deals recorded around its date, marked as not part of the record. They never change the record, its PDF, its versions or its review.
 
 ---
 
@@ -1136,7 +1158,7 @@ Preserve the established supported synchronization entities, including applicabl
 
 Additional synchronized entities require explicit approval and compatibility analysis.
 
-Weather information (§6.6) is not synchronized. The history of changed hours (§9.4) is not synchronized (owner decision, 2026-12-30).
+Weather information (§6.6) is not synchronized. The histories of changed hours (§9.4) and of perks and deals (§9.3) are not synchronized (owner decision, 2026-12-30).
 
 ### 16.4 Conflict handling
 
@@ -1716,6 +1738,8 @@ Distinguish development-host measurements from actual Windows performance result
 - PDF copies can be saved without modifying the original.
 - Current official data does not change historical records.
 - No unauthorized reopen or edit functionality is introduced.
+- A deal whose price changed shows both prices and when the change was seen; a failed or partly read check never ends one.
+- A search tells no match from a time this computer has no records of.
 
 ### 22.8 PDF output
 
