@@ -27,7 +27,7 @@
        same pattern as the Morning Message). The preview is the generated PDF's own pages (PDFium), always on white
        paper whatever the app theme; Print and Save PDF use exactly that document. Nothing here retrieves, saves the
        Passdown draft or changes the date. -->
-  <Border x:Name="DialogSurface" MaxWidth="760" MaxHeight="860" Margin="24" CornerRadius="8" BorderThickness="1"
+  <Border x:Name="DialogSurface" MaxWidth="760" MaxHeight="980" Margin="24" CornerRadius="8" BorderThickness="1"
           BorderBrush="{DynamicResource PassdownDividerBrush}"
           Background="{DynamicResource PassdownPopupSurfaceBrush}"
           VerticalAlignment="Center"
@@ -48,10 +48,17 @@
       </Grid>
 
       <!-- In-app only, never printed: an older verified schedule kept after a failed check, or a past date. -->
-      <Border Grid.Row="1" Classes="guestNotice" Margin="20,0,20,10" IsVisible="{Binding HasCaution}">
-        <TextBlock x:Name="GuestShowsCaution" Text="{Binding Caution}" TextWrapping="Wrap" Classes="fieldWarning"
-                   AutomationProperties.Name="{Binding Caution}" AutomationProperties.LiveSetting="Polite" />
-      </Border>
+      <StackPanel Grid.Row="1">
+        <Border Classes="guestNotice" Margin="20,0,20,10" IsVisible="{Binding HasCaution}">
+          <TextBlock x:Name="GuestShowsCaution" Text="{Binding Caution}" TextWrapping="Wrap" Classes="fieldWarning"
+                     AutomationProperties.Name="{Binding Caution}" AutomationProperties.LiveSetting="Polite" />
+        </Border>
+        <!-- RC.19 Stage 8: why there is more than one page. -->
+        <Border Classes="guestNotice" Margin="20,0,20,10" IsVisible="{Binding HasPagesNotice}">
+          <TextBlock x:Name="GuestShowsPagesNotice" Text="{Binding PagesNotice}" TextWrapping="Wrap"
+                     AutomationProperties.Name="{Binding PagesNotice}" AutomationProperties.LiveSetting="Polite" />
+        </Border>
+      </StackPanel>
 
       <Grid Grid.Row="2" Margin="20,0,20,12">
         <!-- Nothing verified to print: say why instead of producing an empty or misleading schedule. -->

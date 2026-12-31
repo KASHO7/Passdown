@@ -6,7 +6,9 @@ using QuestPDF.Infrastructure;
 namespace Carowinds.Passdown.Documents.Shows;
 
 /// <summary>Phase 41A: one generated guest Shows printout.</summary>
-public sealed record GuestShowSchedulePdf(byte[] Bytes, DateOnly Date, int PageCount);
+/// <param name="TextSize">RC.19 Stage 8: the size of show names and times, in points.</param>
+/// <param name="Columns">RC.19 Stage 8: 1, or 2 when the list runs down two columns.</param>
+public sealed record GuestShowSchedulePdf(byte[] Bytes, DateOnly Date, int PageCount, float TextSize = 0, int Columns = 1);
 
 /// <summary>Phase 41A: generates the guest Shows printout. A seam so the Desktop view model is testable without QuestPDF.</summary>
 public interface IGuestShowSchedulePdfGenerator
@@ -21,18 +23,35 @@ public interface IGuestShowSchedulePdfGenerator
 /// not a Passdown template: the Associate Passdown templates, their pagination and finalized History PDFs are
 /// untouched. No database, network, filesystem or UI access; the same model always gives the same layout.
 /// <para>
-/// Layout: the title and full date on page one (a compact "continued" heading on later pages), then one row
-/// per show — name (wrapping, never clipped) with its venue beneath, and every start time in a right-hand
-/// column that wraps between times, never inside one. The column labels repeat on every page, a row is never
-/// split across pages, and the source / schedule-change note follows the last row. Page numbers appear only
-/// when the printout has more than one page.
+/// Size (RC.19 Stage 8, spec §12.1): one page with the largest text that fits. One column (name and venue left, times
+/// right) is preferred; two columns (times under the name) are used when they allow clearly larger text. Text is never
+/// smaller than <see cref="SmallestTextSize"/>: a schedule that doesn't fit then takes the fewest pages that hold it, again
+/// with the largest text for that number. Every choice is a real render whose pages were counted, so nothing is estimated.
+/// </para>
+/// <para>
+/// Layout: the title and full date on page one (a compact "continued" heading on later pages), then one row per show.
+/// Names wrap and are never clipped; times wrap between times, never inside one. The labels repeat on every page, a row
+/// is never split across pages or columns, and the source / schedule-change note follows the last row. Page numbers
+/// appear only when the printout has more than one page.
 /// </para>
 /// </summary>
 public sealed partial class GuestShowSchedulePdfGenerator : IGuestShowSchedulePdfGenerator
 {
+    /// <summary>Show names and times are never printed smaller than this (points). Venues are never below 10, the note 9.5.</summary>
+    public const float SmallestTextSize = 12f;
+
+    /// <summary>A short schedule isn't blown up beyond this; two columns have room for less.</summary>
+    internal const float LargestTextSize = 20f;
+    private const float LargestTwoColumnTextSize = 16.5f;
+    private const float Step = 0.25f;
+
+    /// <summary>One list is easier to read than two, so two columns have to be worth it.</summary>
+    private const float TwoColumnGain = 1f;
+
     private const float NameColumnWeight = 0.82f;
     private const float TimesColumnWeight = 1.18f;
     private const float ColumnGap = 20f;
+    private const float TwoColumnGap = 28f;
     private const string Ink = "#000000";
     private const string Muted = "#3A3A3A";
     private const string Rule = "#9E9E9E";
@@ -53,40 +72,77 @@ public sealed partial class GuestShowSchedulePdfGenerator : IGuestShowSchedulePd
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        // "Compress before paginating" (the Passdown's Phase 17F practice): a schedule that spills past one page at
-        // the standard spacing is tried once with the compact profile (spacing and type a step smaller, same
-        // content and order), kept only when it genuinely saves a page. A one-page schedule is never re-rendered.
-        var density = Density.Standard;
-        var bytes = Render(model, density, withPageNumbers: false);
-        var pageCount = CountPages(bytes);
-        if (pageCount > 1)
+        var smallest = Best(model, new Layout(SmallestTextSize, 1), new Layout(SmallestTextSize, 2), cancellationToken);
+        // One page if it can be, else the fewest pages that hold everything at the smallest size.
+        var pages = smallest.Pages;
+        var single = Largest(model, 1, LargestTextSize, pages, cancellationToken);
+        var pair = single is { Layout.TextSize: > LargestTwoColumnTextSize - TwoColumnGain } ? null : Largest(model, 2, LargestTwoColumnTextSize, pages, cancellationToken);
+        var chosen = single is null ? pair ?? smallest
+            : pair is not null && pair.Layout.TextSize >= single.Layout.TextSize + TwoColumnGain ? pair : single;
+
+        // A footer shown only "when there is more than one page" (ShowIf on TotalPages) made QuestPDF emit blank
+        // duplicate pages for long schedules, so the page count is measured first. Rendered is measured with the numbers
+        // a longer printout carries, so the chosen render is the final one.
+        cancellationToken.ThrowIfCancellationRequested();
+        return new GuestShowSchedulePdf(chosen.Bytes, model.Date, chosen.Pages, chosen.Layout.TextSize, chosen.Layout.Columns);
+    }
+
+    private sealed record Rendered(Layout Layout, byte[] Bytes, int Pages);
+
+    private static Rendered Best(GuestShowScheduleDocumentModel model, Layout one, Layout two, CancellationToken cancellationToken)
+    {
+        var first = Measure(model, one, 1, cancellationToken);
+        if (first.Pages == 1)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var compactBytes = Render(model, Density.Compact, withPageNumbers: false);
-            var compactPages = CountPages(compactBytes);
-            if (compactPages < pageCount)
+            return first;
+        }
+
+        var second = Measure(model, two, 1, cancellationToken);
+        return second.Pages < first.Pages ? second : first;
+    }
+
+    /// <summary>The largest text with which the schedule takes at most <paramref name="pages"/> pages, or null when even the smallest takes more.</summary>
+    private static Rendered? Largest(GuestShowScheduleDocumentModel model, int columns, float largest, int pages, CancellationToken cancellationToken)
+    {
+        Rendered? best = null;
+        var (low, high) = (0, (int)((largest - SmallestTextSize) / Step));
+        for (var tried = high; low <= high; tried = (low + high + 1) / 2) // the largest first: a short schedule is done at once
+        {
+            var candidate = Measure(model, new Layout(SmallestTextSize + (tried * Step), columns), pages, cancellationToken);
+            if (candidate.Pages <= pages)
             {
-                (density, bytes, pageCount) = (Density.Compact, compactBytes, compactPages);
+                (best, low) = (candidate, tried + 1);
+            }
+            else
+            {
+                high = tried - 1;
             }
         }
 
-        // A footer shown only "when there is more than one page" (ShowIf on TotalPages) made QuestPDF emit blank
-        // duplicate pages for long schedules, so the page count is measured first: a one-page printout is final,
-        // and a longer one is rendered once more with "Page N of M" on every page. The footer only takes space, so
-        // the final render can never drop back to one page; its own measured count is the one reported.
-        if (pageCount > 1)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            bytes = Render(model, density, withPageNumbers: true);
-            pageCount = CountPages(bytes);
-        }
-
-        cancellationToken.ThrowIfCancellationRequested();
-        return new GuestShowSchedulePdf(bytes, model.Date, pageCount);
+        return best;
     }
 
-    private static byte[] Render(GuestShowScheduleDocumentModel model, Density density, bool withPageNumbers) =>
-        Document.Create(container => container.Page(page => Compose(page, model, density, withPageNumbers)))
+    /// <summary>Renders without page numbers for one page, with them when more are expected or turn out to be needed.</summary>
+    private static Rendered Measure(GuestShowScheduleDocumentModel model, Layout layout, int expectedPages, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var bytes = Render(model, layout, withPageNumbers: expectedPages > 1);
+        var pages = CountPages(bytes);
+        if (pages > 1 && expectedPages == 1)
+        {
+            bytes = Render(model, layout, withPageNumbers: true);
+            pages = CountPages(bytes);
+        }
+        else if (pages == 1 && expectedPages > 1)
+        {
+            bytes = Render(model, layout, withPageNumbers: false);
+        }
+
+        return new Rendered(layout, bytes, pages);
+    }
+
+    private static byte[] Render(GuestShowScheduleDocumentModel model, Layout layout, bool withPageNumbers) =>
+        Document.Create(container => container.Page(page => Compose(page, model, layout, withPageNumbers)))
             .WithMetadata(new DocumentMetadata
             {
                 Title = $"{GuestShowScheduleDocumentModel.Title} — {model.DateText}",
@@ -107,18 +163,27 @@ public sealed partial class GuestShowSchedulePdfGenerator : IGuestShowSchedulePd
     [System.Text.RegularExpressions.GeneratedRegex(@"/Type\s*/Page(?![s\w])")]
     private static partial System.Text.RegularExpressions.Regex PageObjectPattern();
 
-    /// <summary>Type sizes and spacing for one render. Compact stays comfortably readable at arm's length (no text below 9 pt; names 12.5 pt, times 12 pt).</summary>
-    private sealed record Density(float TitleSize, float DateSize, float NameSize, float VenueSize, float TimeSize, float RowPadding, float TimeLineGap)
+    /// <summary>Everything that depends on the size of names and times, for one render.</summary>
+    private sealed record Layout(float TextSize, int Columns)
     {
-        public static Density Standard { get; } = new(26, 16, 14, 11, 13.5f, 9, 4);
+        public float TitleSize => Math.Clamp(TextSize * 1.75f, 22, 28);
 
-        public static Density Compact { get; } = new(22, 14, 12.5f, 10, 12, 5, 2);
+        public float DateSize => Math.Clamp(TextSize * 1.15f, 14, 18);
+
+        public float VenueSize => Math.Max(10, TextSize * 0.78f);
+
+        public float RowPadding => TextSize * 0.45f;
+
+        public float TimeLineGap => TextSize * 0.15f;
+
+        public float TimeGap => TextSize;
     }
 
-    private static void Compose(PageDescriptor page, GuestShowScheduleDocumentModel model, Density density, bool withPageNumbers)
+    private static void Compose(PageDescriptor page, GuestShowScheduleDocumentModel model, Layout layout, bool withPageNumbers)
     {
         page.Size(PageSizes.Letter);
-        page.Margin(54); // 0.75 in
+        page.MarginHorizontal(46);
+        page.MarginVertical(42); // inside what office printers can reach
         page.PageColor(Colors.White);
         page.DefaultTextStyle(style => style.FontSize(12).FontColor(Ink).LineHeight(1.2f));
 
@@ -126,9 +191,9 @@ public sealed partial class GuestShowSchedulePdfGenerator : IGuestShowSchedulePd
         {
             header.Item().ShowOnce().Column(first =>
             {
-                first.Item().Text(GuestShowScheduleDocumentModel.Title).FontSize(density.TitleSize).Bold();
-                first.Item().PaddingTop(4).Text(model.DateText).FontSize(density.DateSize).SemiBold();
-                first.Item().PaddingTop(14).LineHorizontal(1.5f).LineColor(Ink);
+                first.Item().Text(GuestShowScheduleDocumentModel.Title).FontSize(layout.TitleSize).Bold();
+                first.Item().PaddingTop(4).Text(model.DateText).FontSize(layout.DateSize).SemiBold();
+                first.Item().PaddingTop(10).LineHorizontal(1.5f).LineColor(Ink);
             });
             header.Item().SkipOnce().Column(later =>
             {
@@ -139,50 +204,61 @@ public sealed partial class GuestShowSchedulePdfGenerator : IGuestShowSchedulePd
                 });
                 later.Item().PaddingTop(8).LineHorizontal(1f).LineColor(Ink);
             });
+            if (layout.Columns > 1)
+            {
+                Label(header.Item().PaddingTop(12), "SHOWS AND SHOWTIMES");
+            }
         });
 
-        page.Content().PaddingTop(16).Column(content =>
+        page.Content().PaddingTop(layout.Columns > 1 ? 2 : 12).Column(content =>
         {
-            content.Item().Table(table =>
+            if (layout.Columns == 1)
             {
-                table.ColumnsDefinition(columns => columns.RelativeColumn());
-
-                table.Header(head => head.Cell().PaddingBottom(6).BorderBottom(0.75f).BorderColor(Rule).Row(row =>
+                content.Item().Table(table =>
                 {
-                    row.RelativeItem(NameColumnWeight).Text("SHOW").FontSize(9.5f).Bold().LetterSpacing(0.08f).FontColor(Muted);
-                    row.ConstantItem(ColumnGap);
-                    row.RelativeItem(TimesColumnWeight).Text("SHOWTIMES").FontSize(9.5f).Bold().LetterSpacing(0.08f).FontColor(Muted);
-                }));
+                    table.ColumnsDefinition(columns => columns.RelativeColumn());
 
-                foreach (var show in model.Shows)
-                {
-                    // One cell per show: a row is moved whole to the next page rather than split.
-                    table.Cell().PreventPageBreak().BorderBottom(0.5f).BorderColor(Rule).PaddingVertical(density.RowPadding).Row(row =>
+                    table.Header(head => head.Cell().PaddingBottom(4).BorderBottom(0.75f).BorderColor(Rule).Row(row =>
                     {
-                        row.RelativeItem(NameColumnWeight).Column(name =>
-                        {
-                            name.Item().Text(show.Name).FontSize(density.NameSize).Bold();
-                            if (show.Venue is { } venue)
-                            {
-                                name.Item().PaddingTop(2).Text(venue).FontSize(density.VenueSize).FontColor(Muted);
-                            }
-                        });
+                        Label(row.RelativeItem(NameColumnWeight), "SHOW");
                         row.ConstantItem(ColumnGap);
-                        row.RelativeItem(TimesColumnWeight).Inlined(times =>
-                        {
-                            times.HorizontalSpacing(14);
-                            times.VerticalSpacing(density.TimeLineGap);
-                            foreach (var time in show.Times)
-                            {
-                                // A no-break space keeps "1:00" and "PM" together when the list wraps.
-                                times.Item().Text(time.Replace(' ', '\u00A0')).FontSize(density.TimeSize).SemiBold();
-                            }
-                        });
-                    });
-                }
-            });
+                        Label(row.RelativeItem(TimesColumnWeight), "SHOWTIMES");
+                    }));
 
-            content.Item().PaddingTop(18).PreventPageBreak().Text(model.SourceNote).FontSize(9.5f).FontColor(Muted).Italic();
+                    foreach (var show in model.Shows)
+                    {
+                        // One cell per show: a row is moved whole to the next page rather than split.
+                        ShowRow(table.Cell(), layout).Row(row =>
+                        {
+                            row.RelativeItem(NameColumnWeight).Column(name => NameAndVenue(name, show, layout));
+                            row.ConstantItem(ColumnGap);
+                            Times(row.RelativeItem(TimesColumnWeight), show, layout);
+                        });
+                    }
+                });
+            }
+            else
+            {
+                content.Item().MultiColumn(columns =>
+                {
+                    columns.Columns(2);
+                    columns.Spacing(TwoColumnGap);
+                    columns.BalanceHeight();
+                    columns.Content().Column(list =>
+                    {
+                        foreach (var show in model.Shows)
+                        {
+                            ShowRow(list.Item(), layout).Column(row =>
+                            {
+                                NameAndVenue(row, show, layout);
+                                Times(row.Item().PaddingTop(2), show, layout);
+                            });
+                        }
+                    });
+                });
+            }
+
+            content.Item().PaddingTop(12).PreventPageBreak().Text(model.SourceNote).FontSize(9.5f).FontColor(Muted).Italic();
         });
 
         if (!withPageNumbers)
@@ -199,4 +275,29 @@ public sealed partial class GuestShowSchedulePdfGenerator : IGuestShowSchedulePd
             text.TotalPages();
         });
     }
+    private static void Label(IContainer container, string text) =>
+        container.Text(text).FontSize(9.5f).Bold().LetterSpacing(0.08f).FontColor(Muted);
+
+    private static IContainer ShowRow(IContainer container, Layout layout) =>
+        container.PreventPageBreak().BorderBottom(0.5f).BorderColor(Rule).PaddingVertical(layout.RowPadding);
+
+    private static void NameAndVenue(ColumnDescriptor column, GuestShowRow show, Layout layout)
+    {
+        column.Item().Text(show.Name).FontSize(layout.TextSize).Bold();
+        if (show.Venue is { } venue)
+        {
+            column.Item().PaddingTop(1).Text(venue).FontSize(layout.VenueSize).FontColor(Muted);
+        }
+    }
+
+    private static void Times(IContainer container, GuestShowRow show, Layout layout) => container.Inlined(times =>
+    {
+        times.HorizontalSpacing(layout.TimeGap);
+        times.VerticalSpacing(layout.TimeLineGap);
+        foreach (var time in show.Times)
+        {
+            // A no-break space keeps "1:00" and "PM" together when the list wraps.
+            times.Item().Text(time.Replace(' ', '\u00A0')).FontSize(layout.TextSize).SemiBold();
+        }
+    });
 }

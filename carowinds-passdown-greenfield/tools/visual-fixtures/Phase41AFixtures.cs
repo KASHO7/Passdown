@@ -6,9 +6,12 @@ internal static class Phase41AFixtures
 {
     private static TimeOnly T(int hour, int minute = 0) => new(hour, minute);
 
-    public static ShowScheduleView Busy(DateOnly date)
+    public static ShowScheduleView Busy(DateOnly date) => Busy(date, 18);
+
+    /// <summary>RC.19 Stage 8: with 30, more than fits one page in readable text.</summary>
+    public static ShowScheduleView Busy(DateOnly date, int count)
     {
-        var shows = Enumerable.Range(1, 18)
+        var shows = Enumerable.Range(1, count)
             .Select(i => new ScheduledShow(
                 $"SYN-{i:000}",
                 i % 6 == 0 ? $"Synthetic Seasonal Showcase With An Unusually Long Title {i:00}" : $"Synthetic Show {i:00}",

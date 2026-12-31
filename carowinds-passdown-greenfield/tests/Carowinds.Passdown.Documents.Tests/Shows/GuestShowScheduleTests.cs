@@ -169,9 +169,11 @@ public sealed class GuestShowScheduleTests
     [Fact]
     public void NormalSchedule_IsOneUsLetterPortraitPage_WithTitleDateShowsVenuesTimesAndSourceNote()
     {
-        var pdf = Generator.Generate(Model(Bubbles, Parade, Trivia, LateNight));
+        var model = Model(Bubbles, Parade, Trivia, LateNight);
+        var pdf = Generator.Generate(model);
 
-        Assert.Equal(1, pdf.PageCount);
+        AssertComplete(model, pdf); // every word of every name, also of one that wraps
+        Assert.Equal((1, 1, 20f), (pdf.PageCount, pdf.Columns, pdf.TextSize));
         Assert.Equal(July4, pdf.Date);
         using (var document = PdfDocument.Open(pdf.Bytes))
         {
@@ -186,8 +188,8 @@ public sealed class GuestShowScheduleTests
         {
             "Carowinds Show Schedule", "Saturday, July 4, 2026", "SHOW", "SHOWTIMES",
             "Gazillion Bubble Show", "Carowinds Theatre", "1:15 PM", "2:45 PM", "4:30 PM",
-            "Splash Parade", "12:00 PM", "5:00 PM", "Uncle Sam's American Trivia", "Plaza", "10:30 AM", "11:30 AM",
-            "Late Night Dance Party", "11:30 PM", "12:15 AM",
+            "Splash Parade", "12:00 PM", "5:00 PM", "Uncle", "Sam's", "American", "Trivia", "Plaza", "10:30 AM", "11:30 AM",
+            "Late", "Night", "Dance", "Party", "11:30 PM", "12:15 AM",
             "Performances and times are subject to change.",
         })
         {
@@ -284,6 +286,100 @@ public sealed class GuestShowScheduleTests
         Assert.Equal(1, Generator.Generate(Model(shows)).PageCount);
     }
 
+    // ---- RC.19 Stage 8: one page with the largest readable text ---------------------------------------------
+
+    /// <summary>Like the approved prototype's busy day: some long names, some without a venue, one to six times each.</summary>
+    private static ScheduledShow[] Mixed(int count, int longNameEvery = 12) => [.. Enumerable.Range(1, count).Select(i => new ScheduledShow(
+        $"SHOW-030-{i:00000}",
+        i % longNameEvery == 0 ? $"Synthetic Seasonal Showcase With An Unusually Long Title {i:00}" : $"Synthetic Show {i:00}",
+        i % 4 == 0 ? null : $"Synthetic Venue {i:00}",
+        [.. Enumerable.Range(0, 1 + (i % 6)).Select(k => T(10 + (2 * k), (i * 5) % 60))]))];
+
+    /// <summary>Everything printed exactly as often as the model has it, in readable sizes, inside the page and never over another word.</summary>
+    private static void AssertComplete(GuestShowScheduleDocumentModel model, GuestShowSchedulePdf pdf)
+    {
+        using var document = PdfDocument.Open(pdf.Bytes);
+        Assert.Equal(document.NumberOfPages, pdf.PageCount);
+        Assert.InRange(pdf.TextSize, GuestShowSchedulePdfGenerator.SmallestTextSize, 20);
+        var printed = new List<string>();
+        foreach (var page in document.GetPages())
+        {
+            Assert.NotEmpty(page.Letters);
+            Assert.True(page.Letters.Min(l => l.PointSize) >= 8.99, $"{page.Letters.Min(l => l.PointSize)} pt");
+            var words = page.GetWords().ToList();
+            printed.AddRange(words.SelectMany(w => w.Text.Replace('\u00A0', ' ').Split(' ')));
+            Assert.All(words, w => Assert.True(w.BoundingBox.Left >= 40 && w.BoundingBox.Right <= 572 && w.BoundingBox.Bottom >= 36 && w.BoundingBox.Top <= 756, $"'{w.Text}' at {w.BoundingBox}"));
+            for (var i = 0; i < words.Count; i++)
+            {
+                for (var j = i + 1; j < words.Count; j++)
+                {
+                    var (a, b) = (words[i].BoundingBox, words[j].BoundingBox);
+                    Assert.False(Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left) > 0.5 && Math.Min(a.Top, b.Top) - Math.Max(a.Bottom, b.Bottom) > 0.5, $"'{words[i].Text}' over '{words[j].Text}'");
+                }
+            }
+        }
+
+        var counts = printed.CountBy(w => w).ToDictionary();
+        foreach (var expected in model.Shows.SelectMany(s => $"{s.Name} {s.Venue} {string.Join(' ', s.Times)}".Split(' ', StringSplitOptions.RemoveEmptyEntries)).CountBy(w => w))
+        {
+            Assert.True(counts.GetValueOrDefault(expected.Key) >= expected.Value, $"'{expected.Key}' printed {counts.GetValueOrDefault(expected.Key)} of {expected.Value} times");
+        }
+
+        Assert.Contains("change.", printed);
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(6, 1)]
+    [InlineData(12, 1)]
+    [InlineData(16, 1)] // two pages before RC.19
+    [InlineData(20, 1)]
+    [InlineData(26, 2)]
+    [InlineData(60, 3)]
+    public void Schedules_FitOnePageWhileReadable_AndAreAlwaysComplete(int shows, int mostPages)
+    {
+        var model = Model(Mixed(shows));
+        var pdf = Generator.Generate(model);
+
+        AssertComplete(model, pdf);
+        Assert.InRange(pdf.PageCount, 1, mostPages);
+        Assert.Equal(pdf.PageCount > 1, AllText(pdf.Bytes).Contains($"Page 1 of {pdf.PageCount}", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void FewerShows_GetLargerText_UpToALimit()
+    {
+        var sizes = new[] { 3, 6, 9, 12, 16, 20 }.Select(n => Generator.Generate(Model(Mixed(n))).TextSize).ToList();
+
+        Assert.Equal(20, sizes[0]);
+        Assert.Equal(sizes.OrderDescending(), sizes);
+        Assert.True(sizes[^1] < sizes[0]);
+    }
+
+    [Fact]
+    public void ManyTimesAndVeryLongWords_AreNeverCut()
+    {
+        var many = new ScheduledShow("SHOW-030-00400", "Synthetic All Day Show", "Synthetic Plaza", [.. Enumerable.Range(0, 44).Select(k => T(10 + (k / 4), k % 4 * 15))]);
+        var model = Model([many, .. Mixed(9)]);
+        AssertComplete(model, Generator.Generate(model));
+
+        var word = string.Concat(Enumerable.Repeat("Synthetic", 7)); // 63 letters without a space
+        var pdf = Generator.Generate(Model(new ScheduledShow("SHOW-030-00401", word, word + "Venue", [T(11)]), Bubbles));
+        Assert.Contains(word, string.Concat(PdfInspector.Words(pdf.Bytes, 1)), StringComparison.Ordinal);
+        Assert.Contains(word + "Venue", string.Concat(PdfInspector.Words(pdf.Bytes, 1)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AShowLongerThanAPage_StillPrintsEveryTime()
+    {
+        var all = new ScheduledShow("SHOW-030-00402", "Synthetic Endless Show", null, [.. Enumerable.Range(0, 720).Select(k => T(10, 0).AddMinutes(k))]);
+        var model = Model(all, Parade);
+        var pdf = Generator.Generate(model);
+
+        AssertComplete(model, pdf);
+        Assert.True(pdf.PageCount > 1);
+    }
+
     [Fact]
     public void SameModel_GivesTheSameDocument()
     {
@@ -318,6 +414,13 @@ public sealed class GuestShowScheduleTests
             .Select(i => new ScheduledShow($"SHOW-030-{i:00000}", i % 7 == 0 ? $"Synthetic Seasonal Showcase With An Unusually Long Name {i:00}" : $"Synthetic Show {i:00}", i % 4 == 0 ? null : $"Synthetic Venue {i:00}", Enumerable.Range(0, 1 + (i % 7)).Select(k => T(10 + k, (i * 5) % 60)).ToList()))
             .ToArray();
         File.WriteAllBytes(Path.Combine(directory, "guest-shows-busy.pdf"), Generator.Generate(Model(busy)).Bytes);
+        foreach (var count in new[] { 6, 12, 16, 20, 26, 60 })
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var pdf = Generator.Generate(Model(Mixed(count)));
+            File.WriteAllBytes(Path.Combine(directory, $"guest-shows-{count:00}.pdf"), pdf.Bytes);
+            File.AppendAllText(Path.Combine(directory, "sizes.txt"), $"{count} shows: {pdf.PageCount} page(s), {pdf.Columns} column(s), {pdf.TextSize} pt, {watch.ElapsedMilliseconds} ms\n");
+        }
     }
 
     /// <summary>One page's words in reading order, joined by single spaces (PdfPig's raw page text runs lines together).</summary>

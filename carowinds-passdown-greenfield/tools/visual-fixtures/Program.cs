@@ -321,7 +321,9 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     // Phase 41A: Passdown → Shows → Print Shows (the generated guest PDF rendered by PDFium in the overlay).
     ("P41A-ShowsPage", () => new Fixture(), f => { ShowsTab(f); }),
     ("P41A-PrintShows", () => new Fixture(), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(2500); Pump(30); }),
-    ("P41A-PrintShows-Busy", () => new Fixture(associateShows: Phase41AFixtures.Busy), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(3000); Pump(30); }),
+    ("P41A-PrintShows-Busy", () => new Fixture(associateShows: d => Phase41AFixtures.Busy(d)), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(3000); Pump(30); }),
+    ("RC19-PrintShows-TwoPages", () => new Fixture(associateShows: d => Phase41AFixtures.Busy(d, 30)), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(3000); Pump(30); }),
+    ("RC19-PrintShows-Busy", () => new Fixture(associateShows: d => Phase41AFixtures.Busy(d)), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(3000); Pump(30); }),
     ("P41A-PrintShows-Closed", () => new Fixture(associateShows: d => new(d, Carowinds.Passdown.Application.Shows.ShowScheduleState.ParkClosed, [], false, Fixtures.Now.AddHours(-2), Fixtures.Now.AddHours(-2))), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(800); Pump(20); }),
     ("P41A-PrintShows-Stale", () => new Fixture(associateShows: d => Phase41AFixtures.Busy(d) with { LastCheckFailed = true }), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(3000); Pump(30); }),
     ("P40-MorningMessage", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenMorningMessageCommand.Execute(null); Thread.Sleep(2500); Pump(30); }),

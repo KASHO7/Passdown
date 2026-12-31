@@ -1,6 +1,6 @@
 # RC.19 Stage 7 — Daily Placement and Placement Insights
 
-Status: implemented locally; the Insights design was approved by the owner before it was built. The result is not reviewed by the owner yet, not checked on Windows, not merged, not released.
+Status: accepted by the owner on 2026-12-31 at `e7ebf8b`; the Insights design was approved before it was built. Not checked on Windows, not merged, not released.
 
 | | |
 |---|---|

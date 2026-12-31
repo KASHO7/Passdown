@@ -104,6 +104,7 @@ public sealed class Phase41AGuestShowsPrintTests
         Assert.Equal(Today, shows.CurrentDocument!.Date);
         Assert.Equal(1, shows.CurrentDocument.PageCount);
         Assert.Equal("1 page · US Letter", shows.PageSummary);
+        Assert.False(shows.HasPagesNotice);
         Assert.False(shows.HasUnavailableMessage);
         Assert.False(shows.ShowsPreviewPlaceholder);
 
@@ -321,7 +322,10 @@ public sealed class Phase41AGuestShowsPrintTests
         Assert.True(pages > 1);
         Assert.Equal(pages, shows.PreviewPages.Count);
         Assert.Equal($"{pages} pages · US Letter", shows.PageSummary);
+        Assert.Equal($"This date's shows don't fit on one page in readable text, so the schedule takes {pages} pages. Every show and time is included.", shows.PagesNotice);
         Assert.Equal(pages, Assert.Single(harness.Printer.Requests).PageCount);
+        shows.CloseCommand.Execute(null);
+        Assert.False(shows.HasPagesNotice); // belongs to that schedule only
     }
 
     [Fact]
