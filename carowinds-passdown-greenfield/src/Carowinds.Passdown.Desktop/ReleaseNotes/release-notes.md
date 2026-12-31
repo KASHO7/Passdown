@@ -1,42 +1,47 @@
-Version: 0.1.0-rc.18
-Title: Placement and Reliability Update
-Date: 2026-12-30
+Version: 0.1.0-rc.19
+Title: Clearer Screens and History Update
+Date: 2026-12-31
 ---
-This update adds Placement Insights and Placement Sync, and protects your text, History and synchronized data better.
+This update makes the everyday screens easier to read, keeps past hours, perks and deals in History, and asks before typed text would be lost.
 
 ## Before You Update
 
-- Make a backup of every computer first: use Back Up Operational Data in the folder of this version, and test it with Restore Operational Data.
-- Save everything, close open editors and leave the app alone while it updates. The older version can't protect unsaved text during this one update.
+- Make a backup first: close the app, use Back Up Operational Data in the app's folder, and test it with Restore Operational Data.
 - Update all computers that share a sync folder together.
 
 ## New
 
-- Placement Insights shows who was placed where before today, by people, locations, matrix and gaps. These are planned placements, not attendance.
-- Placement Sync can share placements and the roster between your computers. It is off until you turn it on in Settings. The shared files hold names as readable text.
-- History shows when another computer finalized a different version of a day, and keeps the different versions, with their PDFs when available.
-- Settings checks the finalized files in the sync folder and can safely send missing or damaged ones again when they are eligible.
-- Two helpers in the app's folder back up and restore your operational data and the app's saved settings.
+- History has Changed hours, Pass Perks and Deals beside the finalized Passdowns. Search by date, month, name, price or words, also offline. Perks are grouped by month; click a month to close or open it.
+- Calendar marks early closings, extended hours and closed days, shows the first and the final hours, and has a search. Try "closed early".
+- The Dashboard shows where today's Placement, Morning Message and Passdown stand, and says when the park closed early the day before.
+- Morning Message has its own place in the navigation. Edit placement opens that day's Placement, and Back to Morning Message returns with the new names.
+- "To decide" appears in the navigation while a synchronization conflict waits for you.
+
+## Improved
+
+- Larger, more even text and calmer pages everywhere, in Light and Dark.
+- Passdown: one choice for official, manual or private buyout hours, a larger preview, and Print beside Create PDF.
+- Leaving a page, date or window with unsaved text asks first: keep editing, save or don't save.
+- Placement can show the roster beside the day, with who isn't placed yet (use the Roster button if it is hidden). Insights shows 30 days, 90 days, This year and All saved side by side, with this year by month. Matrix and Gaps are gone.
+- Print Shows uses the largest text that fits one page, and says so when it needs more pages.
+- Import from Excel recognizes more ways of writing the headings. Its preview lists every location with the columns used, and what isn't imported.
+- Everyday tickets such as Park Ticket and Bring-A-Friend are no longer listed as deals unless something is special about them.
 
 ## Fixes
 
-- Text typed while an operational note is being saved is no longer lost.
-- Personal Sync asks before another computer's version replaces yours, and keeps a waiting version until you decide.
-- After a lost database, finalized records in the sync folder come back, and past days are not finalized again before that.
-- An update is postponed while something is unsaved, and Not Now cancels it. This works for updates started from this version on.
-- Closing the app asks first when Placement, roster or other text could not be saved.
-- Today's park hours are checked every 30 minutes while the app is open, and hours already known are kept when a check fails.
-- Placement keeps names picked from the suggestions, and saving one field no longer replaces the others.
-- Printing uses much less memory.
+- The Gold Pass price is read from the price shown on the official page. The price history may show this correction as a change.
+- Closing the app a second time no longer gives up text typed after the first warning.
 
 ## Good to Know
 
-- A new note that was never saved, a price in the small price window and a time you are still typing are not kept when you close them or the app.
-- An early closing appears only once Carowinds publishes it. Otherwise enter the hours by hand.
+- Each computer keeps its own record of hours, perks and deals. It begins with the first online check after this update and is not shared through Personal Sync.
+- Some early closings, perks and deals of 2026 come with the app and are marked that way. Other earlier ones aren't known.
+- A change is seen only when the app checks online. If the app was closed that day, it may only say that the hours changed.
+- If Windows shuts down or the app is forced to end, text you are still typing can be lost.
 
 ## Compatibility
 
-- This version changes the database once. It first saves a checked copy in the backups folder. Version rc.17 and older can't open the database afterwards.
-- Going back means restoring a backup. Everything changed after that backup is then missing.
+- Coming from rc.18, this version does not change the database, and the Personal Sync format is unchanged. Coming from rc.17 or older, the database is changed once, after a checked copy.
+- Going back to rc.18 is not recommended: it can drop the new details of perks and deals, and those not seen for 400 days.
 
 Your drafts, notes, History PDFs, prices, Placement, Personal Sync settings and appearance choice are kept.

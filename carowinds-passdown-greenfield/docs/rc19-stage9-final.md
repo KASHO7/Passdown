@@ -83,7 +83,7 @@ Compared with RC.18, only two files of the sync feature differ, both of its Sett
 | Import | Synthetic workbooks for every row of the table above, renamed locations, protected dates |
 | Pictures with synthetic data, 1920×1080 and 960×640, Light and Dark | Notes, Settings, comparison, price history and import preview rendered on the Mac; a selection looked at closely |
 | Windows test package | Current one built from `0ea1cbe` with the follow-ups, contents and real-ZIP test passed; identity in the [Windows plan](windows-validation-rc19.md) |
-| Windows validation of stages 5 to 9 | NOT EXECUTED |
+| Windows validation of stages 5 to 9 | Owner, 2026-12-31, "All fine" overall; no result per check reported |
 
 Changed expectations: a test wanted three lines in every row of the Notes list; it now wants two for a note without details and three with, and that the placeholder is gone. It failed in the first complete run and passed in the second. Two tests look for the new wording in Settings.
 
@@ -100,4 +100,4 @@ Changed expectations: a test wanted three lines in every row of the Notes list; 
 - History begins with the first check after installing; each computer has its own ([Stage 5](rc19-stage5-changed-hours.md), [Stage 6](rc19-stage6-history.md)).
 - Going back to RC.18 and checking there applies its 400-day limit again and drops the new details of perks and deals.
 - Week and Overview keep their layout; settling unknown names (phase 44C) stays deferred.
-- Stages 5 to 9 have not been on Windows: [Windows plan](windows-validation-rc19.md).
+- The Windows result is overall only; printer, scaling, Narrator and OneDrive were not reported one by one: [Windows plan](windows-validation-rc19.md).
