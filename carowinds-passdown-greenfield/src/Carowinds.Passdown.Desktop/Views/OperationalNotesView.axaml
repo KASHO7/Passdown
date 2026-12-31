@@ -78,10 +78,10 @@
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Grid.Column="0" Spacing="4" VerticalAlignment="Center">
             <TextBlock Text="Operational Notes" Classes="pageTitle" />
-            <TextBlock Text="Persistent supervisor notes for current and upcoming operations. Never added to a daily Passdown automatically."
+            <TextBlock Text="Notes that stay visible across days. They print on a Passdown only when you include them there."
                        Classes="muted" TextWrapping="Wrap" />
           </StackPanel>
-          <Button x:Name="NewNoteButton" Grid.Column="1" Classes="primaryAction" Content="+ New Note"
+          <Button x:Name="NewNoteButton" Grid.Column="1" Classes="primaryAction" Content="New note"
                   Command="{Binding NewNoteCommand}"
                   VerticalAlignment="Center" Margin="16,0,0,0"
                   AutomationProperties.Name="New Note"
@@ -182,7 +182,7 @@
               <TextBlock Text="No operational notes yet." FontWeight="SemiBold" TextWrapping="Wrap" />
               <TextBlock Classes="muted" TextWrapping="Wrap"
                          Text="Create a note for information that should remain visible across days." />
-              <Button Classes="secondaryAction" Content="+ New Note" Command="{Binding NewNoteCommand}"
+              <Button Classes="secondaryAction" Content="New note" Command="{Binding NewNoteCommand}"
                       HorizontalAlignment="Left" AutomationProperties.Name="New Note (empty state)" />
             </StackPanel>
 
@@ -204,11 +204,13 @@
                     <StackPanel Grid.Column="1" Spacing="5" Margin="12,11,14,11">
                       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                         <TextBlock Grid.Column="0" Text="{Binding Title}" Classes="rowTitle" />
-                        <Border Grid.Column="1" Classes="statePill" Classes.resolved="{Binding IsResolvedLifecycle}">
+                        <!-- RC.19 Stage 9: only where the list mixes statuses; otherwise the chosen filter says it. -->
+                        <Border Grid.Column="1" Classes="statePill" Classes.resolved="{Binding IsResolvedLifecycle}"
+                                IsVisible="{Binding $parent[ListBox].((vm:OperationalNotesViewModel)DataContext).IsAllFilterSelected, FallbackValue=False}">
                           <TextBlock Text="{Binding LifecycleLabel}" />
                         </Border>
                       </Grid>
-                      <TextBlock Text="{Binding ExcerptText}" Classes="rowExcerpt" />
+                      <TextBlock Text="{Binding ExcerptText}" Classes="rowExcerpt" IsVisible="{Binding HasExcerpt}" />
                       <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
                           <TextBlock Classes="rowMeta" Text="{Binding CategoryLabel}" />
@@ -240,7 +242,6 @@
 
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                   <StackPanel Grid.Column="0" Spacing="7">
-                    <TextBlock Text="OPERATIONAL NOTE" Classes="eyebrow" />
                     <TextBlock Text="{Binding SelectedDetail.Title}" Classes="detailTitle" />
                     <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6">
                       <Border Classes="chip">
@@ -272,7 +273,8 @@
                 <!-- Spec Part N: the inline resolve confirmation. -->
                 <Border Classes="noticeBox" IsVisible="{Binding IsConfirmingResolve}">
                   <StackPanel Spacing="10">
-                    <TextBlock Text="Mark this operational note resolved? This preserves the note but removes it from the Active list."
+                    <TextBlock Text="Mark this operational note resolved? The note is kept but leaves the Active list. Finalized Passdowns don't change."
+                               TextWrapping="Wrap"
                                FontWeight="Medium" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <Button Content="Yes, Resolve" Classes="warningAction" Command="{Binding ConfirmResolveCommand}"
@@ -307,8 +309,8 @@
                     <TextBlock Text="{Binding SelectedDetail.ResolvedAtText}" Classes="metaValue" />
                   </StackPanel>
                   <!-- Carry-forward relevance (Phase 11E Part E/F) — derived only, never a separate record. -->
-                  <TextBlock Text="{Binding SelectedDetail.CarryForwardText}" Classes="muted"
-                             IsVisible="{Binding SelectedDetail.CarryForwardText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  <TextBlock Text="{Binding SelectedDetail.RelativeText}" Classes="muted"
+                             IsVisible="{Binding SelectedDetail.RelativeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 </StackPanel>
 
                 <Border Classes="divider" Margin="0" />
@@ -320,13 +322,6 @@
                   <TextBlock Text="No additional detail entered." Classes="muted"
                              IsVisible="{Binding SelectedDetail.Body, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
                 </StackPanel>
-
-                <Border Classes="noticeBox">
-                  <StackPanel Spacing="2">
-                    <TextBlock Text="Persistent operational note" FontWeight="SemiBold" />
-                    <TextBlock Text="Notes are never printed in the daily Associate Passdown automatically. A note can be included for a date from the Passdown Notes tab. Resolving a note does not change finalized Passdown records." />
-                  </StackPanel>
-                </Border>
 
                 <!-- Phase 22E: stored created/updated times (display only; the stored values never change). -->
                 <TextBlock Text="{Binding SelectedDetail.RecordTimesText}" Classes="muted" TextWrapping="Wrap"

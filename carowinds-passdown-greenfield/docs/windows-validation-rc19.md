@@ -1,0 +1,66 @@
+# Windows check: RC.19
+
+Status: prepared, not run. 10 checks, about 75 minutes; check 10 needs a second computer. You can stop after any check and go on later.
+
+**What this is about:** what is new since your last check: past hours, perks and deals, Placement and Insights, the Excel import, Print Shows, Notes and Settings. Then
+Narrator, larger display scaling and a real OneDrive. What you accepted for Stages 1 to 4 isn't repeated. Only made-up data, except where check 5 says so.
+
+| | |
+|---|---|
+| The one file you need | `LOCAL-ONLY-RC19-Final-Check.zip` (test app, made-up data, helper, this list) |
+| Settings → About this build shows | `0.1.0-rc.19-LOCALTEST.stage9` (a longer code after it is normal) |
+| What it is | An unsigned, local test build. Not a release |
+
+## Before you start
+
+1. Use the Windows test account from last time, **`PassdownStage5A`**. If it is gone: Windows Settings → Accounts → Other users → **Add account**, without a Microsoft
+   account, with exactly that name. Never your everyday account; the helper refuses to run there.
+2. Copy the ZIP to `C:\Users\Public\Downloads` and sign in to the test account. Right-click the ZIP → **Extract All**, and enter `C:\` as the place. `C:\PassdownRC19Final` must exist afterwards.
+3. Open that folder and double-click **Start RC19 Check**. If Windows asks: **More info** → **Run anyway**. Press **Enter** to start the test app.
+4. Settings → **About this build** must show the version above. If not, stop.
+5. Don't install an update it offers. Maximized at 1920×1080 and 100% scaling, except in check 9.
+
+**Stop and tell me** if text, a name or a price disappears or changes without asking, or the app doesn't open or close.
+
+## The checks
+
+| # | Do | You should see |
+|---|---|---|
+| 1 | **Did we close early?** In Calendar search `closed early`. Open December 27, then December 20. | November 22 says suspected; December 23 is a full-day closure; December 27 is confirmed. December 20 is made up: first until 8 PM, then until 5 PM, with the time the change was seen. It doesn't say when the park really closed. |
+| 2 | **Past perks and deals.** In History open **Changed hours**, **Pass Perks** and **Deals**. In Deals search `mug`, then `giraffe`. | "Made-up Mug Monday" shows $25.00 and before that $20.00, each with dates. Another made-up deal is no longer listed. For `giraffe` it says that nothing recorded matches, and since when this computer has records. |
+| 3 | **Placement for a day.** In Placement open tomorrow. Enter two names, change one, clear one. Go to another day and back. Then make the window as small as it goes. | The roster is beside the day and shows who isn't placed. Your entries are still there. In the small window nothing overlaps, and **Roster** opens the list. |
+| 4 | **Insights.** Placement → **Insights** → People, and choose **This year**. Click a person, then look at **Locations**. | 30 days, 90 days, This year and All saved are side by side. The months of the person add up to "This year so far". You can tell quickly who is often in the same place. Matrix and Gaps are gone. |
+| 5 | **Excel import.** Placement → Actions → **Import from Excel…** → `C:\PassdownRC19Final\Made-up placement.xlsx`. Read the preview, click **Import**, and open June 1, 2027. Then, if you want to: choose a copy of your own workbook, **only read the preview**, and click **Cancel**. | Every location has its columns, except Training: "Not found in this sheet". The column "Festival" is under Not imported. On June 1 opening and closing names are in the right places. For your own workbook: tell me which locations say "Not found in this sheet". Cancel saves nothing. |
+| 6 | **Print Shows on paper.** In Passdown go to May 8, 2027 → Shows → **Print Shows** → **Print…**, on a real printer. Then look at May 9 without printing. | 16 made-up shows on one page, nothing cut off at the edges, readable at arm's length, and good enough for a photo with a phone. May 9 has too many shows; the window says so and uses two pages. |
+| 7 | **Notes and a sync conflict.** Add an Operational Note, edit it and resolve it. Then click **To decide**, compare the May 3 versions, and choose **Keep This Device**. | The page is calm and easy to read. The comparison marks what is different. Afterwards "To decide" is gone. |
+| 8 | **Narrator.** Press Ctrl+Windows+Enter. With Tab and Enter only: open Placement, go to a name field, then open History → Deals. Turn Narrator off with the same keys. | It says the name of each button and field, and which location and shift a field belongs to. You don't get stuck anywhere. |
+| 9 | **Larger display.** Windows Settings → System → Display → Scale: 125%, then 150%. Each time open Dashboard, Passdown, Calendar, Placement, Insights, History and Settings, once in Light and once in Dark. Set it back to 100%. | Everything can be read and reached; nothing overlaps or is cut off. |
+| 10 | **OneDrive with two computers.** See the steps below. | Both notes arrive, the conflict is asked about, and the made-up deals stay on the first computer. |
+
+### Check 10, step by step
+
+The way the app synchronizes is the same as in RC.18, which you tested. This only checks it together with the new screens. Use a test OneDrive, or a new empty folder `PassdownRC19Test` that nobody else uses; never your work folder.
+
+1. On the first computer, in the helper: **o** (fresh data for OneDrive), then **Enter**. On the second computer unpack the same ZIP, sign in as **`PassdownStage5B`** (another name, so that the two differ), and do the same.
+2. On both: Settings → Personal Sync → **Choose Folder…** → the OneDrive folder, and turn it on. First on the first computer; when OneDrive has finished there, on the second.
+3. Add a note on each, click **Sync Now**, wait for OneDrive, and click it again. **Both notes are on both computers.**
+4. Pause OneDrive on both. Change the text of the same note differently on each, and wait 10 seconds. Resume OneDrive and click **Sync Now** on both, one after the other. **"To decide" appears on at least one computer, and nothing was replaced without asking.** Choose one version.
+5. On the second computer open History → Deals. **"Made-up Mug Monday" isn't there:** past deals stay on each computer.
+6. Turn Personal Sync off on both.
+
+**Report back:** "all fine", or the numbers that differed and what you saw. "Not tried" is a useful answer too.
+
+## Afterwards
+
+Close the app. Keep `C:\PassdownRC19Final` until I have looked at your answer. The helper deletes nothing; **f** in its window starts over with fresh data and moves the old
+data to `C:\PassdownRC19Final\Aside`. If you copied your own workbook into the test account, remove that copy yourself.
+
+---
+
+# For the record
+
+- Evidence before this: Stages 1 to 4 accepted overall ([plan](windows-validation-rc19-stages1-4.md)); two computers with OneDrive in RC.18's combined check ([plan](windows-validation-rc18.md)), overall. Since RC.18 only the Settings screen of the sync feature changed
+- Not repeated: unsaved text, copying into Teams, Passdown printing, the way between message and Placement, updating
+- Covered without Windows: the rules for changed hours and offers, interrupted writes, Insights numbers, import layouts, page fitting (automated tests); layouts in Light and Dark at two sizes (pictures on the Mac)
+- Kit: its identity is recorded here once it is built
+- Results: none reported yet

@@ -138,6 +138,9 @@ public sealed record OperationalNoteDetailPresentation(
     /// <summary>Phase 22E: "Updated Oct 17 at 8:00 AM" — only when the note was edited after it was created (same minute counts as unedited).</summary>
     public string? UpdatedText { get; init; }
 
+    /// <summary>RC.19 Stage 9: "Expires today" and the like; null when it would only repeat the dates beside it.</summary>
+    public string? RelativeText => CarryForwardText is { } text && OperationalNoteCarryForwardFormatter.IsRelativePhrase(text) ? text : null;
+
     /// <summary>"Created … · Updated …" for the detail's metadata line.</summary>
     public string? RecordTimesText => (CreatedText, UpdatedText) switch
     {

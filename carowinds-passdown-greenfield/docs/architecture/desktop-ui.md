@@ -46,9 +46,12 @@ Pre-RC.15: a previously verified dated price (`AssociateVerificationState.Previo
 
 **RC.19 Stage 7 daily Placement (implemented locally 2026-12-31; not on Windows yet, not released).** `PlacementView` tells `PlacementViewModel.SetRosterPanelOverlay` whether the roster panel fits beside the day. Beside it, showing or hiding is the saved preference (`PlacementDisplayPreferences`, now shown by default; an existing file without the key still means hidden); as an overlay it is open only on request and never saved. The day's table has a greatest width, and the park hours are part of the day's card instead of the bar. See [the record](../rc19-stage7-placement-insights.md).
 
+**RC.19 Stage 9 Notes, Settings, sync and import preview (implemented locally 2026-12-31; not on Windows yet, not released).** Presentation only: a note's status is on its row only in All, `OperationalNoteDetailPresentation.RelativeText` leaves out what the two dates already say, and the Personal Sync comparison marks fields through the existing `ConflictFieldComparison.Differs`. The import preview shows `PlacementImportRow`s made from the reader's result. See [the record](../rc19-stage9-final.md).
+
 ## Evidence and detailed implementation records
 
 - [rc19-stage1-shared-look.md](../rc19-stage1-shared-look.md)
+- [rc19-stage9-final.md](../rc19-stage9-final.md)
 
 - [passdown-text-loss-fix.md](../passdown-text-loss-fix.md)
 - [phase42a-focused-ux-corrections.md](../phase42a-focused-ux-corrections.md)

@@ -149,6 +149,9 @@
     <Style Selector="Border.rosterRow:pointerover">
       <Setter Property="Background" Value="{DynamicResource PassdownSurfaceSecondaryBrush}" />
     </Style>
+    <Style Selector="Grid.fieldComparisonRow.differs > TextBlock, Grid.fieldComparisonRow.differs > StackPanel > TextBlock:nth-child(1)">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
   </UserControl.Styles>
 
   <UserControl.Resources>
@@ -209,7 +212,6 @@
       <!-- Section list (presentation only): each item scrolls the page to its group. -->
       <Border Grid.Column="0" Classes="settingsNav" Width="196">
         <StackPanel x:Name="SettingsSectionList" Spacing="2" AutomationProperties.Name="Settings sections">
-          <TextBlock Text="SETTINGS" Classes="eyebrow" Margin="13,0,0,12" />
           <Button Classes="settingsNavItem active" Content="Appearance" Tag="AppearanceSection" Click="OnSectionNavClick"
                   AutomationProperties.Name="Go to Appearance settings" />
           <Button Classes="settingsNavItem" Content="Passdown Defaults" Tag="PassdownPreferencesSection" Click="OnSectionNavClick"
@@ -553,7 +555,7 @@
                 <StackPanel Grid.Column="0" Classes="settingText">
                   <TextBlock Text="Enable Personal Sync" Classes="fieldLabel" />
                   <TextBlock Classes="muted"
-                             Text="Optional and off by default. Keeps your own Associate drafts, Operational Notes, finalized History, and verified official price history in sync between your own Windows computers through a folder you choose (typically in your personal OneDrive). Work is always saved on this computer first; OneDrive is never required." />
+                             Text="Optional and off by default. Keeps your own Passdown drafts, Operational Notes, finalized History, and verified official price history in sync between your own Windows computers through a folder you choose (typically in your personal OneDrive). Work is always saved on this computer first; OneDrive is never required." />
                 </StackPanel>
                 <ToggleSwitch Grid.Column="1" VerticalAlignment="Top"
                               IsChecked="{Binding PersonalSyncEnabled}"
@@ -745,7 +747,7 @@
                 <!-- Phase 26: official price history rides the same folder, no extra setup. -->
                 <TextBlock Grid.Row="6" Grid.Column="0" Text="Data integrity" Classes="fieldLabel" />
                 <TextBlock x:Name="OfficialPriceHistoryNote" Grid.Row="6" Grid.Column="1" TextWrapping="Wrap" Classes="muted"
-                           Text="Official price history is merge-only: verified prices from each computer are combined with their original dates, and nothing is ever removed. Computers on an older app version neither send nor receive it." />
+                           Text="Verified official prices from each computer are combined with their original dates, and nothing is ever removed. Computers on an older app version neither send nor receive it." />
               </Grid>
 
               <!-- Phase 16D §4/§27: the conflict callout — never shown when there is nothing to review. -->
@@ -753,7 +755,7 @@
                       AutomationProperties.Name="Sync conflicts">
                 <StackPanel Spacing="8">
                   <Border Classes="statusBadge warning" HorizontalAlignment="Left">
-                    <TextBlock Text="Conflict attention needed" />
+                    <TextBlock Text="To decide" />
                   </Border>
                   <TextBlock Text="{Binding ConflictStatusText}" TextWrapping="Wrap" />
                   <Button Content="Review Conflicts" Classes="secondaryAction" HorizontalAlignment="Left"
@@ -801,7 +803,7 @@
           <Border x:Name="ConflictDetail" Classes="panel" IsVisible="{Binding SelectedConflictDetail, Converter={x:Static ObjectConverters.IsNotNull}}">
             <StackPanel Spacing="12" Margin="0,0,0,14">
               <StackPanel Classes="groupHeader">
-                <TextBlock Text="Conflict Detail" Classes="sectionTitle" />
+                <TextBlock Text="Compare the two versions" Classes="sectionTitle" />
               </StackPanel>
               <TextBlock Text="{Binding SelectedConflictDetail.Title}" FontWeight="SemiBold" FontSize="{DynamicResource PassdownFontSizeSubsection}" TextWrapping="Wrap" />
               <TextBlock Text="{Binding SelectedConflictDetail.Explanation}" Classes="muted" TextWrapping="Wrap" />
@@ -817,8 +819,12 @@
               <ItemsControl ItemsSource="{Binding SelectedConflictDetail.Fields}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Grid Classes="fieldComparisonRow" ColumnDefinitions="*,*,*">
-                      <TextBlock Grid.Column="0" Text="{Binding Label}" FontWeight="Medium" />
+                    <!-- RC.19 Stage 9: what differs says so, in words and in weight. -->
+                    <Grid Classes="fieldComparisonRow" Classes.differs="{Binding Differs}" ColumnDefinitions="*,*,*">
+                      <StackPanel Grid.Column="0" Margin="0,4,8,4">
+                        <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                        <TextBlock Text="Different" Classes="muted" IsVisible="{Binding Differs}" />
+                      </StackPanel>
                       <TextBlock Grid.Column="1" Text="{Binding LocalValue}" />
                       <TextBlock Grid.Column="2" Text="{Binding RemoteValue}" />
                     </Grid>

@@ -1,6 +1,6 @@
 # RC.19 Stage 8 — Print Shows on one page
 
-Status: implemented locally. Not reviewed by the owner yet, not checked on Windows, not merged, not released.
+Status: accepted by the owner on 2026-12-31 at `8e7b9ea`, with its differences. Not checked on Windows, not merged, not released.
 
 | | |
 |---|---|

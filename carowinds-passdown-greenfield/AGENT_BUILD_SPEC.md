@@ -1251,6 +1251,8 @@ After this computer's database was lost or replaced by an older copy (Stage 4, o
 - While finalized records may still come back, their dates are not finalized automatically, for however long that takes. Their drafts stay available. Later dates are finalized as always, and with Personal Sync off nothing waits.
 - Settings says what was taken back, for which dates a record could not be, and that records which never reached the folder can't come back. Files are called missing only if they were seen in the folder.
 
+The comparison names every field and marks those that differ, in words and in weight (RC.19 Stage 9, 2026-12-31; implemented, not released). What each choice does is unchanged.
+
 ### 16.5 Local database protection
 
 The live SQLite database and its associated WAL or SHM files must never reside in a cloud-sync folder.
@@ -2029,6 +2031,7 @@ Redesign approved by the product owner on 2026-12-10 after testing the first ver
   - A heading matches with its number before, after or missing, and with "Admissions" in front. A location renamed here is still found by its original name or number. A heading that fits two locations matches neither.
   - A location's columns end where the next heading begins; one location's names never go into another's field. Without an Open/Close row the dates start directly under the headings.
   - The preview lists every location and Breaker / Float with the column each field comes from and on how many dates it has names, or "Not found in this sheet". Under "Not imported" it names every column with text that has no place here, rows with names but no date, and dates that are in the sheet twice (the lowest row is used).
+  - A date typed as text without a year belongs to the sheet's year. A weekday that doesn't fit the date makes the row one without a date.
   - A date that already has anything saved is kept whole, also where a field is empty; the preview says so and names the dates when they are few.
 - Phase 43D4A (owner brief 2026-12-20; released in RC.18): from today on, names Admissions One doesn't allow (§24A.14) are left out of the import and reported; the rest of the date is imported. Past dates are imported as written.
 

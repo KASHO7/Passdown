@@ -86,10 +86,10 @@
             </StackPanel>
 
             <Grid ColumnDefinitions="130,130,*,170" IsVisible="{Binding HasRows}" Margin="0,6,0,0">
-              <TextBlock Grid.Column="0" Text="FIRST SEEN" Classes="columnHeader" />
-              <TextBlock Grid.Column="1" Text="LAST CONFIRMED" Classes="columnHeader" />
-              <TextBlock Grid.Column="2" Text="PRICE" Classes="columnHeader" />
-              <TextBlock Grid.Column="3" Text="CHANGE" Classes="columnHeader" />
+              <TextBlock Grid.Column="0" Text="First seen" Classes="columnHeader" />
+              <TextBlock Grid.Column="1" Text="Last confirmed" Classes="columnHeader" />
+              <TextBlock Grid.Column="2" Text="Price" Classes="columnHeader" />
+              <TextBlock Grid.Column="3" Text="Change" Classes="columnHeader" />
             </Grid>
 
             <ItemsControl ItemsSource="{Binding Rows}" IsVisible="{Binding HasRows}">

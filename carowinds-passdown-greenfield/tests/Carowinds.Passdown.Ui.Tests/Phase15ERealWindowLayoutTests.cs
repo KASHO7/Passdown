@@ -1229,7 +1229,7 @@ public partial class Phase15ERealWindowLayoutTests
         for (var i = 0; i < 8; i++)
         {
             service.Seed(new Carowinds.Passdown.Application.OperationalNotes.OperationalNote(
-                Guid.NewGuid(), i == 3 ? "Synthetic: a long operational note title that has to wrap onto a second line in the list" : $"Synthetic note {i}", null,
+                Guid.NewGuid(), i == 3 ? "Synthetic: a long operational note title that has to wrap onto a second line in the list" : $"Synthetic note {i}", i % 2 == 0 ? "Synthetic detail." : null,
                 Carowinds.Passdown.Application.OperationalNotes.OperationalNoteCategory.General,
                 i % 3 == 0 ? Carowinds.Passdown.Application.OperationalNotes.OperationalNotePriority.Important : Carowinds.Passdown.Application.OperationalNotes.OperationalNotePriority.Normal,
                 today.AddDays(-1), today.AddDays(i), Carowinds.Passdown.Application.OperationalNotes.OperationalNoteStatus.Active,
@@ -1249,11 +1249,16 @@ public partial class Phase15ERealWindowLayoutTests
         Assert.All(items, item =>
         {
             // Phase 35F: title with its lifecycle pill, a text preview (at most two lines), "Category · Priority" with the
-            // schedule: three blocks, 22px padding + 2×5px spacing (the approved prototype's row rhythm).
+            // schedule: three blocks, 22px padding + 2×5px spacing (the approved prototype's row rhythm). RC.19 Stage 9: a
+            // note without details has no preview line, so two blocks.
+            var row = Assert.IsType<Desktop.Presentation.OperationalNoteRowPresentation>(item.DataContext);
             var (blocks, content) = Phase22ERowContent(item, window);
-            Assert.Equal(3, blocks);
+            Assert.Equal(row.HasExcerpt ? 3 : 2, blocks);
+            Assert.DoesNotContain(item.GetVisualDescendants().OfType<TextBlock>(), text => text.IsEffectivelyVisible && text.Text == Desktop.Presentation.OperationalNoteRowPresentation.NoDetailText);
             Assert.True(item.Bounds.Height <= content + 36, $"note row {item.Bounds.Height:F0}px for {content:F0}px of text");
         });
+        Assert.Contains(items, item => ((Desktop.Presentation.OperationalNoteRowPresentation)item.DataContext!).HasExcerpt);
+        Assert.Contains(items, item => !((Desktop.Presentation.OperationalNoteRowPresentation)item.DataContext!).HasExcerpt);
         var listRight = AbsoluteBounds(list, window).Right;
         Assert.All(list.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && t.Bounds.Width > 0),
             t => Assert.True(AbsoluteBounds(t, window).Right <= listRight + 1.0, $"'{t.Text}' overflows the list"));
