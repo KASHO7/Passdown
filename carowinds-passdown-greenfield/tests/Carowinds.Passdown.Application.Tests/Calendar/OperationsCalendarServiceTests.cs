@@ -5,6 +5,7 @@ using Carowinds.Passdown.Application.Calendar;
 using Carowinds.Passdown.Application.Dashboard;
 using Carowinds.Passdown.Application.Finalization;
 using Carowinds.Passdown.Application.OperationalNotes;
+using Carowinds.Passdown.Application.HoursHistory;
 using Carowinds.Passdown.Application.Persistence;
 using Carowinds.Passdown.Application.Refresh;
 using Carowinds.Passdown.Application.Retrieval;
@@ -113,6 +114,55 @@ public class OperationsCalendarServiceTests
 
     private static Task SaveDraftAsync(TestEnvironment env, DateOnly date, AssociateDraftPayload draft) =>
         env.Drafts.SaveAsync(new AssociateDraft(date, AssociateDraftPayload.CurrentSchemaVersion, JsonSerializer.Serialize(draft), env.Clock.UtcNow));
+
+    // RC.19 Stage 5: changed hours reach the day and the selected date; a missing final Passdown is marked only on past open days after the first one.
+    private sealed class Histories(bool fails = false) : IParkHoursHistoryService
+    {
+        public Task<IReadOnlyDictionary<DateOnly, ParkHoursDayHistory>> GetRangeAsync(DateOnly start, DateOnly endInclusive, CancellationToken cancellationToken = default) => fails
+            ? throw new IOException("synthetic")
+            : Task.FromResult<IReadOnlyDictionary<DateOnly, ParkHoursDayHistory>>(Enumerable.Range(0, endInclusive.DayNumber - start.DayNumber + 1).Select(start.AddDays)
+                .ToDictionary(date => date, date => date.Day == 10
+                    ? new ParkHoursDayHistory(date, ParkHoursHistoryState.Changed, KnownParkHoursChanges.All[0] with { Date = date })
+                    : new ParkHoursDayHistory(date, ParkHoursHistoryState.NotRecorded)));
+
+        public Task<ParkHoursChangesOverview> GetChangesAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    private static OperationsCalendarService WithHistory(TestEnvironment env, bool fails = false) => new(
+        new AssociatePassdownService(env.Drafts, env.DatedResults, new InMemoryCatalogProductRepository(), new FakeRefreshOrchestrator(), env.OperationalNotes, env.Clock),
+        env.Drafts, env.DatedResults, env.FinalizedPassdowns, env.OperationalNotes, env.Clock, new Histories(fails));
+
+    [Fact]
+    public async Task HoursHistory_ReachesDaysAndSelection_AndAFailedReadIsNotCalledUnchanged()
+    {
+        var env = CreateEnvironment();
+        var month = new DateOnly(2026, 8, 1);
+
+        var snapshot = await WithHistory(env).LoadAsync(month, new DateOnly(2026, 8, 10));
+        Assert.Equal([new DateOnly(2026, 8, 10)], snapshot.Days.Where(d => d.HoursChange is not null).Select(d => d.Date));
+        Assert.NotNull(snapshot.Selected.HoursHistory!.Change);
+
+        var failed = await WithHistory(env, fails: true).LoadAsync(month, new DateOnly(2026, 8, 10));
+        Assert.All(failed.Days, d => Assert.Null(d.HoursChange));
+        Assert.Null(failed.Selected.HoursHistory);
+    }
+
+    [Fact]
+    public async Task AMissingFinalPassdown_IsMarkedOnlyOnPastOpenDays_AfterTheFirstOne()
+    {
+        var env = CreateEnvironment();
+        foreach (var day in new[] { 3, 5, 6, 21 })
+        {
+            await SeedOfficialParkHoursAsync(env, new DateOnly(2026, 8, day), isClosed: false, new TimeOnly(10, 0), new TimeOnly(20, 0));
+        }
+
+        await SeedOfficialParkHoursAsync(env, new DateOnly(2026, 8, 7), isClosed: true);
+        await AddFinalizedAsync(env, new DateOnly(2026, 8, 5), FixedNow.AddDays(-15));
+
+        var snapshot = await env.Service.LoadAsync(new DateOnly(2026, 8, 1), SelectedDate);
+
+        Assert.Equal([new DateOnly(2026, 8, 6)], snapshot.Days.Where(d => d.IsMissingFinalPassdown).Select(d => d.Date));
+    }
 
     private static Task AddFinalizedAsync(TestEnvironment env, DateOnly date, DateTimeOffset finalizedAt) =>
         env.FinalizedPassdowns.AddAsync(new FinalizedPassdown(

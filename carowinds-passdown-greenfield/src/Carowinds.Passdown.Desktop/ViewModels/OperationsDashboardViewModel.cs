@@ -44,6 +44,7 @@ public partial class OperationsDashboardViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(OpenPricingCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenShowsCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenCalendarCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenYesterdayInCalendarCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenPassPerksCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenPlacementCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenMorningMessageCommand))]
@@ -620,6 +621,16 @@ public partial class OperationsDashboardViewModel : ViewModelBase
         if (Snapshot is { } snapshot)
         {
             OpenCalendarRequested?.Invoke(this, snapshot.OperatingDate);
+        }
+    }
+
+    /// <summary>RC.19 Stage 5: the day before in the Calendar, from the line about its hours.</summary>
+    [RelayCommand(CanExecute = nameof(CanOpenPassdown))]
+    private void OpenYesterdayInCalendar()
+    {
+        if (Snapshot is { } snapshot)
+        {
+            OpenCalendarRequested?.Invoke(this, snapshot.OperatingDate.AddDays(-1));
         }
     }
 

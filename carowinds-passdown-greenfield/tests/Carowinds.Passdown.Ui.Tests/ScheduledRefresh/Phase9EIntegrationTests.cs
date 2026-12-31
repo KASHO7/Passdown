@@ -87,6 +87,16 @@ public class Phase9EIntegrationTests
         new Migration0007CreateManagerDraftsTable(),
         new Migration0008CreateFinalizedPassdownsTable(),
         new Migration0009AddFinalizedPassdownPdfColumns(),
+        new Migration0010CreateOperationalNotesTable(),
+        new Migration0011CreateDeepRefreshStatusTable(),
+        new Migration0012CreateSyncEntityStateTable(),
+        new Migration0013CreateSyncConflictsTable(),
+        new Migration0014CreateMonthlyErtConfigurationsTable(),
+        new Migration0015CreateErtDateOverridesTable(),
+        new Migration0016CreateSeasonPriceHistoryTable(),
+        new Migration0017CreateSyncedPriceObservationsTable(),
+        new Migration0018CreateOfficialReferenceDocumentsTable(),
+        new Migration0019CreateFinalizedPassdownVersionsTable(),
     ];
 
     private static string NewTempDb() => Path.Combine(Path.GetTempPath(), $"carowinds-passdown-9e-{Guid.NewGuid():N}.db");

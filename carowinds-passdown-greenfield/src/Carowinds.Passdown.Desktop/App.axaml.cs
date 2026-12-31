@@ -18,6 +18,7 @@ using Carowinds.Passdown.Infrastructure.Clipboard;
 using Carowinds.Passdown.Application.Finalization;
 using Carowinds.Passdown.Application.Freshness;
 using Carowinds.Passdown.Application.History;
+using Carowinds.Passdown.Application.HoursHistory;
 using Carowinds.Passdown.Application.OperationalNotes;
 using Carowinds.Passdown.Application.Persistence;
 using Carowinds.Passdown.Application.PersonalSync;
@@ -855,6 +856,9 @@ public partial class App : global::Avalonia.Application
         // (IAssociatePassdownService/IAssociateDraftRepository/IFinalizedPassdownRepository/
         // IOperationalNotesService/IClock); no HTTP/Playwright/Task Scheduler dependency exists.
         services.AddSingleton<IOperationsCalendarService, OperationsCalendarService>();
+        // RC.19 Stage 5: recorded changes of the official hours and the offline lookup; both only read this computer's saved data.
+        services.AddSingleton<IParkHoursHistoryService, ParkHoursHistoryService>();
+        services.AddSingleton<IOfficialHistoryLookup, OfficialHistoryLookup>();
 
         // Phase 21C: reads one date's recorded official show schedule (local only; retrieval is the
         // refresh coordinator's job). Used by the Dashboard and Operations Calendar.
@@ -1173,6 +1177,7 @@ public partial class App : global::Avalonia.Application
         // of work (no separate polling loop, no extra requests) and read by the Price History screen.
         services.AddSingleton<ISeasonPriceHistoryRepository, SqliteSeasonPriceHistoryRepository>();
         services.AddSingleton<IOfficialReferenceDocumentRepository, SqliteOfficialReferenceDocumentRepository>();
+        services.AddSingleton<IParkHoursHistoryRepository, SqliteParkHoursHistoryRepository>();
         services.AddSingleton<SeasonPriceHistoryRecorder>();
         services.AddSingleton<ISeasonPriceHistoryService, SeasonPriceHistoryService>();
         services.AddSingleton<IProductReconciliationService, ProductReconciliationService>();

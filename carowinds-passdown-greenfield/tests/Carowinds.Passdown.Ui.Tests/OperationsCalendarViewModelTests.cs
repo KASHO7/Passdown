@@ -645,7 +645,7 @@ public class OperationsCalendarViewModelTests
 
         Assert.Contains("Closed", dayViewModel.AutomationName);
         Assert.DoesNotContain("AM", dayViewModel.AutomationName);
-        Assert.Equal("CLOSED", dayViewModel.OperatingStateLabel);
+        Assert.Equal("Closed", dayViewModel.OperatingStateLabel);
         Assert.Null(dayViewModel.EffectiveHoursLine);
     }
 
@@ -657,7 +657,7 @@ public class OperationsCalendarViewModelTests
         var dayViewModel = new OperationsCalendarDayViewModel(day, isSelected: false, _ => { });
 
         Assert.Contains("Custom Hours, 9 AM to 11 PM", dayViewModel.AutomationName);
-        Assert.Equal("CUSTOM", dayViewModel.OperatingStateLabel);
+        Assert.Equal("Custom", dayViewModel.OperatingStateLabel);
         Assert.Equal("9 AM–11 PM", dayViewModel.EffectiveHoursLine);
     }
 
@@ -669,7 +669,7 @@ public class OperationsCalendarViewModelTests
         var dayViewModel = new OperationsCalendarDayViewModel(day, isSelected: false, _ => { });
 
         Assert.Contains("Private Buyout, 6 PM to 11 PM", dayViewModel.AutomationName);
-        Assert.Equal("BUYOUT", dayViewModel.OperatingStateLabel);
+        Assert.Equal("Buyout", dayViewModel.OperatingStateLabel);
         Assert.Equal("6 PM–11 PM", dayViewModel.EffectiveHoursLine);
     }
 
@@ -680,7 +680,7 @@ public class OperationsCalendarViewModelTests
         var day = MakeDay(OperationsCalendarOperatingState.NotPublished, NotCheckedParkHoursView());
         var dayViewModel = new OperationsCalendarDayViewModel(day, isSelected: false, _ => { });
 
-        Assert.Equal("NOT PUBLISHED", dayViewModel.OperatingStateLabel);
+        Assert.Equal("Not published", dayViewModel.OperatingStateLabel);
         Assert.Null(dayViewModel.EffectiveHoursLine);
         Assert.Contains("Hours not published", dayViewModel.AutomationName);
     }
@@ -692,7 +692,7 @@ public class OperationsCalendarViewModelTests
         var day = MakeDay(OperationsCalendarOperatingState.Unavailable, NotCheckedParkHoursView());
         var dayViewModel = new OperationsCalendarDayViewModel(day, isSelected: false, _ => { });
 
-        Assert.Equal("UNAVAILABLE", dayViewModel.OperatingStateLabel);
+        Assert.Equal("Unavailable", dayViewModel.OperatingStateLabel);
         Assert.Contains("Hours unavailable", dayViewModel.AutomationName);
         Assert.DoesNotContain("Exception", dayViewModel.AutomationName);
         Assert.DoesNotContain("http", dayViewModel.AutomationName, StringComparison.OrdinalIgnoreCase);

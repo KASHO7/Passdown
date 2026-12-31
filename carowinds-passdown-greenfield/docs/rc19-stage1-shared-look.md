@@ -1,6 +1,6 @@
 # RC.19 Stage 1 — Shared look and sidebar
 
-Status: implemented locally. Not checked on Windows, not reviewed by the owner yet, not merged, not released.
+Status: implemented locally and accepted by the owner at `1114d09`. Windows: the owner's check of Stages 1–4 was "All fine" overall (2026-12-31, `docs/windows-validation-rc19-stages1-4.md`). Not merged, not released.
 
 | | |
 |---|---|
@@ -35,7 +35,7 @@ Status: implemented locally. Not checked on Windows, not reviewed by the owner y
 | Domain, Application, Infrastructure | Not run: no source of theirs changed |
 | Release build | 0 warnings, 0 errors |
 | Pictures with synthetic data, 1920×1080 and 960×640, Light and Dark | Rendered on the Mac and looked at |
-| Windows validation | NOT EXECUTED |
+| Windows validation | At the stage's close: not executed. Later: owner, 2026-12-31, "All fine" overall for Stages 1–4, no per-check report |
 
 Tests changed because the approved behaviour changed: text sizes, eight sidebar entries instead of seven, Morning Message as a page. The Morning Message's preview text is left out of the real-window navigation tests: it has blank lines, on which the test text engine (not the application's) never finishes and runs out of memory. The view model tests and the rendered pictures cover it.
 

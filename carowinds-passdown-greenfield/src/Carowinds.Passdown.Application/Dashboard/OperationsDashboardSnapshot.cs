@@ -260,4 +260,7 @@ public sealed record OperationsDashboardSnapshot(
 
     /// <summary>Phase 35E Dashboard: reading the cached Pass Perks failed; only that section degrades.</summary>
     public bool PassPerksLoadFailed { get; init; }
+
+    /// <summary>RC.19 Stage 5: the day before, when its published closing moved earlier during the day or it was closed altogether; otherwise null.</summary>
+    public HoursHistory.ParkHoursChange? PreviousDayClosure { get; init; }
 }

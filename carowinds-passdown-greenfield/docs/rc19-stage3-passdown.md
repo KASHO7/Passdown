@@ -1,6 +1,6 @@
 # RC.19 Stage 3 — Passdown layout
 
-Status: implemented locally and accepted by the owner at `3d5f1bb` (2026-12-31). Not checked on Windows, not merged, not released.
+Status: implemented locally and accepted by the owner at `3d5f1bb`. Windows: the owner's check of Stages 1–4 was "All fine" overall (2026-12-31, `docs/windows-validation-rc19-stages1-4.md`). Not merged, not released.
 
 | | |
 |---|---|
@@ -50,7 +50,7 @@ Kept: older data, failed retrieval, failed saving and every unusual state are st
 | Domain, Application, Infrastructure | Not run: no source of theirs changed |
 | Release build | 0 warnings, 0 errors |
 | Pictures with synthetic data, 1920×1080, 1366×768, 960×640, Light and Dark | Rendered on the Mac; a selection looked at closely |
-| Windows validation | NOT EXECUTED |
+| Windows validation | At the stage's close: not executed. Later: owner, 2026-12-31, "All fine" overall for Stages 1–4, no per-check report |
 
 Tests that named the old layout were changed to the approved one and still check the same behaviour. New: closing (`Rc19UnsavedTextTests`), the hours choice, "Use official", and the preview's width and Enlarge (`Phase33PdfPreviewViewModelTests`).
 

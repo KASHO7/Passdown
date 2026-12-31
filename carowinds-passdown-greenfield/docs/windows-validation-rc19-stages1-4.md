@@ -1,6 +1,6 @@
 # Windows check: RC.19 Stages 1 to 4
 
-Status: **prepared, not run.** 10 checks, about 45 minutes. You can stop after any check and go on later.
+Status: **accepted by the owner on 2026-12-31, "All fine" overall.** 10 checks, about 45 minutes. You can stop after any check and go on later.
 
 **What this is about:** the new look, the new Passdown and Dashboard, the way between the Morning Message and Placement, and the questions about unsaved text, for the
 first time on real Windows. Only made-up data.
@@ -53,7 +53,7 @@ data to `C:\PassdownRC19\Aside`.
   conflict waits until it is decided, replaced data is kept. The helper has not run on Windows yet
 - Test app in it: SHA-256 `3b8687ea89624e3ef049765d878d55cca0b2e551c5a1655aa6a9590e92f0e514`, 311 files, built from `feature/rc19-stage1-shared-look` at `d57f738`; content
   validation and the real-ZIP test passed
-- Results: none reported yet
+- Results: owner, 2026-12-31: "All fine. The intermediate Windows validation is accepted overall." No result per check, account, or Windows version was reported, so none is claimed
 - Covered without Windows: dates, saving failures, the round trip, copied text and closing (`Rc19DashboardWorkTests`, `Rc19UnsavedTextTests`), layout at five sizes
   (`Phase15ERealWindowLayoutTests`), pictures on the Mac in Light and Dark
 - Not covered: Narrator, 125% and 150% scaling, a real OneDrive. They belong to the full check after Stage 9. The sync code itself has not changed since RC.18

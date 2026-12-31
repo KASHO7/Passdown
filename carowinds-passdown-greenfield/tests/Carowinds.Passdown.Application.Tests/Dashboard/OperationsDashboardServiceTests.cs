@@ -5,6 +5,7 @@ using Carowinds.Passdown.Application.Concurrency;
 using Carowinds.Passdown.Application.Dashboard;
 using Carowinds.Passdown.Application.Finalization;
 using Carowinds.Passdown.Application.OperationalNotes;
+using Carowinds.Passdown.Application.HoursHistory;
 using Carowinds.Passdown.Application.Persistence;
 using Carowinds.Passdown.Application.Refresh;
 using Carowinds.Passdown.Application.Retrieval;
@@ -65,6 +66,48 @@ public class OperationsDashboardServiceTests
 
     private static Task SaveDraftAsync(TestEnvironment env, AssociateDraftPayload draft) =>
         env.Drafts.SaveAsync(new AssociateDraft(Date, AssociateDraftPayload.CurrentSchemaVersion, JsonSerializer.Serialize(draft), env.Clock.UtcNow));
+
+    // RC.19 Stage 5: only the day before, and only when it was cut short or closed; a failed read shows nothing and keeps the Dashboard.
+    private sealed class Histories(Func<DateOnly, ParkHoursDayHistory> read) : IParkHoursHistoryService
+    {
+        public Task<IReadOnlyDictionary<DateOnly, ParkHoursDayHistory>> GetRangeAsync(DateOnly start, DateOnly endInclusive, CancellationToken cancellationToken = default)
+        {
+            Assert.Equal(start, endInclusive);
+            return Task.FromResult<IReadOnlyDictionary<DateOnly, ParkHoursDayHistory>>(new Dictionary<DateOnly, ParkHoursDayHistory> { [start] = read(start) });
+        }
+
+        public Task<ParkHoursChangesOverview> GetChangesAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    [Theory]
+    [InlineData("EarlierClosing", true)]
+    [InlineData("ClosedAllDay", true)]
+    [InlineData("Extended", false)]
+    [InlineData("Revised", false)]
+    public async Task PreviousDayClosure_IsTheDayBefore_OnlyWhenShortenedOrClosed(string kind, bool shown)
+    {
+        var env = CreateEnvironment();
+        var service = new OperationsDashboardService(
+            new AssociatePassdownService(env.Drafts, env.DatedResults, env.CatalogProducts, env.RefreshOrchestrator, env.OperationalNotes, env.Clock),
+            env.FinalizedPassdowns, env.OperationalNotes, env.Clock,
+            hoursHistory: new Histories(date => new(date, ParkHoursHistoryState.Changed,
+                KnownParkHoursChanges.All[0] with { Date = date, Kind = Enum.Parse<HoursChangeKind>(kind) })));
+
+        var snapshot = await service.LoadAsync(Date);
+
+        Assert.Equal(shown ? Date.AddDays(-1) : null, snapshot.PreviousDayClosure?.Date);
+    }
+
+    [Fact]
+    public async Task PreviousDayClosure_AFailedRead_LeavesTheDashboardUsable()
+    {
+        var env = CreateEnvironment();
+        var service = new OperationsDashboardService(
+            new AssociatePassdownService(env.Drafts, env.DatedResults, env.CatalogProducts, env.RefreshOrchestrator, env.OperationalNotes, env.Clock),
+            env.FinalizedPassdowns, env.OperationalNotes, env.Clock, hoursHistory: new Histories(_ => throw new IOException("synthetic")));
+
+        Assert.Null((await service.LoadAsync(Date)).PreviousDayClosure);
+    }
 
     // #4/#5: "today" resolves to the current Eastern calendar date, independent of any caller-selected date.
     [Fact]

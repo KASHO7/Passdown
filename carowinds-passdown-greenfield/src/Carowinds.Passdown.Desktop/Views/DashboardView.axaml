@@ -334,6 +334,13 @@
                   </Border>
                 </Grid>
                 <Border Height="1" Background="{DynamicResource PassdownDividerBrush}" Margin="0,15,0,8" />
+                <!-- RC.19 Stage 5: the day before, only when its published closing moved earlier during the day or it was closed altogether. -->
+                <WrapPanel x:Name="YesterdayClosure" Orientation="Horizontal" ItemSpacing="4" Margin="0,0,0,4"
+                           IsVisible="{Binding Presentation.YesterdayClosureText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                  <TextBlock Text="{Binding Presentation.YesterdayClosureText}" Classes="rowText" VerticalAlignment="Center" />
+                  <Button Content="View yesterday" Classes="linkAction" Command="{Binding OpenYesterdayInCalendarCommand}"
+                          AutomationProperties.Name="View yesterday in the Calendar" />
+                </WrapPanel>
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                   <StackPanel Grid.Column="0" VerticalAlignment="Center">
                     <TextBlock Text="{Binding Presentation.ParkHours.VerificationText}" Classes="muted" TextWrapping="Wrap"

@@ -1,6 +1,7 @@
 using Carowinds.Passdown.Application.Associate;
 using Carowinds.Passdown.Application.Concurrency;
 using Carowinds.Passdown.Application.Freshness;
+using Carowinds.Passdown.Application.HoursHistory;
 using Carowinds.Passdown.Application.OperationalNotes;
 using Carowinds.Passdown.Application.PassPerks;
 using Carowinds.Passdown.Application.Persistence;
@@ -33,7 +34,8 @@ public sealed class OperationsDashboardService(
     IDeepRefreshStatusRepository? deepRefreshStatusRepository = null,
     Func<IScheduledRefreshLock>? refreshLockFactory = null,
     IOfficialRefreshGate? refreshGate = null,
-    IPassPerksService? passPerksService = null) : IOperationsDashboardService
+    IPassPerksService? passPerksService = null,
+    IParkHoursHistoryService? hoursHistory = null) : IOperationsDashboardService
 {
     public Task<OperationsDashboardSnapshot> GetTodayAsync(CancellationToken cancellationToken = default) =>
         LoadAsync(TodayEastern(), cancellationToken);
@@ -155,7 +157,27 @@ public sealed class OperationsDashboardService(
             Pricing = DashboardPricingSelector.Select(workspace),
             PassPerks = passPerks,
             PassPerksLoadFailed = passPerksFailed,
+            PreviousDayClosure = await LoadPreviousDayClosureAsync(operatingDate.AddDays(-1), cancellationToken).ConfigureAwait(false),
         };
+    }
+
+    /// <summary>RC.19 Stage 5: the day before, when its published closing moved earlier during the day or it was closed altogether. Local; a failed read shows nothing.</summary>
+    private async Task<ParkHoursChange?> LoadPreviousDayClosureAsync(DateOnly date, CancellationToken cancellationToken)
+    {
+        if (hoursHistory is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var change = (await hoursHistory.GetRangeAsync(date, date, cancellationToken).ConfigureAwait(false))[date].Change;
+            return change is { Kind: HoursChangeKind.EarlierClosing or HoursChangeKind.ClosedAllDay } ? change : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

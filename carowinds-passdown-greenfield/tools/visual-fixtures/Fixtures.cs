@@ -202,6 +202,14 @@ internal static partial class Fixtures
     /// </summary>
     private static (OperationsCalendarOperatingState State, AssociateParkHoursView Hours) DayState(DateOnly d)
     {
+        // A changed day shows its final hours, as the application does.
+        if (ChangeOf(d) is { } change)
+        {
+            return change.Revised.IsClosed
+                ? (OperationsCalendarOperatingState.Closed, ClosedHours)
+                : (OperationsCalendarOperatingState.Open, Open(change.Revised.Opens!.Value.Hour, change.Revised.Closes!.Value.Hour));
+        }
+
         var weekend = d.DayOfWeek is DayOfWeek.Friday or DayOfWeek.Saturday or DayOfWeek.Sunday;
         var open = OperationsCalendarOperatingState.Open;
         if (d == Stale) return (open, Stamped(18, 0, new AssociateVerificationInfo(AssociateVerificationState.Stale, Checked.AddDays(-3), TimeSpan.FromDays(3), null)));
@@ -212,6 +220,14 @@ internal static partial class Fixtures
         if (d < Today) return weekend ? (open, Stamped(10, 18, Ok)) : (OperationsCalendarOperatingState.Closed, ClosedHours);
         return weekend ? (open, Open(18, 0)) : (OperationsCalendarOperatingState.Closed, ClosedHours);
     }
+
+    /// <summary>RC.19 Stage 5: synthetic changes in October 2026 beside the three known dates.</summary>
+    public static readonly DateOnly MissingFinal = new(2026, 10, 9);
+
+    public static Carowinds.Passdown.Application.HoursHistory.ParkHoursChange? ChangeOf(DateOnly d) =>
+        d == new DateOnly(2026, 10, 10) ? FakeOfficialHistoryLookup.Observed(d, 14)
+        : d == new DateOnly(2026, 10, 11) ? FakeOfficialHistoryLookup.Observed(d, 22)
+        : Carowinds.Passdown.Application.HoursHistory.KnownParkHoursChanges.All.SingleOrDefault(c => c.Date == d);
 
     public static void ApplyCalendar(FakeOperationsCalendarService service)
     {
@@ -225,8 +241,8 @@ internal static partial class Fixtures
             {
                 var (state, hours) = DayState(d);
                 var isOpen = state == OperationsCalendarOperatingState.Open;
-                days.Add(new OperationsCalendarDay(d, d.Month == month.Month, d == Today, d < Today && isOpen, d == Today, isOpen && d >= Today.AddDays(-7) && d <= Today.AddDays(7) ? 1 : 0,
-                    state, hours, ImportantOperationalNoteCount: d == Today ? 1 : 0));
+                days.Add(new OperationsCalendarDay(d, d.Month == month.Month, d == Today, d < Today && isOpen && d != MissingFinal, d == Today, isOpen && d >= Today.AddDays(-7) && d <= Today.AddDays(7) ? 1 : 0,
+                    state, hours, ImportantOperationalNoteCount: d == Today ? 1 : 0) { HoursChange = ChangeOf(d), IsMissingFinalPassdown = d == MissingFinal });
             }
 
             var (selectedState, selectedHours) = DayState(selected);
@@ -243,6 +259,9 @@ internal static partial class Fixtures
                         : null)
             {
                 Shows = ShowsFor(selected),
+                HoursHistory = ChangeOf(selected) is { } change
+                    ? new(selected, Carowinds.Passdown.Application.HoursHistory.ParkHoursHistoryState.Changed, change)
+                    : new(selected, Carowinds.Passdown.Application.HoursHistory.ParkHoursHistoryState.NoChangeRecorded, Since: FakeOfficialHistoryLookup.Since),
             };
             return new OperationsCalendarSnapshot(month, Today, selected, days, summary, Now);
         };

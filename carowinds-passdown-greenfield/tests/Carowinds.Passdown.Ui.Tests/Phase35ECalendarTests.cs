@@ -36,7 +36,7 @@ public class Phase35ECalendarTests
     // ------------------------------------------------------------------ day cell
 
     [Fact]
-    public void DayCell_ShowsAPassdownLineOnlyForADraftOrAFinalizedDate()
+    public void DayCell_ShowsAPassdownLineOnlyForADraftOrAMissingFinalPassdown()
     {
         var none = Cell(finalized: false, draft: false);
         var draft = Cell(finalized: false, draft: true);
@@ -47,7 +47,9 @@ public class Phase35ECalendarTests
         Assert.Contains("No draft", none.AutomationName, StringComparison.Ordinal); // still announced, just not printed in the cell
 
         Assert.Equal("Draft in progress", draft.PassdownCellText);
-        Assert.Equal("Finalized", finalized.PassdownCellText); // Finalized wins over a lingering draft row
+        // RC.19 Stage 5 (approved design): finalized is the ordinary case, so the cell marks only a missing one. It is still announced.
+        Assert.Null(finalized.PassdownCellText); // also with a lingering draft row
+        Assert.Contains("Finalized", finalized.AutomationName, StringComparison.Ordinal);
         Assert.DoesNotContain("Draft in progress", finalized.AutomationName, StringComparison.Ordinal);
 
         // The Phase 12C labels are unchanged for every other consumer.
@@ -188,7 +190,7 @@ public class Phase35ECalendarTests
     // ------------------------------------------------------------------ markup
 
     [Theory]
-    [InlineData("Text=\"{Binding PassdownCellText}\" Classes=\"dayPassdownLine\" IsVisible=\"{Binding HasPassdownCellText}\"")]
+    [InlineData("<Panel IsVisible=\"{Binding HasPassdownCellText}\">")]
     [InlineData("<PathIcon Classes=\"passPerkMarker redemption\" Data=\"{StaticResource PassdownGiftIconGeometry}\"")]
     [InlineData("<PathIcon Classes=\"passPerkMarker deadline\" Data=\"{StaticResource PassdownClockIconGeometry}\"")]
     [InlineData("<PathIcon Classes=\"passPerkLegendIcon redemption\" Data=\"{StaticResource PassdownGiftIconGeometry}\"")]
@@ -196,7 +198,7 @@ public class Phase35ECalendarTests
     [InlineData("IsChecked=\"{Binding CalendarDisplay.ShowPassPerks, FallbackValue=False}\"")]
     [InlineData("IsVisible=\"{Binding CanTogglePassPerks}\"")]
     [InlineData("AutomationProperties.Name=\"Show Pass Perks on Calendar\"")]
-    [InlineData("<ScrollViewer Grid.Column=\"0\" x:Name=\"CalendarScroll\" HorizontalScrollBarVisibility=\"Disabled\">")]
+    [InlineData("<ScrollViewer x:Name=\"CalendarScroll\" HorizontalScrollBarVisibility=\"Disabled\">")]
     [InlineData("<ScrollViewer Grid.Row=\"1\" x:Name=\"SelectedDateScroll\" HorizontalScrollBarVisibility=\"Disabled\">")]
     [InlineData("<Setter Property=\"Width\" Value=\"290\" />")]
     [InlineData("not rewards earned by an individual guest.")]

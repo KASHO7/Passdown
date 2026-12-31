@@ -45,27 +45,27 @@ public sealed record OperationsCalendarOperatingStatePresentation(
                 accessibilityText = $"Open, {FormatAccessibleRange(effective.Opening, effective.Closing)}";
                 break;
             case OperationsCalendarOperatingState.Closed:
-                compactStateLabel = "CLOSED";
+                compactStateLabel = "Closed";
                 compactHoursLine = null;
                 accessibilityText = "Closed";
                 break;
             case OperationsCalendarOperatingState.CustomHours:
-                compactStateLabel = "CUSTOM";
+                compactStateLabel = "Custom";
                 compactHoursLine = FormatCompactRange(effective.Opening, effective.Closing);
                 accessibilityText = $"Custom Hours, {FormatAccessibleRange(effective.Opening, effective.Closing)}";
                 break;
             case OperationsCalendarOperatingState.PrivateBuyout:
-                compactStateLabel = "BUYOUT";
+                compactStateLabel = "Buyout";
                 compactHoursLine = FormatCompactRange(effective.Opening, effective.Closing);
                 accessibilityText = $"Private Buyout, {FormatAccessibleRange(effective.Opening, effective.Closing)}";
                 break;
             case OperationsCalendarOperatingState.NotPublished:
-                compactStateLabel = "NOT PUBLISHED";
+                compactStateLabel = "Not published";
                 compactHoursLine = null;
                 accessibilityText = "Hours not published";
                 break;
             case OperationsCalendarOperatingState.Unavailable:
-                compactStateLabel = "UNAVAILABLE";
+                compactStateLabel = "Unavailable";
                 compactHoursLine = null;
                 accessibilityText = "Hours unavailable";
                 break;

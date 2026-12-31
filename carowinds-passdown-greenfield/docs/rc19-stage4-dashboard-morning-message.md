@@ -1,6 +1,6 @@
 # RC.19 Stage 4 — Dashboard and Morning Message
 
-Status: implemented locally. Not checked on Windows, not reviewed by the owner yet, not merged, not released.
+Status: implemented locally and accepted by the owner at `d57f738`. Windows: the owner's check of Stages 1–4 was "All fine" overall (2026-12-31, `docs/windows-validation-rc19-stages1-4.md`). Not merged, not released.
 
 | | |
 |---|---|
@@ -37,7 +37,7 @@ Counting rules, dates and failure cases: spec §8 and §24.3.
 | All tests (`tools/run-tests.sh all`), 2026-12-31 | 8,954 passed, 0 failed: Domain 533, Application 1,767, Infrastructure 2,575, Documents 730, screens 3,349 |
 | Release build | 0 warnings, 0 errors |
 | Pictures with synthetic data, 1920×1080, 1366×768, 960×640, Light and Dark | Rendered on the Mac; a selection looked at closely |
-| Windows validation | NOT EXECUTED |
+| Windows validation | At the stage's close: not executed. Later: owner, 2026-12-31, "All fine" overall for Stages 1–4, no per-check report |
 
 New: `PlacementDayProgressTests` (what counts as open and missing) and `Rc19DashboardWorkTests` (today's work, dates, the way to Placement and back, text and names that
 can't be saved, copied and changed since, message output). Tests that named the old Dashboard's cards and order were changed to the approved ones; the retired-feature check

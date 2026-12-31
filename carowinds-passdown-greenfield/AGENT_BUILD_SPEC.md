@@ -409,6 +409,7 @@ When older verified information is used:
 - Newly published hours, earlier or later, and an explicit official closure for the date replace them.
 - The end of the operating day is not a closure, and the application never concludes a closure from missing hours.
 - Manual hours stay in effect whatever the source answers.
+- Replaced hours are kept in the history of changed hours (§9.4).
 
 ### 7.6 Retrieval efficiency
 
@@ -462,6 +463,7 @@ Since RC.19 (owner-approved prototype and plan, 2026-12-30; Stage 4 authorized 2
 - **Passdown:** its status, the entered figures, notes and latest finalized record, as before.
 - The next of the three is the primary button: Placement while names are missing, then the message until it is copied, then the Passdown. It is a suggestion: nothing is blocked, and there is no warning. A closed park or a finalized Passdown asks for nothing before it.
 - Showing all this reads only this computer's files and never checks online.
+- **The day before** (Stage 5): one line when its published closing moved earlier during the day or it was closed altogether, worded with the certainty of §9.4 and with a link to that date in the Calendar. Other changes aren't mentioned.
 
 ### Dashboard design status
 
@@ -511,6 +513,8 @@ Preserve the approved Calendar design, including:
 
 Do not communicate event or operational status by color alone.
 
+Since RC.19 (owner-approved prototype of 2026-12-30; Stage 5 authorized 2026-12-31; implemented, not released): the day cells mark changed hours (§9.4) and a past open day without a finalized Passdown once this computer has a first one; a finalized date is the ordinary case and is no longer marked in its cell, but still announced and shown in the panel. Older information reads "Older hours". Narrow days use shorter words, and nothing essential is cut off.
+
 The selected-date Daily ticket line shows a previously verified price (§7.5) with its original verification date, "$49.00 · last verified Nov 27", and an accessible name that adds "availability not confirmed"; other price states keep their existing wording (owner decision D-1, Phase 37E, 2026-11-28, `docs/phase37e-integrated-weather-pricing-release-readiness.md`; released in RC.15).
 
 Approved weather forecast details for the selected date (§6.6; Phase 37D, released in RC.15) appear only in the selected-date panel; they must not crowd the day cells or change the existing open/closed, draft/finalized, or Pass Perks presentation.
@@ -524,6 +528,42 @@ The Show Pass Perks preference controls its approved visibility across applicabl
 Do not interpret an unsuccessful retrieval as evidence that a previously known perk has expired or disappeared.
 
 Maintain appropriate historical information and provenance.
+
+### 9.4 Changed hours and lookup
+
+Owner decisions of 2026-12-30 and 2026-12-31 (build plan with amendments; Stage 5 authorized 2026-12-31). Implemented, not released.
+
+**Recording**
+
+- Every version of a date's official main-gate hours that this computer sees is kept for good, with when it was first and last seen. The first hours are never replaced.
+- Only successful official answers with hours, or an official closure, count. Failed checks, blank or "not published" answers, manual hours and private buyouts never create or end a change. The same hours seen again add nothing.
+- Replacing the current hours and recording the earlier ones happen together or not at all. After an interruption the next check does both.
+- A record that can't be read is kept, never overwritten, and said to be unreadable. New hours are still saved.
+- No reason is asked for. Carolina Harbor's hours are not part of this.
+- Recording causes no request, and the history stays on the computer (§16.3): it is what this computer observed, and the application says so.
+
+**What a change is called**
+
+| Kind | When |
+|---|---|
+| Closing moved earlier | The longer hours were still seen on the day itself (Eastern) and shorter ones after that |
+| Extended | The day became longer and neither opening later nor closing earlier |
+| Closed all day | Hours were published, then a closure |
+| Hours changed | Everything else, including hours shortened before the day, or while the application wasn't checking, so that it can't be told |
+
+A shortened schedule says what was published, not when the park actually closed. "Closed early" is said only where the early closing itself is confirmed, and as a question or "may have" where it is suspected.
+
+**Known from before recording** (official schedules saved 2026-10-17 compared with those read on 2026-12-29 UTC; when they changed is not recorded). They come with the application:
+
+| Date | First hours | Final hours | Certainty |
+|---|---|---|---|
+| 2026-11-22 | 11 AM–6 PM | 11 AM–1 PM | Suspected early closing |
+| 2026-12-23 | 12–8 PM | Closed | Published full-day closure |
+| 2026-12-27 | 12–8 PM | 12–2 PM | Confirmed early closing |
+
+**What isn't known:** a date without a record, a date first seen after it was over, a date without a change since a stated day, and an unreadable record are different statements. None of the others may read as "unchanged".
+
+**Lookup:** the Calendar finds a date ("Nov 22"), changed hours ("closed early", "extended", "closed all day") and Pass Perks and deals by name, from this computer's saved records only. It says since when it has records and tells "no match" from "nothing recorded". The dates of perks and deals are when they were seen, not their official validity. The selected date also lists the deals seen around it.
 
 ---
 
@@ -1096,7 +1136,7 @@ Preserve the established supported synchronization entities, including applicabl
 
 Additional synchronized entities require explicit approval and compatibility analysis.
 
-Weather information (§6.6) is not synchronized.
+Weather information (§6.6) is not synchronized. The history of changed hours (§9.4) is not synchronized (owner decision, 2026-12-30).
 
 ### 16.4 Conflict handling
 
@@ -1655,6 +1695,9 @@ Distinguish development-host measurements from actual Windows performance result
 - Applicable events and Pass Perks appear correctly.
 - Selected-date details remain consistent.
 - Date navigation does not trigger unintended retrieval.
+- Changed hours show the first and final hours and when the change was seen; a failed check changes nothing.
+- "closed early" finds the three known dates, with 2026-11-22 as suspected.
+- A date without a record is never presented as unchanged.
 
 ### 22.6 Operational Notes
 

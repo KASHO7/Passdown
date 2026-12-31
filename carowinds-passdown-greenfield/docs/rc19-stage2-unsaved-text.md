@@ -1,6 +1,6 @@
 # RC.19 Stage 2 — Unsaved text
 
-Status: implemented locally. Not checked on Windows, not reviewed by the owner yet, not merged, not released.
+Status: implemented locally and accepted by the owner at `be5d171`. Windows: the owner's check of Stages 1–4 was "All fine" overall (2026-12-31, `docs/windows-validation-rc19-stages1-4.md`). Not merged, not released.
 
 | | |
 |---|---|
@@ -45,7 +45,7 @@ One question, "Save what you typed?", with what was typed and three answers: **K
 | Domain, Application, Infrastructure | Not run: no source of theirs changed |
 | Release build | 0 warnings, 0 errors |
 | Pictures of the question with synthetic data, 1920×1080 and 960×640, Light and Dark | Rendered on the Mac; three of the twelve looked at closely |
-| Windows validation | NOT EXECUTED |
+| Windows validation | At the stage's close: not executed. Later: owner, 2026-12-31, "All fine" overall for Stages 1–4, no per-check report |
 
 Tests changed because the approved behaviour changed, each now checking more than before: the page buttons ask instead of being off while a note is typed (`MainViewModelNavigationTests`, `UnsavedTextProtectionTests`, `Rc19SharedLookTests`, `RefusedTextTests`, `Phase35AShellStateTests`); a typed note counts when the app closes; half a time and an open price are asked about on the way to Settings (`Phase15ERealWindowLayoutTests`, `Rc18_…`). New: `Rc19UnsavedTextTests`.
 

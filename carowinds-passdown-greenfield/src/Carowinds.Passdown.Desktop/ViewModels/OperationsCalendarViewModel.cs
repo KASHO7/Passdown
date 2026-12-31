@@ -1,6 +1,7 @@
 using Carowinds.Passdown.Application.Calendar;
 using Carowinds.Passdown.Application.Changes;
 using Carowinds.Passdown.Application.HistoricalBackfill;
+using Carowinds.Passdown.Application.HoursHistory;
 using Carowinds.Passdown.Application.PassPerks;
 using Carowinds.Passdown.Application.Time;
 using Carowinds.Passdown.Application.Weather;
@@ -37,6 +38,8 @@ public partial class OperationsCalendarViewModel : ViewModelBase
     private readonly IWeatherMonitor? _weatherMonitor;
     private readonly IUiDispatcher _dispatcher;
     private int _weatherRebuildPosted;
+
+    private readonly IOfficialHistoryLookup? _historyLookup;
 
     private int _loadVersion;
     private bool _quietReloadInFlight;
@@ -135,7 +138,8 @@ public partial class OperationsCalendarViewModel : ViewModelBase
         IUiDispatcher? uiDispatcher = null,
         IPassPerksService? passPerksService = null,
         CalendarDisplaySettingsViewModel? calendarDisplay = null,
-        IWeatherMonitor? weatherMonitor = null)
+        IWeatherMonitor? weatherMonitor = null,
+        IOfficialHistoryLookup? historyLookup = null)
     {
         ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(clock);
@@ -147,6 +151,8 @@ public partial class OperationsCalendarViewModel : ViewModelBase
         _passPerksService = passPerksService;
         _calendarDisplay = calendarDisplay;
         _weatherMonitor = weatherMonitor;
+        _historyLookup = historyLookup;
+        Lookup = historyLookup is null ? null : new CalendarLookupViewModel(historyLookup, TodayEastern, SelectDate);
         _dispatcher = uiDispatcher ?? new AvaloniaUiDispatcher();
 
         var today = TodayEastern();
@@ -254,6 +260,7 @@ public partial class OperationsCalendarViewModel : ViewModelBase
                 _passPerksOverview = perks;
                 Snapshot = snapshot;
                 ErrorMessage = null;
+                await LoadDealsAsync(version).ConfigureAwait(true);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -264,6 +271,41 @@ public partial class OperationsCalendarViewModel : ViewModelBase
     }
 
     public bool HasSnapshot => Snapshot is not null;
+
+    /// <summary>RC.19 Stage 5: the offline search for changed hours, perks and deals.</summary>
+    public CalendarLookupViewModel? Lookup { get; }
+
+    /// <summary>RC.19 Stage 5: names of the deals this computer saw listed on or around the selected date.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedDateDeals))]
+    [NotifyPropertyChangedFor(nameof(SelectedDateDealsHeaderText))]
+    public partial IReadOnlyList<CalendarLookupOfferRow> SelectedDateDeals { get; private set; } = [];
+
+    public bool HasSelectedDateDeals => SelectedDateDeals.Count > 0;
+
+    public string SelectedDateDealsHeaderText => $"Deals listed ({SelectedDateDeals.Count})";
+
+    /// <summary>Read after the date's details, so it never delays them; the list is empty while another date is chosen.</summary>
+    private async Task LoadDealsAsync(int version)
+    {
+        if (_historyLookup is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var deals = await _historyLookup.GetDealsSeenAsync(SelectedDate).ConfigureAwait(true);
+            if (version == _loadVersion)
+            {
+                SelectedDateDeals = CalendarLookupViewModel.Rows(deals);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogWarning(ex, "Failed to read saved deals for the Calendar; the list is left out.");
+        }
+    }
 
     /// <summary>Phase 22F: the page title follows <see cref="DisplayedMonth"/> directly (also when a load failed).</summary>
     public string DisplayedMonthText => DisplayedMonth.ToString("MMMM yyyy", PresentationCulture.UnitedStates);
@@ -332,6 +374,7 @@ public partial class OperationsCalendarViewModel : ViewModelBase
 
     partial void OnSelectedDateChanged(DateOnly value)
     {
+        SelectedDateDeals = [];
         RebuildCalendarShows();
         RebuildWeather();
         RebuildSelectedPassPerks();
@@ -656,6 +699,7 @@ public partial class OperationsCalendarViewModel : ViewModelBase
 
             _passPerksOverview = perks;
             Snapshot = snapshot;
+            await LoadDealsAsync(version).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

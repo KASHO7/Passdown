@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Carowinds.Passdown.Desktop.ViewModels"
+             xmlns:views="using:Carowinds.Passdown.Desktop.Views"
              xmlns:presentation="using:Carowinds.Passdown.Desktop.Presentation"
              xmlns:converters="using:Carowinds.Passdown.Desktop.Converters"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -17,6 +18,11 @@
        labelled rows and its actions pinned at the bottom. Same view model, commands and data as before; nothing here
        loads, refreshes or computes. Shared typography, button and status styles come from Themes/PassdownStyles.axaml;
        only this screen's own deltas live below. -->
+  <UserControl.Resources>
+    <!-- RC.19 Stage 5: the week rows share the window's height (set in code-behind when the size changes), so a maximized window shows larger days. -->
+    <x:Double x:Key="CalendarDayHeight">118</x:Double>
+  </UserControl.Resources>
+
   <UserControl.Styles>
     <Style Selector="TextBlock.fieldWarning">
       <Setter Property="Margin" Value="0" />
@@ -73,11 +79,23 @@
       <Setter Property="CornerRadius" Value="0" />
       <Setter Property="Margin" Value="0" />
       <Setter Property="Padding" Value="9,9" />
-      <Setter Property="Height" Value="100" />
+      <Setter Property="Height" Value="{DynamicResource CalendarDayHeight}" />
       <Setter Property="ClipToBounds" Value="True" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="VerticalContentAlignment" Value="Top" />
+    </Style>
+    <!-- A change of the official hours: words, with a rule beside them. The question mark of a suspected one is part of the words. -->
+    <Style Selector="Border.dayHoursChange">
+      <Setter Property="BorderBrush" Value="{DynamicResource PassdownWarningBrush}" />
+      <Setter Property="BorderThickness" Value="2,0,0,0" />
+      <Setter Property="Padding" Value="5,0,0,0" />
+    </Style>
+    <Style Selector="Border.dayHoursChange TextBlock">
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource PassdownWarningBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <!-- Adjacent-month dates: a muted surface and day number only (their details stay hidden, Part I). -->
     <Style Selector="Button.calendarDay.outOfMonth">
@@ -136,7 +154,7 @@
       <Setter Property="TextWrapping" Value="NoWrap" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
-    <!-- Compact operating-state label ("CLOSED"/"CUSTOM"/"BUYOUT"/"NOT PUBLISHED"/"UNAVAILABLE") — text only. -->
+    <!-- Compact operating-state label ("Closed"/"Custom"/"Buyout"/"Not published"/"Unavailable") — text only. -->
     <Style Selector="TextBlock.dayStateLabel">
       <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="FontWeight" Value="SemiBold" />
@@ -170,6 +188,13 @@
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
 
+    <!-- RC.19 Stage 5: narrow days use the short words and a little less padding, so nothing in them is cut off. -->
+    <Style Selector="TextBlock.shortText"><Setter Property="IsVisible" Value="False" /></Style>
+    <Style Selector=":is(UserControl).narrowDays TextBlock.shortText"><Setter Property="IsVisible" Value="True" /></Style>
+    <Style Selector=":is(UserControl).narrowDays TextBlock.fullText"><Setter Property="IsVisible" Value="False" /></Style>
+    <Style Selector=":is(UserControl).narrowDays Button.calendarDay"><Setter Property="Padding" Value="7,8,4,4" /></Style>
+    <Style Selector=":is(UserControl).narrowDays Button.calendarDay.selected"><Setter Property="Padding" Value="5,6,3,3" /></Style>
+    <Style Selector=":is(UserControl).narrowDays TextBlock.dayStateLabel"><Setter Property="FontWeight" Value="Normal" /></Style>
     <!-- Phase 32 / 32A Pass Perks markers. Phase 35E: each kind keeps its own shape and now also its own colour
          (qualifying visit blue, redemption / use teal, booking deadline amber), matching the legend. -->
     <Style Selector="PathIcon.passPerkMarker">
@@ -335,7 +360,6 @@
       <Setter Property="VerticalAlignment" Value="Top" />
     </Style>
 
-    <!-- Narrow content (collapsed sidebar at 960–1100 px): a slimmer panel and tighter cells, never a clipped one. -->
   </UserControl.Styles>
 
   <UserControl.DataTemplates>
@@ -375,8 +399,8 @@
     <Border Grid.Row="0" Classes="pageHeader">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-          <TextBlock Text="Operations Calendar" Classes="pageTitle" />
-          <TextBlock Text="Park hours, Passdowns, and official Pass Perks dates" Classes="muted" TextWrapping="Wrap" />
+          <TextBlock Text="Calendar" Classes="pageTitle" />
+          <TextBlock Text="Park hours and their changes, Passdowns, Pass Perks and deals" Classes="muted" TextWrapping="Wrap" />
         </StackPanel>
         <TextBlock Text="{Binding HistoryStatus.Text}" Classes="muted"
                    IsVisible="{Binding HasHistoryStatus}" Grid.Column="1" VerticalAlignment="Center" Margin="16,0,0,0"
@@ -416,12 +440,33 @@
                       AutomationProperties.Name="Go to today" />
             </StackPanel>
           </Border>
+          <TextBox x:Name="CalendarSearchBox" Grid.Column="1" Classes="searchBox" Width="330" Margin="12,0,0,0" VerticalAlignment="Center"
+                   IsVisible="{Binding Lookup, Converter={x:Static ObjectConverters.IsNotNull}}"
+                   Text="{Binding Lookup.QueryText}" PlaceholderText="Find a date, change, perk or deal"
+                   AutomationProperties.Name="Find a date, changed hours, a perk or a deal"
+                   AutomationProperties.HelpText="Searches what is saved on this computer. For example: closed early, extended, Nov 22, all deals, or part of a name.">
+            <TextBox.KeyBindings>
+              <KeyBinding Gesture="Escape" Command="{Binding Lookup.ClearCommand}" />
+            </TextBox.KeyBindings>
+            <TextBox.InnerLeftContent>
+              <PathIcon Data="{StaticResource PassdownSearchIconGeometry}" />
+            </TextBox.InnerLeftContent>
+          </TextBox>
         </Grid>
+        <TextBlock Text="{Binding Lookup.ErrorText}" Classes="fieldError" TextWrapping="Wrap"
+                   IsVisible="{Binding Lookup.ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+        <WrapPanel x:Name="LookupDateAnswer" Orientation="Horizontal" ItemSpacing="4" IsVisible="{Binding Lookup.HasDateAnswer, FallbackValue=False}">
+          <TextBlock Text="{Binding Lookup.DateAnswerText}" FontSize="{DynamicResource PassdownFontSizeBody}" TextWrapping="Wrap" VerticalAlignment="Center"
+                     AutomationProperties.LiveSetting="Polite" />
+          <Button Content="Show this date" Classes="linkAction" Command="{Binding Lookup.OpenAnsweredDateCommand}" />
+        </WrapPanel>
       </StackPanel>
 
         <Grid IsVisible="{Binding HasSnapshot}" ColumnDefinitions="*,16,Auto">
 
-          <ScrollViewer Grid.Column="0" x:Name="CalendarScroll" HorizontalScrollBarVisibility="Disabled">
+          <views:CalendarLookupResultsView Grid.Column="0" DataContext="{Binding Lookup}" IsVisible="{Binding HasResults, FallbackValue=False}" />
+          <Panel Grid.Column="0" IsVisible="{Binding !Lookup.HasResults, FallbackValue=True}">
+          <ScrollViewer x:Name="CalendarScroll" HorizontalScrollBarVisibility="Disabled">
           <StackPanel x:Name="CalendarColumn" Spacing="10">
 
             <Border Classes="calendarCard">
@@ -513,12 +558,27 @@
                                   <TextBlock Text="{Binding OperatingStateLabel}" Classes="dayStateLabel" IsVisible="{Binding HasOperatingStateLabel}" />
                                   <TextBlock Text="{Binding EffectiveHoursLineDisplay}" Classes="dayHoursLine" IsVisible="{Binding HasEffectiveHoursLine}" />
                                   <TextBlock Text="{Binding WaterparkLineDisplay}" Classes="dayWaterparkLine" IsVisible="{Binding HasWaterparkLine}" />
-                                  <TextBlock Text="Stale" Classes="dayStaleLabel" IsVisible="{Binding IsHoursStale}" />
-                                  <TextBlock Text="{Binding PassdownCellText}" Classes="dayPassdownLine" IsVisible="{Binding HasPassdownCellText}" />
+                                  <Panel IsVisible="{Binding IsHoursStale}">
+                                    <TextBlock Text="Older hours" Classes="dayStaleLabel fullText" />
+                                    <TextBlock Text="Older" Classes="dayStaleLabel shortText" />
+                                  </Panel>
+                                  <Border Classes="dayHoursChange" IsVisible="{Binding HasHoursChange}">
+                                    <Panel>
+                                      <TextBlock Text="{Binding HoursChange.MarkText}" Classes="fullText" MaxLines="2" />
+                                      <TextBlock Text="{Binding HoursChange.ShortMarkText}" Classes="shortText" MaxLines="2" />
+                                    </Panel>
+                                  </Border>
+                                  <Panel IsVisible="{Binding HasPassdownCellText}">
+                                    <TextBlock Text="{Binding PassdownCellText}" Classes="dayPassdownLine fullText" />
+                                    <TextBlock Text="{Binding PassdownShortText}" Classes="dayPassdownLine shortText" />
+                                  </Panel>
                                   <!-- Phase 12E Part H: "Important" reuses the restrained-accent priority convention, never red. -->
-                                  <TextBlock Text="{Binding NotesSummaryText}" Classes="dayIndicator priorityText"
-                                             Classes.important="{Binding HasImportantOperationalNotes}"
-                                             IsVisible="{Binding HasOperationalNotes}" />
+                                  <Panel IsVisible="{Binding HasOperationalNotes}">
+                                    <TextBlock Text="{Binding NotesSummaryText}" Classes="dayIndicator priorityText fullText"
+                                               Classes.important="{Binding HasImportantOperationalNotes}" />
+                                    <TextBlock Text="{Binding NotesShortText}" Classes="dayIndicator priorityText shortText"
+                                               Classes.important="{Binding HasImportantOperationalNotes}" />
+                                  </Panel>
                                 </StackPanel>
                               </StackPanel>
                             </Button>
@@ -561,6 +621,7 @@
                        Classes="muted" TextWrapping="Wrap" Margin="2,0" IsVisible="{Binding HasPassPerkLegend}" />
           </StackPanel>
           </ScrollViewer>
+          </Panel>
 
           <!-- Selected-date panel: identity and day-stepping, labelled information groups separated by hairlines, and
                the routing actions pinned to the bottom of the panel. -->
@@ -626,6 +687,43 @@
                                IsVisible="{Binding Presentation.ParkHoursVerificationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     <TextBlock Text="{Binding Presentation.ParkHoursStaleNoteText}" Classes="fieldWarning detailNote"
                                IsVisible="{Binding Presentation.ParkHoursStaleNoteText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <!-- RC.19 Stage 5: a change of the official hours: first and final hours, when it was seen and how sure it is; otherwise what this
+                         computer can say about it. -->
+                    <StackPanel x:Name="SelectedDateHoursChange" Margin="0,4" AutomationProperties.Name="Changed hours"
+                                IsVisible="{Binding Presentation.HoursChange, Converter={x:Static ObjectConverters.IsNotNull}}">
+                      <Border Classes="dayHoursChange" Margin="0,2,0,4">
+                        <TextBlock Text="{Binding Presentation.HoursChange.Headline}" FontSize="{DynamicResource PassdownFontSizeBody}" />
+                      </Border>
+                      <Grid Classes="detailRow" ColumnDefinitions="Auto,*">
+                        <TextBlock Grid.Column="0" Text="First hours" Classes="detailLabel" />
+                        <TextBlock Grid.Column="1" Text="{Binding Presentation.HoursChange.OriginalText}" Classes="detailValue" />
+                      </Grid>
+                      <TextBlock Text="{Binding Presentation.HoursChange.OriginalSeenText}" Classes="muted detailNote" />
+                      <ItemsControl ItemsSource="{Binding Presentation.HoursChange.Between}" IsVisible="{Binding Presentation.HoursChange.HasBetween, FallbackValue=False}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="presentation:HoursVersionRow">
+                            <StackPanel>
+                              <Grid Classes="detailRow" ColumnDefinitions="Auto,*">
+                                <TextBlock Grid.Column="0" Text="Then" Classes="detailLabel" />
+                                <TextBlock Grid.Column="1" Text="{Binding HoursText}" Classes="detailValue" />
+                              </Grid>
+                              <TextBlock Text="{Binding SeenText}" Classes="muted detailNote" />
+                            </StackPanel>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <Grid Classes="detailRow" ColumnDefinitions="Auto,*">
+                        <TextBlock Grid.Column="0" Text="Final hours" Classes="detailLabel" />
+                        <TextBlock Grid.Column="1" Text="{Binding Presentation.HoursChange.RevisedText}" Classes="detailValue" />
+                      </Grid>
+                      <Grid Classes="detailRow" ColumnDefinitions="Auto,*">
+                        <TextBlock Grid.Column="0" Text="Change seen" Classes="detailLabel" />
+                        <TextBlock Grid.Column="1" Text="{Binding Presentation.HoursChange.ChangeSeenText}" Classes="detailValue" />
+                      </Grid>
+                      <TextBlock Text="{Binding Presentation.HoursChange.CertaintyText}" Classes="muted detailNote" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding Presentation.HoursCoverageText}" Classes="muted detailNote"
+                               IsVisible="{Binding Presentation.HoursCoverageText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     <!-- Carolina Harbor (Phase 13D Part G) — omitted cleanly whenever not published for the date. -->
                     <Grid Classes="detailRow" ColumnDefinitions="Auto,*" IsVisible="{Binding Presentation.HasWaterparkHours}">
                       <TextBlock Grid.Column="0" Text="Carolina Harbor" Classes="detailLabel" />
@@ -776,6 +874,23 @@
                               IsVisible="{Binding HasMonthLongPassPerks}"
                               AutomationProperties.Name="{Binding MonthLongPassPerksHeaderText}">
                       <ItemsControl ItemsSource="{Binding MonthLongPassPerks}" />
+                    </Expander>
+                  </StackPanel>
+
+                  <!-- RC.19 Stage 5: the deals this computer saw listed around the date. Seen dates, not the official validity. -->
+                  <StackPanel x:Name="SelectedDateDealsGroup" IsVisible="{Binding HasSelectedDateDeals}">
+                    <Border Classes="detailRule" />
+                    <Expander Classes="disclosure" Header="{Binding SelectedDateDealsHeaderText}" AutomationProperties.Name="{Binding SelectedDateDealsHeaderText}">
+                      <ItemsControl ItemsSource="{Binding SelectedDateDeals}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:CalendarLookupOfferRow">
+                            <StackPanel Margin="0,3">
+                              <TextBlock Text="{Binding Title}" FontSize="{DynamicResource PassdownFontSizeBody}" TextWrapping="Wrap" />
+                              <TextBlock Text="{Binding SeenText}" Classes="muted detailNote" />
+                            </StackPanel>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
                     </Expander>
                   </StackPanel>
 

@@ -1,4 +1,5 @@
 using Carowinds.Passdown.Application.Associate;
+using Carowinds.Passdown.Application.HoursHistory;
 using Carowinds.Passdown.Application.OperationalNotes;
 using Carowinds.Passdown.Application.Persistence;
 using Carowinds.Passdown.Application.Time;
@@ -27,7 +28,8 @@ public sealed class OperationsCalendarService(
     IDatedResultRepository datedResultRepository,
     IFinalizedPassdownRepository finalizedPassdownRepository,
     IOperationalNotesService operationalNotesService,
-    IClock clock) : IOperationsCalendarService
+    IClock clock,
+    IParkHoursHistoryService? hoursHistory = null) : IOperationsCalendarService
 {
     public async Task<OperationsCalendarSnapshot> LoadAsync(DateOnly displayedMonth, DateOnly selectedDate, CancellationToken cancellationToken = default)
     {
@@ -53,6 +55,9 @@ public sealed class OperationsCalendarService(
 
         var parkHoursByDate = await ComposeParkHoursForRangeAsync(gridStart, gridEnd, asOf, cancellationToken).ConfigureAwait(false);
 
+        var historyByDate = await LoadHoursHistoryAsync(gridStart, gridEnd, cancellationToken).ConfigureAwait(false);
+        DateOnly? firstFinalized = finalizedByDate.Count == 0 ? null : finalizedByDate.Keys.Min();
+
         var days = gridDates
             .Select(date =>
             {
@@ -66,13 +71,39 @@ public sealed class OperationsCalendarService(
                     RelevantOperationalNoteCount: allNotes.Count(note => OperationalNoteRelevance.IsRelevantForDate(note, date)),
                     OperatingState: ClassifyOperatingState(parkHours),
                     ParkHours: parkHours,
-                    ImportantOperationalNoteCount: CountImportant(allNotes, date));
+                    ImportantOperationalNoteCount: CountImportant(allNotes, date))
+                {
+                    HoursChange = historyByDate?.GetValueOrDefault(date)?.Change,
+                    IsMissingFinalPassdown = date < today && date > firstFinalized && !finalizedByDate.ContainsKey(date) && parkHours.Effective.Status == EffectiveHoursStatus.Open,
+                };
             })
             .ToList();
 
         var selected = await BuildSelectedSummaryAsync(selectedDate, today, finalizedByDate, allNotes, cancellationToken).ConfigureAwait(false);
+        var selectedHistory = selectedDate >= gridStart && selectedDate <= gridEnd
+            ? historyByDate
+            : await LoadHoursHistoryAsync(selectedDate, selectedDate, cancellationToken).ConfigureAwait(false);
+        selected = selected with { HoursHistory = selectedHistory?.GetValueOrDefault(selectedDate) };
 
         return new OperationsCalendarSnapshot(monthStart, today, selectedDate, days, selected, asOf);
+    }
+
+    /// <summary>A failed read leaves out only the history: the Calendar itself stays usable, and no date is called unchanged.</summary>
+    private async Task<IReadOnlyDictionary<DateOnly, ParkHoursDayHistory>?> LoadHoursHistoryAsync(DateOnly start, DateOnly end, CancellationToken cancellationToken)
+    {
+        if (hoursHistory is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await hoursHistory.GetRangeAsync(start, end, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

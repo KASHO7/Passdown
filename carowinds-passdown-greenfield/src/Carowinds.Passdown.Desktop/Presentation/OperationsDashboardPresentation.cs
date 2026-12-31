@@ -40,6 +40,9 @@ public sealed record OperationsDashboardPresentation(
     /// <summary>Phase 22C: today's official admission reference for the Operations Overview (product-identified, with its own freshness).</summary>
     public DashboardAdmissionPresentation Admission { get; init; } = DashboardAdmissionPresentation.Build(DashboardAdmissionSummary.NotChecked, DateTimeOffset.UtcNow);
 
+    /// <summary>RC.19 Stage 5: the line about the day before when its hours were cut short or it was closed altogether; null otherwise.</summary>
+    public string? YesterdayClosureText { get; init; }
+
     /// <summary>
     /// Phase 22C: the Operations Overview's park-hours headline. Open/closed use the shared hours
     /// headline unchanged; otherwise it states the actual status (not published / unavailable / not
@@ -220,6 +223,7 @@ public sealed record OperationsDashboardPresentation(
             dataHealth,
             latestFinalized)
         {
+            YesterdayClosureText = snapshot.PreviousDayClosure is { } closure ? HoursChangePresentation.YesterdayText(closure) : null,
             Admission = DashboardAdmissionPresentation.Build(snapshot.Admission, snapshot.GeneratedAt),
             ParkStatus = snapshot.ParkStatus.Status,
             PassdownStatus = snapshot.PassdownStatus.Status,

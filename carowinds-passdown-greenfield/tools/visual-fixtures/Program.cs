@@ -102,6 +102,8 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     ("Dashboard", () => new Fixture(), f => Go(f, AppSection.Dashboard)),
     // Phase 35E Dashboard follow-up: the approved Admissions Overview in its real states (synthetic data).
     ("Dashboard35E-Typical", () => new Fixture(), f => Go(f, AppSection.Dashboard)),
+    // RC.19 Stage 5: the day before was cut short (a synthetic change).
+    ("Dashboard-YesterdayShortened", () => new Fixture(previousDayClosure: FakeOfficialHistoryLookup.Observed(new DateOnly(2026, 10, 16), 14)), f => Go(f, AppSection.Dashboard)),
     ("Dashboard35E-TypicalEnd", () => new Fixture(), f => { Go(f, AppSection.Dashboard); ScrollToEnd(f.Window); }),
     ("Dashboard35E-Collapsed", () => new Fixture(), f => { Go(f, AppSection.Dashboard); Collapse(f); }),
     ("Dashboard35E-NothingYet", () => new Fixture(dashboardVariant: DashboardVariant.NothingYet), f => Go(f, AppSection.Dashboard)),
@@ -138,6 +140,11 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     ("DashboardShows-FailedLkg", () => new Fixture(dashboardShows: Phase23BDashboardShowsFixtures.FailedWithLastKnownGood()), f => { Go(f, AppSection.Dashboard); ScrollToName(f.Window, "Today's shows"); }),
     ("Calendar-Busy", () => new Fixture(), f => { Go(f, AppSection.OperationsCalendar); Select(f, Fixtures.Busy); }),
     ("Calendar-BusyExpanded", () => new Fixture(), f => { Go(f, AppSection.OperationsCalendar); Select(f, Fixtures.Busy); f.Vm.Calendar.IsShowScheduleExpanded = true; Pump(6); }),
+    // RC.19 Stage 5: recorded changes (synthetic), the known dates, the search and its answers.
+    ("Calendar-Changed", () => new Fixture(), f => { Go(f, AppSection.OperationsCalendar); Select(f, new DateOnly(2026, 10, 10)); }),
+    ("Calendar-KnownClosures", () => new Fixture(), f => { Go(f, AppSection.OperationsCalendar); Select(f, new DateOnly(2026, 12, 27)); }),
+    ("Calendar-SearchClosedEarly", () => new Fixture(), f => { Go(f, AppSection.OperationsCalendar); f.Vm.Calendar.Lookup!.QueryText = "closed early"; Pump(10); }),
+    ("Calendar-SearchDeals", () => new Fixture(), f => { Go(f, AppSection.OperationsCalendar); f.Vm.Calendar.Lookup!.QueryText = "all deals"; Pump(10); }),
     ("Calendar-WinterFest", () => new Fixture(), f => { Go(f, AppSection.OperationsCalendar); Select(f, Fixtures.WinterFest); }),
     ("Calendar-NewYearsEve", () => new Fixture(), f => { Go(f, AppSection.OperationsCalendar); Select(f, Fixtures.NewYearsEve); }),
     ("Calendar-Historical", () => new Fixture(), f => { Go(f, AppSection.OperationsCalendar); Select(f, Fixtures.Historical); }),
@@ -1144,6 +1151,7 @@ internal sealed class Fixture
         Carowinds.Passdown.Application.Placement.AdmissionsRoster? roster = null,
         Func<DateOnly, Carowinds.Passdown.Application.Shows.ShowScheduleView>? associateShows = null,
         FakeFinalizedVersionReviewService? versions = null,
+        Carowinds.Passdown.Application.HoursHistory.ParkHoursChange? previousDayClosure = null,
         FakeHistoryFolderCheckService? folderCheck = null,
         FakeHistoryFolderRepairService? folderRepair = null,
         string? messageFolder = null,
@@ -1159,6 +1167,11 @@ internal sealed class Fixture
         BusyDayFixtures.ApplyBusyDay(dashboard);
         if (dashboardShows is not null) Phase23BDashboardShowsFixtures.Apply(dashboard, dashboardShows);
         Phase35EDashboardFixtures.Apply(dashboard, dashboardVariant);
+        if (previousDayClosure is not null && dashboard.SnapshotFactory is { } typical)
+        {
+            dashboard.SnapshotFactory = date => typical(date) with { PreviousDayClosure = previousDayClosure };
+        }
+
         BusyDayFixtures.ApplyBusyAssociate(AssociateService, partialFailure: true);
         if (associateShows is not null)
         {
@@ -1203,6 +1216,11 @@ internal sealed class Fixture
             new OperationsDashboardViewModel(dashboard, uiDispatcher: weather is null ? null : new ImmediateUiDispatcher(), weather: weather,
                 placementStatus: placement is null ? null : new Carowinds.Passdown.Desktop.Services.PlacementDayStatusReader(placement, Phase40Fixtures.Rules(), new Carowinds.Passdown.Desktop.Services.PlacementHoursSource(CalendarService))),
             new OperationsCalendarViewModel(CalendarService, clock, passPerksService: passPerks, calendarDisplay: calendarDisplay,
+                historyLookup: new FakeOfficialHistoryLookup
+                {
+                    DealsOnDate = FakeOfficialHistoryLookup.SampleDeals,
+                    Respond = query => query.Contains("deal") ? FakeOfficialHistoryLookup.AllDeals(query) : query.Contains("early") ? FakeOfficialHistoryLookup.ClosedEarly(query) : FakeOfficialHistoryLookup.Empty(query),
+                },
                 // Phase 37D: the selected-date Weather group over a scripted monitor (synthetic, no NWS request). Null keeps
                 // the RC.14 Calendar without the group, so the earlier Calendar scenarios stay comparable.
                 uiDispatcher: calendarWeatherState is null ? null : new ImmediateUiDispatcher(),

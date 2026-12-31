@@ -75,20 +75,28 @@ public sealed partial class OperationsCalendarDayViewModel : ObservableObject
     public string PassdownStatusLabel { get; }
 
     /// <summary>
-    /// Phase 35E: the day cell's quiet lifecycle line — "Draft in progress" or "Finalized" — and
-    /// <see langword="null"/> for a date with no passdown, so ordinary empty dates carry no "No Draft" text.
-    /// Same Finalized-over-Draft precedence as <see cref="PassdownStatusLabel"/>; <see cref="AutomationName"/>
-    /// still states every status, including "No draft".
+    /// The day cell's quiet lifecycle line: "Draft in progress", or since RC.19 Stage 5 "No final Passdown" for a past open day that should have one.
+    /// Finalized is the ordinary case and no longer repeated in every cell; <see cref="AutomationName"/> still states every status.
     /// </summary>
     public string? PassdownCellText { get; }
 
     public bool HasPassdownCellText => PassdownCellText is not null;
 
+    /// <summary>RC.19 Stage 5: the words for a narrow cell; the full ones are in <see cref="AutomationName"/> and the panel.</summary>
+    public string? PassdownShortText => PassdownCellText is null ? null : _day.IsMissingFinalPassdown ? "No final" : "Draft";
+
+    public string? NotesShortText => HasOperationalNotes ? $"{RelevantOperationalNoteCount} note{(RelevantOperationalNoteCount == 1 ? string.Empty : "s")}{(HasImportantOperationalNotes ? " (!)" : string.Empty)}" : null;
+
+    /// <summary>RC.19 Stage 5: the change of the date's official hours, or null.</summary>
+    public HoursChangePresentation? HoursChange { get; }
+
+    public bool HasHoursChange => HoursChange is not null;
+
     /// <summary>"2 Notes" / "2 Notes · 1 Important" (spec Part E/F/Z), or <see langword="null"/> when no relevant notes exist for this date — a day cell shows no line at all rather than a meaningless "0 Notes".</summary>
     public string? NotesSummaryText { get; }
 
     /// <summary>
-    /// "CLOSED"/"CUSTOM"/"BUYOUT"/"NOT PUBLISHED"/"UNAVAILABLE", or <see langword="null"/> for a
+    /// "Closed"/"Custom"/"Buyout"/"Not published"/"Unavailable", or <see langword="null"/> for a
     /// normal open day (spec Part D: hours alone communicate that state, so a redundant "OPEN" label
     /// is never shown) or a never-checked day (nothing to compactly label yet).
     /// </summary>
@@ -122,6 +130,8 @@ public sealed partial class OperationsCalendarDayViewModel : ObservableObject
     public bool IsHoursStale { get; }
 
     public string AutomationName => BuildAutomationName(_day, IsSelected, _operatingState, _passdownPresentation, _notesPresentation)
+        + (HoursChange is { } change ? ". " + change.AccessibleText : string.Empty)
+        + (_day.IsMissingFinalPassdown ? ". No final Passdown" : string.Empty)
         + (PassPerkAccessibilityText is { } perks ? ". " + perks : string.Empty);
 
     /// <summary>
@@ -162,7 +172,8 @@ public sealed partial class OperationsCalendarDayViewModel : ObservableObject
         var passdownStatus = OperationsCalendarPassdownPresentation.DeriveStatus(day.HasFinalizedPassdown, day.HasAssociateDraft);
         var passdownPresentation = OperationsCalendarPassdownPresentation.Build(passdownStatus);
         PassdownStatusLabel = passdownPresentation.CellLabel;
-        PassdownCellText = passdownStatus == OperationsCalendarPassdownStatus.NoDraft ? null : passdownPresentation.AccessibilityText;
+        PassdownCellText = day.IsMissingFinalPassdown ? "No final Passdown" : passdownStatus == OperationsCalendarPassdownStatus.DraftInProgress ? passdownPresentation.AccessibilityText : null;
+        HoursChange = day.HoursChange is { } change ? HoursChangePresentation.Build(change) : null;
 
         var notesPresentation = OperationsCalendarNotesPresentation.Build(day.RelevantOperationalNoteCount, day.ImportantOperationalNoteCount);
         NotesSummaryText = notesPresentation.CellText;

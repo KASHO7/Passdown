@@ -1,3 +1,4 @@
+using Carowinds.Passdown.Application.HoursHistory;
 using Carowinds.Passdown.Application.Persistence;
 using Carowinds.Passdown.Domain;
 using Carowinds.Passdown.Domain.Retrieval;
@@ -90,7 +91,22 @@ public sealed class SqliteDatedResultRepository(SqliteConnectionFactory connecti
         }
 
         await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+
+        // RC.19 Stage 5: replacing park hours and recording what they were is one transaction (BEGIN IMMEDIATE, so no other writer comes between
+        // reading and replacing). If either fails, both stay as they were and the next check does it again.
+        await using var transaction = key.Category == SourceCategory.ParkHours
+            ? (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false)
+            : null;
+        if (transaction is not null)
+        {
+            var (stored, checkedAt) = await ReadStoredHoursAsync(connection, transaction, key.Date, cancellationToken).ConfigureAwait(false);
+            await SqliteParkHoursHistoryRepository
+                .ObserveAsync(connection, transaction, key.Date, stored, checkedAt, PublishedHours.From(evidence.Status, payloadJson), evidence, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText =
             """
             INSERT INTO dated_results (
@@ -129,6 +145,23 @@ public sealed class SqliteDatedResultRepository(SqliteConnectionFactory connecti
         command.Parameters.AddWithValue("$payloadJson", SqliteConvert.ToParameter(payloadJson));
 
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<(PublishedHours? Hours, DateTimeOffset? CheckedAt)> ReadStoredHoursAsync(
+        SqliteConnection connection, SqliteTransaction transaction, DateOnly date, CancellationToken cancellationToken)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT success_status, success_payload_json, success_checked_at_utc FROM dated_results WHERE category = $category AND requested_date = $requestedDate;";
+        AddKeyParameters(command, new DatedResultKey(SourceCategory.ParkHours, date));
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) && !reader.IsDBNull(0)
+            ? (PublishedHours.From(Enum.Parse<RetrievalStatus>(reader.GetString(0)), SqliteConvert.ReadNullableString(reader, 1)), SqliteConvert.ReadDateTimeOffset(reader, 2))
+            : (null, null);
     }
 
     public async Task RecordFailedAttemptAsync(DatedResultKey key, SourceEvidence evidence, CancellationToken cancellationToken = default)
