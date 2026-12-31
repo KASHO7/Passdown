@@ -8,7 +8,7 @@ Narrator, larger display scaling and a real OneDrive. What you accepted for Stag
 | | |
 |---|---|
 | The one file you need | `LOCAL-ONLY-RC19-Final-Check.zip` (test app, made-up data, helper, this list) |
-| Settings → About this build shows | `0.1.0-rc.19-LOCALTEST.stage9` (a longer code after it is normal) |
+| Settings → About this build shows | `0.1.0-rc.19-LOCALTEST.stage9b` (a longer code after it is normal) |
 | What it is | An unsigned, local test build. Not a release |
 
 ## Before you start
@@ -64,5 +64,6 @@ data to `C:\PassdownRC19Final\Aside`. If you copied your own workbook into the t
 - Covered without Windows: the rules for changed hours and offers, interrupted writes, Insights numbers, import layouts, page fitting (automated tests); layouts in Light and Dark at two sizes (pictures on the Mac)
 - Kit: `LOCAL-ONLY-RC19-Final-Check.zip`, SHA-256 `9c3fba5a54e870f249aae4697fa10f5e07a3df524cc04168947cdfc65eb725cd`. Tried on the Mac with the app's own code: other accounts refused, replaced data kept, the conflict waits, changed hours, perks and deals are found, the workbook gives ten locations and one column without a place, 16 shows make one page and 30 make two, the two OneDrive accounts have different identities. The helper's window and the OneDrive steps have not run on Windows yet
 - Second kit, replaces the first (owner's request, 2026-12-31): `LOCAL-ONLY-RC19-Final-Check-2.zip`, SHA-256 `55cabf03d07a30e1d7e1d08ab751e5f24cd53cc9dfd22dd8d6010470bb87364f`. The same test app and data. The helper also accepts the Windows account the owner named, still only while that account has no data of the application that this test didn't make; for OneDrive it asks which of the two computers it is. Its self-check passed on the Mac
-- Test app in it: SHA-256 `3f325a511a783193b47939a9f3d8291e1af529b4693cd76ef10e1b7e250751fe`, 311 files, built from `feature/rc19-stage1-shared-look` at `8c5ef7f`; content validation and the real-ZIP test passed. Later commits change only this document
+- Third kit, replaces both (2026-12-31, with the owner's follow-ups): `LOCAL-ONLY-RC19-Final-Check-3.zip`, SHA-256 `acdcfca8843cda41ae3602e89867b705cb39acf63aa904b31fd9b9709b9951f3`. Test app in it: SHA-256 `9be1e408ca85436a32e0f9da723cd8b02b1467d2f65a516c99c564b83efa5ef6`, 311 files, built from `feature/rc19-stage1-shared-look` at `0639420`; content validation and the real-ZIP test passed. Its self-check passed on the Mac. The check that a second computer has no past deals proved nothing in the first two kits, because the checking tool stopped before the deals; corrected, and it now has to read to the end
+- Test app in the first two kits: SHA-256 `3f325a511a783193b47939a9f3d8291e1af529b4693cd76ef10e1b7e250751fe`, 311 files, built from `feature/rc19-stage1-shared-look` at `8c5ef7f`; content validation and the real-ZIP test passed. Later commits change only this document
 - Results: none reported yet
