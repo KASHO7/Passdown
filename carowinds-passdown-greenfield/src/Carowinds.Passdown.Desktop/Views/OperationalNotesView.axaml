@@ -338,8 +338,8 @@
       </Grid>
     </Grid>
 
-    <!-- Create/edit editor (spec Part J/K/L/M) as an in-page dialog. Escape and × cancel (the editor's values are
-         discarded, nothing is saved); Save Note saves through the same command and validation as before. -->
+    <!-- Create/edit editor (spec Part J/K/L/M) as an in-page dialog. Escape and × cancel (changed values are asked
+         about first); Save Note saves through the same command and validation as before. -->
     <Border x:Name="NoteEditorOverlay" Classes="modalScrim" IsVisible="{Binding ShowEditor}">
       <Border x:Name="NoteEditorDialog" Classes="modalDialog" MaxWidth="610" MaxHeight="760" Margin="20"
               VerticalAlignment="Center"

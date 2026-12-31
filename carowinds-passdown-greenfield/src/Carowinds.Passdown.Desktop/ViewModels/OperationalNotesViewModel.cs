@@ -74,10 +74,41 @@ public partial class OperationalNotesViewModel : ViewModelBase
     /// <summary>True while the editor holds a note whose last save failed: closing the app warns once instead of dropping it, and Settings can be opened meanwhile.</summary>
     internal bool HoldsRefusedText => IsEditing && SaveFailed;
 
-    /// <summary>What <see cref="HoldsRefusedText"/> is about, to tell one refused text from another.</summary>
-    internal object? RefusedText => HoldsRefusedText
-        ? (_editingNoteId, EditorTitle, EditorBody, EditorCategory, EditorPriority, EditorEffectiveFrom, EditorUntilResolved, EditorEffectiveThrough)
-        : null;
+    /// <summary>What is typed here and not saved, to tell one text from another (closing asks once per text).</summary>
+    internal object? UnsavedText => IsDirty ? CurrentFields() : null;
+
+    /// <summary>True while the open editor differs from the note it was opened with (or from an empty one).</summary>
+    internal bool IsDirty => IsEditing && !Equals(CurrentFields(), _openedFields);
+
+    private object? _openedFields;
+
+    private object CurrentFields() =>
+        (_editingNoteId, EditorTitle ?? "", EditorBody ?? "", EditorCategory, EditorPriority, EditorEffectiveFrom, EditorUntilResolved, EditorEffectiveThrough);
+
+    /// <summary>Asks before a changed note is given up; set by the shell. Without one, closing the editor gives it up.</summary>
+    internal UnsavedQuestionViewModel? Question { get; set; }
+
+    internal UnsavedEditor Unsaved { get; }
+
+    private async Task<bool> SaveUnsavedAsync()
+    {
+        await (SaveCommand.ExecutionTask ?? Task.CompletedTask).ConfigureAwait(true);
+        if (IsEditing)
+        {
+            await SaveCommand.ExecuteAsync(null).ConfigureAwait(true);
+        }
+
+        return !IsEditing;
+    }
+
+    /// <summary>The page is left: an editor nothing was typed in goes with it.</summary>
+    internal void CloseUnchangedEditor()
+    {
+        if (IsEditing && !IsDirty && !IsSaving)
+        {
+            CloseEditor();
+        }
+    }
 
     internal void ShowCloseBlocked(string message) => EditorValidationMessage = message;
 
@@ -225,6 +256,10 @@ public partial class OperationalNotesViewModel : ViewModelBase
         _service = service;
         _clock = clock;
         _logger = logger;
+        Unsaved = new UnsavedEditor(
+            () => IsDirty ? new UnsavedEntry("Operational note", string.IsNullOrWhiteSpace(EditorTitle) ? EditorBody ?? "" : EditorTitle) : null,
+            SaveUnsavedAsync,
+            CloseEditor);
 
         _pendingLoad = LoadAsync();
 
@@ -494,6 +529,7 @@ public partial class OperationalNotesViewModel : ViewModelBase
         EditorUntilResolved = true;
         EditorValidationMessage = null;
         SaveFailed = false;
+        _openedFields = CurrentFields();
         EditorMode = OperationalNoteEditorMode.Create;
     }
 
@@ -521,6 +557,7 @@ public partial class OperationalNotesViewModel : ViewModelBase
         EditorEffectiveThrough = note.EffectiveThrough;
         EditorValidationMessage = null;
         SaveFailed = false;
+        _openedFields = CurrentFields();
         EditorMode = OperationalNoteEditorMode.Edit;
     }
 
@@ -529,6 +566,23 @@ public partial class OperationalNotesViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanCancelEdit))]
     private void Cancel()
     {
+        if (Question is null)
+        {
+            CloseEditor();
+        }
+        else
+        {
+            _ = Question.LeaveAsync(CloseEditor, Unsaved);
+        }
+    }
+
+    private void CloseEditor()
+    {
+        if (!IsEditing)
+        {
+            return; // saved meanwhile
+        }
+
         EditorMode = OperationalNoteEditorMode.None;
         EditorValidationMessage = null;
 

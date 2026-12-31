@@ -70,6 +70,13 @@ public partial class MainViewModel : ViewModelBase
         Placement = placement;
         WhatsNew = whatsNew ?? settings.Updates.WhatsNew;
 
+        // RC.19 Stage 2: one question for every editor that keeps its text to itself until it is saved.
+        Associate.Question = Notes.Question = Settings.AdmissionsRoster.Question = Question;
+        if (Placement is not null)
+        {
+            Placement.Question = Question;
+        }
+
         // Phase 35A: the sidebar starts in the state saved on this computer (Expanded when nothing is saved).
         _sidebarStore = sidebarStore;
         IsNavigationCollapsed = sidebarStore?.Load() == NavigationSidebarState.Collapsed;
@@ -104,7 +111,7 @@ public partial class MainViewModel : ViewModelBase
         // RC.19: the Morning Message is a page. It opens once the Passdown it reads from is loaded, and follows it while shown.
         Associate.ShowMorningMessagePage = () =>
         {
-            SelectedSection = AppSection.MorningMessage;
+            ShowMorningMessageSection();
             return PendingMorningMessage;
         };
         Associate.PropertyChanged += (_, e) =>
@@ -242,9 +249,7 @@ public partial class MainViewModel : ViewModelBase
         {
             Placement.OpenPassdownRequested += (_, date) =>
             {
-                Associate.SelectedDate = date;
-                Associate.SelectedSection = AssociateSection.Overview;
-                ShowAssociateSection();
+                OpenPassdown(date, AssociateSection.Overview);
             };
 
             // Phase 40D: the roster panel's "Edit roster in Settings…" (Placement saved its entries first).
@@ -257,9 +262,7 @@ public partial class MainViewModel : ViewModelBase
 
         Calendar.OpenAssociateRequested += (_, date) =>
         {
-            Associate.SelectedDate = date;
-            Associate.SelectedSection = AssociateSection.Overview;
-            ShowAssociateSection();
+            OpenPassdown(date, AssociateSection.Overview);
         };
 
         // Phase 12D Part I/J/K: Calendar's explicit "Open History" now asks PassdownHistoryViewModel to
@@ -288,30 +291,7 @@ public partial class MainViewModel : ViewModelBase
         // Calendar's own SelectedDate is left untouched by the navigation itself.
         Calendar.ViewDatePricingRequested += (_, date) =>
         {
-            Associate.SelectedDate = date;
-            Associate.SelectedSection = AssociateSection.Products;
-            ShowAssociateSection();
-        };
-
-        // Phase 11B Part X: the smallest Notes-specific unsaved-changes guard, not a generic
-        // navigation-guard framework. OperationalNotesViewModel.IsEditing is the one signal this type
-        // observes; whenever it changes, the other section buttons' enabled state is re-evaluated so a
-        // supervisor mid-create/edit cannot silently navigate away and lose the in-progress note (spec
-        // Part W's "disable changing selection while dirty" applied one level up, to top-level
-        // navigation).
-        Notes.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName is nameof(OperationalNotesViewModel.IsEditing) or nameof(OperationalNotesViewModel.HoldsRefusedText))
-            {
-                ShowDashboardSectionCommand.NotifyCanExecuteChanged();
-                ShowOperationsCalendarSectionCommand.NotifyCanExecuteChanged();
-                ShowAssociateSectionCommand.NotifyCanExecuteChanged();
-                ShowHistorySectionCommand.NotifyCanExecuteChanged();
-                ShowSettingsSectionCommand.NotifyCanExecuteChanged();
-                ShowPlacementSectionCommand.NotifyCanExecuteChanged();
-                ShowMorningMessageSectionCommand.NotifyCanExecuteChanged();
-                ReviewConflictsCommand.NotifyCanExecuteChanged();
-            }
+            OpenPassdown(date, AssociateSection.Products);
         };
     }
 
@@ -430,7 +410,16 @@ public partial class MainViewModel : ViewModelBase
         return saved && (isForUpdate ? UnsavedPlaces : PlacesToLose).Count == 0;
     }
 
+    /// <summary>The Passdown first, then its date: a question about text there is asked where the text is.</summary>
+    private void OpenPassdown(DateOnly date, AssociateSection section)
+    {
+        ShowAssociateSection();
+        Associate.SelectedSection = section;
+        _ = Associate.GoToDateAsync(date);
+    }
+
     private const string PassdownPlace = "Passdown";
+    private const string PricePlace = "Price (in Passdown)";
     private const string EarlyRideTimePlace = "Early Ride Time (in Passdown)";
     private const string MorningMessagePlace = "Morning Message";
     private const string PlacementPlace = "Placement";
@@ -445,8 +434,9 @@ public partial class MainViewModel : ViewModelBase
 
     private string[] Places(bool isPlacementUnsaved) => new[]
     {
-        Notes.HoldsRefusedText ? NotePlace : null,
+        Notes.IsDirty ? NotePlace : null,
         Associate.HasUnsavedEdits || Associate.RejectedText is not null ? PassdownPlace : null,
+        Associate.PriceEditor.IsDirty ? PricePlace : null,
         Associate.EarlyRideTimeEditor.IsDirty ? EarlyRideTimePlace : null,
         Associate.MorningMessage.HasUnsavedText ? MorningMessagePlace : null,
         isPlacementUnsaved ? PlacementPlace : null,
@@ -456,22 +446,67 @@ public partial class MainViewModel : ViewModelBase
     /// <summary>False while Restart and Install saves and closes: nothing can be typed that would miss the save.</summary>
     public bool IsInteractionEnabled => !Settings.Updates.IsRestarting;
 
+    /// <summary>RC.19 Stage 2: "Save what you typed?", asked before a page, a date or an editor is left.</summary>
+    public UnsavedQuestionViewModel Question { get; } = new();
+
+    /// <summary>
+    /// Opens <paramref name="section"/>, after asking about what is typed and not saved on the page that is left. Text refused because of a sync
+    /// conflict stays where it is while the conflict is decided in Settings; closing the app still warns about it.
+    /// </summary>
+    private Task LeaveToAsync(AppSection section)
+    {
+        if (section == SelectedSection)
+        {
+            return Task.CompletedTask;
+        }
+
+        var forDecision = section == AppSection.Settings;
+        return Question.LeaveAsync(
+            () =>
+            {
+                if (SelectedSection == AppSection.OperationalNotes)
+                {
+                    Notes.CloseUnchangedEditor();
+                }
+                else if (SelectedSection == AppSection.AssociatePassdown)
+                {
+                    Associate.PriceEditor.CancelIfOpen();
+                }
+
+                SelectedSection = section;
+            },
+            SelectedSection switch
+            {
+                AppSection.AssociatePassdown => Associate.EditorsToLeave(forDecision),
+                AppSection.OperationalNotes when !(forDecision && Notes.HoldsRefusedText) => [Notes.Unsaved],
+                _ => [],
+            });
+    }
+
+    /// <summary>How long a warning counts: closing later than this asks again, even about the same text.</summary>
+    internal static readonly TimeSpan CloseWarningLimit = TimeSpan.FromMinutes(2);
+
+    internal TimeProvider Time { get; set; } = TimeProvider.System;
+
+    private long _warnedAt;
     private object? _textWarnedAbout;
 
     /// <summary>
     /// Closing found text that could not be saved. The first time the window stays open and says so where the text is; false when exactly
-    /// this text has been warned about, so two closes in a row always end the app, and text refused later is never lost without a word.
+    /// this text has just been warned about (<see cref="CloseWarningLimit"/>), so two closes in a row always end the app, and text refused later is never lost without a word.
     /// </summary>
     internal bool HoldCloseForUnsavedText()
     {
-        var text = (Associate.EditorVersion, Associate.RejectedText, Associate.EarlyRideTimeEditor.UnsavedText, Notes.RefusedText,
+        var text = (Associate.EditorVersion, Associate.RejectedText, Associate.EarlyRideTimeEditor.UnsavedText, Notes.UnsavedText,
+            Associate.PriceEditor.IsDirty ? (Associate.PriceEditor.TargetName, Associate.PriceEditor.EditText) : ((string, string?)?)null,
             Associate.MorningMessage.EditVersion, Placement?.UnsavedKey, Settings.AdmissionsRoster.UnsavedKey);
-        if (text.Equals(_textWarnedAbout))
+        if (text.Equals(_textWarnedAbout) && Time.GetElapsedTime(_warnedAt) < CloseWarningLimit)
         {
             return false;
         }
 
         _textWarnedAbout = text;
+        _warnedAt = Time.GetTimestamp();
         ShowCloseBlockedBySaveFailure();
         return true;
     }
@@ -599,14 +634,6 @@ public partial class MainViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(IsSettingsSectionSelected))]
     [NotifyPropertyChangedFor(nameof(IsPlacementSectionSelected))]
     [NotifyPropertyChangedFor(nameof(IsMorningMessageSectionSelected))]
-    [NotifyCanExecuteChangedFor(nameof(ShowDashboardSectionCommand))]
-    [NotifyCanExecuteChangedFor(nameof(ShowOperationsCalendarSectionCommand))]
-    [NotifyCanExecuteChangedFor(nameof(ShowAssociateSectionCommand))]
-    [NotifyCanExecuteChangedFor(nameof(ShowHistorySectionCommand))]
-    [NotifyCanExecuteChangedFor(nameof(ShowSettingsSectionCommand))]
-    [NotifyCanExecuteChangedFor(nameof(ShowPlacementSectionCommand))]
-    [NotifyCanExecuteChangedFor(nameof(ShowMorningMessageSectionCommand))]
-    [NotifyCanExecuteChangedFor(nameof(ReviewConflictsCommand))]
     public partial AppSection SelectedSection { get; set; } = AppSection.Dashboard;
 
     public bool IsDashboardSectionSelected => SelectedSection == AppSection.Dashboard;
@@ -625,29 +652,29 @@ public partial class MainViewModel : ViewModelBase
 
     public bool IsMorningMessageSectionSelected => SelectedSection == AppSection.MorningMessage;
 
-    [RelayCommand(CanExecute = nameof(CanLeaveOperationalNotesSection))]
-    private void ShowDashboardSection() => SelectedSection = AppSection.Dashboard;
-
-    [RelayCommand(CanExecute = nameof(CanLeaveOperationalNotesSection))]
-    private void ShowOperationsCalendarSection() => SelectedSection = AppSection.OperationsCalendar;
-
-    [RelayCommand(CanExecute = nameof(CanLeaveOperationalNotesSection))]
-    private void ShowAssociateSection() => SelectedSection = AppSection.AssociatePassdown;
+    [RelayCommand]
+    private void ShowDashboardSection() => _ = LeaveToAsync(AppSection.Dashboard);
 
     [RelayCommand]
-    private void ShowOperationalNotesSection() => SelectedSection = AppSection.OperationalNotes;
+    private void ShowOperationsCalendarSection() => _ = LeaveToAsync(AppSection.OperationsCalendar);
 
-    [RelayCommand(CanExecute = nameof(CanLeaveOperationalNotesSection))]
-    private void ShowHistorySection() => SelectedSection = AppSection.History;
+    [RelayCommand]
+    private void ShowAssociateSection() => _ = LeaveToAsync(AppSection.AssociatePassdown);
 
-    [RelayCommand(CanExecute = nameof(CanShowSettingsSection))]
-    private void ShowSettingsSection() => SelectedSection = AppSection.Settings;
+    [RelayCommand]
+    private void ShowOperationalNotesSection() => _ = LeaveToAsync(AppSection.OperationalNotes);
 
-    [RelayCommand(CanExecute = nameof(CanShowPlacementSection))]
-    private void ShowPlacementSection() => SelectedSection = AppSection.Placement;
+    [RelayCommand]
+    private void ShowHistorySection() => _ = LeaveToAsync(AppSection.History);
 
-    [RelayCommand(CanExecute = nameof(CanLeaveOperationalNotesSection))]
-    private void ShowMorningMessageSection() => SelectedSection = AppSection.MorningMessage;
+    [RelayCommand]
+    private void ShowSettingsSection() => _ = LeaveToAsync(AppSection.Settings);
+
+    [RelayCommand(CanExecute = nameof(HasPlacement))]
+    private void ShowPlacementSection() => _ = LeaveToAsync(AppSection.Placement);
+
+    [RelayCommand]
+    private void ShowMorningMessageSection() => _ = LeaveToAsync(AppSection.MorningMessage);
 
     /// <summary>
     /// RC.19 (spec §16.4): the synchronization conflicts that wait for a decision here, Personal Sync's and Placement Sync's together.
@@ -687,12 +714,17 @@ public partial class MainViewModel : ViewModelBase
     /// Opens the review that is already there: Personal Sync's in Settings, or Placement Sync's over the page. Nothing is decided by this.
     /// Personal Sync comes first when both wait; its count then leaves the number, and the next click opens the other.
     /// </summary>
-    [RelayCommand(CanExecute = nameof(CanReviewConflicts))]
+    [RelayCommand(CanExecute = nameof(HasConflicts))]
     private async Task ReviewConflictsAsync()
     {
         if (Settings.HasConflicts)
         {
-            ShowSettingsSection();
+            await LeaveToAsync(AppSection.Settings).ConfigureAwait(true);
+            if (SelectedSection != AppSection.Settings)
+            {
+                return; // the user goes on editing
+            }
+
             Settings.RequestSection(await Settings.ShowConflictsToDecideAsync().ConfigureAwait(true));
         }
         else
@@ -701,22 +733,14 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
-    private bool CanReviewConflicts() => HasConflicts && (!Settings.HasConflicts || CanShowSettingsSection());
-
-    /// <summary>A note whose save was refused stays in its editor while the conflict that stands in its way is decided in Settings.</summary>
-    private bool CanShowSettingsSection() => CanLeaveOperationalNotesSection() || Notes.HoldsRefusedText;
-
-    private bool CanShowPlacementSection() => Placement is not null && CanLeaveOperationalNotesSection();
-
-    /// <summary>Spec Part X: true unless the Operational Notes section is both currently shown and mid-create/edit — in which case a supervisor must Save or Cancel before any other top-level section becomes reachable.</summary>
-    private bool CanLeaveOperationalNotesSection() => !(SelectedSection == AppSection.OperationalNotes && Notes.IsEditing);
-
     /// <summary>
     /// Phase 23A: closing could not save everything. Shows the first place that still holds unsaved text, with a message that names the
     /// others and says what closing again does, instead of closing as if the text were safe.
     /// </summary>
     internal void ShowCloseBlockedBySaveFailure()
     {
+        Question.KeepEditingCommand.Execute(null); // the warning takes its place
+
         // An overlay without unsaved text would hide the message.
         PriceHistory?.CloseCommand.Execute(null);
         Associate.OfficialDetails.CloseCommand.Execute(null);
@@ -729,18 +753,14 @@ public partial class MainViewModel : ViewModelBase
             ? $" Also not saved, and discarded as well: {string.Join(", ", others)}.{update}"
             : update;
 
-        if (Notes.HoldsRefusedText)
+        if (Notes.IsDirty)
         {
             SelectedSection = AppSection.OperationalNotes;
             Notes.ShowCloseBlocked(OperationalNotesViewModel.CloseBlockedMessage + Others(NotePlace));
-            if (!Associate.IsSaveFailed && Associate.RejectedText is null && !Associate.EarlyRideTimeEditor.IsDirty)
+            if (!Associate.IsSaveFailed && !places.Any(IsOnPassdown))
             {
                 return;
             }
-        }
-        else if (!CanLeaveOperationalNotesSection()) // never abandons an in-progress note edit.
-        {
-            Notes.ShowCloseBlocked($"Not saved yet: {(places.Count == 0 ? PassdownPlace : string.Join(", ", places))}. Save or cancel this note, then save it there. Closing the app again discards it and this note.{update}");
         }
         else if (places is [PlacementPlace, ..])
         {
@@ -766,12 +786,14 @@ public partial class MainViewModel : ViewModelBase
             SelectedSection = AppSection.AssociatePassdown;
         }
 
-        if (places.Count > 0 && !places.Contains(PassdownPlace) && !places.Contains(EarlyRideTimePlace))
+        if (places.Count > 0 && !places.Any(IsOnPassdown))
         {
             return; // said above
         }
 
-        Associate.ShowCloseBlockedBySaveFailure(Others(PassdownPlace == places.FirstOrDefault(p => p != NotePlace) ? PassdownPlace : EarlyRideTimePlace));
+        Associate.ShowCloseBlockedBySaveFailure(Others(places.FirstOrDefault(IsOnPassdown) ?? PassdownPlace));
+
+        static bool IsOnPassdown(string place) => place is PassdownPlace or PricePlace or EarlyRideTimePlace;
     }
 
     private async Task ShowPlacementCloseBlockedAsync(PlacementViewModel placement, string closingAgain)

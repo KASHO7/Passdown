@@ -78,6 +78,63 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
         _reportSyncConflict = reportSyncConflict;
         _logger = logger;
         _unsavedTextGone = unsavedTextGone;
+        Unsaved = new UnsavedEditor(DescribeUnsaved, SaveUnsavedAsync, CloseEditor, Continue: entry => Continued?.Invoke(this, entry.Text));
+    }
+
+    /// <summary>Asks before changed values are given up; set by the shell. Without one, closing gives them up.</summary>
+    internal UnsavedQuestionViewModel? Question { get; set; }
+
+    internal UnsavedEditor Unsaved { get; }
+
+    /// <summary>The user goes on with this text after the question: the view puts the focus there.</summary>
+    internal event EventHandler<string>? Continued;
+
+    private UnsavedEntry? DescribeUnsaved()
+    {
+        if (!IsDirty)
+        {
+            return null;
+        }
+
+        var (now, before) = (CurrentErtEditorFields(), _ertEditorLoadedFields!);
+        string?[] typed =
+        [
+            now.MonthlyRides == before.MonthlyRides ? null : now.MonthlyRides, now.MonthlyNote == before.MonthlyNote ? null : now.MonthlyNote,
+            now.OverrideRides == before.OverrideRides ? null : now.OverrideRides, now.OverrideReason == before.OverrideReason ? null : now.OverrideReason,
+        ];
+        return new UnsavedEntry(
+            "Early Ride Time",
+            typed.FirstOrDefault(text => !string.IsNullOrWhiteSpace(text)) ?? "Changed",
+            IsOverrideChanged && !now.UseOverride && !before.UseOverride
+                ? $"\u201C{UseOverrideForDateLabel}\u201D is not ticked, so this can't be saved. Tick it, or leave without it."
+                : null);
+    }
+
+    private bool IsMonthlyChanged => _ertEditorLoadedFields is { } before && CurrentErtEditorFields() is var now
+        && (now.MonthlyNoErt, now.MonthlyRides, now.MonthlyNote) != (before.MonthlyNoErt, before.MonthlyRides, before.MonthlyNote);
+
+    private bool IsOverrideChanged => _ertEditorLoadedFields is { } before && CurrentErtEditorFields() is var now
+        && (now.UseOverride, now.OverrideNoErt, now.OverrideRides, now.OverrideReason) != (before.UseOverride, before.OverrideNoErt, before.OverrideRides, before.OverrideReason);
+
+    /// <summary>What the panel's own buttons do, for the sections that were changed. False when anything is still not stored; its message is then in the panel.</summary>
+    private async Task<bool> SaveUnsavedAsync()
+    {
+        foreach (var running in new[] { SaveMonthlyErtCommand.ExecutionTask, SaveOverrideCommand.ExecutionTask, RemoveOverrideCommand.ExecutionTask })
+        {
+            await (running ?? Task.CompletedTask).ConfigureAwait(true);
+        }
+
+        if (IsMonthlyChanged)
+        {
+            await SaveMonthlyErtCommand.ExecuteAsync(null).ConfigureAwait(true);
+        }
+
+        if (IsOverrideChanged)
+        {
+            await (ErtUseOverrideForDate ? SaveOverrideCommand : RemoveOverrideCommand).ExecuteAsync(null).ConfigureAwait(true);
+        }
+
+        return !IsDirty;
     }
 
     /// <summary>
@@ -196,6 +253,18 @@ public partial class EarlyRideTimeEditorViewModel : ObservableObject
 
     [RelayCommand]
     private void CancelErtEditor()
+    {
+        if (Question is null)
+        {
+            CloseEditor();
+        }
+        else
+        {
+            _ = Question.LeaveAsync(CloseEditor, Unsaved);
+        }
+    }
+
+    private void CloseEditor()
     {
         IsErtEditorOpen = false;
         MonthlyErtSaveError = null;

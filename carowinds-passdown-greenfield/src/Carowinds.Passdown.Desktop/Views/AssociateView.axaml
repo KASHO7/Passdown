@@ -2206,8 +2206,8 @@
          control near the bottom and slides inward near the sides. With Interface animations On it fades in over
          PassdownMotionOverlay (an opacity transition under Window.motion); Off or Windows reduced motion = instant. It is
          interactive from the first frame either way.
-         A click outside is a light dismiss = Cancel (nothing is saved). Tab cycles inside it; Enter saves, Escape
-         cancels; focus returns to the Edit control. Scrolling or resizing the list closes it unsaved. -->
+         A click outside is a light dismiss = Cancel. Tab cycles inside it; Enter saves, Escape cancels; focus returns to the
+         Edit control. Scrolling or resizing the list closes it too. A changed price is asked about first (RC.19 Stage 2). -->
     <Popup x:Name="PriceEditorPopup"
            DataContext="{Binding PriceEditor}" x:DataType="vm:PriceEditorViewModel"
            IsOpen="{Binding IsOpen, Mode=TwoWay}"

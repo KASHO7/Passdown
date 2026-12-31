@@ -337,6 +337,7 @@ public partial class App : global::Avalonia.Application
             logger);
         desktop.ShutdownRequested += (_, e) =>
         {
+            (desktop.MainWindow as MainWindow)?.TakeOverFocusedText();
             if (sequence.OnRequested())
             {
                 e.Cancel = true;

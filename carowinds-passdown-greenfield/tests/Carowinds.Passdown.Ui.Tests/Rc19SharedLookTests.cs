@@ -186,8 +186,14 @@ public sealed class Rc19SharedLookTests
         app.Main.ShowOperationalNotesSectionCommand.Execute(null);
         app.Main.Notes.NewNoteCommand.Execute(null);
         app.Main.Notes.EditorTitle = "Synthetic note";
-        Assert.False(app.Main.ReviewConflictsCommand.CanExecute(null));
-        Assert.False(app.Main.ShowMorningMessageSectionCommand.CanExecute(null));
+        foreach (var command in new System.Windows.Input.ICommand[] { app.Main.ReviewConflictsCommand, app.Main.ShowMorningMessageSectionCommand })
+        {
+            command.Execute(null);
+            Assert.True(app.Main.Question.IsOpen);
+            app.Main.Question.KeepEditingCommand.Execute(null);
+            await app.Main.Question.Pending;
+            Assert.Equal((AppSection.OperationalNotes, "Synthetic note", true), (app.Main.SelectedSection, app.Main.Notes.EditorTitle, app.Main.Notes.IsEditing));
+        }
     });
 
     public class StandIn : DispatchProxy

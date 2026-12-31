@@ -40,17 +40,23 @@ public sealed class RefusedTextTests : IDisposable
         notes.EditCommand.Execute(null);
         notes.EditorTitle = "Wording two";
         main.SelectedSection = AppSection.OperationalNotes;
-        Assert.True(await main.FlushPendingEditsAsync()); // typed, never saved and never refused: as before
-        Assert.False(main.ShowSettingsSectionCommand.CanExecute(null));
+        Assert.False(await main.FlushPendingEditsAsync()); // RC.19 Stage 2: typed and never saved counts too
+        main.ShowSettingsSectionCommand.Execute(null);
+        Assert.Equal((AppSection.OperationalNotes, true), (main.SelectedSection, main.Question.IsOpen));
+        main.Question.KeepEditingCommand.Execute(null);
+        await main.Question.Pending;
 
         await notes.SaveCommand.ExecuteAsync(null);
         Assert.Contains("Review Conflicts", notes.EditorValidationMessage, StringComparison.Ordinal);
         Assert.Equal((OperationalNoteEditorMode.Edit, "Wording two"), (notes.EditorMode, notes.EditorTitle));
 
-        // The conflict can be decided in Settings without giving the text up; no other section is offered.
-        Assert.False(main.ShowDashboardSectionCommand.CanExecute(null));
-        Assert.True(main.ShowSettingsSectionCommand.CanExecute(null));
+        // The conflict can be decided in Settings without giving the text up; any other section asks.
+        main.ShowDashboardSectionCommand.Execute(null);
+        Assert.Equal((AppSection.OperationalNotes, true), (main.SelectedSection, main.Question.IsOpen));
+        main.Question.KeepEditingCommand.Execute(null);
+        await main.Question.Pending;
         main.ShowSettingsSectionCommand.Execute(null);
+        Assert.False(main.Question.IsOpen);
         await notes.HandleSyncLocalChangesAsync([new SyncEntityKey(SyncEntityType.OperationalNote, SyncEntityIdentity.ForNote(note.Id))]);
         Assert.Equal((AppSection.Settings, "Wording two", true), (main.SelectedSection, notes.EditorTitle, notes.IsEditing));
 

@@ -388,27 +388,29 @@ public class MainViewModelNavigationTests
     // Phase 11B Part X: while the Operational Notes editor is dirty (Create/Edit in progress), the
     // other three top-level section buttons are disabled — Save/Cancel re-enables them.
     [Fact]
-    public async Task DirtyOperationalNotesEditor_DisablesOtherTopLevelSectionButtons()
+    public async Task DirtyOperationalNotesEditor_IsAskedAboutBeforeAnotherSectionOpens()
     {
         var main = CreateMainViewModel(out _, out _, out var notes, out _);
         await notes.PendingLoad;
         main.ShowOperationalNotesSectionCommand.Execute(null);
 
         notes.NewNoteCommand.Execute(null);
+        notes.EditorTitle = "Synthetic note";
 
-        Assert.False(main.ShowDashboardSectionCommand.CanExecute(null));
-        Assert.False(main.ShowAssociateSectionCommand.CanExecute(null));
-        Assert.False(main.ShowHistorySectionCommand.CanExecute(null));
-        Assert.Equal(AppSection.OperationalNotes, main.SelectedSection);
-
-        notes.CancelCommand.Execute(null);
-
-        Assert.True(main.ShowDashboardSectionCommand.CanExecute(null));
-        Assert.True(main.ShowAssociateSectionCommand.CanExecute(null));
-        Assert.True(main.ShowHistorySectionCommand.CanExecute(null));
+        foreach (var command in new[] { main.ShowDashboardSectionCommand, main.ShowAssociateSectionCommand, main.ShowHistorySectionCommand })
+        {
+            command.Execute(null);
+            Assert.True(main.Question.IsOpen);
+            Assert.Equal(AppSection.OperationalNotes, main.SelectedSection);
+            main.Question.KeepEditingCommand.Execute(null);
+            await main.Question.Pending;
+            Assert.Equal((AppSection.OperationalNotes, "Synthetic note", true), (main.SelectedSection, notes.EditorTitle, notes.IsEditing));
+        }
 
         main.ShowDashboardSectionCommand.Execute(null);
-        Assert.Equal(AppSection.Dashboard, main.SelectedSection);
+        main.Question.DiscardCommand.Execute(null);
+        await main.Question.Pending;
+        Assert.Equal((AppSection.Dashboard, false), (main.SelectedSection, notes.IsEditing));
     }
 
     // Phase 12A Part B: Dashboard <-> Operations Calendar navigation, and Dashboard stays default.
@@ -576,17 +578,20 @@ public class MainViewModelNavigationTests
     // Phase 12A Part X (extends Phase 11B Part X): a dirty Operational Notes editor also disables
     // navigating to Operations Calendar, not only Dashboard/Associate/History.
     [Fact]
-    public async Task DirtyOperationalNotesEditor_AlsoDisablesOperationsCalendarNavigation()
+    public async Task DirtyOperationalNotesEditor_IsAskedAboutBeforeOperationsCalendarOpens()
     {
         var main = CreateMainViewModel(out _, out _, out _, out var notes, out _);
         await notes.PendingLoad;
         main.ShowOperationalNotesSectionCommand.Execute(null);
 
         notes.NewNoteCommand.Execute(null);
-        Assert.False(main.ShowOperationsCalendarSectionCommand.CanExecute(null));
+        notes.EditorBody = "Synthetic text";
+        main.ShowOperationsCalendarSectionCommand.Execute(null);
+        Assert.Equal((AppSection.OperationalNotes, true, "Synthetic text"), (main.SelectedSection, main.Question.IsOpen, notes.EditorBody));
 
-        notes.CancelCommand.Execute(null);
-        Assert.True(main.ShowOperationsCalendarSectionCommand.CanExecute(null));
+        main.Question.DiscardCommand.Execute(null);
+        await main.Question.Pending;
+        Assert.Equal(AppSection.OperationsCalendar, main.SelectedSection);
     }
 
     // ==================================================================================

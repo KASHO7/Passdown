@@ -154,7 +154,7 @@ The following requirements apply throughout the application:
 - Never overwrite verified cached information because a retrieval attempt failed.
 - Never overwrite official cached values with manual draft edits.
 - Never trigger online retrieval merely because the selected date changes.
-- Never silently discard manual user entries.
+- Never silently discard manual user entries. Typed text that isn't saved is asked about before it would be lost (§18.4).
 - Never silently resolve conflicting synchronized edits.
 - Never modify finalized historical Passdowns.
 - Never sacrifice operational accuracy for visual appearance.
@@ -645,7 +645,7 @@ Changing dates must not mix information between separate drafts.
 
 Pending changes must be handled safely before operations that depend on the latest saved or captured draft.
 
-Closing the app (owner approval of 2026-12-29): when something typed is unsaved or could not be saved, in any of the places listed in §20.3, the app stays open once, shows where it is and says that closing again discards it. Closing again with the same text ends the app. Not covered, as before: a note that was typed but never saved, and a time still being typed in its field.
+Closing the app (owner approval of 2026-12-29): when something typed is unsaved or could not be saved, in any of the places listed in §20.3, the app stays open once, shows where it is and says that closing again discards it. Closing again with the same text ends the app. Since RC.19 (owner approval of Stage 2, 2026-12-30) this includes a note that was typed but never saved, a price typed in the price editor and a time still being typed in its field, and the warning counts for about two minutes: closing later warns again.
 
 ---
 
@@ -1319,6 +1319,16 @@ Do not invent a separate visual language for each workspace.
 
 Text sizes (owner-approved RC.19 plan, 2026-12-30): 28 for the one main value, 20 for page titles and values, 16 for section headings, 14 for ordinary text, 13 for supporting text. Views use these shared sizes and set none of their own. Printed documents are not affected. Hints in empty fields are as readable as supporting text in both themes.
 
+Unsaved text (owner approval of RC.19 Stage 2, 2026-12-30): editors that keep their text until Save, and entries that aren't valid, are protected by one question in the same words everywhere.
+
+- It is asked before leaving the page, changing the date, or closing the editor (Cancel, ×, Escape, a click outside), for prices, Early Ride Time, gate, manual and private buyout times, attendance and pre-solds, operational notes, Placement locations, and names being added to or renamed in the roster.
+- **Keep editing** changes nothing: the page, date and text stay exactly as they were, also when the text is incomplete or not valid. It has the focus, and Escape means it.
+- **Don't save** gives the text up. Text is only given up by this answer (or **Leave without it**), or by closing the app a second time.
+- **Save** uses the editor's own save. If that fails, nothing is left: the text stays with the editor's message. An entry that can't be saved as it is offers no Save, says why, and offers **Leave without it**.
+- Nothing is asked when nothing was changed, when the text is back as it was, or when it is saved, automatic saving included. An empty new note simply closes.
+- Newer official data, Personal Sync and Check Online never replace a price being typed; they are shown once it is saved or given up.
+- Text refused because of a sync conflict stays in its editor while the conflict is decided in Settings, without a question.
+
 ### 18.5 Approved design references
 
 Approved prototypes and visual references establish the desired presentation direction.
@@ -1496,7 +1506,7 @@ Preserve the established update system, including:
 Unsaved information (owner approval of 2026-12-29; applies to updates started from RC.18 on):
 
 - While Restart and Install prepares the update, nothing can be typed.
-- The update is not installed while anything typed is unsaved or could not be saved: Passdown, Early Ride Time, Morning Message, Placement and its locations, Operational Notes, or the Admissions roster. The app stays open, keeps the text, names where it is, and Personal Sync and Placement Sync go on.
+- The update is not installed while anything typed is unsaved or could not be saved: Passdown, Early Ride Time, Morning Message, Placement and its locations, Operational Notes, or the Admissions roster, and since RC.19 a price being typed. The app stays open, keeps the text, names where it is, and Personal Sync and Placement Sync go on.
 - Placement entries that were kept for the next start because they couldn't be saved postpone an update too, also those of an earlier run that Placement hasn't taken in yet. Ordinary closing may go on when they are safely kept; if they can't be kept, closing asks as in §10.8 (owner decision 2026-12-29).
 - If the updater is already waiting for the app to close, the message says so, and until when closing the app installs the update. A retry never starts a second updater.
 - **Not Now** cancels a waiting installation: closing the app then only closes it. The download stays, and the update is installed only after Restart and Install is chosen again. If the cancellation isn't possible, the app says so. An installation that has begun changing files is never interrupted (owner authorization of 2026-12-29).

@@ -244,6 +244,9 @@
     <Border IsVisible="{Binding IsWhatsNewOpen}" Background="{DynamicResource PassdownOverlayScrimBrush}">
         <views:WhatsNewView DataContext="{Binding WhatsNew}" />
     </Border>
+
+    <!-- RC.19 Stage 2: "Save what you typed?", over everything else. -->
+    <views:UnsavedQuestionView x:Name="UnsavedQuestionOverlay" DataContext="{Binding Question}" IsVisible="{Binding IsOpen, FallbackValue=False}" />
     </Grid>
 
 </Window>

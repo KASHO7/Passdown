@@ -322,6 +322,14 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     ("RC19-ToDecide", () => new Fixture(sync: SyncFixture.Conflict), f => Go(f, AppSection.Dashboard)),
     ("RC19-ToDecide-Collapsed", () => new Fixture(sync: SyncFixture.Conflict), f => { Go(f, AppSection.Dashboard); Collapse(f); }),
     ("RC19-ToDecide-Opened", () => new Fixture(sync: SyncFixture.Conflict), f => { Go(f, AppSection.Dashboard); f.Vm.ReviewConflictsCommand.Execute(null); Pump(20); }),
+    // RC.19 Stage 2: the question before typed text is lost: one that can be saved, and one that can't as it is.
+    ("RC19-Unsaved-Price", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.ShowProductsSectionCommand.Execute(null); Pump(10);
+        f.Vm.Associate.ProductSections.SelectMany(s => s.Products).First().EditPriceCommand.Execute(null); f.Vm.Associate.PriceEditor.EditText = "59.99"; Pump(6);
+        f.Vm.ShowDashboardSectionCommand.Execute(null); Pump(12); }),
+    ("RC19-Unsaved-Time", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); Pump(8); f.Vm.Associate.NorthGateOverrideText = "9:4"; Pump(6);
+        f.Vm.Associate.NextDayCommand.Execute(null); Pump(12); }),
+    ("RC19-Unsaved-Note", () => new Fixture(), f => { Go(f, AppSection.OperationalNotes); f.Vm.Notes.NewNoteCommand.Execute(null); f.Vm.Notes.EditorTitle = "Synthetic: gate 2 scanner"; Pump(8);
+        f.Vm.ShowDashboardSectionCommand.Execute(null); Pump(12); }),
     // Phase 43B (docs/phase43b-morning-message-typography.md): the Morning Message preview, plus the copied HTML/plain text as files.
     ("P43B-Typical", () => new Fixture(messageFolder: outDir), f => Message(f, Phase43BFixtures.Typical)),
     ("P43B-Busy", () => new Fixture(messageFolder: outDir), f => Message(f, Phase43BFixtures.Busy)),

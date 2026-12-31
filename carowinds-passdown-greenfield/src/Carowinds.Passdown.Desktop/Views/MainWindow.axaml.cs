@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Carowinds.Passdown.Application.Windowing;
@@ -74,6 +75,15 @@ public partial class MainWindow : Window
         var result = _captionStyler.Apply(handle, caption, text);
         LastCaptionStyleResult = result;
         CaptionStyleApplied?.Invoke(this, result);
+    }
+
+    /// <summary>RC.19 Stage 2: a time is taken over when its field is left. Closing the window leaves no field, so the one being typed in is taken over here.</summary>
+    internal void TakeOverFocusedText()
+    {
+        if (FocusManager?.GetFocusedElement() is TextBox box)
+        {
+            BindingOperations.GetBindingExpressionBase(box, TextBox.TextProperty)?.UpdateSource();
+        }
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)

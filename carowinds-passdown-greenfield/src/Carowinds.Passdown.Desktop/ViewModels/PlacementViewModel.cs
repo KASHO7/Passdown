@@ -1508,9 +1508,29 @@ public sealed partial class PlacementViewModel : ObservableObject
         }
     }
 
+    /// <summary>Asks before changed locations are given up; set by the shell. Without one, Cancel gives them up.</summary>
+    internal UnsavedQuestionViewModel? Question { get; set; }
+
     [RelayCommand]
     private async Task CancelLocationsAsync()
     {
+        if (Question is { } question && HasUnsavedLocations)
+        {
+            var isGivenUp = false;
+            await question.LeaveAsync(() => { }, new UnsavedEditor(
+                () => HasUnsavedLocations ? new UnsavedEntry("Placement locations", "Changed") : null,
+                async () =>
+                {
+                    await SaveLocationsCommand.ExecuteAsync(null).ConfigureAwait(true);
+                    return !IsEditingLocations;
+                },
+                () => isGivenUp = true)).ConfigureAwait(true);
+            if (!isGivenUp)
+            {
+                return;
+            }
+        }
+
         IsEditingLocations = false;
         StatusMessage = null;
         if (!ReferenceEquals(_locations, _locationsShown) || !ReferenceEquals(_rules, _rulesShown))

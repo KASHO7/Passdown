@@ -196,14 +196,17 @@ public class Phase35AShellStateTests
         var shell = Create(new FakeSidebarStore());
         shell.Main.ShowOperationalNotesSectionCommand.Execute(null);
         shell.Main.Notes.NewNoteCommand.Execute(null);
+        shell.Main.Notes.EditorTitle = "Synthetic note";
         Assert.True(shell.Main.Notes.IsEditing);
 
         Assert.True(shell.Main.ToggleNavigationCommand.CanExecute(null));
         shell.Main.ToggleNavigationCommand.Execute(null);
 
-        Assert.False(shell.Main.ShowDashboardSectionCommand.CanExecute(null));
-        Assert.False(shell.Main.ShowSettingsSectionCommand.CanExecute(null));
-        Assert.Equal(AppSection.OperationalNotes, shell.Main.SelectedSection);
+        // RC.19 Stage 2: the buttons ask first instead of being off.
+        shell.Main.ShowDashboardSectionCommand.Execute(null);
+        shell.Main.ShowSettingsSectionCommand.Execute(null);
+        Assert.True(shell.Main.Question.IsOpen);
+        Assert.Equal((AppSection.OperationalNotes, "Synthetic note", true), (shell.Main.SelectedSection, shell.Main.Notes.EditorTitle, shell.Main.Notes.IsEditing));
     }
 
     [Fact]
