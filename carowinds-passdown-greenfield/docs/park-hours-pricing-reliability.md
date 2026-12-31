@@ -1,6 +1,6 @@
 # Park hours and pricing reliability
 
-Status: merged as PR #37 (`main` `e2eb885`), not released, not checked on Windows.
+Status: merged as PR #37 (`main` `e2eb885`), released in RC.18; accepted on Windows overall in the combined check of 2026-12-30.
 Authorized by the product owner on 2026-12-28, after a read-only investigation the same day. Reviewed source baseline: `e8a152b`.
 
 ## What went wrong

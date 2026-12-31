@@ -1,6 +1,6 @@
 # Unsaved text when updating or closing
 
-Status: merged as PR #38 (`main` `e5c39a1`), not released, not checked on Windows.
+Status: merged as PR #38 (`main` `e5c39a1`), released in RC.18; accepted on Windows overall in the combined check of 2026-12-30.
 Approved by the product owner on 2026-12-29 (parts A, B and C, including ordinary closing). Reviewed source baseline: `e2eb885`.
 
 ## What went wrong

@@ -1,6 +1,6 @@
 # Placement and Insights on `main` for RC.18
 
-Status: merged as PR #39 (`main` `a608fc9`), not released, not checked on Windows.
+Status: merged as PR #39 (`main` `a608fc9`), released in RC.18; accepted on Windows overall in the combined check of 2026-12-30.
 Authorized by the owner on 2026-12-29 (PLACEMENT INTEGRATION WINS, stages 1–4).
 
 ## What was brought together

@@ -308,7 +308,7 @@ Found with synthetic folders and the sync as it was up to Stage 3A:
 - When the old manifest came back, everything was sent once more.
 - Opening Settings, switching sync on or choosing a folder could write a new manifest too.
 
-**Corrected (owner approval of 2026-12-26); on `main` since pull request 33 (2026-12-27, `02b495e`), not released.** An established folder without its identity pauses the sync; the user can restore a reliably known identity or decide about another one; an ordinary sync no longer replaces a PDF that doesn't match. Requirements: `AGENT_BUILD_SPEC.md` §16.4 "Identity of the sync folder"; implementation: [architecture/personal-sync.md](architecture/personal-sync.md). Tests: `SyncFolderIdentityTests`; 13 of its first 14 cases fail on `867de8d`, the other one is the new, empty folder.
+**Corrected (owner approval of 2026-12-26); on `main` since pull request 33 (2026-12-27, `02b495e`), released in RC.18.** An established folder without its identity pauses the sync; the user can restore a reliably known identity or decide about another one; an ordinary sync no longer replaces a PDF that doesn't match. Requirements: `AGENT_BUILD_SPEC.md` §16.4 "Identity of the sync folder"; implementation: [architecture/personal-sync.md](architecture/personal-sync.md). Tests: `SyncFolderIdentityTests`; 13 of its first 14 cases fail on `867de8d`, the other one is the new, empty folder.
 
 Accepted limits:
 

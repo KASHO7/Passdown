@@ -1,8 +1,7 @@
 # RC.18 GitHub release notes
 
 Body of the GitHub prerelease **"Carowinds Operations v0.1.0-rc.18"** (tag `v0.1.0-rc.18`, prerelease, not latest).
-**Not posted.** Each step needs the owner's approval ([record](rc18-release-preparation.md)). The body is everything below the line.
-Before posting, the line about the check of this exact package is brought up to date with the owner's result and shown again.
+Posted 2026-12-30T22:48:19Z with the owner's approval ([record](rc18-release-preparation.md) §9). The body is everything below the line.
 
 ---
 
@@ -69,7 +68,7 @@ delete your data. If records are missing or the app does not start, ask whoever 
 - Automated: 8,874 deterministic tests passed, 0 skipped; clean Release build, 0 warnings.
 - Windows: the product owner performed all 15 scenarios of a combined check with an unsigned test build of the same application code, including two
   computers with OneDrive. Overall result: "It works". Results of single scenarios were not reported.
-- This exact package: a short Windows check by the product owner is pending.
+- The product owner also ran this exact package on Windows; all 5 short checks passed.
 - The RC.17 → RC.18 in-app update is untested until publication, because it needs the published files. It is checked right after.
 
 Source commit: `0b636a1`. Prerelease, Windows x64 portable.
