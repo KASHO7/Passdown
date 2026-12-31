@@ -80,6 +80,15 @@ internal static class Phase40Fixtures
         return store;
     }
 
+    /// <summary>RC.19 Stage 4: the Dashboard fixture's own date, with one open location still without names and one with an opening name only.</summary>
+    public static IPlacementStore DashboardStore()
+    {
+        var store = (MemoryPlacementStore)Store();
+        var day = store.Days[Fixtures.Today];
+        store.Days[Fixtures.Today] = new PlacementDay([.. day.Assignments.Where(a => a.LocationId != "guest-services")], day.Breakers);
+        return store;
+    }
+
     /// <summary>Phase 40C: in-memory location rules — the initial rules plus a two-range Waterpark season (synthetic dates).</summary>
     public static IPlacementRulesStore Rules() => new MemoryRulesStore(PlacementRuleSet.Defaults.WithRule(
         "waterpark-gate",

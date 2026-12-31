@@ -318,6 +318,12 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     ("P41A-PrintShows-Closed", () => new Fixture(associateShows: d => new(d, Carowinds.Passdown.Application.Shows.ShowScheduleState.ParkClosed, [], false, Fixtures.Now.AddHours(-2), Fixtures.Now.AddHours(-2))), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(800); Pump(20); }),
     ("P41A-PrintShows-Stale", () => new Fixture(associateShows: d => Phase41AFixtures.Busy(d) with { LastCheckFailed = true }), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(3000); Pump(30); }),
     ("P40-MorningMessage", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenMorningMessageCommand.Execute(null); Thread.Sleep(2500); Pump(30); }),
+    // RC.19 Stage 4: today's work on the Dashboard, and the way from the Morning Message to Placement and back.
+    ("RC19-Dashboard-NothingPlaced", () => new Fixture(weatherState: "Normal", placement: Phase40Fixtures.Store(empty: true)), f => { Go(f, AppSection.Dashboard); Thread.Sleep(300); Pump(20); }),
+    ("RC19-Dashboard-Work", () => new Fixture(weatherState: "Normal", placement: Phase40Fixtures.DashboardStore()), f => { Go(f, AppSection.Dashboard); Thread.Sleep(300); Pump(20); }),
+    ("RC19-Dashboard-WorkEnd", () => new Fixture(weatherState: "Normal", placement: Phase40Fixtures.DashboardStore()), f => { Go(f, AppSection.Dashboard); Thread.Sleep(300); Pump(20); ScrollToEnd(f.Window); }),
+    ("RC19-EditPlacement", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenMorningMessageCommand.Execute(null); Thread.Sleep(2500); Pump(30);
+        f.Vm.Associate.MorningMessage.EditPlacementCommand.Execute(null); Thread.Sleep(800); Pump(30); }),
     // RC.19: sync conflicts that wait, in the sidebar of an ordinary page, expanded and icons only; and where the click leads.
     ("RC19-ToDecide", () => new Fixture(sync: SyncFixture.Conflict), f => Go(f, AppSection.Dashboard)),
     ("RC19-ToDecide-Collapsed", () => new Fixture(sync: SyncFixture.Conflict), f => { Go(f, AppSection.Dashboard); Collapse(f); }),
@@ -1194,7 +1200,8 @@ internal sealed class Fixture
         }
 
         Vm = new MainViewModel(
-            new OperationsDashboardViewModel(dashboard, uiDispatcher: weather is null ? null : new ImmediateUiDispatcher(), weather: weather),
+            new OperationsDashboardViewModel(dashboard, uiDispatcher: weather is null ? null : new ImmediateUiDispatcher(), weather: weather,
+                placementStatus: placement is null ? null : new Carowinds.Passdown.Desktop.Services.PlacementDayStatusReader(placement, Phase40Fixtures.Rules(), new Carowinds.Passdown.Desktop.Services.PlacementHoursSource(CalendarService))),
             new OperationsCalendarViewModel(CalendarService, clock, passPerksService: passPerks, calendarDisplay: calendarDisplay,
                 // Phase 37D: the selected-date Weather group over a scripted monitor (synthetic, no NWS request). Null keeps
                 // the RC.14 Calendar without the group, so the earlier Calendar scenarios stay comparable.

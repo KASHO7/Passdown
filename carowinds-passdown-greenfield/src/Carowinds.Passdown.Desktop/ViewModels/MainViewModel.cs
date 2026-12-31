@@ -99,6 +99,7 @@ public partial class MainViewModel : ViewModelBase
             {
                 Placement?.Receive(change);
                 Associate.MorningMessage.RefreshPlacement(change.ChangesSetup ? null : change.Dates);
+                Dashboard.RefreshDayWork();
             };
             placementSync.ConflictsChanged += (_, _) => Associate.MorningMessage.RefreshPlacementNote();
             Associate.MorningMessage.PlacementNote = placementSync.DescribeDateAsync;
@@ -122,6 +123,19 @@ public partial class MainViewModel : ViewModelBase
                 Associate.MorningMessage.RefreshSource();
             }
         };
+
+        // RC.19 Stage 4 (spec §8, §24.3): the ways between the Dashboard, Placement and the Morning Message. Each names its date.
+        Dashboard.DescribeMessageCopy = Associate.MorningMessage.DescribeCopyAsync;
+        Dashboard.OpenMorningMessageRequested += (_, _) =>
+        {
+            _ = ShowMessageOrReasonAsync(Associate.SelectEasternToday());
+        };
+        if (Placement is not null)
+        {
+            Dashboard.OpenPlacementRequested += (_, date) => _ = OpenPlacementAsync(date, fromMessage: false);
+            Associate.MorningMessage.EditPlacementRequested += (_, date) => _ = OpenPlacementAsync(date, fromMessage: true);
+            Placement.ReturnToMessageRequested += (_, date) => _ = ReturnToMessageAsync(date);
+        }
 
         // RC.19: "To decide" in the sidebar counts what waits in both syncs.
         Settings.PropertyChanged += (_, e) => OnConflictCountChanged(e.PropertyName);
@@ -319,6 +333,11 @@ public partial class MainViewModel : ViewModelBase
 
         MovePlacement(oldValue, newValue); // first: leaving Placement saves what the message then shows
 
+        if (oldValue == AppSection.Dashboard)
+        {
+            Dashboard.Hide();
+        }
+
         if (newValue == AppSection.MorningMessage)
         {
             OpenMorningMessage();
@@ -331,7 +350,39 @@ public partial class MainViewModel : ViewModelBase
                 PendingMorningMessage = Associate.MorningMessage.CloseCommand.ExecuteAsync(null);
             }
         }
+
+        if (newValue == AppSection.Dashboard)
+        {
+            Dashboard.Show(Task.WhenAll(PendingPlacementTransition, PendingMorningMessage)); // last: both are being saved by now
+        }
     }
+
+    private DateOnly? _placementDate;
+
+    private async Task OpenPlacementAsync(DateOnly date, bool fromMessage)
+    {
+        _placementDate = date;
+        await LeaveToAsync(AppSection.Placement).ConfigureAwait(true);
+        _placementDate = null;
+        if (SelectedSection == AppSection.Placement)
+        {
+            Placement!.MessageDate = fromMessage ? date : null;
+        }
+    }
+
+    /// <summary>The message shows the date open in Passdown; that is put back first if it is another one by now.</summary>
+    private async Task ReturnToMessageAsync(DateOnly date)
+    {
+        if (Associate.SelectedDate != date)
+        {
+            await Associate.GoToDateAsync(date).ConfigureAwait(true);
+        }
+
+        await ShowMessageOrReasonAsync(Associate.SelectedDate == date).ConfigureAwait(true);
+    }
+
+    /// <summary>Never another date's message: when its date can't be opened, the Passdown shows why.</summary>
+    private Task ShowMessageOrReasonAsync(bool isDateOpen) => LeaveToAsync(isDateOpen ? AppSection.MorningMessage : AppSection.AssociatePassdown);
 
     /// <summary>Completes when the Morning Message page has opened, or has saved what was typed after it was left (tests).</summary>
     internal Task PendingMorningMessage { get; private set; } = Task.CompletedTask;
@@ -376,11 +427,12 @@ public partial class MainViewModel : ViewModelBase
 
         if (oldValue == AppSection.Placement && newValue != AppSection.Placement)
         {
+            Placement.MessageDate = null;
             PendingPlacementTransition = Placement.DeactivateAsync();
         }
         else if (newValue == AppSection.Placement && oldValue != AppSection.Placement)
         {
-            PendingPlacementTransition = Placement.ActivateAsync();
+            PendingPlacementTransition = Placement.ActivateAsync(_placementDate);
             Settings.PlacementSync?.OnPlacementOpened();
         }
     }

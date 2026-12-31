@@ -1,6 +1,6 @@
 # RC.19 Stage 3 — Passdown layout
 
-Status: implemented locally. Not checked on Windows, not reviewed by the owner yet, not merged, not released.
+Status: implemented locally and accepted by the owner at `3d5f1bb` (2026-12-31). Not checked on Windows, not merged, not released.
 
 | | |
 |---|---|

@@ -45,6 +45,8 @@ public partial class OperationsDashboardViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(OpenShowsCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenCalendarCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenPassPerksCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenPlacementCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenMorningMessageCommand))]
     public partial OperationsDashboardSnapshot? Snapshot { get; set; }
 
     [ObservableProperty]
@@ -176,7 +178,8 @@ public partial class OperationsDashboardViewModel : ViewModelBase
         IDataChangeNotifier? dataChangeNotifier = null,
         OfficialDataStatusViewModel? officialDataStatus = null,
         IUiDispatcher? uiDispatcher = null,
-        DashboardWeatherViewModel? weather = null)
+        DashboardWeatherViewModel? weather = null,
+        PlacementDayStatusReader? placementStatus = null)
     {
         ArgumentNullException.ThrowIfNull(service);
 
@@ -184,6 +187,7 @@ public partial class OperationsDashboardViewModel : ViewModelBase
         _logger = logger;
         OfficialDataStatus = officialDataStatus;
         Weather = weather;
+        _placementStatus = placementStatus;
 
         _pendingLoad = LoadAsync();
 
@@ -199,6 +203,104 @@ public partial class OperationsDashboardViewModel : ViewModelBase
     /// (tests that do not supply one); the card is then not shown. Observes the shared weather monitor only.
     /// </summary>
     public DashboardWeatherViewModel? Weather { get; }
+
+    // ----- RC.19 Stage 4: today's work -----
+
+    private readonly PlacementDayStatusReader? _placementStatus;
+    private (DateOnly Date, DashboardPlacementStatus? Placement, MorningMessageCopyState? Copied) _work;
+    private int _workTurn;
+    private bool _isShown = true;
+
+    /// <summary>Set by the shell: today's Morning Message, when it was copied in this session.</summary>
+    internal Func<DateOnly, Task<MorningMessageCopyState?>>? DescribeMessageCopy { get; set; }
+
+    [ObservableProperty]
+    public partial DashboardDayWork? DayWork { get; private set; }
+
+    public bool HasPlacement => _placementStatus is not null;
+
+    internal Task PendingDayWork { get; private set; } = Task.CompletedTask;
+
+    /// <summary>The page is shown, after what the page left behind was saved.</summary>
+    internal void Show(Task saved)
+    {
+        _isShown = true;
+        RefreshDayWork(saved);
+    }
+
+    internal void Hide() => _isShown = false;
+
+    /// <summary>Reads again where today's Placement and Morning Message stand: local files only, and only while the page is shown.</summary>
+    internal void RefreshDayWork(Task? after = null)
+    {
+        if (_isShown && Snapshot is { } snapshot)
+        {
+            PendingDayWork = ReadDayWorkAsync(snapshot.OperatingDate, after ?? Task.CompletedTask);
+        }
+    }
+
+    private async Task ReadDayWorkAsync(DateOnly date, Task after)
+    {
+        var turn = ++_workTurn;
+        await Task.WhenAny(after).ConfigureAwait(true); // however it ended
+        DashboardPlacementStatus? placement = null;
+        MorningMessageCopyState? copied = null;
+        try
+        {
+            placement = _placementStatus is null ? null : await _placementStatus.ReadAsync(date).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogWarning("Today's placement could not be read for the Dashboard ({ExceptionType}).", ex.GetType().Name);
+            placement = new DashboardPlacementStatus(null, "Today's placement couldn't be read. Open Placement for details.");
+        }
+
+        try
+        {
+            copied = DescribeMessageCopy is null ? null : await DescribeMessageCopy(date).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogWarning("Today's Morning Message could not be read for the Dashboard ({ExceptionType}).", ex.GetType().Name);
+        }
+
+        if (turn == _workTurn)
+        {
+            _work = (date, placement, copied);
+            BuildDayWork();
+        }
+    }
+
+    /// <summary>What was last read stays shown while it is read again; never for another date.</summary>
+    private void BuildDayWork()
+    {
+        if (Snapshot is not { } snapshot)
+        {
+            DayWork = null;
+            return;
+        }
+
+        var known = _work.Date == snapshot.OperatingDate ? _work : default;
+        DayWork = DashboardDayWork.Build(HasPlacement, known.Placement, known.Copied, snapshot);
+    }
+
+    /// <summary>"Open" beside Placement: Day view on the Dashboard's own date.</summary>
+    public event EventHandler<DateOnly>? OpenPlacementRequested;
+
+    /// <summary>"Open" beside Morning Message: today's message.</summary>
+    public event EventHandler? OpenMorningMessageRequested;
+
+    [RelayCommand(CanExecute = nameof(CanOpenPassdown))]
+    private void OpenPlacement()
+    {
+        if (Snapshot is { } snapshot)
+        {
+            OpenPlacementRequested?.Invoke(this, snapshot.OperatingDate);
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanOpenPassdown))]
+    private void OpenMorningMessage() => OpenMorningMessageRequested?.Invoke(this, EventArgs.Empty);
 
     public bool HasWeather => Weather is not null;
 
@@ -318,6 +420,9 @@ public partial class OperationsDashboardViewModel : ViewModelBase
 
         // Phase 37C: today's park hours set the Weather card's rain-chance window (local text only).
         Weather?.UpdateParkHours(value);
+
+        BuildDayWork();
+        RefreshDayWork();
     }
 
     /// <summary>

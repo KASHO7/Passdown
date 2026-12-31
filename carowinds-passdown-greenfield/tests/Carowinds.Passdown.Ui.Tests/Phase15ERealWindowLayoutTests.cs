@@ -746,7 +746,7 @@ public partial class Phase15ERealWindowLayoutTests
         }
 
         Assert.All(gates, b => Assert.True(b.Right <= window.ClientSize.Width + 1.0));
-        var primary = AbsoluteBounds(window.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == "DashboardPrimaryColumn"), window);
+        var primary = AbsoluteBounds(window.GetVisualDescendants().OfType<Panel>().Single(p => p.Name == "DashboardPrimaryColumn"), window);
         var secondary = AbsoluteBounds(window.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == "DashboardSecondaryColumn"), window);
         Assert.Equal(primary.Top, secondary.Top, 1);
         Assert.True(secondary.Left >= primary.Right + 15, "pricing, notes and perks sit to the right of the passdown and shows");

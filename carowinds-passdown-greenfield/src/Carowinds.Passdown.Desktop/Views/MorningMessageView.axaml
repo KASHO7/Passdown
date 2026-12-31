@@ -21,6 +21,7 @@
                      TextWrapping="Wrap" VerticalAlignment="Center"
                      AutomationProperties.LiveSetting="Polite"
                      AutomationProperties.Name="{Binding StatusMessage}" />
+          <TextBlock x:Name="CopyStateText" Text="{Binding CopyStateText}" IsVisible="{Binding HasCopyStateText}" Classes="muted" VerticalAlignment="Center" />
         </WrapPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding IsOpen}">
           <Button Content="Copy Picture" Command="{Binding CopyPictureCommand}"
@@ -102,7 +103,14 @@
         </ScrollViewer>
 
         <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" Margin="0,0,0,20">
-          <TextBlock Grid.Row="0" Text="Preview" Classes="subsectionTitle" Margin="0,0,0,4" AutomationProperties.HeadingLevel="2" />
+          <!-- RC.19 Stage 4: the one way to change a name. Beside the heading, so it is in view however long the message is. -->
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+            <TextBlock Text="Preview" Classes="subsectionTitle" VerticalAlignment="Center" AutomationProperties.HeadingLevel="2" />
+            <Button x:Name="EditPlacementButton" Grid.Column="1" Content="Edit placement" Classes="linkAction compactLink"
+                    Command="{Binding EditPlacementCommand}" IsVisible="{Binding CanIncludePlacement}"
+                    AutomationProperties.Name="Edit placement"
+                    AutomationProperties.HelpText="Opens this date in Placement. Back to Morning Message there returns with the new names." />
+          </Grid>
           <Border Grid.Row="1" BorderThickness="1" CornerRadius="6" Padding="12,10"
                   BorderBrush="{DynamicResource PassdownDividerBrush}">
             <ScrollViewer HorizontalScrollBarVisibility="Disabled">

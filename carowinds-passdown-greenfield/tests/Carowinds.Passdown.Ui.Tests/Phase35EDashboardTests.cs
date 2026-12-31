@@ -58,7 +58,6 @@ public class Phase35EDashboardTests
         Assert.Equal("45 min before opening", p.AvenueSupportText);
         Assert.Equal("10:30 AM", p.NorthGateText);
         Assert.Equal("30 min before opening", p.NorthGateSupportText);
-        Assert.Equal("Aug 26, 2026", p.OperatingDateShortText);
         Assert.Equal("Wednesday, August 26, 2026", p.OperatingDayLabel);
     }
 
@@ -111,10 +110,9 @@ public class Phase35EDashboardTests
 
         Assert.Equal("Draft In Progress", p.PassdownStatusText);
         Assert.Equal("Last saved locally 10:00 AM ET", p.LastSavedLocallyText);
-        Assert.Equal("Autosaves on this computer as you edit", p.PassdownStatusNoteText);
         Assert.Null(p.PassdownCardDetailText); // the save time is not repeated
         Assert.DoesNotContain("sync", p.LastSavedLocallyText!, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("final", p.PassdownStatusNoteText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("final", p.PassdownStatusText + p.LastSavedLocallyText, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -128,7 +126,7 @@ public class Phase35EDashboardTests
         var finalized = OperationsDashboardPresentation.Build(Snapshot(passdown: new DashboardPassdownStatusSummary(DashboardPassdownStatus.Finalized, Generated, Generated)));
         Assert.Equal("Finalized", finalized.PassdownStatusText);
         Assert.Null(finalized.LastSavedLocallyText);
-        Assert.Equal("Finalized record is read-only in History", finalized.PassdownStatusNoteText);
+        Assert.True(finalized.HasPassdownCardDetailText); // when it was finalized
         Assert.False(finalized.ShowOpenPassdownAction);
     }
 
@@ -308,7 +306,10 @@ public class Phase35EDashboardTests
     // ------------------------------------------------------------------ layout
 
     [Theory]
-    [InlineData(1872, DashboardLayoutMode.Wide)] // 1920 wide, sidebar collapsed
+    [InlineData(1872, DashboardLayoutMode.Full)] // 1920 wide, sidebar collapsed
+    [InlineData(1664, DashboardLayoutMode.Full)] // 1920 wide, sidebar expanded
+    [InlineData(1500, DashboardLayoutMode.Full)]
+    [InlineData(1499, DashboardLayoutMode.Wide)]
     [InlineData(1000, DashboardLayoutMode.Wide)]
     [InlineData(999, DashboardLayoutMode.Medium)]
     [InlineData(694, DashboardLayoutMode.Medium)] // 960×640 with the sidebar expanded
@@ -325,17 +326,14 @@ public class Phase35EDashboardTests
     {
         var markup = Markup;
 
-        Assert.Contains("Text=\"Admissions Overview\"", markup);
+        Assert.Contains("Text=\"Dashboard\" Classes=\"pageTitle\"", markup);
         Assert.Equal(4, Regex.Matches(markup, "Classes=\"gateColumn").Count);
-        Assert.Equal(7, Regex.Matches(markup, "Classes=\"cardRule").Count); // gate, passdown, shows, weather (Phase 37C), pricing, notes, perks
+        Assert.Equal(6, Regex.Matches(markup, "Classes=\"cardTitleBand").Count); // RC.19 Stage 4: work, notes, shows, weather, pricing, perks
+        Assert.DoesNotContain("cardRule", markup); // sections, not coloured boxes
         // Phase 37C (approved D4 mock-up): the Weather card is the first card in the right-hand column, with the teal rule.
         var secondary = markup.IndexOf("x:Name=\"DashboardSecondaryColumn\"", StringComparison.Ordinal);
         Assert.True(secondary > 0);
         Assert.True(markup.IndexOf("x:Name=\"WeatherCard\"", secondary, StringComparison.Ordinal) < markup.IndexOf("AutomationProperties.Name=\"Daily admission\"", secondary, StringComparison.Ordinal));
-        Assert.Contains("Classes=\"cardRule teal\"", markup[markup.IndexOf("x:Name=\"WeatherCard\"", StringComparison.Ordinal)..]);
-        Assert.Contains("Classes=\"cardRule teal\"", markup);
-        Assert.Contains("Classes=\"cardRule slate\"", markup);
-        Assert.Contains("Classes=\"cardRule amber\"", markup);
         Assert.DoesNotMatch("#[0-9A-Fa-f]{6}\\b", markup);
         Assert.DoesNotContain("ShowColumnsPanel", markup);
     }
@@ -381,7 +379,7 @@ public class Phase35EDashboardTests
     [Fact]
     public void Markup_DraftStatus_IsNeutralText_NotAWarningStyle()
     {
-        var line = Regex.Match(Markup, "<TextBlock Grid.Column=\"0\" Text=\"\\{Binding Presentation.PassdownStatusText\\}\"[^>]*/>", RegexOptions.Singleline).Value;
+        var line = Regex.Match(Markup, "<TextBlock Text=\"\\{Binding Presentation.PassdownStatusText\\}\"[^>]*/>", RegexOptions.Singleline).Value;
 
         Assert.NotEmpty(line);
         Assert.DoesNotContain("statusWarning", line);

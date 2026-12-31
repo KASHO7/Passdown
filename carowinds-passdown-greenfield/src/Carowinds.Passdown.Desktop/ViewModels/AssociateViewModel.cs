@@ -1274,7 +1274,8 @@ public partial class AssociateViewModel : ViewModelBase
             _autosaveDelay,
             placementStore is null ? null : date => LoadPlacementTableAsync(placementStore, placementRulesStore, placementHours, date),
             imageClipboardWriter is null ? null : new AvaloniaPlacementImageCopier(imageClipboardWriter),
-            isPlacementPartlyRestored: placementRestore is null ? null : () => placementRestore.Check() != PlacementRestoreState.None);
+            isPlacementPartlyRestored: placementRestore is null ? null : () => placementRestore.Check() != PlacementRestoreState.None,
+            utcNow: () => _clock.UtcNow);
         PriceEditor = new PriceEditorViewModel(IsPriceEditTargetCurrent);
 
         // Phase 36C: created before the first SelectedDate assignment below, whose workspace load closes the panel.

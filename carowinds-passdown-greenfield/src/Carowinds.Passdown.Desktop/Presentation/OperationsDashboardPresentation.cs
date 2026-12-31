@@ -81,9 +81,6 @@ public sealed record OperationsDashboardPresentation(
     /// <summary>Shown instead of a gate time when there are no opening hours to calculate it from.</summary>
     public const string NoGateTimeText = "Not available";
 
-    /// <summary>Phase 35E Dashboard: "Nov 22, 2026" — the operating date the whole page describes (gate footer).</summary>
-    public string OperatingDateShortText { get; init; } = string.Empty;
-
     /// <summary>Phase 35E Dashboard: "Last saved locally 8:16 AM ET" — the draft's local autosave time; never implies Personal Sync.</summary>
     public string? LastSavedLocallyText { get; init; }
 
@@ -99,9 +96,6 @@ public sealed record OperationsDashboardPresentation(
     public string? PassdownCardDetailText => PassdownStatus == DashboardPassdownStatus.DraftInProgress ? null : PassdownStatusDetailText;
 
     public bool HasPassdownCardDetailText => PassdownCardDetailText is not null;
-
-    /// <summary>Phase 35E Dashboard: the neutral note beside the passdown status.</summary>
-    public string PassdownStatusNoteText { get; init; } = string.Empty;
 
     /// <summary>Phase 35E Dashboard: "4 scheduled shows · 22 performances" from today's recorded official schedule, or null.</summary>
     public string? ShowsSummaryText { get; init; }
@@ -204,10 +198,6 @@ public sealed record OperationsDashboardPresentation(
             showsSummary = $"{shows} scheduled show{(shows == 1 ? string.Empty : "s")} · {performances} performance{(performances == 1 ? string.Empty : "s")}";
         }
 
-        var passdownNote = snapshot.PassdownStatus.Status == DashboardPassdownStatus.Finalized
-            ? "Finalized record is read-only in History"
-            : "Autosaves on this computer as you edit";
-
         string? lastSavedLocally = snapshot.PassdownStatus.Status == DashboardPassdownStatus.DraftInProgress && snapshot.PassdownStatus.LastSavedAt is { } lastSaved
             ? $"Last saved locally {EasternTimestampFormat.Relative(lastSaved, snapshot.GeneratedAt)}"
             : null;
@@ -237,9 +227,7 @@ public sealed record OperationsDashboardPresentation(
             AvenueSupportText = GateSupport(effective.IsAvenueOverridden, 45, parkHours.AvenueText),
             NorthGateText = parkHours.NorthGateText ?? NoGateTimeText,
             NorthGateSupportText = GateSupport(effective.IsNorthGateOverridden, 30, parkHours.NorthGateText),
-            OperatingDateShortText = snapshot.OperatingDate.ToString("MMM d, yyyy", PresentationCulture.UnitedStates),
             LastSavedLocallyText = lastSavedLocally,
-            PassdownStatusNoteText = passdownNote,
             ShowsSummaryText = showsSummary,
             Pricing = DashboardPricingPresentation.Build(snapshot.Pricing, snapshot.GeneratedAt),
             PassPerks = DashboardPassPerksPresentation.Build(snapshot.PassPerks, snapshot.PassPerksLoadFailed, snapshot.OperatingDate),

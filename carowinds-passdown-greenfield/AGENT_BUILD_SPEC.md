@@ -452,9 +452,20 @@ Dashboard navigation must not trigger unintended online retrieval.
 
 The Dashboard's Daily Feature summary shows formulas formatted with the same renderer as the Passdown PDFs and the editor preview, keeping the surrounding words; text without a formula that can be laid out (including malformed math) is shown as typed. (Phase 42A UX-02; owner-approved 2026-12-11, implemented, released in RC.16.)
 
+### Today's work
+
+Since RC.19 (owner-approved prototype and plan, 2026-12-30; Stage 4 authorized 2026-12-31; implemented, not released).
+
+- The Dashboard shows where today's Placement, Morning Message and Passdown stand and opens each of them, always on today's Eastern date.
+- **Placement:** how many open locations have names and which are still to be entered. Open means open by its rule or an exception, or with someone placed there. A location without an automatic status is never counted as missing, and unknown park hours never count as complete. One name where two are usual is a quiet hint, except at Lost & Found and South Gate, where one is enough. A placement that can't be read, or is only partly restored, is said in words.
+- **Morning Message:** when today's message was copied, and "changed since" when it would read differently now. This is remembered only while the app is open and is never saved or synced. After a restart it says that nothing was copied since the app was opened, not that the message wasn't sent. The forecast moving on its own doesn't count as a change.
+- **Passdown:** its status, the entered figures, notes and latest finalized record, as before.
+- The next of the three is the primary button: Placement while names are missing, then the message until it is copied, then the Passdown. It is a suggestion: nothing is blocked, and there is no warning. A closed park or a finalized Passdown asks for nothing before it.
+- Showing all this reads only this computer's files and never checks online.
+
 ### Dashboard design status
 
-The current Dashboard follows the approved Admissions Overview visual reference, which the product owner supplied after the earlier reference gap and accepted on Windows with the final Phase 35 candidate (`docs/phase35e-dashboard-calendar-redesign.md`, `docs/phase35g-final-uiux-polish-readiness.md`).
+The current Dashboard follows the approved polished RC.19 prototype (owner, 2026-12-30): one page of plain sections, with weather, prices and Pass Perks at the right and a third column in a maximized 1080p window. Until RC.18 it followed the approved Admissions Overview visual reference, which the product owner supplied after the earlier reference gap and accepted on Windows with the final Phase 35 candidate (`docs/phase35e-dashboard-calendar-redesign.md`, `docs/phase35g-final-uiux-polish-readiness.md`).
 
 Any further Dashboard redesign must follow an explicitly approved visual reference. Do not invent or substitute a generic Dashboard redesign when the approved reference has not been supplied.
 
@@ -1836,6 +1847,8 @@ Since RC.19 (owner-approved plan, 2026-12-30; implemented, not released). Until 
 - It is a page of its own, in the sidebar after Placement. Associate Passdown → Actions → Morning Message… opens the same page.
 - It shows the message for the date open in Associate Passdown and says which date that is. Opening it never changes the date and never checks online. While that Passdown isn't loaded yet, the page says so and then shows the message by itself.
 - Leaving the page saves what was typed.
+- **Edit placement** (Stage 4, authorized 2026-12-31) opens the message's own date in Placement's Day view. **Back to Morning Message**, shown there only after that, saves the names and returns to the same date's message with the new names. Text or names that can't be saved keep their page open. The message page itself has no placement editor (owner, 2026-12-30).
+- After copying, the page says when, and "changed since" if the message would read differently now. Nothing about this enters the copied text.
 - The three existing Copy for Teams actions are unchanged: same entries, same plain-text output.
 
 ### 24.4 Content and order

@@ -318,6 +318,10 @@
           <TextBlock Text="Admissions Placement" Classes="pageTitle" AutomationProperties.HeadingLevel="1" />
           <TextBlock Text="{Binding SyncNotice.PageNote, FallbackValue='Plan who works each location, by day or week. Saved on this computer.'}"
                      Classes="muted" TextWrapping="Wrap" />
+          <!-- RC.19 Stage 4 (spec §24.3): only after "Edit placement" in the Morning Message. Saves first. -->
+          <Button x:Name="BackToMessageButton" Content="‹ Back to Morning Message" Classes="linkAction compactLink" HorizontalAlignment="Left" Margin="-8,0,0,0"
+                  Command="{Binding ReturnToMessageCommand}" IsVisible="{Binding CanReturnToMessage}"
+                  AutomationProperties.Name="Back to Morning Message" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <!-- Phase 40C: the less frequent commands live in one Actions menu; Copy Picture stays the primary button. -->

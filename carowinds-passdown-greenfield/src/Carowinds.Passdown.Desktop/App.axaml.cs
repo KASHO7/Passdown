@@ -767,6 +767,9 @@ public partial class App : global::Avalonia.Application
             provider.GetRequiredService<ILogger<XlsxPlacementWorkbookReader>>()));
         services.AddSingleton<IPlacementWorkbookPicker, AvaloniaPlacementWorkbookPicker>();
         services.AddSingleton<PlacementHoursSource>();
+        services.AddSingleton(provider => new PlacementDayStatusReader(
+            provider.GetRequiredService<IPlacementStore>(), provider.GetRequiredService<IPlacementRulesStore>(),
+            provider.GetRequiredService<PlacementHoursSource>(), provider.GetRequiredService<IPlacementRestoreRecovery>()));
         services.AddSingleton(provider =>
         {
             var clock = provider.GetRequiredService<IClock>();

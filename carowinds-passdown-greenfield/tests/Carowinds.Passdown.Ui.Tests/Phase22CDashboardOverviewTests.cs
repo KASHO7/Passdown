@@ -327,24 +327,29 @@ public class Phase22CDashboardOverviewTests
         var order = new[]
         {
             "Text=\"PARK OPERATING HOURS\"", "Text=\"AVENUE ENTRANCE\"", "Text=\"NORTH GATE\"", "Text=\"EARLY RIDE TIME\"",
-            "Text=\"Today's Associate Passdown\"", "Text=\"Shows &amp; Entertainment\"", "Text=\"Daily Ticket Pricing\"",
-            "Text=\"Operational Notes\"", "Text=\"{Binding Presentation.PassPerks.Heading}\"", "Text=\"OFFICIAL DATA\"",
+            "Text=\"Today's work\"", "Text=\"Placement\"", "Text=\"Morning Message\"", "Text=\"Passdown\"", "Text=\"Operational Notes\"",
+            "Text=\"Shows &amp; Entertainment\"", "Text=\"Daily Ticket Pricing\"", "Text=\"{Binding Presentation.PassPerks.Heading}\"", "Text=\"OFFICIAL DATA\"",
         }.Select(token => markup.IndexOf(token, StringComparison.Ordinal)).ToList();
 
         Assert.All(order, index => Assert.True(index > 0));
         Assert.Equal(order.OrderBy(i => i), order);
         Assert.Single(Regex.Matches(markup, "Classes=\"pageTitle\"")); // one page heading, no repeated titles
-        Assert.Contains("Text=\"Admissions Overview\" Classes=\"pageTitle\"", markup);
+        Assert.Contains("Text=\"Dashboard\" Classes=\"pageTitle\"", markup);
         Assert.DoesNotContain("Operations Overview", markup);
     }
 
     [Fact]
-    public void Overview_HasExactlyOnePrimaryAction_OpenPassdown_AndCheckOnlineIsSecondary()
+    public void Overview_OnlyTodaysWorkHasAPrimaryAction_AndCheckOnlineIsSecondary()
     {
         var markup = DashboardMarkup;
-        var primaries = Regex.Matches(markup, "<Button [^>]*Classes=\"primaryAction\"[^>]*>", RegexOptions.Singleline);
-        Assert.Single(primaries);
-        Assert.Contains("Command=\"{Binding OpenPassdownCommand}\"", primaries[0].Value);
+        // RC.19 Stage 4: which one of the three is primary follows the day (Rc19DashboardWorkTests: never two at once).
+        var primaries = Regex.Matches(markup, "<Button [^>]*Classes[^>]*primaryAction[^>]*>", RegexOptions.Singleline).Select(m => m.Value).ToList();
+        Assert.Equal(3, primaries.Count);
+        foreach (var (command, flag) in new[] { ("OpenPlacement", "IsPlacementNext"), ("OpenMorningMessage", "IsMessageNext"), ("OpenPassdown", "IsPassdownNext") })
+        {
+            Assert.Single(primaries, b => b.Contains($"{{Binding {command}Command}}", StringComparison.Ordinal) && b.Contains($"Classes.primaryAction=\"{{Binding DayWork.{flag}}}\"", StringComparison.Ordinal));
+        }
+
         Assert.Matches(new Regex("<Button Content=\"Check Online\" Classes=\"secondaryAction\""), markup);
         Assert.Matches(new Regex("<Button Content=\"Run Deep Refresh\" Classes=\"secondaryAction\""), markup);
     }

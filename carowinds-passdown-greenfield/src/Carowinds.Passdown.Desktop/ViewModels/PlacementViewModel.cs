@@ -829,14 +829,15 @@ public sealed partial class PlacementViewModel : ObservableObject
     /// and re-reads saved hours and placement (another device's import or the Calendar's newer hours show), except while it
     /// holds entries that could not be saved.
     /// </summary>
-    public Task ActivateAsync()
+    /// <param name="day">RC.19 Stage 4: opens this date in Day view, unless entries that aren't saved keep their own date on screen.</param>
+    public Task ActivateAsync(DateOnly? day = null)
     {
         _isShown = true;
-        PendingLoad = ActivateCoreAsync();
+        PendingLoad = ActivateCoreAsync(day);
         return PendingLoad;
     }
 
-    private async Task ActivateCoreAsync()
+    private async Task ActivateCoreAsync(DateOnly? day)
     {
         if (CheckRestore())
         {
@@ -862,6 +863,13 @@ public sealed partial class PlacementViewModel : ObservableObject
             Date = _today();
             Mode = PlacementViewMode.Day; // Phase 40C (spec §24A.13): Day is the default view.
             await LoadDisplayPreferencesAsync().ConfigureAwait(true);
+        }
+
+        if (day is { } asked)
+        {
+            StatusMessage = null;
+            Mode = PlacementViewMode.Day;
+            Date = asked;
         }
 
         _hoursByMonth.Clear();
@@ -1129,6 +1137,25 @@ public sealed partial class PlacementViewModel : ObservableObject
     {
         _isShown = false;
         return FlushAsync();
+    }
+
+    /// <summary>RC.19 Stage 4 (spec §24.3): the Morning Message date "Edit placement" came from, until Placement is left.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanReturnToMessage))]
+    public partial DateOnly? MessageDate { get; internal set; }
+
+    public bool CanReturnToMessage => MessageDate is not null;
+
+    public event EventHandler<DateOnly>? ReturnToMessageRequested;
+
+    /// <summary>Saves first, so the message shows the new name. What can't be saved stays here with its reason.</summary>
+    [RelayCommand]
+    private async Task ReturnToMessageAsync()
+    {
+        if (await FlushAsync().ConfigureAwait(true) && _isShown && MessageDate is { } date)
+        {
+            ReturnToMessageRequested?.Invoke(this, date);
+        }
     }
 
     [RelayCommand]

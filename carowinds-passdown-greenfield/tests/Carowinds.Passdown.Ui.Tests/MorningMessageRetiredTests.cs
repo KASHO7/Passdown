@@ -109,7 +109,14 @@ public class MorningMessageRetiredTests
         {
             var markup = Regex.Replace(File.ReadAllText(file), "<!--.*?-->", string.Empty, RegexOptions.Singleline);
             Assert.DoesNotContain("Sync Morning", markup, StringComparison.OrdinalIgnoreCase);
-            if (!allowed.Contains(Path.GetFileName(file)))
+            if (Path.GetFileName(file) is "DashboardView.axaml" or "PlacementView.axaml")
+            {
+                // RC.19 Stage 4 (spec §8, §24.3): a status line and links to the message's own page, nothing of its editor.
+                Assert.Equal(Path.GetFileName(file) == "PlacementView.axaml" ? 1 : 2, Regex.Matches(markup, "<Button [^>]*Content=\"[^\"]*Morning Message\"|Text=\"Morning Message\"", RegexOptions.Singleline).Count);
+                Assert.DoesNotContain("Copy Formatted", markup, StringComparison.Ordinal);
+                Assert.DoesNotContain("OD Notes", markup, StringComparison.Ordinal);
+            }
+            else if (!allowed.Contains(Path.GetFileName(file)))
             {
                 Assert.DoesNotContain("Morning", markup, StringComparison.OrdinalIgnoreCase);
                 Assert.DoesNotContain("Copy Formatted", markup, StringComparison.Ordinal);

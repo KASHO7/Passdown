@@ -58,7 +58,7 @@ public partial class Phase15ERealWindowLayoutTests
     }
 
     private static readonly string[] DashboardCardNames =
-        ["Gate operations", "Passdown Status", "Today's shows", "Daily admission", "Active operational notes", "Pass Perks", "Data status"];
+        ["Gate operations", "Today's work", "Today's shows", "Daily admission", "Active operational notes", "Pass Perks", "Data status"];
 
     [Theory]
     [InlineData(1920d, 1080d, "Light")]
@@ -94,8 +94,11 @@ public partial class Phase15ERealWindowLayoutTests
         var view = window.GetVisualDescendants().OfType<DashboardView>().Single();
         var expected = DashboardView.ModeForContentWidth(width - 48);
         Assert.Equal(expected, view.LayoutMode);
-        var primary = AbsoluteBounds(window.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == "DashboardPrimaryColumn"), window);
+        var primary = AbsoluteBounds(window.GetVisualDescendants().OfType<Panel>().Single(p => p.Name == "DashboardPrimaryColumn"), window);
         var secondary = AbsoluteBounds(window.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == "DashboardSecondaryColumn"), window);
+        var work = cards.Single(c => c.Name == "Today's work").Bounds;
+        var shows = cards.Single(c => c.Name == "Today's shows").Bounds;
+        Assert.True(expected == DashboardLayoutMode.Full ? shows.Left >= work.Right + 15 && Math.Abs(shows.Top - work.Top) < 1 : shows.Top >= work.Bottom);
         Assert.True(expected == DashboardLayoutMode.Narrow ? secondary.Top >= primary.Bottom - 0.5 : secondary.Left >= primary.Right + 15);
 
         var scroll = window.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Name == "DashboardScroller");
@@ -109,7 +112,7 @@ public partial class Phase15ERealWindowLayoutTests
         var (window, _, service) = RealizeFullDashboard(1920, 1080, ThemeVariant.Light);
         var view = window.GetVisualDescendants().OfType<DashboardView>().Single();
         var loads = service.LoadCalls.Count;
-        Assert.Equal(DashboardLayoutMode.Wide, view.LayoutMode);
+        Assert.Equal(DashboardLayoutMode.Full, view.LayoutMode);
 
         window.Width = 960;
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -118,7 +121,7 @@ public partial class Phase15ERealWindowLayoutTests
 
         window.Width = 1920;
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        Assert.Equal(DashboardLayoutMode.Wide, view.LayoutMode);
+        Assert.Equal(DashboardLayoutMode.Full, view.LayoutMode);
 
         Assert.Equal(loads, service.LoadCalls.Count);
         Assert.Equal(0, service.CheckOnlineCallCount);
@@ -129,7 +132,7 @@ public partial class Phase15ERealWindowLayoutTests
     public void Phase35E_Dashboard_TabReachesEveryActionInReadingOrder()
     {
         var (window, _, service) = RealizeFullDashboard(1280, 860, ThemeVariant.Light);
-        var expected = new[] { "Check Online", "View in Calendar", "Open History", "Open Passdown", "Review Notes", "View Shows", "View Pricing", "View Notes", "Pass Perks Details", "Source details" };
+        var expected = new[] { "Check Online", "View in Calendar", "Open Morning Message", "Open Passdown", "Review Notes", "Open History", "View Notes", "View Shows", "View Pricing", "Pass Perks Details", "Source details" };
 
         var first = window.GetVisualDescendants().OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Check Online");
         Assert.True(first.Focus(NavigationMethod.Tab));
