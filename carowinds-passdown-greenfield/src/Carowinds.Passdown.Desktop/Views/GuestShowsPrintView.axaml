@@ -36,10 +36,10 @@
 
       <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="20,16,20,10">
         <StackPanel Grid.Column="0" Spacing="2">
-          <TextBlock Text="Print Shows" FontSize="18" FontWeight="SemiBold" AutomationProperties.HeadingLevel="1" />
+          <TextBlock Text="Print Shows" FontSize="{DynamicResource PassdownFontSizePageTitle}" FontWeight="SemiBold" AutomationProperties.HeadingLevel="1" />
           <TextBlock x:Name="GuestShowsDateText" Text="{Binding DateText}" Classes="muted"
                      AutomationProperties.Name="{Binding DateText}" />
-          <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="12"
+          <TextBlock Classes="muted" TextWrapping="Wrap"
                      Text="A guest handout with only this date's official show schedule. Nothing else from the Passdown is included." />
         </StackPanel>
         <Button Grid.Column="1" x:Name="CloseButton" Content="Close" Command="{Binding CloseCommand}"
@@ -90,7 +90,7 @@
       <Border Grid.Row="3" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource PassdownDividerBrush}" Padding="20,10,20,14">
         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
           <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-            <TextBlock Text="{Binding PageSummary}" IsVisible="{Binding HasDocument}" Classes="muted" FontSize="12" />
+            <TextBlock Text="{Binding PageSummary}" IsVisible="{Binding HasDocument}" Classes="muted" />
             <TextBlock x:Name="GuestShowsStatus" Text="{Binding StatusMessage}" IsVisible="{Binding HasStatusMessage}"
                        Classes.muted="{Binding !StatusIsError}" Classes.statusError="{Binding StatusIsError}"
                        TextWrapping="Wrap"

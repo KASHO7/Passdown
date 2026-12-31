@@ -1046,7 +1046,7 @@ public partial class AssociateViewModel : ViewModelBase
         // its own navigation section (MainViewModel.Placement); without a store (tests, fixtures) there is no picture.
         var placementHours = calendarService is null ? null : new PlacementHoursSource(calendarService);
 
-        // Phase 39 (spec §24): the Morning Message overlay. Without a store (tests, fixtures) it keeps its text in memory.
+        // Phase 39 (spec §24): the Morning Message. Without a store (tests, fixtures) it keeps its text in memory.
         MorningMessage = new MorningMessageViewModel(
             morningMessageStore ?? new InMemoryMorningMessageStore(),
             _clipboardService,
@@ -2388,7 +2388,7 @@ public partial class AssociateViewModel : ViewModelBase
     private ShowScheduleView? CaptureGuestShowSchedule() =>
         Workspace is { } workspace && workspace.OperatingDate == SelectedDate ? workspace.ShowSchedule : null;
 
-    /// <summary>Phase 39 (spec §24): the Morning Message overlay for the open date.</summary>
+    /// <summary>Phase 39 (spec §24): the Morning Message for the open date.</summary>
     public MorningMessageViewModel MorningMessage { get; }
 
     /// <summary>
@@ -2396,7 +2396,10 @@ public partial class AssociateViewModel : ViewModelBase
     /// edits included); never retrieves, saves the draft, finalizes or changes the date.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanOpenMorningMessage))]
-    private Task OpenMorningMessageAsync() => MorningMessage.OpenAsync();
+    private Task OpenMorningMessageAsync() => ShowMorningMessagePage?.Invoke() ?? MorningMessage.OpenAsync();
+
+    /// <summary>RC.19: set by the shell, which shows the Morning Message as a page of its own.</summary>
+    internal Func<Task>? ShowMorningMessagePage { get; set; }
 
     private bool CanOpenMorningMessage() => HasWorkspace && !IsBusy;
 

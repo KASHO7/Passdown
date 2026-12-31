@@ -20,7 +20,7 @@
 
       <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
         <StackPanel Grid.Column="0" Spacing="2">
-          <TextBlock Text="Season Price History" Classes="sectionTitle" FontSize="18" Margin="0" />
+          <TextBlock Text="Season Price History" Classes="sectionTitle" FontSize="{DynamicResource PassdownFontSizePageTitle}" Margin="0" />
           <TextBlock Text="Advertised official prices for Season Passes, renewal offers, Memberships and Season Pass Add-Ons, as recorded by this app's official checks — including your other computers' through Personal Sync. Each price type is its own history."
                      Classes="muted" TextWrapping="Wrap" />
         </StackPanel>
@@ -54,7 +54,7 @@
               <DataTemplate x:DataType="vm:PriceHistoryProductOption">
                 <StackPanel Spacing="1" AutomationProperties.Name="{Binding AutomationName}">
                   <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding DetailText}" Classes="muted" FontSize="12"
+                  <TextBlock Text="{Binding DetailText}" Classes="muted"
                              ToolTip.Tip="{Binding AvailabilityReason}" />
                 </StackPanel>
               </DataTemplate>
@@ -66,9 +66,9 @@
         <ScrollViewer Grid.Column="1">
           <StackPanel Spacing="8">
             <StackPanel Spacing="2" IsVisible="{Binding HasSelection}">
-              <TextBlock Text="{Binding SelectedProduct.DisplayName}" FontSize="16" FontWeight="Bold" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding SelectedProduct.DisplayName}" FontSize="{DynamicResource PassdownFontSizeSectionHeading}" FontWeight="Bold" TextWrapping="Wrap" />
               <TextBlock Text="{Binding SelectedProduct.DetailText}" Classes="muted" TextWrapping="Wrap" />
-              <TextBlock Text="{Binding SelectedProduct.AvailabilityReason}" Classes="muted" FontSize="12" TextWrapping="Wrap"
+              <TextBlock Text="{Binding SelectedProduct.AvailabilityReason}" Classes="muted" TextWrapping="Wrap"
                          IsVisible="{Binding SelectedProduct.IsAvailabilityNoteVisible}" />
               <TextBlock Text="{Binding AvailabilityText}" Classes="muted"
                          IsVisible="{Binding AvailabilityText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -107,7 +107,7 @@
                                  Classes="muted" FontStyle="Italic" TextWrapping="Wrap" />
                       <!-- Phase 26: rows resting on another computer's official checks say so. -->
                       <TextBlock Text="{Binding ProvenanceText}" IsVisible="{Binding HasProvenance}"
-                                 Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                                 Classes="muted" TextWrapping="Wrap" />
                     </StackPanel>
                   </Border>
                 </DataTemplate>

@@ -85,7 +85,7 @@ public class MorningMessageRetiredTests
         Assert.DoesNotContain(typeof(PersonalSyncResult).GetProperties(), property => property.Name.Contains("Morning", StringComparison.Ordinal));
     }
 
-    /// <summary>Phase 39: exactly one Morning Message entry, in Associate → Actions, bound to the overlay's open command; no OD Notes copy action.</summary>
+    /// <summary>Phase 39: exactly one Morning Message entry, in Associate → Actions, bound to the command that opens its page; no OD Notes copy action.</summary>
     [Fact]
     public void AssociateView_HasOneMorningMessageEntry_AndNoSeparateOdNotesAction()
     {

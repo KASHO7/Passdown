@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Carowinds.Passdown.Desktop.Presentation;
 
@@ -127,7 +128,7 @@ public sealed class MathSymbolPicker : Button
                     Height = 30,
                     Padding = new Thickness(0),
                     Margin = new Thickness(0, 0, 3, 3),
-                    FontSize = 15,
+                    [!TemplatedControl.FontSizeProperty] = new DynamicResourceExtension("PassdownFontSizeSectionHeading"),
                     HorizontalContentAlignment = HorizontalAlignment.Center,
                     VerticalContentAlignment = VerticalAlignment.Center,
                     Focusable = false,
@@ -150,7 +151,7 @@ public sealed class MathSymbolPicker : Button
                 Content = template.Label,
                 Padding = new Thickness(8, 4),
                 Margin = new Thickness(0, 0, 4, 4),
-                FontSize = 12,
+                [!TemplatedControl.FontSizeProperty] = new DynamicResourceExtension("PassdownFontSizeCaption"),
                 Focusable = false,
             };
             ToolTip.SetTip(button, template.Text);
@@ -164,7 +165,7 @@ public sealed class MathSymbolPicker : Button
         {
             Text = "Symbols work anywhere. Templates use \\( … \\) for math in a sentence or \\[ … \\] for an equation on its own line.",
             TextWrapping = TextWrapping.Wrap,
-            FontSize = 11.5,
+            [!TextBlock.FontSizeProperty] = new DynamicResourceExtension("PassdownFontSizeCaption"),
             Opacity = 0.75,
         });
 
@@ -174,7 +175,7 @@ public sealed class MathSymbolPicker : Button
     private static TextBlock Heading(string text) => new()
     {
         Text = text.ToUpperInvariant(),
-        FontSize = 10.5,
+        [!TextBlock.FontSizeProperty] = new DynamicResourceExtension("PassdownFontSizeCaption"),
         FontWeight = FontWeight.SemiBold,
         Opacity = 0.75,
         Margin = new Thickness(0, 2, 0, 0),

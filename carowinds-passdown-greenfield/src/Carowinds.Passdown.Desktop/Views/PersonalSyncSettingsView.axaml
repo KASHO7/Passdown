@@ -74,11 +74,11 @@
       <Setter Property="Margin" Value="0,18,0,14" />
     </Style>
     <Style Selector="StackPanel.groupHeader > TextBlock.sectionTitle">
-      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeSectionHeading}" />
       <Setter Property="Margin" Value="0" />
     </Style>
     <Style Selector="StackPanel.groupHeader > TextBlock.muted">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="Grid.settingRow">
@@ -91,12 +91,12 @@
       <Setter Property="HorizontalAlignment" Value="Left" />
     </Style>
     <Style Selector="StackPanel.settingText > TextBlock.fieldLabel">
-      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeBody}" />
       <Setter Property="Margin" Value="0" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="StackPanel.settingText > TextBlock.muted">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="LineHeight" Value="18" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
@@ -200,7 +200,7 @@
       <StackPanel Spacing="4" VerticalAlignment="Center">
         <TextBlock Text="Settings" Classes="pageTitle" />
         <TextBlock Text="Preferences for this computer, Passdown defaults and connection details. Nothing here changes official park data."
-                   Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                   Classes="muted" TextWrapping="Wrap" />
       </StackPanel>
     </Border>
 
@@ -450,9 +450,9 @@
 
               <Border Classes="divider" Margin="0,14,0,0" />
               <!-- Search and inactive -->
-              <Grid ColumnDefinitions="*,Auto" Margin="0,14,0,10">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14" Margin="0,14,0,10">
                 <StackPanel Grid.Column="0" Spacing="2">
-                  <TextBlock Text="{Binding AdmissionsRoster.SummaryText}" Classes="fieldLabel" />
+                  <TextBlock Text="{Binding AdmissionsRoster.SummaryText}" Classes="fieldLabel" TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14">
                   <TextBox x:Name="RosterSearch" Width="200" Text="{Binding AdmissionsRoster.SearchText}" PlaceholderText="Search the roster"
@@ -567,7 +567,7 @@
                 <StackPanel Grid.Row="0" Grid.Column="1" Spacing="8">
                   <Border Classes="folderPath" IsVisible="{Binding SyncRootPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                     <SelectableTextBlock Text="{Binding SyncRootPath}" TextWrapping="Wrap"
-                                         FontFamily="Consolas,Menlo,monospace" FontSize="12"
+                                         FontFamily="Consolas,Menlo,monospace" FontSize="{DynamicResource PassdownFontSizeCaption}"
                                          AutomationProperties.Name="{Binding SyncRootPath, StringFormat='Sync folder: {0}'}" />
                   </Border>
                   <TextBlock Text="No folder chosen yet." Classes="muted"
@@ -677,7 +677,7 @@
                           <DataTemplate x:DataType="presentation:HistoryRepairEntryPresentation">
                             <Border Classes="folderEntry first" Padding="0,8" AutomationProperties.Name="{Binding AccessibleSummary}">
                               <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="4">
-                                <TextBlock Text="{Binding DateText}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding DateText}" FontSize="{DynamicResource PassdownFontSizeBody}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 <Border Grid.Column="1" Classes="statusBadge" Classes.warning="{Binding NeedsAttention}" VerticalAlignment="Top">
                                   <TextBlock Text="{Binding TagText}" />
                                 </Border>
@@ -704,7 +704,7 @@
                         <DataTemplate x:DataType="presentation:HistoryFolderEntryPresentation">
                           <Border Classes="folderEntry" Classes.first="{Binding DateText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.Name="{Binding AccessibleSummary}">
                             <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="4">
-                              <TextBlock Text="{Binding DateText}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                              <TextBlock Text="{Binding DateText}" FontSize="{DynamicResource PassdownFontSizeBody}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
                               <Border Grid.Column="1" Classes="statusBadge" Classes.warning="{Binding IsCounted}" VerticalAlignment="Top">
                                 <TextBlock Text="{Binding TagText}" />
                               </Border>
@@ -770,7 +770,7 @@
           </Border>
 
           <!-- Phase 16D §4/§5/§6: the conflict list. Selecting a row loads its detail below. -->
-          <Border Classes="panel" IsVisible="{Binding IsReviewingConflicts}">
+          <Border x:Name="ConflictList" Classes="panel" IsVisible="{Binding IsReviewingConflicts}">
             <StackPanel Spacing="10" Margin="0,0,0,14">
               <StackPanel Classes="groupHeader">
                 <TextBlock Text="Conflicts" Classes="sectionTitle" />
@@ -798,7 +798,7 @@
           </Border>
 
           <!-- Phase 16D §5/§6/§7/§8/§15: the focused local-vs-remote comparison and explicit resolution actions. -->
-          <Border Classes="panel" IsVisible="{Binding SelectedConflictDetail, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <Border x:Name="ConflictDetail" Classes="panel" IsVisible="{Binding SelectedConflictDetail, Converter={x:Static ObjectConverters.IsNotNull}}">
             <StackPanel Spacing="12" Margin="0,0,0,14">
               <StackPanel Classes="groupHeader">
                 <TextBlock Text="Conflict Detail" Classes="sectionTitle" />
@@ -902,7 +902,7 @@
                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Placement folder" Classes="fieldLabel" />
                 <StackPanel Grid.Row="0" Grid.Column="1" Spacing="8">
                   <Border Classes="folderPath" IsVisible="{Binding HasFolder}">
-                    <SelectableTextBlock Text="{Binding Folder}" TextWrapping="Wrap" FontFamily="Consolas,Menlo,monospace" FontSize="12"
+                    <SelectableTextBlock Text="{Binding Folder}" TextWrapping="Wrap" FontFamily="Consolas,Menlo,monospace" FontSize="{DynamicResource PassdownFontSizeCaption}"
                                          AutomationProperties.Name="{Binding Folder, StringFormat='Placement sync folder: {0}'}" />
                   </Border>
                   <TextBlock Text="No folder chosen yet." Classes="muted" IsVisible="{Binding !HasFolder}" />
@@ -1101,12 +1101,12 @@
                                      AutomationProperties.Name="{Binding BuildVersionText, StringFormat='Version: {0}'}" />
                 <TextBlock Grid.Row="2" Grid.Column="0" Text="Running from" Classes="fieldLabel" />
                 <SelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{Binding BuildExecutablePathText}" TextWrapping="Wrap"
-                                     FontFamily="Consolas,Menlo,monospace" FontSize="12.5"
+                                     FontFamily="Consolas,Menlo,monospace" FontSize="{DynamicResource PassdownFontSizeCaption}"
                                      AutomationProperties.Name="{Binding BuildExecutablePathText, StringFormat='Running from: {0}'}" />
                 <TextBlock Grid.Row="3" Grid.Column="1" Classes="muted" TextWrapping="Wrap"
                            Text="If this folder is not the release folder you extracted most recently, Windows opened an older copy." />
                 <TextBlock Grid.Row="4" Grid.Column="0" Text="Device ID" Classes="fieldLabel" />
-                <SelectableTextBlock Grid.Row="4" Grid.Column="1" Text="{Binding DeviceId}" FontFamily="Consolas,Menlo,monospace" FontSize="12.5" TextWrapping="Wrap"
+                <SelectableTextBlock Grid.Row="4" Grid.Column="1" Text="{Binding DeviceId}" FontFamily="Consolas,Menlo,monospace" FontSize="{DynamicResource PassdownFontSizeCaption}" TextWrapping="Wrap"
                                      AutomationProperties.Name="{Binding DeviceId, StringFormat='Device ID: {0}'}" />
                 <TextBlock Grid.Row="5" Grid.Column="1" Classes="muted" TextWrapping="Wrap"
                            Text="Used only to tell your own computers' changes apart during Personal Sync. Never shown to anyone else and never based on your name, email, or computer." />

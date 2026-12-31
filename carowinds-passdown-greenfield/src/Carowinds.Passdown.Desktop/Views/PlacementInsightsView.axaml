@@ -18,14 +18,14 @@
       <Setter Property="ClipToBounds" Value="True" />
     </Style>
     <Style Selector="TextBlock.columnHeader">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
     <Style Selector="TextBlock.small">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
@@ -105,8 +105,8 @@
     <!-- The columns of the People and Locations tables. -->
     <Style Selector="Panel.cName"><Setter Property="Width" Value="190" /></Style>
     <Style Selector="Panel.cBars"><Setter Property="Width" Value="194" /></Style>
-    <Style Selector="TextBlock.cDates"><Setter Property="Width" Value="42" /><Setter Property="TextAlignment" Value="Right" /></Style>
-    <Style Selector="TextBlock.cSplit"><Setter Property="Width" Value="56" /><Setter Property="TextAlignment" Value="Right" /></Style>
+    <Style Selector="TextBlock.cDates"><Setter Property="Width" Value="46" /><Setter Property="TextAlignment" Value="Right" /></Style>
+    <Style Selector="TextBlock.cSplit"><Setter Property="Width" Value="64" /><Setter Property="TextAlignment" Value="Right" /></Style>
     <Style Selector=":is(Panel).cLast"><Setter Property="Margin" Value="18,0,0,0" /></Style>
     <Style Selector=":is(UserControl).narrow Panel.cName"><Setter Property="Width" Value="186" /></Style>
     <Style Selector=":is(UserControl).narrow Panel.cBars"><Setter Property="Width" Value="92" /></Style>
@@ -119,7 +119,7 @@
     <Style Selector="Button.linkAction.date">
       <Setter Property="Padding" Value="2,1" />
       <Setter Property="MinHeight" Value="24" />
-      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeBody}" />
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
@@ -178,7 +178,7 @@
           <Panel Classes="cName">
             <DockPanel Margin="0,0,8,0">
               <Border DockPanel.Dock="Left" Width="4" Height="18" CornerRadius="1" Margin="0,0,9,0" Background="{Binding Brush}" IsVisible="{Binding HasBrush}" />
-              <Border DockPanel.Dock="Right" Classes="inactiveTag" IsVisible="{Binding IsInactive}"><TextBlock Text="Inactive" FontSize="11.5" /></Border>
+              <Border DockPanel.Dock="Right" Classes="inactiveTag" IsVisible="{Binding IsInactive}"><TextBlock Text="Inactive" FontSize="{DynamicResource PassdownFontSizeCaption}" /></Border>
               <TextBlock Classes.zero="{Binding IsZero}" Classes.counted="{Binding !IsZero}" Text="{Binding Name}" ToolTip.Tip="{Binding Name}"
                          VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
@@ -206,7 +206,7 @@
         <DockPanel>
           <TextBlock DockPanel.Dock="Right" Classes="small wide" Text="{Binding PeriodText}" />
           <DockPanel HorizontalSpacing="10" Margin="0,0,12,0">
-            <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" AutomationProperties.HeadingLevel="2" />
+            <TextBlock Text="{Binding Title}" FontSize="{DynamicResource PassdownFontSizeSectionHeading}" FontWeight="SemiBold" VerticalAlignment="Center" AutomationProperties.HeadingLevel="2" />
             <TextBlock Classes="small wide" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis" />
           </DockPanel>
         </DockPanel>
@@ -226,7 +226,7 @@
     <!-- The selected line's dates; each opens in Day view. -->
     <DataTemplate x:Key="DatesTemplate" x:DataType="vm:PlacementInsightsViewModel">
       <StackPanel Margin="8,9,0,8" Spacing="3">
-        <TextBlock Text="{Binding DatesTitle}" FontSize="13" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
+        <TextBlock Text="{Binding DatesTitle}" FontSize="{DynamicResource PassdownFontSizeBody}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
         <WrapPanel ItemSpacing="12">
           <ItemsControl ItemsSource="{Binding Dates}" AutomationProperties.Name="Dates">
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -390,8 +390,8 @@
             <DockPanel MinHeight="24">
               <TextBlock DockPanel.Dock="Right" Classes="small wide" Text="{Binding MatrixNote}" />
               <WrapPanel ItemSpacing="8">
-                <TextBlock Text="{Binding MatrixCellTitle}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
-                <TextBlock Text="{Binding MatrixCellText}" FontSize="13" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock Text="{Binding MatrixCellTitle}" FontWeight="SemiBold" FontSize="{DynamicResource PassdownFontSizeBody}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock Text="{Binding MatrixCellText}" FontSize="{DynamicResource PassdownFontSizeBody}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
                 <Button Classes="linkAction date" Content="Show dates" Command="{Binding ShowMatrixDatesCommand}" IsVisible="{Binding CanShowMatrixDates}"
                         AutomationProperties.Name="{Binding MatrixCellTitle, StringFormat='Show the dates of {0}'}" />
               </WrapPanel>
@@ -481,7 +481,7 @@
             </Border>
             <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" Margin="18,12">
               <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,8">
-                <TextBlock Text="{Binding NameDetail.Title}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="2" />
+                <TextBlock Text="{Binding NameDetail.Title}" FontSize="{DynamicResource PassdownFontSizeSectionHeading}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="2" />
                 <TextBlock Text="{Binding NameDetail.Summary}" AutomationProperties.LiveSetting="Polite" />
               </StackPanel>
               <ListBox Grid.Row="1" Classes="insights names" ItemsSource="{Binding NameDetail.Rows}" AutomationProperties.Name="Saved with this name">

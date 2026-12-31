@@ -31,7 +31,7 @@
       <Setter Property="Padding" Value="7,3" />
       <Setter Property="MinHeight" Value="28" />
       <Setter Property="MinWidth" Value="28" />
-      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
@@ -57,7 +57,7 @@
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextDisabledBrush}" />
     </Style>
     <Style Selector="Button.previewTool.glyph">
-      <Setter Property="FontSize" Value="17" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeSectionHeading}" />
       <Setter Property="Padding" Value="6,0,6,2" />
     </Style>
     <Style Selector="Rectangle.previewDivider">
@@ -69,7 +69,7 @@
     </Style>
     <Style Selector="TextBlock.previewToolText">
       <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
     </Style>
   </UserControl.Styles>
@@ -180,7 +180,7 @@
                 Background="{DynamicResource PassdownSurfaceElevatedBrush}"
                 BorderBrush="{DynamicResource PassdownBorderBrush}" BorderThickness="1"
                 IsVisible="{Binding IsUpdatingIndicatorVisible}">
-          <TextBlock Text="Updating…" FontSize="12" AutomationProperties.LiveSetting="Polite" />
+          <TextBlock Text="Updating…" FontSize="{DynamicResource PassdownFontSizeBody}" AutomationProperties.LiveSetting="Polite" />
         </Border>
 
         <!-- No page: loading, no document for this date, or an error (the editor stays usable). -->

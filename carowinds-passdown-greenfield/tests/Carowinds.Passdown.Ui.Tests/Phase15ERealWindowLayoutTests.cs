@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.LogicalTree;
 using Avalonia.Styling;
 using Avalonia.Media;
 using Avalonia.VisualTree;
@@ -12,6 +13,7 @@ using Carowinds.Passdown.Application.Catalog;
 using Carowinds.Passdown.Application.Finalization;
 using Carowinds.Passdown.Application.Persistence;
 using Carowinds.Passdown.Application.Refresh;
+using Carowinds.Passdown.Desktop.Controls;
 using Carowinds.Passdown.Desktop.ViewModels;
 using Carowinds.Passdown.Desktop.Views;
 using Carowinds.Passdown.Domain;
@@ -119,7 +121,7 @@ public partial class Phase15ERealWindowLayoutTests
         var window = ShowMainWindow(CreateMainViewModel(), width, height);
 
         var items = SectionButtons(window).Cast<Control>().Append(Named(window, "NavigationToggle")).ToList();
-        Assert.Equal(8, items.Count); // seven destinations (Placement since Phase 40) and the toggle
+        Assert.Equal(9, items.Count); // eight destinations (Morning Message since RC.19) and the toggle
         foreach (var item in items)
         {
             var bounds = AbsoluteBounds(item, window);
@@ -139,16 +141,22 @@ public partial class Phase15ERealWindowLayoutTests
     private static MainWindow ShowMainWindow(MainViewModel viewModel, double width, double height)
     {
         var window = new MainWindow { DataContext = viewModel, Width = width, Height = height };
+        LeaveOutMessagePreview(window);
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         return window;
     }
 
+    // RC.19: the Morning Message is a page here. Its preview has blank lines, on which the test text engine (not the app's) never
+    // finishes, so only that one text is left out; tools/visual-fixtures draws it with the real engine, MorningMessageViewModelTests check it.
+    private static void LeaveOutMessagePreview(Window window) =>
+        window.GetLogicalDescendants().OfType<MorningMessagePreviewBlock>().Single().IsVisible = false;
+
     // Phase 35A: the six sidebar destinations (Settings last); the toggle is an iconAction, not a navItem.
     private static Button HistoryButton(IEnumerable<Button> buttons) => buttons.Single(b => AutomationProperties.GetName(b) == "History section");
 
     private static List<Button> SectionButtons(Window window) =>
-        window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("navItem")).ToList();
+        window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("navItem") && b.IsVisible).ToList(); // "To decide" shows only while a conflict waits
 
     private static TextBlock NavLabel(Button item) =>
         item.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Classes.Contains("navLabel"));
@@ -185,7 +193,7 @@ public partial class Phase15ERealWindowLayoutTests
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
             var buttons = SectionButtons(window);
-            Assert.Equal(7, buttons.Count);
+            Assert.Equal(8, buttons.Count);
             Assert.Single(buttons, b => b.Classes.Contains("active"));
             var positions = buttons.Select(b => AbsoluteBounds(b, window)).ToList();
             for (var i = 1; i < positions.Count; i++)
@@ -218,7 +226,7 @@ public partial class Phase15ERealWindowLayoutTests
             // Phase 35A: sidebar labels (the sidebar has room for "Operational Notes"; Settings is labelled too).
             [AppSection.Dashboard] = "Dashboard", [AppSection.OperationsCalendar] = "Calendar",
             [AppSection.AssociatePassdown] = "Passdown", [AppSection.Placement] = "Placement", [AppSection.OperationalNotes] = "Operational Notes",
-            [AppSection.History] = "History", [AppSection.Settings] = "Settings",
+            [AppSection.History] = "History", [AppSection.Settings] = "Settings", [AppSection.MorningMessage] = "Morning Message",
         };
 
         foreach (var button in SectionButtons(window).AsEnumerable().Reverse())
@@ -1626,6 +1634,8 @@ public partial class Phase15ERealWindowLayoutTests
         Assert.Equal(Avalonia.Automation.Provider.ToggleState.Off, state.ToggleState);
         Assert.Equal("Show all 14 performance times for Synthetic Camp Meet and Greet", AutomationProperties.GetName(toggle));
 
+        toggle.BringIntoView(); // below the first screen since the larger text of RC.19
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         var center = AbsoluteBounds(toggle, window).Center;
         window.MouseDown(center, MouseButton.Left);
         window.MouseUp(center, MouseButton.Left);
@@ -1685,7 +1695,7 @@ public partial class Phase15ERealWindowLayoutTests
         var window = ShowMainWindow(CreateMainViewModel(), width, height);
         var texts = Named(window, "AppNavigation").GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).ToList();
 
-        Assert.Equal(["Dashboard", "Calendar", "Passdown", "Placement", "Operational Notes", "History", "Settings"], texts.Select(t => t.Text));
+        Assert.Equal(["Dashboard", "Calendar", "Passdown", "Placement", "Morning Message", "Operational Notes", "History", "Settings"], texts.Select(t => t.Text));
         Assert.All(texts, t => Assert.Contains("navLabel", t.Classes));
         Assert.All(texts, t => Assert.Single(t.TextLayout.TextLines));
         Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text is "Carowinds Operations" or "CAROWINDS OPERATIONS" or "Admissions Supervision" or "ADMISSIONS" or "OPERATIONS");
@@ -2534,7 +2544,7 @@ public partial class Phase15ERealWindowLayoutTests
         var window = ShowMainWindow(viewModel, 1280, 860);
         var buttons = SectionButtons(window);
 
-        for (var i = 0; i < 63; i++)
+        for (var i = 0; i < 64; i++)
         {
             buttons[i % buttons.Count].Command!.Execute(null);
             if (i % 5 == 0)
@@ -2546,7 +2556,7 @@ public partial class Phase15ERealWindowLayoutTests
             Assert.Single(SectionButtons(window), b => b.Classes.Contains("active"));
         }
 
-        Assert.Equal(AppSection.Settings, viewModel.SelectedSection); // 62 % 7 == 6 (the last item)
+        Assert.Equal(AppSection.Settings, viewModel.SelectedSection); // 63 % 8 == 7 (the last item)
         Assert.Contains("noMotion", window.Classes);
         window.Close();
     }

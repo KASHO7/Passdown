@@ -26,25 +26,10 @@
     </Style>
 
     <!-- Page toolbar: the same white bar and compact title as the Phase 35B–35D workspace. -->
-    <Style Selector="Border.calendarToolbar">
-      <Setter Property="Background" Value="{DynamicResource PassdownSurfaceBrush}" />
-      <Setter Property="BorderThickness" Value="0,0,0,1" />
-      <Setter Property="BorderBrush" Value="{DynamicResource PassdownDividerBrush}" />
-      <Setter Property="Padding" Value="16,10" />
-      <Setter Property="MinHeight" Value="60" />
-    </Style>
-    <Style Selector="TextBlock.pageTitle.calendarTitle">
-      <Setter Property="FontSize" Value="17" />
-    </Style>
     <Style Selector="TextBlock.monthTitle">
-      <Setter Property="FontSize" Value="19" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeSectionHeading}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextPrimaryBrush}" />
-    </Style>
-    <Style Selector="StackPanel.monthNavigation > Button">
-      <Setter Property="Padding" Value="11,5" />
-      <Setter Property="FontSize" Value="12" />
-      <Setter Property="MinHeight" Value="0" />
     </Style>
 
     <!-- The month card: one white surface; weekday band, then hairline-separated day cells. The week rows sit one
@@ -65,7 +50,7 @@
     </Style>
     <Style Selector="TextBlock.weekdayHeader">
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
-      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="HorizontalAlignment" Value="Center" />
     </Style>
@@ -128,7 +113,7 @@
       <Setter Property="Background" Value="{DynamicResource PassdownChipAccentBrush}" />
     </Style>
     <Style Selector="TextBlock.dayNumber">
-      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeBody}" />
       <Setter Property="FontWeight" Value="Bold" />
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="VerticalAlignment" Value="Center" />
@@ -138,14 +123,14 @@
     </Style>
 
     <Style Selector="TextBlock.dayIndicator">
-      <Setter Property="FontSize" Value="10.5" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
       <Setter Property="TextWrapping" Value="NoWrap" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
     <!-- Phase 35E: "Draft in progress" / "Finalized" — a quiet accent line; dates without a passdown show none. -->
     <Style Selector="TextBlock.dayPassdownLine">
-      <Setter Property="FontSize" Value="10.5" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownAccentForegroundBrush}" />
       <Setter Property="TextWrapping" Value="NoWrap" />
@@ -153,16 +138,16 @@
     </Style>
     <!-- Compact operating-state label ("CLOSED"/"CUSTOM"/"BUYOUT"/"NOT PUBLISHED"/"UNAVAILABLE") — text only. -->
     <Style Selector="TextBlock.dayStateLabel">
-      <Setter Property="FontSize" Value="10.5" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="LetterSpacing" Value="0.3" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
-      <Setter Property="TextWrapping" Value="NoWrap" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="MaxLines" Value="2" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
     <!-- Phase 22F: hours wrap (after the en dash) to at most two lines instead of truncating at 960 px or 125–150%. -->
     <Style Selector="TextBlock.dayHoursLine">
-      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="MaxLines" Value="2" />
@@ -170,7 +155,7 @@
     </Style>
     <!-- The shared muted-amber Stale status colour ("warning, not error", spec Part J) — never red. -->
     <Style Selector="TextBlock.dayStaleLabel">
-      <Setter Property="FontSize" Value="10" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="FontStyle" Value="Italic" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownStaleBrush}" />
       <Setter Property="TextWrapping" Value="NoWrap" />
@@ -178,7 +163,7 @@
     </Style>
     <!-- Compact Carolina Harbor line (Phase 13D Part F) — same cell as main park hours, slightly muted. -->
     <Style Selector="TextBlock.dayWaterparkLine">
-      <Setter Property="FontSize" Value="10" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
       <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="MaxLines" Value="2" />
@@ -245,13 +230,13 @@
       <Setter Property="Padding" Value="17,12,10,13" />
     </Style>
     <Style Selector="TextBlock.detailEyebrow">
-      <Setter Property="FontSize" Value="10.5" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="LetterSpacing" Value="0.6" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
     </Style>
     <Style Selector="TextBlock.detailHeading">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeBody}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextPrimaryBrush}" />
       <Setter Property="Margin" Value="0,0,0,4" />
@@ -266,13 +251,13 @@
       <Setter Property="Margin" Value="0,3" />
     </Style>
     <Style Selector="Grid.detailRow > TextBlock.detailLabel">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeBody}" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
       <Setter Property="Margin" Value="0,0,12,0" />
       <Setter Property="VerticalAlignment" Value="Top" />
     </Style>
     <Style Selector="Grid.detailRow > TextBlock.detailValue">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeBody}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextPrimaryBrush}" />
       <Setter Property="TextAlignment" Value="Right" />
@@ -290,7 +275,7 @@
     </Style>
     <Style Selector="Border.detailActions Button">
       <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeBody}" />
       <Setter Property="Padding" Value="4,6" />
       <Setter Property="MinHeight" Value="0" />
     </Style>
@@ -346,7 +331,7 @@
       <Setter Property="Padding" Value="0,5" />
     </Style>
     <Style Selector="Border.weatherHourRow TextBlock">
-      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="VerticalAlignment" Value="Top" />
     </Style>
 
@@ -360,7 +345,7 @@
       <Border Classes="perkEvent" Classes.dated="{Binding MarkerKind, Converter={x:Static ObjectConverters.IsNotNull}}"
               Classes.redemption="{Binding IsRedemption}" Classes.deadline="{Binding IsDeadline}">
         <StackPanel Spacing="2" AutomationProperties.Name="{Binding AccessibleSummary}">
-          <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Classes.muted="{Binding IsNotCurrent}" />
+          <TextBlock Text="{Binding Title}" FontSize="{DynamicResource PassdownFontSizeBody}" FontWeight="SemiBold" TextWrapping="Wrap" Classes.muted="{Binding IsNotCurrent}" />
           <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding HasHeadlineText}">
             <Panel Grid.Column="0" VerticalAlignment="Top" Margin="0,1,0,0" IsVisible="{Binding MarkerKind, Converter={x:Static ObjectConverters.IsNotNull}}">
               <PathIcon Classes="passPerkLegendIcon" Data="{StaticResource PassdownCheckCircleIconGeometry}" IsVisible="{Binding IsQualifyingVisit}"
@@ -370,13 +355,13 @@
               <PathIcon Classes="passPerkLegendIcon deadline" Data="{StaticResource PassdownClockIconGeometry}" IsVisible="{Binding IsDeadline}"
                         AutomationProperties.AccessibilityView="Raw" />
             </Panel>
-            <TextBlock Grid.Column="1" Text="{Binding HeadlineText}" FontSize="11.5" TextWrapping="Wrap"
+            <TextBlock Grid.Column="1" Text="{Binding HeadlineText}" FontSize="{DynamicResource PassdownFontSizeCaption}" TextWrapping="Wrap"
                        Foreground="{DynamicResource PassdownTextSecondaryBrush}" />
           </Grid>
-          <TextBlock Text="{Binding MetaText}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
-          <TextBlock Text="{Binding NoticeText}" IsVisible="{Binding HasNoticeText}" Classes="fieldWarning" FontSize="11.5" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding MetaText}" Classes="muted" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding NoticeText}" IsVisible="{Binding HasNoticeText}" Classes="fieldWarning" TextWrapping="Wrap" />
           <Button Content="View details" Command="{Binding ViewDetailsCommand}" IsVisible="{Binding CanViewDetails}"
-                  Classes="linkAction" FontSize="11.5" Padding="4,1" MinHeight="0" Margin="-4,0,0,0" HorizontalAlignment="Left"
+                  Classes="linkAction" FontSize="{DynamicResource PassdownFontSizeCaption}" Padding="4,1" MinHeight="0" Margin="-4,0,0,0" HorizontalAlignment="Left"
                   AutomationProperties.Name="{Binding ViewDetailsAutomationName}" />
         </StackPanel>
       </Border>
@@ -387,14 +372,14 @@
 
     <!-- Page toolbar. Phase 20C: the background current-year history status stays a small muted line here,
          separate from any operational "Official data checked" wording. -->
-    <Border Grid.Row="0" Classes="calendarToolbar">
+    <Border Grid.Row="0" Classes="pageHeader">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-          <TextBlock Text="Operations Calendar" Classes="pageTitle calendarTitle" />
-          <TextBlock Text="Park hours, Passdowns, and official Pass Perks dates" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+          <TextBlock Text="Operations Calendar" Classes="pageTitle" />
+          <TextBlock Text="Park hours, Passdowns, and official Pass Perks dates" Classes="muted" TextWrapping="Wrap" />
         </StackPanel>
         <TextBlock Text="{Binding HistoryStatus.Text}" Classes="muted"
-                   IsVisible="{Binding HasHistoryStatus}" Grid.Column="1" FontSize="12" VerticalAlignment="Center" Margin="16,0,0,0"
+                   IsVisible="{Binding HasHistoryStatus}" Grid.Column="1" VerticalAlignment="Center" Margin="16,0,0,0"
                    MaxWidth="360" TextWrapping="Wrap" TextAlignment="Right"
                    ToolTip.Tip="{Binding HistoryStatus.DetailText}"
                    AutomationProperties.Name="{Binding HistoryStatus.AutomationText}" />
@@ -404,7 +389,7 @@
     <!-- Phase 35E workspace (as in the prototype): the month heading stays in place, the month column scrolls on its own
          when the window is short, and the selected-date panel fills the available height with its body scrolling and
          its actions always in view. -->
-    <DockPanel Grid.Row="1" Margin="18">
+    <DockPanel Grid.Row="1" Margin="24,16">
       <StackPanel DockPanel.Dock="Top" Spacing="12" Margin="0,0,0,12">
 
         <ProgressBar IsIndeterminate="True" Height="3" IsVisible="{Binding IsLoading}" AutomationProperties.Name="Loading calendar" />
@@ -414,19 +399,23 @@
 
         <!-- Month heading and navigation stay usable even when a month failed to load. -->
         <Grid ColumnDefinitions="*,Auto">
-          <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-            <TextBlock Text="{Binding DisplayedMonthText}" Classes="monthTitle"
-                       AutomationProperties.Name="Displayed month" />
-            <TextBlock Text="Select an operating date to review its information." Classes="muted" FontSize="12" TextWrapping="Wrap" />
-          </StackPanel>
-          <StackPanel Grid.Column="1" Classes="monthNavigation" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center" Margin="12,0,0,0">
-            <Button Content="‹ Previous" Classes="secondaryAction" Command="{Binding PreviousMonthCommand}"
-                    AutomationProperties.Name="Previous month" />
-            <Button Content="Today" Classes="secondaryAction" Command="{Binding GoToTodayCommand}"
-                    AutomationProperties.Name="Go to today" />
-            <Button Content="Next ›" Classes="secondaryAction" Command="{Binding NextMonthCommand}"
-                    AutomationProperties.Name="Next month" />
-          </StackPanel>
+          <!-- The shared date control (RC.19): ‹ month › Today. -->
+          <Border Grid.Column="0" Classes="dateBar monthNavigation" HorizontalAlignment="Left" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal">
+              <Button Classes="dateNavIcon" Command="{Binding PreviousMonthCommand}"
+                      AutomationProperties.Name="Previous month" ToolTip.Tip="Previous month">
+                <Path Classes="navGlyph" Data="M 10,2 L 4,8 L 10,14" />
+              </Button>
+              <TextBlock Text="{Binding DisplayedMonthText}" Classes="monthTitle" MinWidth="150" TextAlignment="Center" VerticalAlignment="Center"
+                         AutomationProperties.Name="Displayed month" />
+              <Button Classes="dateNavIcon" Command="{Binding NextMonthCommand}"
+                      AutomationProperties.Name="Next month" ToolTip.Tip="Next month">
+                <Path Classes="navGlyph" Data="M 6,2 L 12,8 L 6,14" />
+              </Button>
+              <Button Classes="dateTodayButton" Content="Today" Command="{Binding GoToTodayCommand}"
+                      AutomationProperties.Name="Go to today" />
+            </StackPanel>
+          </Border>
         </Grid>
       </StackPanel>
 
@@ -548,28 +537,28 @@
               <WrapPanel x:Name="PassPerkLegend" Grid.Column="0" ItemSpacing="16" LineSpacing="4" VerticalAlignment="Center"
                          IsVisible="{Binding HasPassPerkLegend}"
                          AutomationProperties.Name="Pass Perks markers: check mark, qualifying visit date; gift, redemption date; clock, booking deadline">
-                <TextBlock Text="Pass Perks" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock Text="Pass Perks" FontSize="{DynamicResource PassdownFontSizeBody}" FontWeight="SemiBold" VerticalAlignment="Center" />
                 <StackPanel Orientation="Horizontal">
                   <PathIcon Classes="passPerkLegendIcon" Data="{StaticResource PassdownCheckCircleIconGeometry}" AutomationProperties.AccessibilityView="Raw" />
-                  <TextBlock Text="Qualifying visit" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                  <TextBlock Text="Qualifying visit" Classes="muted" VerticalAlignment="Center" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal">
                   <PathIcon Classes="passPerkLegendIcon redemption" Data="{StaticResource PassdownGiftIconGeometry}" AutomationProperties.AccessibilityView="Raw" />
-                  <TextBlock Text="Redemption / use" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                  <TextBlock Text="Redemption / use" Classes="muted" VerticalAlignment="Center" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal">
                   <PathIcon Classes="passPerkLegendIcon deadline" Data="{StaticResource PassdownClockIconGeometry}" AutomationProperties.AccessibilityView="Raw" />
-                  <TextBlock Text="Booking deadline" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                  <TextBlock Text="Booking deadline" Classes="muted" VerticalAlignment="Center" />
                 </StackPanel>
               </WrapPanel>
-              <CheckBox x:Name="ShowPassPerksToggle" Grid.Column="1" Content="Show Perks" FontSize="12" Margin="12,0,0,0" MinHeight="0"
+              <CheckBox x:Name="ShowPassPerksToggle" Grid.Column="1" Content="Show Perks" FontSize="{DynamicResource PassdownFontSizeBody}" Margin="12,0,0,0" MinHeight="0"
                         VerticalAlignment="Center"
                         IsVisible="{Binding CanTogglePassPerks}"
                         IsChecked="{Binding CalendarDisplay.ShowPassPerks, FallbackValue=False}"
                         AutomationProperties.Name="Show Pass Perks on Calendar" />
             </Grid>
             <TextBlock Text="Markers show confirmed, date-specific public offers, not rewards earned by an individual guest."
-                       Classes="muted" FontSize="11.5" TextWrapping="Wrap" Margin="2,0" IsVisible="{Binding HasPassPerkLegend}" />
+                       Classes="muted" TextWrapping="Wrap" Margin="2,0" IsVisible="{Binding HasPassPerkLegend}" />
           </StackPanel>
           </ScrollViewer>
 
@@ -585,7 +574,7 @@
                     <!-- Phase 22F: bound to the view model's own selected date, so the heading changes the instant a
                          date is chosen rather than when its details finish loading. -->
                     <WrapPanel Orientation="Horizontal">
-                      <TextBlock x:Name="SelectedDateHeading" Text="{Binding SelectedDateHeadingText}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
+                      <TextBlock x:Name="SelectedDateHeading" Text="{Binding SelectedDateHeadingText}" FontSize="{DynamicResource PassdownFontSizeSectionHeading}" FontWeight="SemiBold" TextWrapping="Wrap"
                                  VerticalAlignment="Center" Margin="0,0,8,0"
                                  AutomationProperties.Name="{Binding SelectedDateHeadingText, StringFormat='Selected date: {0}'}" />
                       <Border Classes="chip" VerticalAlignment="Center" IsVisible="{Binding SelectedDateIsToday}">
@@ -595,10 +584,14 @@
                   </StackPanel>
                   <!-- Phase 12D Part C: explicit day-stepping, kept as two compact icon buttons. -->
                   <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Margin="6,-6,0,-4">
-                    <Button Content="‹" Classes="iconAction" FontSize="18" Command="{Binding PreviousDayCommand}"
-                            ToolTip.Tip="Previous day" AutomationProperties.Name="Previous day" />
-                    <Button Content="›" Classes="iconAction" FontSize="18" Command="{Binding NextDayCommand}"
-                            ToolTip.Tip="Next day" AutomationProperties.Name="Next day" />
+                    <Button Classes="iconAction" Command="{Binding PreviousDayCommand}"
+                            ToolTip.Tip="Previous day" AutomationProperties.Name="Previous day">
+                      <Path Classes="navGlyph" Data="M 10,2 L 4,8 L 10,14" />
+                    </Button>
+                    <Button Classes="iconAction" Command="{Binding NextDayCommand}"
+                            ToolTip.Tip="Next day" AutomationProperties.Name="Next day">
+                      <Path Classes="navGlyph" Data="M 6,2 L 12,8 L 6,14" />
+                    </Button>
                   </StackPanel>
                 </Grid>
               </Border>
@@ -661,7 +654,7 @@
                       <TextBlock Text="{Binding CalendarShows.StatusText}" Classes="muted detailNote"
                                  Classes.statusError="{Binding CalendarShows.IsProblem, FallbackValue=False}"
                                  IsVisible="{Binding CalendarShows.HasStatusText, FallbackValue=False}" />
-                      <Expander x:Name="ShowScheduleExpander" Classes="disclosure" Margin="0,2,0,0"
+                      <Expander x:Name="ShowScheduleExpander" Classes="disclosure"
                                 Header="{Binding ShowScheduleToggleText}"
                                 IsExpanded="{Binding IsShowScheduleExpanded}"
                                 IsVisible="{Binding CalendarShows.HasSchedule, FallbackValue=False}"
@@ -671,8 +664,8 @@
                             <DataTemplate x:DataType="presentation:CalendarShowRowPresentation">
                               <Border Classes="calendarShowRow" AutomationProperties.Name="{Binding AccessibleText}">
                                 <StackPanel Spacing="1">
-                                  <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                  <TextBlock FontSize="12" TextWrapping="Wrap"><Run Text="{Binding TimesText}" /><Run Text="{Binding VenueSuffix}" Foreground="{DynamicResource PassdownTextSecondaryBrush}" /></TextBlock>
+                                  <TextBlock Text="{Binding Name}" FontSize="{DynamicResource PassdownFontSizeBody}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                  <TextBlock FontSize="{DynamicResource PassdownFontSizeBody}" TextWrapping="Wrap"><Run Text="{Binding TimesText}" /><Run Text="{Binding VenueSuffix}" Foreground="{DynamicResource PassdownTextSecondaryBrush}" /></TextBlock>
                                 </StackPanel>
                               </Border>
                             </DataTemplate>
@@ -706,7 +699,7 @@
                             <Path Classes="weatherIconFront" Data="{Binding Weather.SummaryIcon, Converter={x:Static converters:WeatherIconGeometryConverter.Instance}, ConverterParameter=Front}" />
                           </Canvas>
                         </Viewbox>
-                        <TextBlock Grid.Column="1" Text="{Binding Weather.SummaryText}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Weather.SummaryText}" FontSize="{DynamicResource PassdownFontSizeBody}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
                       </Grid>
                       <TextBlock Text="{Binding Weather.ScopeText}" Classes="muted detailNote"
                                  IsVisible="{Binding Weather.HasScope, FallbackValue=False}" />

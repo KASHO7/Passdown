@@ -118,7 +118,7 @@ public sealed class Phase42AUxCorrectionsTests
         Assert.Single(Regex.Matches(dashboard, "<controls:DailyFeatureSummaryText"));
         Assert.Contains("Text=\"{Binding Presentation.DailyFeatureText}\"", dashboard);
         Assert.Contains("MaxLines=\"2\"", dashboard);
-        Assert.Contains("TextElement.FontSize=\"11.5\"", dashboard);
+        Assert.Contains("TextElement.FontSize=\"{DynamicResource PassdownFontSizeCaption}\"", dashboard); // RC.19: the shared small size
     }
 
     // ---- UX-03: shared copy/print error style -------------------------------------------------------------------------

@@ -16,6 +16,9 @@ public enum AppSection
 
     /// <summary>Phase 40 (spec §24A.2): Admissions Placement, shown after Passdown in the sidebar.</summary>
     Placement,
+
+    /// <summary>RC.19 (spec §24.3): the Morning Message for the date open in Passdown, shown after Placement in the sidebar.</summary>
+    MorningMessage,
 }
 
 /// <summary>
@@ -96,6 +99,28 @@ public partial class MainViewModel : ViewModelBase
             {
                 Placement.SyncNotice = placementSync.Notice;
             }
+        }
+
+        // RC.19: the Morning Message is a page. It opens once the Passdown it reads from is loaded, and follows it while shown.
+        Associate.ShowMorningMessagePage = () =>
+        {
+            SelectedSection = AppSection.MorningMessage;
+            return PendingMorningMessage;
+        };
+        Associate.PropertyChanged += (_, e) =>
+        {
+            if (SelectedSection == AppSection.MorningMessage && e.PropertyName is nameof(AssociateViewModel.Workspace) or nameof(AssociateViewModel.IsBusy))
+            {
+                OpenMorningMessage();
+                Associate.MorningMessage.RefreshSource();
+            }
+        };
+
+        // RC.19: "To decide" in the sidebar counts what waits in both syncs.
+        Settings.PropertyChanged += (_, e) => OnConflictCountChanged(e.PropertyName);
+        if (Settings.PlacementSync is { } decisions)
+        {
+            decisions.PropertyChanged += (_, e) => OnConflictCountChanged(e.PropertyName);
         }
 
         // Phase 31D: changed Passdown defaults show at once on an open date that has never been saved;
@@ -284,6 +309,8 @@ public partial class MainViewModel : ViewModelBase
                 ShowHistorySectionCommand.NotifyCanExecuteChanged();
                 ShowSettingsSectionCommand.NotifyCanExecuteChanged();
                 ShowPlacementSectionCommand.NotifyCanExecuteChanged();
+                ShowMorningMessageSectionCommand.NotifyCanExecuteChanged();
+                ReviewConflictsCommand.NotifyCanExecuteChanged();
             }
         };
     }
@@ -309,6 +336,58 @@ public partial class MainViewModel : ViewModelBase
             History.Refresh();
         }
 
+        MovePlacement(oldValue, newValue); // first: leaving Placement saves what the message then shows
+
+        if (newValue == AppSection.MorningMessage)
+        {
+            OpenMorningMessage();
+        }
+        else if (oldValue == AppSection.MorningMessage)
+        {
+            Associate.MorningMessage.IsWaitingForPassdown = false;
+            if (Associate.MorningMessage.IsOpen)
+            {
+                PendingMorningMessage = Associate.MorningMessage.CloseCommand.ExecuteAsync(null);
+            }
+        }
+    }
+
+    /// <summary>Completes when the Morning Message page has opened, or has saved what was typed after it was left (tests).</summary>
+    internal Task PendingMorningMessage { get; private set; } = Task.CompletedTask;
+
+    private void OpenMorningMessage()
+    {
+        var message = Associate.MorningMessage;
+        if (message.IsOpen)
+        {
+            return;
+        }
+
+        message.IsWaitingForPassdown = !Associate.OpenMorningMessageCommand.CanExecute(null);
+        if (!message.IsWaitingForPassdown)
+        {
+            PendingMorningMessage = OpenAsync(PendingMorningMessage, PendingPlacementTransition);
+        }
+
+        async Task OpenAsync(Task previous, Task placement)
+        {
+            await Task.WhenAny(previous).ConfigureAwait(true); // however it ended
+            await Task.WhenAny(placement).ConfigureAwait(true);
+            if (SelectedSection != AppSection.MorningMessage || message.IsOpen)
+            {
+                return;
+            }
+
+            await message.OpenAsync().ConfigureAwait(true);
+            if (SelectedSection != AppSection.MorningMessage && message.IsOpen)
+            {
+                await message.CloseCommand.ExecuteAsync(null).ConfigureAwait(true); // left while it was loading
+            }
+        }
+    }
+
+    private void MovePlacement(AppSection oldValue, AppSection newValue)
+    {
         if (Placement is null)
         {
             return;
@@ -353,7 +432,7 @@ public partial class MainViewModel : ViewModelBase
 
     private const string PassdownPlace = "Passdown";
     private const string EarlyRideTimePlace = "Early Ride Time (in Passdown)";
-    private const string MorningMessagePlace = "Morning Message (in Passdown)";
+    private const string MorningMessagePlace = "Morning Message";
     private const string PlacementPlace = "Placement";
     private const string NotePlace = "Operational Notes";
     private const string RosterPlace = "Admissions Roster (in Settings)";
@@ -519,12 +598,15 @@ public partial class MainViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(IsHistorySectionSelected))]
     [NotifyPropertyChangedFor(nameof(IsSettingsSectionSelected))]
     [NotifyPropertyChangedFor(nameof(IsPlacementSectionSelected))]
+    [NotifyPropertyChangedFor(nameof(IsMorningMessageSectionSelected))]
     [NotifyCanExecuteChangedFor(nameof(ShowDashboardSectionCommand))]
     [NotifyCanExecuteChangedFor(nameof(ShowOperationsCalendarSectionCommand))]
     [NotifyCanExecuteChangedFor(nameof(ShowAssociateSectionCommand))]
     [NotifyCanExecuteChangedFor(nameof(ShowHistorySectionCommand))]
     [NotifyCanExecuteChangedFor(nameof(ShowSettingsSectionCommand))]
     [NotifyCanExecuteChangedFor(nameof(ShowPlacementSectionCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ShowMorningMessageSectionCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ReviewConflictsCommand))]
     public partial AppSection SelectedSection { get; set; } = AppSection.Dashboard;
 
     public bool IsDashboardSectionSelected => SelectedSection == AppSection.Dashboard;
@@ -540,6 +622,8 @@ public partial class MainViewModel : ViewModelBase
     public bool IsSettingsSectionSelected => SelectedSection == AppSection.Settings;
 
     public bool IsPlacementSectionSelected => SelectedSection == AppSection.Placement;
+
+    public bool IsMorningMessageSectionSelected => SelectedSection == AppSection.MorningMessage;
 
     [RelayCommand(CanExecute = nameof(CanLeaveOperationalNotesSection))]
     private void ShowDashboardSection() => SelectedSection = AppSection.Dashboard;
@@ -562,6 +646,63 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanShowPlacementSection))]
     private void ShowPlacementSection() => SelectedSection = AppSection.Placement;
 
+    [RelayCommand(CanExecute = nameof(CanLeaveOperationalNotesSection))]
+    private void ShowMorningMessageSection() => SelectedSection = AppSection.MorningMessage;
+
+    /// <summary>
+    /// RC.19 (spec §16.4): the synchronization conflicts that wait for a decision here, Personal Sync's and Placement Sync's together.
+    /// Finalized versions to look at aren't among them: History counts those, and nothing there is decided.
+    /// </summary>
+    public int ConflictCount => Settings.ConflictCount + (Settings.PlacementSync?.ConflictCount ?? 0);
+
+    public bool HasConflicts => ConflictCount > 0;
+
+    /// <summary>For the tooltip and the screen reader: what waits, and where.</summary>
+    public string ConflictsText
+    {
+        get
+        {
+            var placement = Settings.PlacementSync?.ConflictCount ?? 0;
+            string?[] parts =
+            [
+                Settings.ConflictCount == 0 ? null : $"{Settings.ConflictCount} in Personal Sync",
+                placement == 0 ? null : $"{placement} in Placement Sync",
+            ];
+            return $"Sync conflicts to decide: {string.Join(", ", parts.OfType<string>())}";
+        }
+    }
+
+    private void OnConflictCountChanged(string? property)
+    {
+        if (property == nameof(ConflictCount))
+        {
+            OnPropertyChanged(nameof(ConflictCount));
+            OnPropertyChanged(nameof(HasConflicts));
+            OnPropertyChanged(nameof(ConflictsText));
+            ReviewConflictsCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    /// <summary>
+    /// Opens the review that is already there: Personal Sync's in Settings, or Placement Sync's over the page. Nothing is decided by this.
+    /// Personal Sync comes first when both wait; its count then leaves the number, and the next click opens the other.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanReviewConflicts))]
+    private async Task ReviewConflictsAsync()
+    {
+        if (Settings.HasConflicts)
+        {
+            ShowSettingsSection();
+            Settings.RequestSection(await Settings.ShowConflictsToDecideAsync().ConfigureAwait(true));
+        }
+        else
+        {
+            Settings.PlacementSync?.ReviewConflictsCommand.Execute(null);
+        }
+    }
+
+    private bool CanReviewConflicts() => HasConflicts && (!Settings.HasConflicts || CanShowSettingsSection());
+
     /// <summary>A note whose save was refused stays in its editor while the conflict that stands in its way is decided in Settings.</summary>
     private bool CanShowSettingsSection() => CanLeaveOperationalNotesSection() || Notes.HoldsRefusedText;
 
@@ -581,10 +722,6 @@ public partial class MainViewModel : ViewModelBase
         Associate.OfficialDetails.CloseCommand.Execute(null);
         Associate.GuestShows.CloseCommand.Execute(null);
         WhatsNew.CloseCommand.Execute(null);
-        if (Associate.MorningMessage is { IsOpen: true, HasUnsavedText: false } message)
-        {
-            message.CloseCommand.Execute(null);
-        }
 
         var places = PlacesToLose;
         var update = Settings.Updates.IsUpdaterWaiting ? " The update that is waiting is then installed." : string.Empty;
@@ -618,18 +755,15 @@ public partial class MainViewModel : ViewModelBase
             Settings.RequestSection("AdmissionsRosterSection");
             return;
         }
+        else if (places is [MorningMessagePlace, ..])
+        {
+            Associate.MorningMessage.ShowCloseBlocked("Not saved on this computer yet. Close the app again to discard the unsaved changes and exit." + Others(MorningMessagePlace));
+            SelectedSection = AppSection.MorningMessage; // already open: nothing is read again over the text
+            return;
+        }
         else
         {
             SelectedSection = AppSection.AssociatePassdown;
-            if (places is [MorningMessagePlace, ..] || Associate.MorningMessage.IsOpen)
-            {
-                Associate.MorningMessage.ShowCloseBlocked("Not saved on this computer yet. Close the app again to discard the unsaved changes and exit." + Others(MorningMessagePlace));
-            }
-
-            if (places is [MorningMessagePlace, ..])
-            {
-                return;
-            }
         }
 
         if (places.Count > 0 && !places.Contains(PassdownPlace) && !places.Contains(EarlyRideTimePlace))

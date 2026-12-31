@@ -107,7 +107,7 @@ The application includes:
 8. Settings.
 9. PDF Preview and Document Output.
 10. Application Updates.
-11. Morning Message (the team-lead Teams message, opened from Associate Passdown; §24) — approved 2026-12-10, see §4.4.
+11. Morning Message (the team-lead Teams message, its own navigation section since RC.19; §24) — approved 2026-12-10, see §4.4.
 12. Admissions Placement (placement planning by day and week with an overview, and location operating rules; its own navigation section; §24A) — approved 2026-12-10, redesign approved the same day, Phase 40C refinement approved 2026-12-11, see §4.4.
 
 Some capabilities are integrated into other workspaces rather than exposed as independent navigation destinations.
@@ -1097,6 +1097,12 @@ For drafts, notes, monthly ERT and ERT date overrides, including their deletions
 - If the chosen sync folder is missing, it is reported as unavailable and never created anew; edits stay on the computer and go out when it is back.
 - Closing the app or installing an update waits at most 2 seconds for Personal Sync. Edits are saved on the computer first; unsent ones go out at the next start.
 
+Finding a waiting conflict (owner-approved RC.19 plan, 2026-12-30; implemented, not released):
+
+- While a Personal Sync or Placement Sync conflict waits on this computer, the sidebar shows "To decide" with their number on every page. Without one, nothing is shown.
+- One click opens the existing review, Personal Sync's first. Nothing opens by itself, there is no pop-up, and the click decides nothing.
+- Finalized versions of other computers are not counted: nothing is decided about them (History has its own count).
+
 Conflict preservation (owner authorization of 2026-12-26):
 
 - An item and its sync status are stored together or not at all. A save that can't store both reports a failure, and the text stays in its editor.
@@ -1272,6 +1278,8 @@ Preserve the approved application shell, including:
 
 Do not introduce placeholder navigation for deferred features.
 
+Navigation order (owner-approved RC.19 plan, 2026-12-30; implemented, not released): Dashboard, Calendar, Passdown, Placement, Morning Message, Operational Notes, History; at the bottom "To decide" (only while a synchronization conflict waits, §16.4) and Settings.
+
 ### 18.3 Date controls
 
 Preserve approved compact date-navigation behavior.
@@ -1282,6 +1290,7 @@ Date controls must provide:
 - Previous and next date navigation.
 - Calendar selection.
 - Today functionality where approved.
+- The same joined control in Passdown, Placement and Calendar: previous, date or period, next, Today (RC.19).
 - Keyboard accessibility.
 - Accurate Eastern operating-date behavior.
 
@@ -1307,6 +1316,8 @@ Preserve consistent:
 - Motion behavior.
 
 Do not invent a separate visual language for each workspace.
+
+Text sizes (owner-approved RC.19 plan, 2026-12-30): 28 for the one main value, 20 for page titles and values, 16 for section headings, 14 for ordinary text, 13 for supporting text. Views use these shared sizes and set none of their own. Printed documents are not affected. Hints in empty fields are as readable as supporting text in both themes.
 
 ### 18.5 Approved design references
 
@@ -1798,8 +1809,11 @@ The Morning Message is the daily Microsoft Teams post for team leads. It is asse
 
 ### 24.3 Access
 
-- Opened from Associate Passdown → Actions → Morning Message…, as an overlay; it is not a navigation section.
-- It shows the message for the date open in Associate Passdown. Changing that date closes the overlay.
+Since RC.19 (owner-approved plan, 2026-12-30; implemented, not released). Until RC.18 it was an overlay opened only from Associate Passdown.
+
+- It is a page of its own, in the sidebar after Placement. Associate Passdown → Actions → Morning Message… opens the same page.
+- It shows the message for the date open in Associate Passdown and says which date that is. Opening it never changes the date and never checks online. While that Passdown isn't loaded yet, the page says so and then shows the message by itself.
+- Leaving the page saves what was typed.
 - The three existing Copy for Teams actions are unchanged: same entries, same plain-text output.
 
 ### 24.4 Content and order

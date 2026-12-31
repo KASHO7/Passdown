@@ -30,6 +30,7 @@ public sealed partial class Phase22BShellNavigationTests
         ("Calendar", "ShowOperationsCalendarSectionCommand", "IsOperationsCalendarSectionSelected", "Operations Calendar section"),
         ("Passdown", "ShowAssociateSectionCommand", "IsAssociateSectionSelected", "Associate Passdown section"),
         ("Placement", "ShowPlacementSectionCommand", "IsPlacementSectionSelected", "Placement section"), // Phase 40 (spec §24A.2)
+        ("Morning Message", "ShowMorningMessageSectionCommand", "IsMorningMessageSectionSelected", "Morning Message section"), // RC.19 (spec §24.3)
         ("Operational Notes", "ShowOperationalNotesSectionCommand", "IsOperationalNotesSectionSelected", "Operational Notes section"),
         ("History", "ShowHistorySectionCommand", "IsHistorySectionSelected", "History section"),
         ("Settings", "ShowSettingsSectionCommand", "IsSettingsSectionSelected", "Settings"),
@@ -42,13 +43,16 @@ public sealed partial class Phase22BShellNavigationTests
     private static string TokensMarkup => File.ReadAllText(MarkupFiles.Find("src/Carowinds.Passdown.Desktop/Themes/PassdownTokens.axaml"));
 
     private static List<string> NavigationButtons() =>
-        NavButton().Matches(MainWindowMarkup).Select(m => m.Value).ToList();
+        NavButton().Matches(MainWindowMarkup).Select(m => m.Value).Where(IsDestination).ToList();
+
+    /// <summary>RC.19: "To decide" sits in the sidebar too, but opens a review instead of being a page of its own.</summary>
+    private static bool IsDestination(string button) => !button.Contains("x:Name=\"ConflictsNavigationItem\"", StringComparison.Ordinal);
 
     /// <summary>The full element (open tag through its closing &lt;/Button&gt;) of each navigation item, in order.</summary>
     private static List<string> NavigationElements()
     {
         var markup = MainWindowMarkup;
-        return NavButton().Matches(markup).Select(m => markup[m.Index..(markup.IndexOf("</Button>", m.Index, StringComparison.Ordinal))]).ToList();
+        return NavButton().Matches(markup).Where(m => IsDestination(m.Value)).Select(m => markup[m.Index..(markup.IndexOf("</Button>", m.Index, StringComparison.Ordinal))]).ToList();
     }
 
     // ------------------------------------------------------------------ destinations
@@ -94,7 +98,7 @@ public sealed partial class Phase22BShellNavigationTests
     [Fact]
     public void EveryItem_HasADecorativeIcon_AnIndicatorSlot_AndOneLabel()
     {
-        var geometries = new[] { "Dashboard", "Calendar", "Passdown", "Placement", "Notes", "History", "Settings" };
+        var geometries = new[] { "Dashboard", "Calendar", "Passdown", "Placement", "Message", "Notes", "History", "Settings" };
         var elements = NavigationElements();
         for (var i = 0; i < elements.Count; i++)
         {
@@ -110,13 +114,26 @@ public sealed partial class Phase22BShellNavigationTests
     {
         var settings = NavigationElements()[^1];
         Assert.Contains("x:Name=\"SettingsNavigationItem\"", settings);
-        Assert.Equal("2", Attribute(NavigationButtons()[^1], "Grid.Row")); // the bottom Auto row; destinations fill the * row
-        Assert.Matches(new Regex("<Grid x:Name=\"AppNavigationLayout\" RowDefinitions=\"Auto,\\*,Auto\""), MainWindowMarkup);
+        Assert.Equal("3", Attribute(NavigationButtons()[^1], "Grid.Row")); // the bottom Auto row, under To decide; destinations fill the * row
+        Assert.Matches(new Regex("<Grid x:Name=\"AppNavigationLayout\" RowDefinitions=\"Auto,\\*,Auto,Auto\""), MainWindowMarkup);
         Assert.Contains("AutomationProperties.HelpText=\"{Binding SettingsNavigationHelpText}\"", settings);
         var dot = Regex.Match(settings, "<Ellipse x:Name=\"UpdateIndicatorDot\"[^>]*/>", RegexOptions.Singleline).Value;
         Assert.Contains("IsVisible=\"{Binding HasUpdateNotification}\"", dot);
         Assert.Contains("IsHitTestVisible=\"False\"", dot);
         Assert.Contains("AutomationProperties.AccessibilityView=\"Raw\"", dot);
+    }
+
+    [Fact]
+    public void ToDecide_IsShownOnlyWhileAConflictWaits_AndSaysHowManyAndWhere()
+    {
+        var item = Assert.Single(NavButton().Matches(MainWindowMarkup).Select(m => m.Value), b => !IsDestination(b));
+        Assert.Equal("2", Attribute(item, "Grid.Row")); // right above Settings
+        Assert.Equal("{Binding ReviewConflictsCommand}", Attribute(item, "Command"));
+        Assert.Equal("{Binding HasConflicts}", Attribute(item, "IsVisible"));
+        Assert.Equal("To decide", Attribute(item, "AutomationProperties.Name"));
+        Assert.Equal("{Binding ConflictsText}", Attribute(item, "AutomationProperties.HelpText"));
+        Assert.Equal("{Binding ConflictsText}", Attribute(item, "ToolTip.Tip"));
+        Assert.Equal(2, Regex.Matches(MainWindowMarkup, "<TextBlock Text=\"{Binding ConflictCount}\" AutomationProperties.AccessibilityView=\"Raw\" />").Count);
     }
 
     [Fact]
@@ -141,7 +158,7 @@ public sealed partial class Phase22BShellNavigationTests
         {
             ("DashboardView", "IsDashboardSectionSelected"), ("OperationsCalendarView", "IsOperationsCalendarSectionSelected"),
             ("AssociateView", "IsAssociateSectionSelected"), ("OperationalNotesView", "IsOperationalNotesSectionSelected"),
-            ("HistoryView", "IsHistorySectionSelected"), ("PersonalSyncSettingsView", "IsSettingsSectionSelected"),
+            ("HistoryView", "IsHistorySectionSelected"), ("MorningMessageView", "IsMorningMessageSectionSelected"), ("PersonalSyncSettingsView", "IsSettingsSectionSelected"),
         })
         {
             Assert.Single(Regex.Matches(MainWindowMarkup, $"<views:{view} "));
@@ -158,7 +175,8 @@ public sealed partial class Phase22BShellNavigationTests
         Assert.Contains("AutomationProperties.Name=\"Application sections\" AutomationProperties.LandmarkType=\"Navigation\"", MainWindowMarkup);
         var shell = MainWindowMarkup[..MainWindowMarkup.IndexOf("<views:", StringComparison.Ordinal)];
         Assert.DoesNotContain("ScrollViewer", shell);
-        Assert.Equal(Destinations.Length, Regex.Matches(shell, "<TextBlock ").Count); // one label per destination — no heading, no role label
+        Assert.Equal(Destinations.Length, Regex.Matches(shell, "<TextBlock Classes=\"navLabel\" Text=").Count - 1); // one label per destination and one for To decide
+        Assert.Equal(Destinations.Length + 3, Regex.Matches(shell, "<TextBlock ").Count); // with its number, beside it or on its icon — no heading, no role label
         foreach (var forbidden in new[] { "Admissions", "ADMISSIONS", "OPERATIONS", "Supervision" })
         {
             Assert.DoesNotContain(forbidden, shell);

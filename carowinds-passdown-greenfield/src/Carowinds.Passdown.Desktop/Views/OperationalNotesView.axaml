@@ -37,12 +37,12 @@
       <Setter Property="Background" Value="{DynamicResource PassdownAccentForegroundBrush}" />
     </Style>
     <Style Selector="TextBlock.rowTitle">
-      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeBody}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.rowExcerpt">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
       <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="MaxLines" Value="2" />
@@ -53,12 +53,12 @@
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
     </Style>
     <Style Selector="TextBlock.metaValue">
-      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeBody}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.noteBody">
-      <Setter Property="FontSize" Value="13.5" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeBody}" />
       <Setter Property="LineHeight" Value="22" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
@@ -79,7 +79,7 @@
           <StackPanel Grid.Column="0" Spacing="4" VerticalAlignment="Center">
             <TextBlock Text="Operational Notes" Classes="pageTitle" />
             <TextBlock Text="Persistent supervisor notes for current and upcoming operations. Never added to a daily Passdown automatically."
-                       Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                       Classes="muted" TextWrapping="Wrap" />
           </StackPanel>
           <Button x:Name="NewNoteButton" Grid.Column="1" Classes="primaryAction" Content="+ New Note"
                   Command="{Binding NewNoteCommand}"
@@ -165,8 +165,8 @@
           <Grid RowDefinitions="Auto,Auto,*">
             <Border Grid.Row="0" Classes="listHeader">
               <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Grid.Column="0" Text="{Binding ListHeadingText}" FontWeight="SemiBold" FontSize="13" />
-                <TextBlock Grid.Column="1" Text="{Binding NoteCountText}" Classes="muted" FontSize="11.5" VerticalAlignment="Center"
+                <TextBlock Grid.Column="0" Text="{Binding ListHeadingText}" FontWeight="SemiBold" FontSize="{DynamicResource PassdownFontSizeBody}" />
+                <TextBlock Grid.Column="1" Text="{Binding NoteCountText}" Classes="muted" VerticalAlignment="Center"
                            AutomationProperties.LiveSetting="Polite" />
               </Grid>
             </Border>
@@ -329,7 +329,7 @@
                 </Border>
 
                 <!-- Phase 22E: stored created/updated times (display only; the stored values never change). -->
-                <TextBlock Text="{Binding SelectedDetail.RecordTimesText}" Classes="muted" FontSize="11.5" TextWrapping="Wrap"
+                <TextBlock Text="{Binding SelectedDetail.RecordTimesText}" Classes="muted" TextWrapping="Wrap"
                            IsVisible="{Binding SelectedDetail.RecordTimesText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
               </StackPanel>
             </ScrollViewer>
@@ -350,11 +350,11 @@
         <Grid RowDefinitions="Auto,*,Auto">
           <Border Grid.Row="0" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource PassdownDividerBrush}" Padding="22,14,14,14">
             <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Grid.Column="0" Text="New Operational Note" Classes="sectionTitle" FontSize="17" Margin="0"
+              <TextBlock Grid.Column="0" Text="New Operational Note" Classes="sectionTitle" FontSize="{DynamicResource PassdownFontSizePageTitle}" Margin="0"
                          VerticalAlignment="Center" IsVisible="{Binding IsCreating}" />
-              <TextBlock Grid.Column="0" Text="Edit Operational Note" Classes="sectionTitle" FontSize="17" Margin="0"
+              <TextBlock Grid.Column="0" Text="Edit Operational Note" Classes="sectionTitle" FontSize="{DynamicResource PassdownFontSizePageTitle}" Margin="0"
                          VerticalAlignment="Center" IsVisible="{Binding !IsCreating}" />
-              <Button Grid.Column="1" Classes="iconAction" Content="×" FontSize="16" Command="{Binding CancelCommand}"
+              <Button Grid.Column="1" Classes="iconAction" Content="×" FontSize="{DynamicResource PassdownFontSizeSectionHeading}" Command="{Binding CancelCommand}"
                       ToolTip.Tip="Close without saving"
                       AutomationProperties.Name="Close editor without saving" />
             </Grid>

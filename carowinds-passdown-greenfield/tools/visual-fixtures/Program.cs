@@ -318,6 +318,10 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     ("P41A-PrintShows-Closed", () => new Fixture(associateShows: d => new(d, Carowinds.Passdown.Application.Shows.ShowScheduleState.ParkClosed, [], false, Fixtures.Now.AddHours(-2), Fixtures.Now.AddHours(-2))), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(800); Pump(20); }),
     ("P41A-PrintShows-Stale", () => new Fixture(associateShows: d => Phase41AFixtures.Busy(d) with { LastCheckFailed = true }), f => { ShowsTab(f); f.Vm.Associate.OpenGuestShowsCommand.Execute(null); Thread.Sleep(3000); Pump(30); }),
     ("P40-MorningMessage", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.OpenMorningMessageCommand.Execute(null); Thread.Sleep(2500); Pump(30); }),
+    // RC.19: sync conflicts that wait, in the sidebar of an ordinary page, expanded and icons only; and where the click leads.
+    ("RC19-ToDecide", () => new Fixture(sync: SyncFixture.Conflict), f => Go(f, AppSection.Dashboard)),
+    ("RC19-ToDecide-Collapsed", () => new Fixture(sync: SyncFixture.Conflict), f => { Go(f, AppSection.Dashboard); Collapse(f); }),
+    ("RC19-ToDecide-Opened", () => new Fixture(sync: SyncFixture.Conflict), f => { Go(f, AppSection.Dashboard); f.Vm.ReviewConflictsCommand.Execute(null); Pump(20); }),
     // Phase 43B (docs/phase43b-morning-message-typography.md): the Morning Message preview, plus the copied HTML/plain text as files.
     ("P43B-Typical", () => new Fixture(messageFolder: outDir), f => Message(f, Phase43BFixtures.Typical)),
     ("P43B-Busy", () => new Fixture(messageFolder: outDir), f => Message(f, Phase43BFixtures.Busy)),

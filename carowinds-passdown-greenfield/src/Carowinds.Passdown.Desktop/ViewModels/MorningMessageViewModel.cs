@@ -17,7 +17,7 @@ namespace Carowinds.Passdown.Desktop.ViewModels;
 public sealed record MorningMessageSource(DateOnly OperatingDate, AssociatePassdownDocumentModel Model, PdfWeatherOutlook? Weather);
 
 /// <summary>
-/// Phase 39 (spec §24): the Morning Message overlay, opened from Associate Passdown → Actions. Passdown values are
+/// Phase 39 (spec §24): the Morning Message, a page of its own since RC.19 (the shell opens and closes it with its section). Passdown values are
 /// read-only here; the message-only fields are saved per date on this computer (debounced, flushed on copy and close)
 /// through <see cref="IMorningMessageStore"/>. Opening, editing and copying never retrieve online data, save the passdown
 /// draft, finalize or change the date. Message text is never logged.
@@ -77,6 +77,18 @@ public sealed partial class MorningMessageViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsOpen { get; private set; }
+
+    partial void OnIsOpenChanged(bool value)
+    {
+        if (value)
+        {
+            IsWaitingForPassdown = false; // also when it is opened over the wait, to show text that isn't stored yet
+        }
+    }
+
+    /// <summary>The page is shown, but the Passdown it reads from isn't loaded (set by the shell).</summary>
+    [ObservableProperty]
+    public partial bool IsWaitingForPassdown { get; internal set; }
 
     [ObservableProperty]
     public partial string OperatingDateText { get; private set; } = string.Empty;
@@ -147,7 +159,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
     /// <summary>Completes when the most recently scheduled save has finished (tests).</summary>
     internal Task PendingSave { get; private set; } = Task.CompletedTask;
 
-    /// <summary>Opens the overlay for the date currently open in Associate Passdown. Does nothing without one.</summary>
+    /// <summary>Opens the message for the date currently open in Associate Passdown. Does nothing without one.</summary>
     public async Task OpenAsync()
     {
         if (_captureSource() is not { } source)
@@ -212,7 +224,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
     private async Task CloseAsync()
     {
         IsOpen = false;
-        if (await FlushAsync().ConfigureAwait(true))
+        if (await FlushAsync().ConfigureAwait(true) && !IsOpen)
         {
             _source = null;
         }
@@ -320,6 +332,16 @@ public sealed partial class MorningMessageViewModel : ObservableObject
         var document = Build(latest);
         ApplyPreview(document);
         return document;
+    }
+
+    /// <summary>The open date's Passdown was read again while the page is shown: the preview follows. What was typed here stays.</summary>
+    internal void RefreshSource()
+    {
+        if (IsOpen && _source is { } shown && _captureSource() is { } latest && latest.OperatingDate == shown.OperatingDate)
+        {
+            _source = latest;
+            RebuildPreview();
+        }
     }
 
     private MorningMessageDocument Build(MorningMessageSource source) => MorningMessageBuilder.Build(
@@ -583,7 +605,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
         }
     }
 
-    /// <summary>True while text or options here are not stored, also after the overlay was closed because storing failed.</summary>
+    /// <summary>True while text or options here are not stored, also after the page was left because storing failed.</summary>
     internal bool HasUnsavedText => _contentDirty || _preferencesDirty || !_saving.IsCompleted;
 
     /// <summary>Tells one unsaved text from another (closing asks once per text).</summary>

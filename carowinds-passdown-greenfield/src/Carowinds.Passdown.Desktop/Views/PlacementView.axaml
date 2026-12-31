@@ -15,47 +15,6 @@
        (Phase 35F): a white page header, a quiet bar with the period navigation and the Day / Week / Month segments, then
        the view on the app background. Its dates are its own: they never change the Passdown date and never retrieve. -->
   <UserControl.Styles>
-    <!-- The same quiet date bar as Associate Passdown's ‹ date › Today group (AssociateView.axaml). -->
-    <Style Selector="Border.dateBar">
-      <Setter Property="Background" Value="{DynamicResource PassdownSurfaceBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource PassdownBorderBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="{DynamicResource PassdownRadiusControl}" />
-      <Setter Property="Padding" Value="2" />
-    </Style>
-    <Style Selector="Button.dateNavIcon, Button.dateTodayButton">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource PassdownTextPrimaryBrush}" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="{DynamicResource PassdownRadiusSmall}" />
-      <Setter Property="MinHeight" Value="30" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.dateNavIcon">
-      <Setter Property="Width" Value="30" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.dateTodayButton">
-      <Setter Property="Padding" Value="10,4" />
-      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeMetadata}" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-    </Style>
-    <Style Selector="Button.dateNavIcon:pointerover /template/ ContentPresenter, Button.dateTodayButton:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource PassdownHoverBackgroundBrush}" />
-    </Style>
-    <Style Selector="Button.dateNavIcon:pressed /template/ ContentPresenter, Button.dateTodayButton:pressed /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource PassdownPressedBackgroundBrush}" />
-    </Style>
-    <Style Selector="Path.navGlyph">
-      <Setter Property="Width" Value="16" />
-      <Setter Property="Height" Value="16" />
-      <Setter Property="Stroke" Value="{DynamicResource PassdownAccentForegroundBrush}" />
-      <Setter Property="StrokeThickness" Value="1.8" />
-      <Setter Property="StrokeLineCap" Value="Round" />
-      <Setter Property="StrokeJoin" Value="Round" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
     <Style Selector="Border.badge">
       <Setter Property="Background" Value="{DynamicResource PassdownChipAccentBrush}" />
       <Setter Property="CornerRadius" Value="{DynamicResource PassdownRadiusSmall}" />
@@ -93,7 +52,7 @@
       <Setter Property="BorderBrush" Value="{DynamicResource PassdownWarningBrush}" />
     </Style>
     <Style Selector="TextBlock.nameNote">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
     </Style>
@@ -116,7 +75,7 @@
     <Style Selector="AutoCompleteBox.name.compact">
       <Setter Property="MinHeight" Value="24" />
       <Setter Property="Height" Value="24" />
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
     </Style>
     <Style Selector="AutoCompleteBox.name.compact /template/ TextBox">
       <Setter Property="MinHeight" Value="24" />
@@ -169,7 +128,7 @@
       <Setter Property="Background" Value="{DynamicResource PassdownWarningBackgroundBrush}" />
     </Style>
     <Style Selector="TextBlock.weekConflict">
-      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownWarningBrush}" />
       <Setter Property="Margin" Value="6,0,4,1" />
@@ -184,13 +143,13 @@
       <Setter Property="Margin" Value="0,1,0,4" />
     </Style>
     <Style Selector="TextBlock.shiftLabel">
-      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
       <Setter Property="Margin" Value="9,0,0,4" />
     </Style>
     <Style Selector="TextBlock.weekClosed">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="FontStyle" Value="Italic" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
       <Setter Property="HorizontalAlignment" Value="Center" />
@@ -223,7 +182,7 @@
       <Setter Property="BorderBrush" Value="{DynamicResource PassdownErrorBrush}" />
     </Style>
     <Style Selector="controls|PlacementNameSlot TextBlock.slotText">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="LineHeight" Value="16" />
     </Style>
     <!-- The status menu shows on hover, keyboard focus or while open; it stays a tab stop. -->
@@ -256,11 +215,11 @@
       <Setter Property="Background" Value="{DynamicResource PassdownSelectedBackgroundBrush}" />
     </Style>
     <Style Selector="TextBlock.rosterPanelDetail">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
     </Style>
     <Style Selector="TextBlock.rosterPanelTwice">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownWarningBrush}" />
     </Style>
 
@@ -287,7 +246,7 @@
       <Setter Property="BorderBrush" Value="{DynamicResource PassdownDividerBrush}" />
     </Style>
     <Style Selector="TextBlock.overviewStatus">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
     </Style>
     <Style Selector="TextBlock.overviewStatus.notStarted">
@@ -312,7 +271,7 @@
     <Style Selector="Button.rowMenu.compact">
       <Setter Property="Width" Value="20" />
       <Setter Property="Height" Value="22" />
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
     </Style>
     <Style Selector="Button.rowMenu:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource PassdownHoverBackgroundBrush}" />
@@ -358,7 +317,7 @@
         <StackPanel Grid.Column="0" Spacing="4" VerticalAlignment="Center">
           <TextBlock Text="Admissions Placement" Classes="pageTitle" AutomationProperties.HeadingLevel="1" />
           <TextBlock Text="{Binding SyncNotice.PageNote, FallbackValue='Plan who works each location, by day or week. Saved on this computer.'}"
-                     Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                     Classes="muted" TextWrapping="Wrap" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <!-- Phase 40C: the less frequent commands live in one Actions menu; Copy Picture stays the primary button. -->
@@ -407,7 +366,7 @@
             </StackPanel>
           </Border>
           <Border Classes="badge" IsVisible="{Binding HasPeriodBadge}">
-            <TextBlock Text="{Binding PeriodBadgeText}" FontSize="12" FontWeight="SemiBold"
+            <TextBlock Text="{Binding PeriodBadgeText}" FontSize="{DynamicResource PassdownFontSizeCaption}" FontWeight="SemiBold"
                        Foreground="{DynamicResource PassdownChipAccentForegroundBrush}" />
           </Border>
           <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" IsVisible="{Binding IsDayMode}">
@@ -560,7 +519,7 @@
                               AutomationProperties.Name="{Binding HeaderAutomationName}" ToolTip.Tip="Open this date in Day view">
                         <StackPanel Spacing="0">
                           <TextBlock Text="{Binding ShortDateText}" FontWeight="SemiBold" />
-                          <TextBlock Text="{Binding HoursShortText}" FontSize="11" Classes="muted" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding HoursShortText}" Classes="muted" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                       </Button>
                       <Grid Grid.Row="1" ColumnDefinitions="*,1,*" Margin="0,2,0,0">
@@ -586,8 +545,8 @@
                         <Border Grid.Column="0" Background="{Binding ColorBrush}" />
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,8,0">
                           <TextBlock Text="{Binding Location}" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2"
-                                     TextTrimming="CharacterEllipsis" FontSize="12.5" ToolTip.Tip="{Binding Location}" />
-                          <TextBlock Text="Hidden location" Classes="muted" FontSize="11" IsVisible="{Binding IsHiddenLocation}" />
+                                     TextTrimming="CharacterEllipsis" FontSize="{DynamicResource PassdownFontSizeCaption}" ToolTip.Tip="{Binding Location}" />
+                          <TextBlock Text="Hidden location" Classes="muted" IsVisible="{Binding IsHiddenLocation}" />
                         </StackPanel>
                       </Grid>
                     </Border>
@@ -601,7 +560,7 @@
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:PlacementWeekBreakerRowViewModel">
                     <Border Classes="weekRow weekLocation" Height="{Binding Height}">
-                      <TextBlock Text="{Binding Slot}" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center" Margin="14,0,8,0"
+                      <TextBlock Text="{Binding Slot}" FontWeight="SemiBold" FontSize="{DynamicResource PassdownFontSizeCaption}" VerticalAlignment="Center" Margin="14,0,8,0"
                                  AutomationProperties.Name="{Binding Label}" />
                     </Border>
                   </DataTemplate>
@@ -828,7 +787,7 @@
                                      AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding NameNote}" />
                           <StackPanel Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock Text="{Binding Location}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="Hidden location" Classes="muted" FontSize="11" IsVisible="{Binding IsHiddenLocation}" />
+                            <TextBlock Text="Hidden location" Classes="muted" IsVisible="{Binding IsHiddenLocation}" />
                           </StackPanel>
                           <Border Grid.Column="2" Classes="nameCell" Classes.duplicate="{Binding OpenIsDuplicate}" Classes.notAllowed="{Binding OpenShowsError}" Classes.savedConflict="{Binding OpenShowsWarning}" IsVisible="{Binding ShowsNameFields}">
                             <controls:PlacementNameBox Classes="name" Text="{Binding Open, Mode=TwoWay}" Tag="Open" IsEnabled="{Binding IsEditable}"
@@ -844,7 +803,7 @@
                           </Border>
                           <TextBlock Grid.Column="3" Text="—" Classes="muted" VerticalAlignment="Center" Margin="10,0,0,0"
                                      IsVisible="{Binding !ShowsNameFields}" AutomationProperties.Name="{Binding CloseAutomationName, StringFormat='{}{0}: closed'}" />
-                          <TextBlock Grid.Column="4" Text="{Binding StatusText}" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="12"
+                          <TextBlock Grid.Column="4" Text="{Binding StatusText}" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="{DynamicResource PassdownFontSizeBody}"
                                      Classes.muted="{Binding !IsConflict}" Classes.statusConflict="{Binding IsConflict}"
                                      ToolTip.Tip="{Binding StatusReason}"
                                      AutomationProperties.Name="{Binding StatusAutomationName}" />
@@ -946,7 +905,7 @@
       <Grid ColumnDefinitions="*,16,1.2*" IsVisible="{Binding IsOverviewShown}">
         <Border Grid.Column="0" Classes="workCard" ClipToBounds="True">
           <Grid RowDefinitions="Auto,*">
-            <TextBlock Grid.Row="0" Margin="14,10" Classes="muted" FontSize="12" Text="{Binding Overview.ResultText}" TextWrapping="Wrap"
+            <TextBlock Grid.Row="0" Margin="14,10" Classes="muted" Text="{Binding Overview.ResultText}" TextWrapping="Wrap"
                        IsVisible="{Binding Overview.ResultText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                        AutomationProperties.LiveSetting="Polite" />
             <TextBlock Grid.Row="1" Margin="14" Classes="muted" TextWrapping="Wrap" Text="{Binding Overview.EmptyText}"
@@ -959,14 +918,14 @@
                   <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto" AutomationProperties.Name="{Binding AutomationName}">
                     <StackPanel Grid.Column="0" Grid.RowSpan="2" Spacing="2">
                       <TextBlock Text="{Binding DateText}" FontWeight="SemiBold" />
-                      <TextBlock Text="Today" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource PassdownAccentBrush}"
+                      <TextBlock Text="Today" FontSize="{DynamicResource PassdownFontSizeCaption}" FontWeight="SemiBold" Foreground="{DynamicResource PassdownAccentBrush}"
                                  IsVisible="{Binding IsToday}" />
                     </StackPanel>
                     <TextBlock Grid.Column="1" Grid.Row="0" Text="{Binding StatusText}" Classes="overviewStatus" Classes.notStarted="{Binding IsNotStarted}"
                                TextWrapping="Wrap" />
-                    <TextBlock Grid.Column="1" Grid.Row="1" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"
+                    <TextBlock Grid.Column="1" Grid.Row="1" FontSize="{DynamicResource PassdownFontSizeBody}" TextWrapping="Wrap" Margin="0,2,0,0"
                                Text="{Binding MatchText}" IsVisible="{Binding HasMatchText}" />
-                    <TextBlock Grid.Column="1" Grid.Row="1" FontSize="11.5" Classes="muted" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
+                    <TextBlock Grid.Column="1" Grid.Row="1" Classes="muted" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
                                Text="{Binding HoursText}" IsVisible="{Binding ShowsHoursLine}" />
                   </Grid>
                 </DataTemplate>
@@ -994,7 +953,7 @@
                         <Border Grid.Column="0" Background="{Binding ColorBrush}" CornerRadius="2" />
                         <StackPanel Grid.Column="1" Spacing="1">
                           <TextBlock Text="{Binding Location}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                          <TextBlock Text="{Binding ConflictText, StringFormat='{}Has names, but {0}'}" Classes="statusConflict" FontSize="11.5"
+                          <TextBlock Text="{Binding ConflictText, StringFormat='{}Has names, but {0}'}" Classes="statusConflict" FontSize="{DynamicResource PassdownFontSizeCaption}"
                                      TextWrapping="Wrap" IsVisible="{Binding IsConflict}" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" Spacing="1">
@@ -1024,14 +983,14 @@
         <Grid RowDefinitions="Auto,*,Auto">
           <StackPanel Grid.Row="0" Spacing="6" Margin="0,0,0,8">
             <TextBlock Text="Edit locations and operating rules" Classes="subsectionTitle" AutomationProperties.HeadingLevel="2" />
-            <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+            <TextBlock Classes="muted" TextWrapping="Wrap"
                        Text="Rename, reorder or hide locations, and choose when each one normally operates. Rules decide which locations are open; they never fill in names. Hiding keeps past placements." />
             <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding CanEditRules}">
               <TextBlock Text="Rule changes apply from" Classes="fieldLabel" VerticalAlignment="Center" />
               <CalendarDatePicker PlaceholderText="Choose a date" SelectedDate="{Binding RulesEffectiveFromForPicker}"
                                   SelectedDateFormat="Custom" CustomDateFormatString="MMM d, yyyy" Width="150"
                                   AutomationProperties.Name="Rule changes apply from" />
-              <TextBlock Text="Earlier dates keep the status they had." Classes="muted" FontSize="12" VerticalAlignment="Center" />
+              <TextBlock Text="Earlier dates keep the status they had." Classes="muted" VerticalAlignment="Center" />
             </StackPanel>
             <TextBlock Classes="fieldError" TextWrapping="Wrap" IsVisible="{Binding !CanEditRules}"
                        Text="Operating rules can't be changed right now: the rules file on this computer couldn't be read. Names, order and hiding can still be changed." />
@@ -1102,7 +1061,7 @@
 
                           <StackPanel Spacing="6" IsVisible="{Binding ShowsSeasons}">
                             <TextBlock Text="Season date ranges" Classes="fieldLabel" />
-                            <TextBlock Classes="muted" FontSize="12" IsVisible="{Binding !Seasons.Count}"
+                            <TextBlock Classes="muted" IsVisible="{Binding !Seasons.Count}"
                                        Text="No dates yet. Until you add one, this location is treated as manual." />
                             <ItemsControl ItemsSource="{Binding Seasons}">
                               <ItemsControl.ItemTemplate>
@@ -1203,7 +1162,7 @@
     <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" Margin="22,10,22,14">
       <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
         <TextBlock Text="{Binding DuplicateWarning}" IsVisible="{Binding HasDuplicateWarning}" TextWrapping="Wrap"
-                   Foreground="{DynamicResource PassdownWarningBrush}" FontSize="12"
+                   Foreground="{DynamicResource PassdownWarningBrush}" FontSize="{DynamicResource PassdownFontSizeCaption}"
                    AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding DuplicateWarning}" />
         <TextBlock Text="{Binding StatusMessage}" IsVisible="{Binding HasStatusMessage}"
                    Classes.muted="{Binding !StatusIsError}" Classes.copyError="{Binding StatusIsError}"

@@ -89,7 +89,7 @@
     <Setter Property="Margin" Value="0,2,0,4" />
   </Style>
   <Style Selector="TextBlock.hoursHeadline.subtle">
-    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeBody}" />
     <Setter Property="FontWeight" Value="Normal" />
     <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
   </Style>
@@ -183,7 +183,7 @@
     <Setter Property="Margin" Value="0,0,0,4" />
   </Style>
   <Style Selector="Border.categoryBand TextBlock">
-    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
   </Style>
@@ -270,6 +270,8 @@
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="CornerRadius" Value="{DynamicResource PassdownRadiusControl}" />
     <Setter Property="Padding" Value="{DynamicResource PassdownButtonPadding}" />
+    <Setter Property="MinHeight" Value="{DynamicResource PassdownControlHeight}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
   <Style Selector="Button.primaryAction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource PassdownAccentHoverBrush}" />
@@ -315,6 +317,8 @@
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="CornerRadius" Value="{DynamicResource PassdownRadiusControl}" />
     <Setter Property="Padding" Value="{DynamicResource PassdownButtonPadding}" />
+    <Setter Property="MinHeight" Value="{DynamicResource PassdownControlHeight}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
   <Style Selector="Button.secondaryAction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource PassdownHoverBackgroundBrush}" />
@@ -336,6 +340,8 @@
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="CornerRadius" Value="{DynamicResource PassdownRadiusControl}" />
     <Setter Property="Padding" Value="{DynamicResource PassdownButtonPadding}" />
+    <Setter Property="MinHeight" Value="{DynamicResource PassdownControlHeight}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
   <Style Selector="Button.warningAction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource PassdownWarningBackgroundBrush}" />
@@ -365,6 +371,62 @@
   <Style Selector="Button.textAction:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.linkAction:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource PassdownPressedBackgroundBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource PassdownAccentForegroundBrush}" />
+  </Style>
+
+  <!-- Date control (RC.19), the same in Passdown, Placement and Calendar: ‹ date › Today joined in one outline, 32 high, thin lines
+       between the parts. -->
+  <Style Selector="Border.dateBar">
+    <Setter Property="Background" Value="{DynamicResource PassdownSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PassdownBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource PassdownRadiusControl}" />
+    <Setter Property="Height" Value="{DynamicResource PassdownControlHeight}" />
+  </Style>
+  <Style Selector="Button.dateNavIcon, Button.dateButton, Button.dateTodayButton">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource PassdownTextPrimaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PassdownBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{DynamicResource PassdownRadiusSmall}" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.dateNavIcon">
+    <Setter Property="Width" Value="32" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.dateTodayButton">
+    <Setter Property="Padding" Value="12,4" />
+    <Setter Property="BorderThickness" Value="1,0,0,0" />
+    <Setter Property="CornerRadius" Value="0" />
+  </Style>
+  <Style Selector="Button.dateNavIcon:pointerover /template/ ContentPresenter, Button.dateButton:pointerover /template/ ContentPresenter, Button.dateTodayButton:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource PassdownHoverBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PassdownBorderBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource PassdownTextPrimaryBrush}" />
+  </Style>
+  <Style Selector="Button.dateNavIcon:pressed /template/ ContentPresenter, Button.dateButton:pressed /template/ ContentPresenter, Button.dateTodayButton:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource PassdownPressedBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PassdownBorderBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource PassdownTextPrimaryBrush}" />
+  </Style>
+  <Style Selector="Path.navGlyph">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Stroke" Value="{DynamicResource PassdownAccentForegroundBrush}" />
+    <Setter Property="StrokeThickness" Value="1.8" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- The one style here without a class of its own (with Window): it reaches only the hint text inside a field.
+       Hints in empty fields at the full strength of their colour: Fluent draws them half transparent, which is hard to read
+       (":empty" is also what lets this win over the value inside Fluent's template). -->
+  <Style Selector="TextBox:empty /template/ TextBlock#PART_Placeholder">
+    <Setter Property="Opacity" Value="1" />
   </Style>
 
   <!-- Disclosure (Phase 22C): a quiet, left-aligned "View … ▾" toggle that reveals detail in place,
@@ -518,6 +580,33 @@
     <Setter Property="Foreground" Value="{DynamicResource PassdownTextDisabledBrush}" />
   </Style>
 
+  <!-- To decide (RC.19): how many sync conflicts wait. Beside the label, or on the icon's corner while the sidebar shows icons only. -->
+  <Style Selector="Border.navCount">
+    <Setter Property="Background" Value="{DynamicResource PassdownWarningBackgroundBrush}" />
+    <Setter Property="CornerRadius" Value="9" />
+    <Setter Property="MinWidth" Value="20" />
+    <Setter Property="Height" Value="19" />
+    <Setter Property="Padding" Value="6,0" />
+    <Setter Property="Margin" Value="0,0,10,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+  </Style>
+  <Style Selector="Border.navCount > TextBlock">
+    <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource PassdownWarningBrush}" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.navCount.corner">
+    <Setter Property="MinWidth" Value="17" />
+    <Setter Property="Height" Value="17" />
+    <Setter Property="Padding" Value="4,0" />
+    <Setter Property="Margin" Value="0,-10,-13,0" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+
   <!-- Square icon-only action (the sidebar toggle; later icon buttons). Same states as navItem, no fill at rest. -->
   <Style Selector="Button.iconAction">
     <Setter Property="Width" Value="{DynamicResource PassdownIconButtonSize}" />
@@ -605,17 +694,17 @@
     <Setter Property="Background" Value="{DynamicResource PassdownSurfaceBrush}" />
     <Setter Property="BorderThickness" Value="0,0,0,1" />
     <Setter Property="BorderBrush" Value="{DynamicResource PassdownDividerBrush}" />
-    <Setter Property="Padding" Value="22,16" />
-    <Setter Property="MinHeight" Value="76" />
+    <Setter Property="Padding" Value="{DynamicResource PassdownPageHeaderPadding}" />
+    <Setter Property="MinHeight" Value="60" />
   </Style>
   <Style Selector="Border.filterBar">
     <Setter Property="Background" Value="{DynamicResource PassdownSurfaceSecondaryBrush}" />
     <Setter Property="BorderThickness" Value="0,0,0,1" />
     <Setter Property="BorderBrush" Value="{DynamicResource PassdownDividerBrush}" />
-    <Setter Property="Padding" Value="22,10" />
+    <Setter Property="Padding" Value="24,10" />
   </Style>
   <Style Selector="TextBox.searchBox">
-    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="MinHeight" Value="{DynamicResource PassdownControlHeight}" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
   <Style Selector="TextBox.searchBox PathIcon">
@@ -630,8 +719,9 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="{DynamicResource PassdownRadiusControl}" />
-    <Setter Property="Padding" Value="10,7" />
-    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="12,5" />
+    <Setter Property="MinHeight" Value="{DynamicResource PassdownControlHeight}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
   </Style>
   <Style Selector="Button.segment:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -691,7 +781,7 @@
     <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
   </Style>
   <Style Selector="TextBlock.detailTitle">
-    <Setter Property="FontSize" Value="22" />
+    <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizePageTitle}" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{DynamicResource PassdownTextPrimaryBrush}" />
     <Setter Property="TextWrapping" Value="Wrap" />
@@ -705,7 +795,7 @@
     <Setter Property="Background" Value="{DynamicResource PassdownSurfaceSecondaryBrush}" />
   </Style>
   <Style Selector="Border.noticeBox TextBlock">
-    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
     <Setter Property="LineHeight" Value="18" />
     <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
     <Setter Property="TextWrapping" Value="Wrap" />

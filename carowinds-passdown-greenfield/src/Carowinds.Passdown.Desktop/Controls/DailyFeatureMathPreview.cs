@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Carowinds.Passdown.Application.DailyFeatureMath;
@@ -39,10 +40,10 @@ public sealed class DailyFeatureMathPreview : Border
         Padding = new Thickness(10, 7, 10, 8);
         AutomationProperties.SetName(this, "Daily Feature math preview");
 
-        _view = new MathParagraphView { FontSize = 14 };
+        _view = new MathParagraphView { [!MathParagraphView.FontSizeProperty] = new DynamicResourceExtension("PassdownFontSizeBody") };
         _warning = new TextBlock { TextWrapping = TextWrapping.Wrap, IsVisible = false, Classes = { "fieldWarning" } };
 
-        var heading = new TextBlock { Text = "PREVIEW", FontSize = 10.5, FontWeight = FontWeight.SemiBold, Opacity = 0.7, Margin = new Thickness(0, 0, 0, 4) };
+        var heading = new TextBlock { Text = "PREVIEW", [!TextBlock.FontSizeProperty] = new DynamicResourceExtension("PassdownFontSizeCaption"), FontWeight = FontWeight.SemiBold, Opacity = 0.7, Margin = new Thickness(0, 0, 0, 4) };
         Child = new StackPanel { Orientation = Orientation.Vertical, Children = { heading, _view, _warning } };
     }
 

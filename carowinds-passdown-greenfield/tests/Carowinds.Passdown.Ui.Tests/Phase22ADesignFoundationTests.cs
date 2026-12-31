@@ -245,7 +245,8 @@ public sealed partial class Phase22ADesignFoundationTests
         // Broad type-only selectors (e.g. "Button", "TextBox") would restyle every control in the app.
         var unscoped = SharedSelectors().SelectMany(s => s.Split(','))
             .Select(s => s.Trim()).Where(s => !s.Contains('.')).ToList();
-        Assert.Equal(["Window"], unscoped);
+        // RC.19: hints in empty fields, at the full strength of their colour everywhere; nothing else of a field is touched.
+        Assert.Equal(["Window", "TextBox:empty /template/ TextBlock#PART_Placeholder"], unscoped);
     }
 
     [Theory]
