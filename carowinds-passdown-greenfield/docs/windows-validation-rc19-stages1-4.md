@@ -15,7 +15,7 @@ first time on real Windows. Only made-up data.
 
 1. Use one of the Windows test accounts from the RC.18 check, **`PassdownStage5A`** or **`PassdownStage5B`**. If they are gone: Windows Settings → Accounts → Other users →
    **Add account**, without a Microsoft account, with exactly that name. Never your everyday account; the helper refuses to run there.
-2. Copy the ZIP there, right-click → **Extract All**, and enter `C:\` as the place. `C:\PassdownRC19` must exist afterwards.
+2. Copy the ZIP to `C:\Users\Public\Downloads` and sign in to the test account. Right-click the ZIP → **Extract All**, and enter `C:\` as the place. `C:\PassdownRC19` must exist afterwards.
 3. Open that folder and double-click **Start RC19 Check**. If Windows asks: **More info** → **Run anyway**. Press **Enter** to start the test app.
 4. Settings → **About this build** must show the version above. If not, stop.
 5. Don't install an update it offers. Keep the window maximized at 1920×1080 and 100% scaling, except in check 9.
@@ -28,7 +28,7 @@ first time on real Windows. Only made-up data.
 | # | Do | You should see |
 |---|---|---|
 | 1 | **Dashboard.** Look at it for a moment. Open Placement, Morning Message and Passdown from "Today's work", and come back each time. | Park hours stand out. Each line says where it stands; Placement still needs Toll Plaza. One button is blue. Every button opens today. |
-| 2 | **Someone calls off.** In Passdown go to tomorrow. Open Morning Message, type a reminder, and click **Edit placement**. Change a name, then click **Back to Morning Message**. | Placement opens tomorrow. Back in the message: still tomorrow, the new name is in the picture, and your reminder is there. |
+| 2 | **Someone calls off.** In Passdown go to tomorrow. Open Morning Message, type a reminder, and click **Edit placement**. At Sales change the closing name, then click **Back to Morning Message**. | Placement opens tomorrow. Back in the message: still tomorrow, the new name is in the picture, and your reminder is there. |
 | 3 | **Teams.** Click **Copy Formatted** and paste into a Teams chat with yourself, without sending it to anyone else. Then change a reminder. | Bold text, colours and the placement picture as before. Afterwards the page says "Copied …, changed since". |
 | 4 | **Unsaved text.** In Passdown → Products click a price and type `12.3`. Click Calendar. Choose **Keep editing**, click Calendar again and choose **Don't save**. Do the same with a new Operational Note, and choose **Save** there. | It asks each time and shows what you typed. Keep editing leaves everything as it was. The note is saved. |
 | 5 | **Closing.** Type `9:4` as another North Gate time and close the app. Change it to `9:45 A` and close again. Then close once more. | It stays open and warns the first two times. The third time it closes. |
@@ -49,7 +49,10 @@ data to `C:\PassdownRC19\Aside`.
 
 # For the record
 
-- Package: identity is recorded here once it is built
+- Kit: `LOCAL-ONLY-RC19-Stages1-4-Check.zip`, SHA-256 `ab4ad306d5c21b078de7a49bde05ad09dc901e114120a033f2865d6ea8721bd0`. Its helper and data were tried on the Mac with the app's own sync code: other accounts refused, the
+  conflict waits until it is decided, replaced data is kept. The helper has not run on Windows yet
+- Test app in it: SHA-256 `3b8687ea89624e3ef049765d878d55cca0b2e551c5a1655aa6a9590e92f0e514`, 311 files, built from `feature/rc19-stage1-shared-look` at `d57f738`; content
+  validation and the real-ZIP test passed
 - Results: none reported yet
 - Covered without Windows: dates, saving failures, the round trip, copied text and closing (`Rc19DashboardWorkTests`, `Rc19UnsavedTextTests`), layout at five sizes
   (`Phase15ERealWindowLayoutTests`), pictures on the Mac in Light and Dark
