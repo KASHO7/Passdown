@@ -236,6 +236,7 @@ public partial class MainViewModel : ViewModelBase
         Dashboard.OpenOperationalNotesRequested += (_, _) => ShowOperationalNotesSection();
         // Phase 35D: Passdown → Notes "Manage notes" — a section switch only; the Associate date and draft stay as they are.
         Associate.OpenOperationalNotesRequested += (_, _) => ShowOperationalNotesSection();
+        Associate.ReviewConflictsRequested += (_, _) => ReviewConflictsCommand.Execute(null);
 
         // Phase 12A Part F: "Open Passdown" from Calendar explicitly sets Associate's selected date
         // (unlike Dashboard's own deep links, which deliberately never touch it) — the Calendar's
@@ -443,8 +444,23 @@ public partial class MainViewModel : ViewModelBase
         Settings.AdmissionsRoster.HasUnsavedNames ? RosterPlace : null,
     }.OfType<string>().ToArray();
 
-    /// <summary>False while Restart and Install saves and closes: nothing can be typed that would miss the save.</summary>
-    public bool IsInteractionEnabled => !Settings.Updates.IsRestarting;
+    internal bool HasTextToLose => PlacesToLose.Count > 0;
+
+    private bool _isEnding;
+
+    /// <summary>False while Restart and Install saves and closes, and once closing is decided: nothing can be typed that would miss the save.</summary>
+    public bool IsInteractionEnabled => !_isEnding && !Settings.Updates.IsRestarting;
+
+    /// <summary>
+    /// RC.19 Stage 3: the app is ending. The second close gives up only the text it warned about, so nothing new may be typed while the
+    /// background work stops. The price popover lies outside the page and is closed on its own.
+    /// </summary>
+    internal void StopInput()
+    {
+        _isEnding = true;
+        Associate.PriceEditor.CancelIfOpen();
+        OnPropertyChanged(nameof(IsInteractionEnabled));
+    }
 
     /// <summary>RC.19 Stage 2: "Save what you typed?", asked before a page, a date or an editor is left.</summary>
     public UnsavedQuestionViewModel Question { get; } = new();

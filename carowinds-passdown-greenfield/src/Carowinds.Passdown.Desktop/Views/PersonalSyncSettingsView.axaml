@@ -354,9 +354,9 @@
                 <CheckBox x:Name="IncludeWeatherOutlookByDefault" Content="Include Weather Outlook by default" Margin="0,6,0,0"
                           IsChecked="{Binding WeatherOutlook.IncludeWeatherOutlook}"
                           AutomationProperties.Name="Include Weather Outlook by default"
-                          AutomationProperties.HelpText="Include the Weather Outlook in Passdown PDFs when a valid forecast is available. Saved on this computer only; the same setting as Weather Outlook under Include in Passdown." />
+                          AutomationProperties.HelpText="Include the Weather Outlook in Passdown PDFs when a valid forecast is available. Saved on this computer only; the same setting as Weather Outlook under Also print on the Passdown page." />
                 <TextBlock Classes="muted" Text="Include the Weather Outlook in Passdown PDFs when a valid forecast is available." />
-                <TextBlock Classes="muted" Text="Saved on this computer only. It is the same setting as Weather Outlook under Include in Passdown." />
+                <TextBlock Classes="muted" Text="Saved on this computer only. It is the same setting as Weather Outlook under Also print on the Passdown page." />
                 <TextBlock Classes="statusError" TextWrapping="Wrap"
                            Text="{Binding WeatherOutlook.SaveMessage}"
                            IsVisible="{Binding WeatherOutlook.SaveMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"

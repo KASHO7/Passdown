@@ -228,7 +228,7 @@ public partial class Phase33PreviewWindowTests
     }
 
     [Fact]
-    public async Task Phase35B_OverrideAndBuyoutFields_AppearOnlyWhileTheirCheckboxIsOn()
+    public async Task Phase35B_OverrideAndBuyoutFields_AppearOnlyWhileTheirChoiceIsActive()
     {
         var w = await RealizeWorkspaceAsync(1600, 900);
         var manual = Named(w.Window, "ManualHoursFields");
@@ -236,20 +236,24 @@ public partial class Phase33PreviewWindowTests
         Assert.False(manual.IsEffectivelyVisible);
         Assert.False(buyout.IsEffectivelyVisible);
 
-        ByName<CheckBox>(w.Window, "Use a manual hours override").IsChecked = true;
+        ByName<Button>(w.Window, "Manual park hours").Command!.Execute(PassdownHoursSource.Manual);
         Pump();
         Assert.True(w.ViewModel.ManualHoursOverrideEnabled);
         Assert.True(manual.IsEffectivelyVisible);
         Assert.False(buyout.IsEffectivelyVisible);
+        Assert.Equal("Current choice", AutomationProperties.GetItemStatus(ByName<Button>(w.Window, "Manual park hours")));
+        Assert.Null(AutomationProperties.GetItemStatus(ByName<Button>(w.Window, "Official park hours")));
 
-        ByName<CheckBox>(w.Window, "Private buyout or custom hours").IsChecked = true;
+        ByName<Button>(w.Window, "Private buyout or custom hours").Command!.Execute(PassdownHoursSource.PrivateBuyout);
         Pump();
         Assert.True(buyout.IsEffectivelyVisible);
+        Assert.False(manual.IsEffectivelyVisible);
         Assert.True(ByName<TextBox>(w.Window, "Private buyout details").IsEffectivelyVisible);
 
-        ByName<CheckBox>(w.Window, "Use a manual hours override").IsChecked = false;
+        ByName<Button>(w.Window, "Official park hours").Command!.Execute(PassdownHoursSource.Official);
         Pump();
         Assert.False(manual.IsEffectivelyVisible);
+        Assert.False(buyout.IsEffectivelyVisible);
         w.Window.Close();
     }
 
@@ -289,14 +293,13 @@ public partial class Phase33PreviewWindowTests
     }
 
     [Fact]
-    public async Task Phase35B_PrintAndSaveFromActions_AfterAnUnsavedEdit_UseTheLatestEdit()
+    public async Task Phase35B_PrintAndSave_AfterAnUnsavedEdit_UseTheLatestEdit()
     {
         var w = await RealizeWorkspaceAsync(1600, 900);
         ByName<TextBox>(w.Window, "Daily Feature text").Text = "Synthetic unsaved feature";
         Pump(); // no quiet window elapsed, no autosave elapsed
 
-        Execute(ActionsItem(w.Window, "Print Passdown").Command, () => w.Printer.Requests.Count > 0);
-        CloseActions(w.Window);
+        Execute(ByName<Button>(w.Window, "Print Passdown").Command, () => w.Printer.Requests.Count > 0);
         var printed = System.Text.Encoding.UTF8.GetString(Assert.Single(w.Printer.Requests).PdfBytes);
         Assert.Contains("feature=Synthetic unsaved feature", printed);
 
@@ -313,8 +316,7 @@ public partial class Phase33PreviewWindowTests
         var w = await RealizeWorkspaceAsync(1600, 900);
         Assert.Contains(FixedDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), System.Text.Encoding.UTF8.GetString(w.ViewModel.Preview.CurrentDocument!.Bytes));
 
-        var print = ActionsItem(w.Window, "Print Passdown").Command!;
-        CloseActions(w.Window);
+        var print = ByName<Button>(w.Window, "Print Passdown").Command!;
 
         // Print immediately after the arrow: either it waits for the new date's workspace (unavailable while loading)
         // or it prints the new date — it must never print the previous date's document.
@@ -346,7 +348,7 @@ public partial class Phase33PreviewWindowTests
         ByName<Button>(w.Window, "Previous day").Focus(NavigationMethod.Tab);
         Pump();
         var order = new List<string>();
-        for (var i = 0; i < 12; i++)
+        for (var i = 0; i < 13; i++)
         {
             var focused = w.Window.FocusManager?.GetFocusedElement() as Control;
             order.Add(focused is null ? "(none)" : AutomationProperties.GetName(focused) ?? focused.GetType().Name);
@@ -358,8 +360,8 @@ public partial class Phase33PreviewWindowTests
         string[] expected =
         [
             // Phase 35D follow-up: today is selected here, so the Today button is hidden and is not a Tab stop.
-            "Previous day", "Operating date", "Next day", "Create PDF", "Passdown actions",
-            "Overview section", "Products section", "Shows section", "Notes section", "North Gate override time",
+            "Previous day", "Operating date", "Next day", "Print Passdown", "Passdown actions", "Create PDF",
+            "Overview section", "Products section", "Shows section", "Notes section", "Official park hours", "Manual park hours",
         ];
         Assert.Equal(expected, order.Take(expected.Length));
         w.Window.Close();

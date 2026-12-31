@@ -388,6 +388,60 @@ public class Phase33PdfPreviewViewModelTests
         Assert.Equal(PdfPreviewPaneMode.Split, preview.PaneMode);
     }
 
+    /// <summary>RC.19 Stage 3: until the divider is moved, the preview is as readable as the window allows; a chosen width is kept.</summary>
+    [Theory]
+    [InlineData(1712, 480, 860)] // maximized at 1920, sidebar open: the page at 100 percent
+    [InlineData(1400, 480, 548)]
+    [InlineData(1200, 480, 480)]
+    [InlineData(1712, 560, 560)]
+    [InlineData(1712, 340, 340)]
+    public void PreferredWidth_GrowsOnlyWhileTheDividerWasNeverMoved(double available, double stored, double expected) =>
+        Assert.Equal(expected, PdfPreviewLayout.PreferredWidth(stored, available));
+
+    [Fact]
+    public async Task ADividerDraggedToTheBuiltInWidth_CountsAsChosen()
+    {
+        var store = new InMemoryPdfPreviewLayoutPreferenceStore();
+        var preview = new Harness { Store = store }.Create();
+        await preview.PendingPreferenceLoad;
+        preview.UpdateAvailableWidth(1712);
+        Assert.Equal(860, preview.EffectivePreviewPaneWidth);
+
+        preview.CommitPreviewPaneWidth(860); // released where it was: nothing chosen
+        Assert.Equal(PdfPreviewLayoutPreferences.DefaultPreviewPaneWidth, store.Current.PreviewPaneWidth);
+
+        preview.CommitPreviewPaneWidth(480);
+        await preview.PendingPreferenceSave;
+        Assert.Equal(481, preview.EffectivePreviewPaneWidth);
+        Assert.Equal(481, store.Current.PreviewPaneWidth);
+    }
+
+    [Fact]
+    public async Task Enlarge_ShowsThePreviewAlone_BackToEditingReturns_AndNothingIsRemembered()
+    {
+        var store = new InMemoryPdfPreviewLayoutPreferenceStore();
+        var preview = new Harness { Store = store }.Create();
+        await preview.PendingPreferenceLoad;
+        preview.UpdateAvailableWidth(1200);
+        Assert.True(preview.CanEnlarge);
+
+        preview.EnlargePreviewCommand.Execute(null);
+        Assert.Equal((PdfPreviewPaneMode.PreviewOnly, true, false), (preview.PaneMode, preview.IsPreviewAlone, preview.CanEnlarge));
+        preview.ShowEditorCommand.Execute(null);
+        Assert.Equal((PdfPreviewPaneMode.Split, false), (preview.PaneMode, preview.IsPreviewAlone));
+        Assert.True(store.Current.IsPreviewVisible);
+
+        preview.UpdateAvailableWidth(1712);
+        Assert.False(preview.CanEnlarge); // the page is at full size already
+
+        preview.UpdateAvailableWidth(900); // too narrow for both: the same way back
+        preview.ShowPreviewCommand.Execute(null);
+        Assert.True(preview.IsPreviewAlone);
+        preview.ShowEditorCommand.Execute(null);
+        Assert.Equal(PdfPreviewPaneMode.EditorOnly, preview.PaneMode);
+        Assert.True(store.Current.IsPreviewVisible);
+    }
+
     [Theory]
     [InlineData(2000, 480, 480)]
     [InlineData(1100, 480, 434)]

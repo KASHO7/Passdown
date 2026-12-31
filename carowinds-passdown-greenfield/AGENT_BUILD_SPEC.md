@@ -282,7 +282,7 @@ A station observation is not a measurement taken at the park and must be identif
 - It fits the existing header of each template (Classic, Modern, Compact) without adding a row, a page or header height; when even its most compact form does not fit, it is omitted. It reads in black and white.
 - Each generation uses one immutable weather summary captured with the rest of the document for that document's own date; creating, previewing, printing or saving a PDF never requests weather, and a weather refresh can never change a document already being generated. A weather update alone does not redraw a preview already on screen: Print, Save PDF and Create PDF use the latest cached weather, so they can include newer weather than the preview showed a moment earlier, and the preview then shows the document just printed or saved. Output is never older than the preview and never another date's weather. The RC.15 release notes state this (owner decision D-2, Phase 37E, 2026-11-28, `docs/phase37e-integrated-weather-pricing-release-readiness.md`).
 - Weather is not added to drafts, Personal Sync, finalized snapshots or the database. Finalized PDFs keep their stored bytes; scheduled finalization, which runs after the operating day, produces no forecast for past hours.
-- **Include Weather Outlook** (owner requirement restated in the Phase 37F follow-up brief, 2026-11-27): a checkbox labelled "Weather Outlook" in the Overview's Include in Passdown choices, directly below Shows, decides whether the outlook is included (moved there from the Actions menu by the owner, 2026-11-27; there is no second control). It is on when nothing has been saved, is remembered on this computer only (a device preference, §16.6: never in drafts, Personal Sync, the database or finalized snapshots), and applies the same way to the live preview, Print, Save PDF and Create PDF; each document captures the setting together with its weather. Changing it refreshes the preview promptly. When it is off, no template prints any weather and each keeps its original layout with no reserved space. It never changes finalized History documents.
+- **Include Weather Outlook** (owner requirement restated in the Phase 37F follow-up brief, 2026-11-27): a checkbox labelled "Weather Outlook" in the Overview's Also print choices (named Include in Passdown until RC.18), directly after Shows, decides whether the outlook is included (moved there from the Actions menu by the owner, 2026-11-27; there is no second control). It is on when nothing has been saved, is remembered on this computer only (a device preference, §16.6: never in drafts, Personal Sync, the database or finalized snapshots), and applies the same way to the live preview, Print, Save PDF and Create PDF; each document captures the setting together with its weather. Changing it refreshes the preview promptly. When it is off, no template prints any weather and each keeps its original layout with no reserved space. It never changes finalized History documents.
 - **Settings control** (owner brief "Phase 37D — Calendar Weather Integration + PDF Weather Default Setting", 2026-11-27): Settings → Passdown Defaults shows the same preference as a checkbox labelled "Include Weather Outlook by default", described as "Include the Weather Outlook in Passdown PDFs when a valid forecast is available." It supersedes the earlier statement that the Passdown checkbox is the only control: the two checkboxes are one preference (one stored value, `passdown-weather-outlook.json`; no second preference, no separate default-versus-override). Changing either changes the other at once and refreshes the Passdown preview; the last saved choice applies after a restart; a first-time user starts with it on. A change that cannot be saved still applies until the app closes, and Settings says it was not saved.
 
 Approved presentation decisions (owner decisions D4, D6 and D7, 2026-11-27):
@@ -547,6 +547,12 @@ The workspace provides:
 
 Changing workspace tabs must preserve the current draft and must not trigger unintended online retrieval.
 
+Layout (owner approval of RC.19 Stage 3, 2026-12-31; implemented, not released):
+
+- The page bar holds Print, Actions and, last, Create PDF as the primary action; Show Preview stands there only while the preview is hidden. Save PDF, the copies, PDF styles, Check Online and Season Price History are under Actions.
+- Each tab is one plain page of rows with a label and a value. The usual case carries no source label; what differs is marked in words: a changed gate time or price ("Changed", with the normal or official value beside it), hours that are not the official ones, older data, failed retrievals and values that couldn't be saved.
+- A message about a sync conflict offers "Compare and choose", which opens the conflict review.
+
 ### 10.3 Overview information
 
 Support the approved operational fields, including:
@@ -597,6 +603,8 @@ A verified closure must remain distinguishable from an unknown operating schedul
 
 An applicable private-buyout override may establish custom operational hours without altering official cached data.
 
+Which hours apply is one choice (owner approval of RC.19 Stage 3, 2026-12-31; implemented, not released): Official, Manual, or Private buyout. Only the fields of the choice are shown, and the official hours stay visible beside other hours. Changing the choice keeps the valid times typed for the others; an entry that isn't valid is asked about before its field goes (§18.4). In a draft that has both manual hours and a private buyout switched on, the buyout applies, as before, and showing the draft changes nothing.
+
 ### 10.6 Early Ride Time
 
 Preserve approved ERT functionality, including:
@@ -645,7 +653,7 @@ Changing dates must not mix information between separate drafts.
 
 Pending changes must be handled safely before operations that depend on the latest saved or captured draft.
 
-Closing the app (owner approval of 2026-12-29): when something typed is unsaved or could not be saved, in any of the places listed in §20.3, the app stays open once, shows where it is and says that closing again discards it. Closing again with the same text ends the app. Since RC.19 (owner approval of Stage 2, 2026-12-30) this includes a note that was typed but never saved, a price typed in the price editor and a time still being typed in its field, and the warning counts for about two minutes: closing later warns again.
+Closing the app (owner approval of 2026-12-29): when something typed is unsaved or could not be saved, in any of the places listed in §20.3, the app stays open once, shows where it is and says that closing again discards it. Closing again with the same text ends the app; text typed or changed since the warning, also while the app is saving to close, is never given up by it but warned about again, and once closing is decided nothing more can be typed (owner, 2026-12-31). Since RC.19 (owner approval of Stage 2, 2026-12-30) this includes a note that was typed but never saved, a price typed in the price editor and a time still being typed in its field, and the warning counts for about two minutes: closing later warns again.
 
 ---
 
@@ -747,6 +755,8 @@ The editor must support:
 
 Opening or dismissing an editor must not unintentionally modify a price.
 
+A changed price can also be set back beside it on the Products page with "Use official" (owner approval of RC.19 Stage 3, 2026-12-31; implemented, not released).
+
 ### 11.7 Product controls
 
 Preserve approved controls for:
@@ -814,7 +824,7 @@ Do not fabricate show names, times, locations, or schedules.
 
 Only include approved and selected show information in the Associate Passdown.
 
-**Print summaries (Phase 42A UX-01; owner-approved 2026-12-11, implemented, released in RC.16).** Under Overview ▸ Include in Passdown, the Shows and Season Passes switches each show a short caption of what will actually print, and the Shows page states the same for Shows. The counts come from the same document model the PDF is built from (never a separate approximation): Shows count the distinct selected shows on this date's schedule that will print, and only while the Shows switch is on; Season Passes count the eligible new-purchase prices that will print (switch on, the product included, a new-purchase price) — renewal-only and membership offers never count. When nothing will print, the caption says why (switch off, no shows selected, no schedule for the date, selected shows not on the schedule, or no Season Pass price included). The captions update with the switches, show selection, Select all / Clear, product includes, date changes, loads, refreshes and restored drafts; they are text (not colour alone) and are read by Narrator. They change no default, selection, draft, eligibility rule or PDF content.
+**Print summaries (Phase 42A UX-01; owner-approved 2026-12-11, implemented, released in RC.16).** Under Overview ▸ Also print (named Include in Passdown until RC.18), the Shows and Season Passes switches each show a short caption of what will actually print, and the Shows page states the same for Shows. The counts come from the same document model the PDF is built from (never a separate approximation): Shows count the distinct selected shows on this date's schedule that will print, and only while the Shows switch is on; Season Passes count the eligible new-purchase prices that will print (switch on, the product included, a new-purchase price) — renewal-only and membership offers never count. When nothing will print, the caption says why (switch off, no shows selected, no schedule for the date, selected shows not on the schedule, or no Season Pass price included). The captions update with the switches, show selection, Select all / Clear, product includes, date changes, loads, refreshes and restored drafts; they are text (not colour alone) and are read by Narrator. They change no default, selection, draft, eligibility rule or PDF content.
 
 ### 12.1 Guest Shows printing (Phase 41A; approved 2026-12-11; released in RC.16)
 
@@ -1009,6 +1019,8 @@ Preserve:
 The live preview must not mutate persisted draft information.
 
 A previously selected date's PDF must not appear as if it belongs to the current date.
+
+Reading the preview (owner approval of RC.19 Stage 3, 2026-12-31; implemented, not released): until its divider is moved, the preview takes the room the editor doesn't need, up to a page at full size; a width chosen with the divider is kept. Enlarge shows the preview alone where it is smaller than that, and "Back to editing" returns. Its controls stand on one line. Print and Save PDF are on the page, not repeated in the preview.
 
 ### 15.6 Printing and saving
 

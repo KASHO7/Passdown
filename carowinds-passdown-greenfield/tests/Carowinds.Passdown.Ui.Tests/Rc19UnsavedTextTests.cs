@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Carowinds.Passdown.Desktop.Services;
 using Carowinds.Passdown.Application.Associate;
 using Carowinds.Passdown.Application.PersonalSync;
 using Carowinds.Passdown.Application.Changes;
@@ -308,6 +310,164 @@ public sealed class Rc19UnsavedTextTests
         time.Elapsed = TimeSpan.FromHours(3);
         Assert.True(app.Main.HoldCloseForUnsavedText()); // a warning of hours ago does not count
         Assert.Equal(kind == "note" ? "Synthetic note" : "12.3", kind == "note" ? app.Main.Notes.EditorTitle : app.Associate.PriceEditor.EditText);
+    });
+
+    /// <summary>RC.19 Stage 3 (owner, 2026-12-31): the second close gives up only the text that was warned about, never newer text.</summary>
+    [Theory]
+    [InlineData("price", "12.3", "45.6")]
+    [InlineData("ride time", "Ride A", "Ride A, Ride B")]
+    [InlineData("time", "9:4", "9:5")]
+    [InlineData("count", "12x", "13x")]
+    [InlineData("manual time", "1:", "2:")]
+    [InlineData("note", "Synthetic note", "Synthetic note, longer")]
+    public Task ASecondClose_AfterTheTextWasChanged_WarnsAgain(string kind, string first, string later) => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        if (kind == "note")
+        {
+            app.Main.ShowOperationalNotesSectionCommand.Execute(null);
+            app.Main.Notes.NewNoteCommand.Execute(null);
+        }
+
+        await Type(first);
+        Assert.False(await app.Main.FlushPendingEditsAsync());
+        Assert.True(app.Main.HoldCloseForUnsavedText());
+
+        await Type(later);
+        Assert.False(await app.Main.FlushPendingEditsAsync());
+        Assert.True(app.Main.HoldCloseForUnsavedText());
+        Assert.Equal(later, kind == "note" ? app.Main.Notes.EditorTitle : app.Typed(kind));
+        Assert.False(app.Main.HoldCloseForUnsavedText()); // unchanged since that warning
+
+        async Task Type(string text)
+        {
+            switch (kind)
+            {
+                case "note":
+                    app.Main.Notes.EditorTitle = text;
+                    break;
+                case "price" when app.Associate.PriceEditor.IsOpen:
+                    app.Associate.PriceEditor.EditText = text;
+                    break;
+                case "ride time" when app.Associate.EarlyRideTimeEditor.IsErtEditorOpen:
+                    app.Associate.EarlyRideTimeEditor.MonthlyErtRidesText = text;
+                    break;
+                default:
+                    await app.TypeAsync(kind, text);
+                    break;
+            }
+        }
+    });
+
+    /// <summary>Stopping the background work takes up to a few seconds with the window still on screen: nothing can be typed in it then.</summary>
+    [Fact]
+    public Task OnceClosingIsDecided_NothingMoreCanBeTyped() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        await app.TypeAsync("price", "12.3");
+        var stopping = new TaskCompletionSource();
+        var enabledWhileStopping = true;
+        var ended = 0;
+        var sequence = new AppShutdownSequence(
+            _ => app.Main.FlushPendingEditsAsync(),
+            () => { enabledWhileStopping = app.Main.IsInteractionEnabled; return stopping.Task; },
+            () => Task.CompletedTask, () => Task.CompletedTask, app.Main.HoldCloseForUnsavedText, () => { }, () => ended++, NullLogger.Instance, app.Main.StopInput);
+
+        Assert.True(sequence.OnRequested());
+        await sequence.Pending;
+        Assert.Equal((true, "12.3", 0), (app.Main.IsInteractionEnabled, app.Associate.PriceEditor.EditText, ended)); // warned: goes on as before
+
+        Assert.True(sequence.OnRequested());
+        for (var i = 0; i < 200 && enabledWhileStopping; i++)
+        {
+            await Task.Delay(5);
+        }
+
+        Assert.Equal((false, false, false, 0), (enabledWhileStopping, app.Main.IsInteractionEnabled, app.Associate.PriceEditor.IsOpen, ended));
+        stopping.SetResult();
+        Assert.True(await sequence.Pending);
+        Assert.Equal(1, ended);
+    });
+
+    [Fact]
+    public Task TextTypedWhileTheClosingSaveRuns_IsHeldAndWarnedAbout() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        Assert.True(await app.Main.FlushPendingEditsAsync());
+        Assert.False(app.Main.HasTextToLose);
+        await app.TypeAsync("time", "9:4"); // after the save, before the decision
+        Assert.True(app.Main.HasTextToLose);
+        Assert.True(app.Main.HoldCloseForUnsavedText());
+
+        // The app's own wiring asks for this after the save, and only when it is not closing for an update.
+        var wiring = File.ReadAllText(MarkupFiles.Find("src/Carowinds.Passdown.Desktop/App.axaml.cs"));
+        Assert.Contains("return saved && !mainViewModel.HasTextToLose;", wiring, StringComparison.Ordinal);
+        Assert.Contains("mainViewModel.StopInput);", wiring, StringComparison.Ordinal);
+    });
+
+    // ------------------------------------------------------------------ RC.19 Stage 3: which hours apply
+
+    [Fact]
+    public Task HoursChoice_SwitchesOneAtATime_KeepsTheTypedTimes_AndShowsTheOfficialHoursBesideOthers() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        var passdown = app.Associate;
+        Assert.Equal((PassdownHoursSource.Official, null), (passdown.HoursSource, passdown.OfficialHoursNote));
+
+        await passdown.UseHoursCommand.ExecuteAsync(PassdownHoursSource.Manual);
+        passdown.ManualOpeningTimeText = "10:15 AM";
+        passdown.ManualClosingTimeText = "7:45 PM";
+        Assert.Equal((true, false, true), (passdown.ManualHoursOverrideEnabled, passdown.PrivateBuyoutEnabled, passdown.UsesManualHours));
+        Assert.StartsWith("Official: ", passdown.OfficialHoursNote, StringComparison.Ordinal);
+
+        await passdown.UseHoursCommand.ExecuteAsync(PassdownHoursSource.PrivateBuyout);
+        Assert.Equal((false, true), (passdown.ManualHoursOverrideEnabled, passdown.PrivateBuyoutEnabled));
+
+        await passdown.UseHoursCommand.ExecuteAsync(PassdownHoursSource.Official);
+        Assert.Equal((false, false, null), (passdown.ManualHoursOverrideEnabled, passdown.PrivateBuyoutEnabled, passdown.OfficialHoursNote));
+        Assert.Equal(("10:15 AM", "7:45 PM"), (passdown.ManualOpeningTimeText, passdown.ManualClosingTimeText));
+        Assert.False(app.Question.IsOpen); // nothing would be lost
+    });
+
+    [Fact]
+    public Task ADraftWithBothSwitchesOn_ShowsTheOneInUse_AndIsNotChangedByShowingIt() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        app.Associate.ManualHoursOverrideEnabled = app.Associate.PrivateBuyoutEnabled = true; // RC.18 allowed both
+        Assert.Equal(PassdownHoursSource.PrivateBuyout, app.Associate.HoursSource);
+        await app.Associate.UseHoursCommand.ExecuteAsync(PassdownHoursSource.PrivateBuyout);
+        Assert.True(app.Associate.ManualHoursOverrideEnabled);
+    });
+
+    [Fact]
+    public Task AnInvalidManualTime_IsAskedAbout_BeforeItsFieldGoes() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        await app.TypeAsync("manual time", "1:");
+        await app.TypeAsync("time", "9:4"); // the gate field stays on screen, so it is not part of the question
+
+        app.Associate.UseHoursCommand.Execute(PassdownHoursSource.Official);
+        Assert.Equal((true, "Manual opening time:"), (app.Question.IsOpen, app.Question.Label));
+        app.Question.KeepEditingCommand.Execute(null);
+        await app.Question.Pending;
+        Assert.Equal((PassdownHoursSource.Manual, "1:"), (app.Associate.HoursSource, app.Associate.ManualOpeningTimeText));
+
+        app.Associate.UseHoursCommand.Execute(PassdownHoursSource.Official);
+        app.Question.DiscardCommand.Execute(null);
+        await app.Question.Pending;
+        Assert.Equal((PassdownHoursSource.Official, "9:4"), (app.Associate.HoursSource, app.Associate.NorthGateOverrideText));
+        Assert.NotEqual("1:", app.Associate.ManualOpeningTimeText);
+    });
+
+    [Fact]
+    public Task UseOfficial_OnTheRow_RemovesTheChangedPrice_LikeInTheEditor() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        await app.TypeAsync("price", "12.34");
+        app.Associate.PriceEditor.SaveCommand.Execute(null);
+        Assert.True(app.Row.HasOverride);
+        app.Row.ResetToOfficialCommand.Execute(null);
+        Assert.Equal((false, app.Row.OfficialPriceText), (app.Row.HasOverride, app.Row.EffectivePriceText));
     });
 
     [Fact]

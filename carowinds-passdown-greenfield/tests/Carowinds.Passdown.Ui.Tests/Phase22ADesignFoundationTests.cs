@@ -326,7 +326,7 @@ public sealed partial class Phase22ADesignFoundationTests
     {
         var converter = SaveStatusBrushConverter.Instance;
         var variant = Variant(theme);
-        Assert.Same(Resolve<IBrush>("PassdownChipAccentBrush", variant),
+        Assert.Same(Brushes.Transparent, // RC.19 Stage 3: saved is nothing to act on, so it is plain text
             converter.Convert([AssociateAutosaveState.Saved, variant], typeof(IBrush), null, CultureInfo.InvariantCulture));
         Assert.Same(Resolve<IBrush>("PassdownChipBrush", variant),
             converter.Convert([AssociateAutosaveState.Saving, variant], typeof(IBrush), null, CultureInfo.InvariantCulture));
@@ -341,7 +341,6 @@ public sealed partial class Phase22ADesignFoundationTests
     {
         var markup = File.ReadAllText(MarkupFiles.Find("src/Carowinds.Passdown.Desktop/Views/AssociateView.axaml"));
         Assert.Contains("<Binding Path=\"ActualThemeVariant\" ElementName=\"SaveStatusChip\" />", markup);
-        Assert.Contains("<Binding Path=\"ActualThemeVariant\" ElementName=\"ParkHoursStatusDot\" />", markup);
         // Save status text remains the primary signal (never color-only).
         Assert.Contains("Text=\"{Binding SaveStatusText, FallbackValue='Not saved yet'}\"", markup);
     }

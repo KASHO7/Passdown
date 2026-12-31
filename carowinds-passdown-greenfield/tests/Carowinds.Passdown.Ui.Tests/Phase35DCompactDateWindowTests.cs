@@ -76,8 +76,7 @@ public partial class Phase33PreviewWindowTests
             w.PreviewDebounce.ElapseLatest();
             Pump();
 
-            var print = ActionsItem(w.Window, "Print Passdown").Command!;
-            CloseActions(w.Window);
+            var print = ByName<Button>(w.Window, "Print Passdown").Command!;
             DateTodayButton(w.Window).Command!.Execute(null);
             if (print.CanExecute(null))
             {

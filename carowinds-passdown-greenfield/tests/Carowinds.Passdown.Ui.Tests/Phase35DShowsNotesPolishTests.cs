@@ -232,7 +232,6 @@ public class Phase35DShowsNotesPolishTests
         var shows = Element(Markup(), "ShowsSectionScroll");
 
         Assert.Contains("x:Name=\"ShowsPanel\" Classes=\"editorSheet\"", shows);
-        Assert.Contains("Text=\"Shows &amp; Entertainment\"", shows);
         Assert.Contains("Text=\"{Binding ShowsSubtitleText}\"", shows);
         Assert.Contains("Text=\"{Binding ShowsSelectionSummary}\"", shows);
         Assert.Contains("AutomationProperties.LiveSetting=\"Polite\"", shows);
@@ -394,8 +393,8 @@ public class Phase35DShowsNotesPolishTests
         Assert.Contains("Command=\"{Binding RemoveCommand}\"", notes);
         Assert.Contains("Command=\"{Binding AddCommand}\"", notes);
         Assert.Equal(2, Regex.Matches(notes, Regex.Escape("IsChecked=\"{Binding IsIncluded, Mode=TwoWay}\"")).Count);
-        Assert.Contains("They are never added to a Passdown automatically.", notes);
-        Assert.Contains("it never resolves, edits or deletes the original note.", notes);
+        Assert.Contains("none is added automatically.", notes);
+        Assert.Contains("The note itself is never changed", notes);
         Assert.DoesNotContain("KeyFrame", notes);
         Assert.DoesNotContain("Transitions", notes);
     }
@@ -440,11 +439,11 @@ public class Phase35DShowsNotesPolishTests
         var headers = Regex.Matches(button, "<MenuItem[^>]*?Header=\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToList();
         Assert.Equal(
         [
-            "Print…", "Save PDF…", "Copy for Teams: Operations Summary", "Copy for Teams: Today's Pricing", "Copy for Teams: Operations + Pricing", "Morning Message…",
+            "Save PDF…", "Copy for Teams: Operations Summary", "Copy for Teams: Today's Pricing", "Copy for Teams: Operations + Pricing", "Morning Message…",
             "{Binding Preview.TogglePreviewLabel}", "PDF Style: Classic", "PDF Style: Compact", "PDF Style: Modern",
             "Check Online (refresh official information)", "Season Price History…",
         ], headers);
-        Assert.Contains("InputGesture=\"Ctrl+P\"", button);
+        Assert.Matches("x:Name=\"AssociatePrintButton\"[^>]*\\(Ctrl\\+P\\)", markup); // RC.19 Stage 3: Print is on the bar
         Assert.Contains("<StackPanel Classes=\"dropdownLabel\">", button);
         Assert.Contains("<Path Classes=\"dropdownChevron\" Data=\"{StaticResource PassdownDropdownChevronGeometry}\" />", button);
     }

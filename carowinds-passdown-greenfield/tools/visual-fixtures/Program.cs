@@ -323,6 +323,10 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     ("RC19-ToDecide-Collapsed", () => new Fixture(sync: SyncFixture.Conflict), f => { Go(f, AppSection.Dashboard); Collapse(f); }),
     ("RC19-ToDecide-Opened", () => new Fixture(sync: SyncFixture.Conflict), f => { Go(f, AppSection.Dashboard); f.Vm.ReviewConflictsCommand.Execute(null); Pump(20); }),
     // RC.19 Stage 2: the question before typed text is lost: one that can be saved, and one that can't as it is.
+    // RC.19 Stage 3: the Passdown page as it opens, and with a changed gate time and manual hours.
+    ("RC19-Passdown", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); Pump(8); }),
+    ("RC19-Passdown-Changed", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); Pump(8); f.Vm.Associate.UseHoursCommand.Execute(PassdownHoursSource.Manual); f.Vm.Associate.ManualOpeningTimeText = "10:00 AM"; f.Vm.Associate.ManualClosingTimeText = "8:00 PM"; f.Vm.Associate.NorthGateOverrideText = "9:15 AM"; Pump(10); }),
+    ("RC19-Passdown-Enlarged", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); Pump(8); f.Vm.Associate.Preview.ShowPreviewCommand.Execute(null); f.Vm.Associate.Preview.EnlargePreviewCommand.Execute(null); Pump(10); }),
     ("RC19-Unsaved-Price", () => new Fixture(), f => { Go(f, AppSection.AssociatePassdown); f.Vm.Associate.ShowProductsSectionCommand.Execute(null); Pump(10);
         f.Vm.Associate.ProductSections.SelectMany(s => s.Products).First().EditPriceCommand.Execute(null); f.Vm.Associate.PriceEditor.EditText = "59.99"; Pump(6);
         f.Vm.ShowDashboardSectionCommand.Execute(null); Pump(12); }),

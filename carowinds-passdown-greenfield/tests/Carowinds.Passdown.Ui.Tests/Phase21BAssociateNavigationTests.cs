@@ -395,14 +395,14 @@ public class Phase21BAssociateNavigationTests
 
         // Phase 35B: the bar keeps date navigation, Create PDF and one Actions menu; Check Online, Print, Save PDF and
         // the three Copy options moved into that menu (asserted on its items below) — none was removed.
-        foreach (var expected in new[] { "Previous day", "Operating date", "Next day", "Today", "Create PDF", "Passdown actions" })
+        foreach (var expected in new[] { "Previous day", "Operating date", "Next day", "Today", "Print Passdown", "Create PDF", "Passdown actions" })
         {
             Assert.Single(names, name => name == expected);
         }
 
         var actions = view.GetLogicalDescendants().OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Passdown actions");
         var itemNames = Assert.IsType<MenuFlyout>(actions.Flyout).Items.OfType<MenuItem>().Select(AutomationProperties.GetName).ToList();
-        foreach (var expected in new[] { "Print Passdown", "Save PDF", "Copy operations summary", "Copy today's pricing", "Copy operations summary and pricing", "Check this date online", "Open Season Price History" })
+        foreach (var expected in new[] { "Save PDF", "Copy operations summary", "Copy today's pricing", "Copy operations summary and pricing", "Check this date online", "Open Season Price History" })
         {
             Assert.Single(itemNames, name => name == expected);
         }
@@ -427,7 +427,7 @@ public class Phase21BAssociateNavigationTests
         Assert.Contains("AssociatePassdownTemplate.Classic", markup, StringComparison.Ordinal);
         Assert.Contains("AssociatePassdownTemplate.Compact", markup, StringComparison.Ordinal);
         Assert.Contains("AssociatePassdownTemplate.Modern", markup, StringComparison.Ordinal);
-        Assert.Contains("Text=\"{Binding SelectedTemplateOption.Label, StringFormat='{}{0} PDF style'}\"", markup, StringComparison.Ordinal);
+        Assert.Contains("ToolTip.Tip=\"{Binding SelectedTemplateOption.Label, StringFormat='Uses the {0} PDF style (change under Actions)'}\"", markup, StringComparison.Ordinal);
 
         Assert.DoesNotContain("ExportDiagnosticsCommand", markup, StringComparison.Ordinal);
         Assert.DoesNotContain("DiagnosticsExportMessage", markup, StringComparison.Ordinal);

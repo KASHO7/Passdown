@@ -94,7 +94,6 @@ public class Phase35CPriceEditorTests
         Assert.Equal("$50.00", row.OfficialPriceText); // the official value is never hidden by an override
         Assert.Equal("$44.00", row.EffectivePriceText);
         Assert.True(row.HasOverride);
-        Assert.Equal("Manual override", ProductRowViewModel.ManualOverrideText);
     }
 
     [Fact]

@@ -476,7 +476,7 @@ public partial class Phase15ERealWindowLayoutTests
 
         var actionsMenu = Assert.IsType<Avalonia.Controls.MenuFlyout>(buttonsByName["Passdown actions"].Flyout);
         var menuNames = actionsMenu.Items.OfType<MenuItem>().Select(AutomationProperties.GetName).ToList();
-        foreach (var name in new[] { "Print Passdown", "Save PDF", "Copy operations summary", "Copy today's pricing", "Copy operations summary and pricing", "Check this date online" })
+        foreach (var name in new[] { "Save PDF", "Copy operations summary", "Copy today's pricing", "Copy operations summary and pricing", "Check this date online" })
         {
             Assert.Contains(name, menuNames);
         }

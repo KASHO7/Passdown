@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using Carowinds.Passdown.Application.Associate;
 using Carowinds.Passdown.Application.Calendar;
@@ -31,6 +32,14 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 
 namespace Carowinds.Passdown.Desktop.ViewModels;
+
+/// <summary>Which hours the Passdown uses: the choice on the Overview.</summary>
+public enum PassdownHoursSource
+{
+    Official,
+    Manual,
+    PrivateBuyout,
+}
 
 /// <summary>
 /// Associate Passdown's internal section rail (spec Parts 2/3 — Overview / Products / Notes; Phase
@@ -172,19 +181,22 @@ public partial class AssociateViewModel : ViewModelBase
     /// <summary>The user goes on with this rejected entry after the question: the view puts the focus there.</summary>
     internal event EventHandler<string>? RejectedEntryContinued;
 
-    private UnsavedEditor RejectedEntriesEditor => new(
-        () => RejectedEntries() switch
+    private UnsavedEditor RejectedEntriesEditor => RejectedEditor(_ => true);
+
+    private UnsavedEditor RejectedEditor(Func<string, bool> isLeft) => new(
+        () => RejectedEntries().Where(entry => isLeft(entry.Name)).ToList() switch
         {
             [] => null,
             [var only] => new UnsavedEntry(only.Name, only.Text, RejectedEntryProblem),
             var several => new UnsavedEntry("Entries that aren't valid", string.Join('\n', several.Select(entry => $"{entry.Name} {entry.Text}")), RejectedEntryProblem),
         },
         () => Task.FromResult(false),
-        ResetRejectedEntries,
+        () => ResetRejectedEntries(isLeft),
         Continue: _ =>
         {
             SelectedSection = AssociateSection.Overview;
-            if (RejectedEntries() is [var first, ..])
+            Preview.ShowEditor();
+            if (RejectedEntries().FirstOrDefault(entry => isLeft(entry.Name)) is { Text: not null } first)
             {
                 RejectedEntryContinued?.Invoke(this, first.Text);
             }
@@ -193,13 +205,13 @@ public partial class AssociateViewModel : ViewModelBase
     private const string RejectedEntryProblem = "It isn't a valid time or number, so it isn't saved. Correct it, or leave without it.";
 
     /// <summary>Shows the last valid value again. That one is saved already, so this is not an edit.</summary>
-    private void ResetRejectedEntries()
+    private void ResetRejectedEntries(Func<string, bool> isLeft)
     {
         var wasApplying = _isApplyingWorkspace;
         _isApplyingWorkspace = true;
         try
         {
-            foreach (var entry in RejectedEntries())
+            foreach (var entry in RejectedEntries().Where(entry => isLeft(entry.Name)))
             {
                 entry.Reset();
             }
@@ -217,6 +229,95 @@ public partial class AssociateViewModel : ViewModelBase
     internal UnsavedEditor[] EditorsToLeave(bool forDecision = false) => forDecision && EarlyRideTimeEditor.HoldsRefusedText
         ? [PriceEditor.Unsaved]
         : [PriceEditor.Unsaved, EarlyRideTimeEditor.Unsaved, RejectedEntriesEditor];
+
+    // ------------------------------------------------------------------ RC.19 Stage 3: which hours apply (docs/rc19-stage3-passdown.md)
+
+    /// <summary>The one choice shown for park hours. A private buyout wins over manual hours, as in <see cref="ParkHoursCalculator"/>.</summary>
+    public PassdownHoursSource HoursSource => PrivateBuyoutEnabled ? PassdownHoursSource.PrivateBuyout
+        : ManualHoursOverrideEnabled ? PassdownHoursSource.Manual
+        : PassdownHoursSource.Official;
+
+    public bool UsesOfficialHours => HoursSource == PassdownHoursSource.Official;
+
+    public bool UsesManualHours => HoursSource == PassdownHoursSource.Manual;
+
+    public bool UsesPrivateBuyoutHours => HoursSource == PassdownHoursSource.PrivateBuyout;
+
+    /// <summary>The badge only says something when the hours are not simply the official ones.</summary>
+    public bool ShowsHoursBadge => ParkHours?.BadgeKind is ParkHoursBadgeKind.ManualOverride or ParkHoursBadgeKind.PrivateBuyout;
+
+    /// <summary>The official hours beside others that are in use, so the difference stays visible.</summary>
+    public string? OfficialHoursNote => !UsesOfficialHours && Workspace is { } workspace
+        ? $"Official: {ParkHoursPresentation.Build(RecomputeParkHours(workspace.ParkHours, false, null, null, false, null, null, null, null)).HeadlineText}"
+        : null;
+
+    /// <summary>"Normally 9:30 AM" beside a changed gate time.</summary>
+    public string? NorthGateNormalText => NorthGateIsOverridden ? NormalGateText(hours => hours.NorthGateText) : null;
+
+    public string? AvenueNormalText => AvenueIsOverridden ? NormalGateText(hours => hours.AvenueText) : null;
+
+    private string? NormalGateText(Func<ParkHoursPresentation, string?> gate) => Workspace is { } workspace
+        && gate(ParkHoursPresentation.Build(RecomputeParkHours(
+            workspace.ParkHours,
+            ManualHoursOverrideEnabled, _manualOpeningTime, _manualClosingTime,
+            PrivateBuyoutEnabled, _privateBuyoutOpeningTime, _privateBuyoutClosingTime,
+            null, null))) is { } time
+        ? $"Normally {time}"
+        : null;
+
+    /// <summary>
+    /// Changes which hours apply. The times typed for the others are kept, as before; an entry there that isn't valid would disappear with its
+    /// field, so it is asked about first.
+    /// </summary>
+    [RelayCommand]
+    private Task UseHoursAsync(PassdownHoursSource source)
+    {
+        if (source == HoursSource)
+        {
+            return Task.CompletedTask;
+        }
+
+        void Apply()
+        {
+            ManualHoursOverrideEnabled = source == PassdownHoursSource.Manual;
+            PrivateBuyoutEnabled = source == PassdownHoursSource.PrivateBuyout;
+        }
+
+        if (Question is null)
+        {
+            Apply();
+            return Task.CompletedTask;
+        }
+
+        return Question.LeaveAsync(Apply, RejectedEditor(name =>
+            (source != PassdownHoursSource.Manual && name.StartsWith("Manual ", StringComparison.Ordinal))
+            || (source != PassdownHoursSource.PrivateBuyout && name.StartsWith("Private buyout ", StringComparison.Ordinal))));
+    }
+
+    /// <summary>The hours and gate texts above all follow from <see cref="ParkHours"/>, so they are announced with it.</summary>
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName == nameof(ParkHours))
+        {
+            foreach (var name in HoursTexts)
+            {
+                base.OnPropertyChanged(new PropertyChangedEventArgs(name));
+            }
+        }
+    }
+
+    private static readonly string[] HoursTexts =
+    [
+        nameof(HoursSource), nameof(UsesOfficialHours), nameof(UsesManualHours), nameof(UsesPrivateBuyoutHours),
+        nameof(ShowsHoursBadge), nameof(OfficialHoursNote), nameof(NorthGateNormalText), nameof(AvenueNormalText),
+    ];
+
+    /// <summary>"Compare and choose" beside the message about a sync conflict: opens the review that is already there.</summary>
+    public event EventHandler? ReviewConflictsRequested;
+
+    [RelayCommand]
+    private void ReviewConflicts() => ReviewConflictsRequested?.Invoke(this, EventArgs.Empty);
 
     /// <summary>Every way the user changes the date: asks first when that would lose what was typed. The setter itself never asks.</summary>
     internal Task GoToDateAsync(DateOnly date)
@@ -893,14 +994,14 @@ public partial class AssociateViewModel : ViewModelBase
 
     /// <summary>
     /// Phase 21C: the optional Shows section switch (old drafts without a Shows value load off). Phase 31D:
-    /// shown under Include in Passdown; a new date starts from Settings → Passdown Preferences. Independent of
+    /// shown under Also print; a new date starts from Settings → Passdown Preferences. Independent of
     /// which shows are selected (<see cref="ShowRows"/>): turning it off keeps the selection.
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsInclusionText))]
     public partial bool IncludeShows { get; set; }
 
-    public const string ShowsNotIncludedText = "Shows is not included in the Passdown. Turn it on under Overview ▸ Include in Passdown.";
+    public const string ShowsNotIncludedText = "Shows is not included in the Passdown. Turn it on under Overview ▸ Also print.";
 
     /// <summary>
     /// Phase 42A (UX-01): what the Shows and Season Passes switches will actually print, counted from the same document
@@ -923,10 +1024,10 @@ public partial class AssociateViewModel : ViewModelBase
     /// <summary>Phase 42A: the Shows page line is a warning whenever the Shows section won't print.</summary>
     public bool ShowsInclusionIsWarning => !PassdownInclusion.IsLoading && !PassdownInclusion.ShowsWillPrint;
 
-    /// <summary>Phase 42A: the caption under Overview ▸ Include in Passdown ▸ Shows.</summary>
+    /// <summary>Phase 42A: the caption under Overview ▸ Also print ▸ Shows.</summary>
     public string ShowsPrintSummaryText => PassdownInclusion.ShowsSummaryText;
 
-    /// <summary>Phase 42A: the caption under Overview ▸ Include in Passdown ▸ Season Passes.</summary>
+    /// <summary>Phase 42A: the caption under Overview ▸ Also print ▸ Season Passes.</summary>
     public string SeasonPassesPrintSummaryText => PassdownInclusion.SeasonPassesSummaryText;
 
     public bool HasPassdownInclusionSummary => !PassdownInclusion.IsLoading;
@@ -1859,7 +1960,7 @@ public partial class AssociateViewModel : ViewModelBase
     // ------------------------------------------------------------------ Phase 31: seasons and deals
 
     /// <summary>
-    /// Phase 31: the selected date's official season shown above "Include in Passdown". Rebuilt from
+    /// Phase 31: the selected date's official season shown above "Also print". Rebuilt from
     /// the composed workspace on every load (date change, Check Online, newer official data) — never
     /// from a live edit, so unticking an option never makes it vanish mid-edit.
     /// </summary>

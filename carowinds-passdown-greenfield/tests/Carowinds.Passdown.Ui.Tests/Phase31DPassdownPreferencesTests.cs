@@ -383,7 +383,7 @@ public class Phase31DPassdownPreferencesTests
         Assert.Contains("Command=\"{Binding SelectAllShowsCommand}\"", shows);
         Assert.Contains("Command=\"{Binding ClearShowsCommand}\"", shows);
         Assert.Contains("Text=\"{Binding ShowsInclusionText}\"", shows);
-        Assert.Contains("<TextBlock Text=\"Official schedule\" />", shows);
+        Assert.Contains("Text=\"{Binding ShowsSubtitleText}\"", shows); // names the official schedule and when it was checked
         Assert.Contains("Text=\"{Binding Name}\" FontWeight=\"SemiBold\" TextWrapping=\"Wrap\"", shows); // names wrap, never clip
     }
 

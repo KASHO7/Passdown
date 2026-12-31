@@ -534,7 +534,7 @@ public partial class Phase37FPassdownWeatherIntegrationTests
     }
 
     [Fact]
-    public void Checkbox_IsInIncludeInPassdown_DirectlyBelowShows_AndNotInTheActionsMenu()
+    public void Checkbox_IsInAlsoPrint_DirectlyAfterShows_AndNotInTheActionsMenu()
     {
         // Compiled bindings verify the path at build time; the live two-way binding, position and keyboard order are
         // checked in a real window (Phase33PreviewWindowTests.WeatherOutlookCheckbox_…, run alone, Light and Dark).
@@ -550,13 +550,11 @@ public partial class Phase37FPassdownWeatherIntegrationTests
         Assert.Contains("AutomationProperties.Name=\"Include Weather Outlook in the Passdown\"", element, StringComparison.Ordinal);
         Assert.Contains("AutomationProperties.HelpText=", element, StringComparison.Ordinal);
 
-        // Shows, then the one empty non-interactive cell, then Weather Outlook — the last item, two cells after Shows.
+        // Shows, then Weather Outlook as the last choice, with nothing between them (RC.19 Stage 3: up to three columns, no filler cell).
         var shows = include.IndexOf("x:Name=\"IncludeShowsCheckBox\"", StringComparison.Ordinal);
-        var spacer = include.IndexOf("x:Name=\"IncludeWeatherOutlookSpacer\"", StringComparison.Ordinal);
-        Assert.True(shows < spacer && spacer < start);
-        var spacerElement = include[spacer..include.IndexOf("/>", spacer, StringComparison.Ordinal)];
-        Assert.Contains("Focusable=\"False\"", spacerElement, StringComparison.Ordinal);
-        Assert.Contains("IsHitTestVisible=\"False\"", spacerElement, StringComparison.Ordinal);
+        Assert.True(shows >= 0 && shows < start);
+        Assert.DoesNotContain("<CheckBox", include[(shows + 1)..start], StringComparison.Ordinal);
+        Assert.DoesNotContain("<Border", include[shows..start], StringComparison.Ordinal);
         Assert.DoesNotContain("<CheckBox", include[(start + 1)..], StringComparison.Ordinal);
 
         // One control for the preference, and none left in the Actions menu.

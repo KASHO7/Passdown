@@ -13,8 +13,10 @@ namespace Carowinds.Passdown.Desktop.Services;
 /// <param name="hold">Text could not be saved: keeps the window open and says why. False when the user was already told about exactly this text.</param>
 /// <param name="resume">The app goes on after an update that was postponed at its last save, and so does synchronization.</param>
 /// <param name="shutdown">Ends the app.</param>
+/// <param name="stopInput">Closing is decided: from here on nothing more can be typed, because it would no longer be saved.</param>
 internal sealed class AppShutdownSequence(
-    Func<bool, Task<bool>> save, Func<Task> stopPlacement, Func<Task> stopPersonalSync, Func<Task> stopOthers, Func<bool> hold, Action resume, Action shutdown, ILogger logger)
+    Func<bool, Task<bool>> save, Func<Task> stopPlacement, Func<Task> stopPersonalSync, Func<Task> stopOthers, Func<bool> hold, Action resume, Action shutdown, ILogger logger,
+    Action? stopInput = null)
 {
     private bool _isRunning;
     private bool _isOver;
@@ -74,6 +76,8 @@ internal sealed class AppShutdownSequence(
         {
             logger.LogWarning("Closing with changes that could not be saved (closed again after the warning).");
         }
+
+        stopInput?.Invoke(); // RC.19 Stage 3: stopping takes up to a few seconds, in which the window is still on screen
 
         // Phase 43D4: edits are saved by now; saved changes get one last pass beside the other stops, for at most two seconds.
         var sync = Task.WhenAll(stopPlacement(), stopPersonalSync());

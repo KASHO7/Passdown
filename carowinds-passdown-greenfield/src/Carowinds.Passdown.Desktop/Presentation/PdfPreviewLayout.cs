@@ -33,6 +33,12 @@ public static class PdfPreviewLayout
 
     public const double SplitterWidth = 6;
 
+    /// <summary>RC.19 Stage 3: what the editor needs to be comfortable; the preview takes the rest until its page is shown at full size.</summary>
+    public const double ComfortableEditorWidth = 852;
+
+    /// <summary>A Letter page at 100 percent with its margins and scroll bar.</summary>
+    public const double FullPagePreviewWidth = 860;
+
     public static double NarrowThreshold => MinEditorWidth + SplitterWidth + MinPreviewWidth;
 
     public static bool IsNarrow(double availableWidth) => availableWidth < NarrowThreshold;
@@ -41,6 +47,15 @@ public static class PdfPreviewLayout
     public static double MaxPreviewWidth(double availableWidth) =>
         Math.Max(MinPreviewWidth, availableWidth - MinEditorWidth - SplitterWidth);
 
+    /// <summary>
+    /// The width in use when the divider was never moved (the stored value is still the built-in default): as readable as the window allows.
+    /// A width chosen with the divider is always kept.
+    /// </summary>
+    public static double PreferredWidth(double storedWidth, double availableWidth) =>
+        storedWidth == PdfPreviewLayoutPreferences.DefaultPreviewPaneWidth && double.IsFinite(availableWidth)
+            ? Math.Clamp(availableWidth - ComfortableEditorWidth, storedWidth, FullPagePreviewWidth)
+            : storedWidth;
+
     /// <summary>Clamps a remembered preview width (possibly from a larger monitor) to what fits now.</summary>
     public static double ClampPreviewWidth(double preferredWidth, double availableWidth)
     {
@@ -48,7 +63,7 @@ public static class PdfPreviewLayout
         return Math.Clamp(preferred, MinPreviewWidth, MaxPreviewWidth(availableWidth));
     }
 
-    public static PdfPreviewLayoutState Resolve(double availableWidth, double preferredWidth, bool previewRequested, bool previewAvailable, bool previewInFrontWhenNarrow)
+    public static PdfPreviewLayoutState Resolve(double availableWidth, double preferredWidth, bool previewRequested, bool previewAvailable, bool previewInFrontWhenNarrow, bool previewEnlarged = false)
     {
         var max = MaxPreviewWidth(availableWidth);
         if (!previewAvailable)
@@ -61,8 +76,13 @@ public static class PdfPreviewLayout
             return new PdfPreviewLayoutState(previewInFrontWhenNarrow ? PdfPreviewPaneMode.PreviewOnly : PdfPreviewPaneMode.EditorOnly, 0, max);
         }
 
+        if (previewRequested && previewEnlarged)
+        {
+            return new PdfPreviewLayoutState(PdfPreviewPaneMode.PreviewOnly, 0, max);
+        }
+
         return previewRequested
-            ? new PdfPreviewLayoutState(PdfPreviewPaneMode.Split, ClampPreviewWidth(preferredWidth, availableWidth), max)
+            ? new PdfPreviewLayoutState(PdfPreviewPaneMode.Split, ClampPreviewWidth(PreferredWidth(preferredWidth, availableWidth), availableWidth), max)
             : new PdfPreviewLayoutState(PdfPreviewPaneMode.EditorOnly, 0, max);
     }
 }

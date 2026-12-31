@@ -202,34 +202,45 @@ public sealed partial class PassdownPdfPreviewViewModel : ViewModelBase
 
     /// <summary>The persisted Show/Hide choice.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PaneMode), nameof(IsPreviewPaneShown), nameof(IsEditorShown), nameof(IsSplitLayout), nameof(TogglePreviewLabel), nameof(TogglePreviewHelpText))]
+    [NotifyPropertyChangedFor(nameof(PaneMode), nameof(IsPreviewPaneShown), nameof(IsEditorShown), nameof(IsSplitLayout), nameof(TogglePreviewLabel), nameof(TogglePreviewHelpText), nameof(CanEnlarge), nameof(IsPreviewAlone))]
     public partial bool IsPreviewRequested { get; set; } = PdfPreviewLayoutPreferences.BuiltIn.IsPreviewVisible;
 
     /// <summary>Narrow window: the preview was brought in front of the editor (not persisted).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PaneMode), nameof(IsPreviewPaneShown), nameof(IsEditorShown), nameof(IsSplitLayout), nameof(TogglePreviewLabel), nameof(TogglePreviewHelpText))]
+    [NotifyPropertyChangedFor(nameof(PaneMode), nameof(IsPreviewPaneShown), nameof(IsEditorShown), nameof(IsSplitLayout), nameof(TogglePreviewLabel), nameof(TogglePreviewHelpText), nameof(CanEnlarge), nameof(IsPreviewAlone))]
     public partial bool IsPreviewInFrontWhenNarrow { get; set; }
 
+    /// <summary>RC.19 Stage 3: the preview fills the page for reading, in a window with room for both (not persisted).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PaneMode), nameof(IsPreviewPaneShown), nameof(IsEditorShown), nameof(IsSplitLayout), nameof(TogglePreviewLabel), nameof(TogglePreviewHelpText))]
+    [NotifyPropertyChangedFor(nameof(PaneMode), nameof(IsPreviewPaneShown), nameof(IsEditorShown), nameof(IsSplitLayout), nameof(TogglePreviewLabel), nameof(TogglePreviewHelpText), nameof(CanEnlarge), nameof(IsPreviewAlone))]
+    public partial bool IsPreviewEnlarged { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PaneMode), nameof(IsPreviewPaneShown), nameof(IsEditorShown), nameof(IsSplitLayout), nameof(TogglePreviewLabel), nameof(TogglePreviewHelpText), nameof(CanEnlarge), nameof(IsPreviewAlone))]
     public partial bool IsNarrowLayout { get; private set; }
 
     /// <summary>The preferred preview width (DIPs) as last chosen with the divider; applied clamped (<see cref="EffectivePreviewPaneWidth"/>).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(EffectivePreviewPaneWidth))]
+    [NotifyPropertyChangedFor(nameof(EffectivePreviewPaneWidth), nameof(CanEnlarge))]
     public partial double PreviewPaneWidth { get; private set; } = PdfPreviewLayoutPreferences.DefaultPreviewPaneWidth;
 
-    public PdfPreviewLayoutState Layout => PdfPreviewLayout.Resolve(_availableWidth, PreviewPaneWidth, IsPreviewRequested, IsAvailable, IsPreviewInFrontWhenNarrow);
+    public PdfPreviewLayoutState Layout => PdfPreviewLayout.Resolve(_availableWidth, PreviewPaneWidth, IsPreviewRequested, IsAvailable, IsPreviewInFrontWhenNarrow, IsPreviewEnlarged);
 
     public PdfPreviewPaneMode PaneMode => Layout.Mode;
 
-    public double EffectivePreviewPaneWidth => double.IsFinite(_availableWidth) ? PdfPreviewLayout.ClampPreviewWidth(PreviewPaneWidth, _availableWidth) : PreviewPaneWidth;
+    public double EffectivePreviewPaneWidth => double.IsFinite(_availableWidth) ? PdfPreviewLayout.ClampPreviewWidth(PdfPreviewLayout.PreferredWidth(PreviewPaneWidth, _availableWidth), _availableWidth) : PreviewPaneWidth;
 
     public bool IsPreviewPaneShown => PaneMode != PdfPreviewPaneMode.EditorOnly;
 
     public bool IsEditorShown => PaneMode != PdfPreviewPaneMode.PreviewOnly;
 
     public bool IsSplitLayout => PaneMode == PdfPreviewPaneMode.Split;
+
+    /// <summary>The preview is in place of the editor: the way back is named, not a bare close button.</summary>
+    public bool IsPreviewAlone => PaneMode == PdfPreviewPaneMode.PreviewOnly;
+
+    /// <summary>Beside the editor and smaller than a full-size page.</summary>
+    public bool CanEnlarge => IsSplitLayout && EffectivePreviewPaneWidth < PdfPreviewLayout.FullPagePreviewWidth - 1;
 
     public string TogglePreviewLabel => IsPreviewPaneShown ? "Hide Preview" : "Show Preview";
 
@@ -299,11 +310,13 @@ public sealed partial class PassdownPdfPreviewViewModel : ViewModelBase
     public partial int PageIndex { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PageIndicatorText), nameof(PageIndicatorAccessibleText))]
+    [NotifyPropertyChangedFor(nameof(PageIndicatorText), nameof(PageIndicatorAccessibleText), nameof(HasSeveralPages))]
     [NotifyCanExecuteChangedFor(nameof(PreviousPageCommand), nameof(NextPageCommand))]
     public partial int PageCount { get; private set; }
 
     public string PageIndicatorText => PageCount > 0 ? string.Create(CultureInfo.InvariantCulture, $"{PageIndex + 1} / {PageCount}") : "– / –";
+
+    public bool HasSeveralPages => PageCount > 1;
 
     public string PageIndicatorAccessibleText => PageCount > 0 ? string.Create(CultureInfo.InvariantCulture, $"Page {PageIndex + 1} of {PageCount}") : "No pages";
 
@@ -457,7 +470,11 @@ public sealed partial class PassdownPdfPreviewViewModel : ViewModelBase
         var wasShown = IsPreviewPaneShown;
         _availableWidth = availableWidth;
         IsNarrowLayout = PdfPreviewLayout.IsNarrow(availableWidth);
-        if (!IsNarrowLayout)
+        if (IsNarrowLayout)
+        {
+            IsPreviewEnlarged = false;
+        }
+        else
         {
             IsPreviewInFrontWhenNarrow = false;
         }
@@ -470,6 +487,8 @@ public sealed partial class PassdownPdfPreviewViewModel : ViewModelBase
         OnPropertyChanged(nameof(TogglePreviewLabel));
         OnPropertyChanged(nameof(TogglePreviewHelpText));
         OnPropertyChanged(nameof(EffectivePreviewPaneWidth));
+        OnPropertyChanged(nameof(CanEnlarge));
+        OnPropertyChanged(nameof(IsPreviewAlone));
         OnPaneVisibilityChanged(wasShown);
     }
 
@@ -482,12 +501,13 @@ public sealed partial class PassdownPdfPreviewViewModel : ViewModelBase
         }
 
         var clamped = double.IsFinite(_availableWidth) ? PdfPreviewLayout.ClampPreviewWidth(previewWidth, _availableWidth) : Math.Max(PdfPreviewLayout.MinPreviewWidth, previewWidth);
-        if (Math.Abs(clamped - PreviewPaneWidth) < 0.5)
+        if (Math.Abs(clamped - EffectivePreviewPaneWidth) < 0.5)
         {
             return;
         }
 
-        PreviewPaneWidth = clamped;
+        // Dragged to exactly the built-in width: one unit beside it, so it counts as chosen and not as "never moved".
+        PreviewPaneWidth = clamped == PdfPreviewLayoutPreferences.DefaultPreviewPaneWidth ? clamped + 1 : clamped;
         SavePreferences();
     }
 
@@ -552,9 +572,35 @@ public sealed partial class PassdownPdfPreviewViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private void EnlargePreview()
+    {
+        if (IsSplitLayout)
+        {
+            IsPreviewEnlarged = true;
+            OnPropertyChanged(nameof(Layout));
+        }
+    }
+
+    /// <summary>Back from a preview that stands in place of the editor. Beside the editor nothing changes.</summary>
+    [RelayCommand]
+    internal void ShowEditor()
+    {
+        if (IsPreviewEnlarged)
+        {
+            IsPreviewEnlarged = false;
+            OnPropertyChanged(nameof(Layout));
+        }
+        else if (IsPreviewAlone)
+        {
+            HidePreview();
+        }
+    }
+
+    [RelayCommand]
     private void HidePreview()
     {
         var wasShown = IsPreviewPaneShown;
+        IsPreviewEnlarged = false;
         if (IsNarrowLayout)
         {
             IsPreviewInFrontWhenNarrow = false;

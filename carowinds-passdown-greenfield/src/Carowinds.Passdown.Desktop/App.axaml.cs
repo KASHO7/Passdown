@@ -323,7 +323,18 @@ public partial class App : global::Avalonia.Application
     internal static AppShutdownSequence AttachShutdownFlush(IClassicDesktopStyleApplicationLifetime desktop, MainViewModel mainViewModel, IPersonalSyncCoordinator syncCoordinator, IOfficialDataRefreshCoordinator refreshCoordinator, IHistoricalBackfillService historicalBackfill, ILogger logger, IApplicationUpdateCoordinator? updateCoordinator = null, IWeatherMonitor? weatherMonitor = null, IPlacementSyncCoordinator? placementSync = null)
     {
         var sequence = new AppShutdownSequence(
-            isForUpdate => FlushPendingAutosaveBeforeShutdownAsync(mainViewModel, logger, isForUpdate: isForUpdate),
+            async isForUpdate =>
+            {
+                var saved = await FlushPendingAutosaveBeforeShutdownAsync(mainViewModel, logger, isForUpdate: isForUpdate).ConfigureAwait(true);
+                if (isForUpdate)
+                {
+                    return saved;
+                }
+
+                // RC.19 Stage 3: what was typed into a field while the save was running counts too.
+                (desktop.MainWindow as MainWindow)?.TakeOverFocusedText();
+                return saved && !mainViewModel.HasTextToLose;
+            },
             () => StopPlacementSyncAsync(placementSync, logger),
             () => StopPersonalSyncAsync(syncCoordinator, logger),
             StopOthersAsync,
@@ -334,7 +345,8 @@ public partial class App : global::Avalonia.Application
                 _ = placementSync?.StartAsync();
             },
             () => desktop.Shutdown(),
-            logger);
+            logger,
+            mainViewModel.StopInput);
         desktop.ShutdownRequested += (_, e) =>
         {
             (desktop.MainWindow as MainWindow)?.TakeOverFocusedText();
