@@ -31,7 +31,7 @@ public sealed class FilePlacementDisplayPreferenceStore(string configFilePath, I
             var file = JsonSerializer.Deserialize<PreferencesFile>(json, Options);
             return new PlacementDisplayPreferences(
                 file?.IsPreviewVisible ?? PlacementDisplayPreferences.BuiltIn.IsPreviewVisible,
-                file?.IsRosterPanelVisible ?? PlacementDisplayPreferences.BuiltIn.IsRosterPanelVisible);
+                file?.IsRosterPanelVisible ?? false); // a file from before the panel existed: hidden, as it was
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
         {

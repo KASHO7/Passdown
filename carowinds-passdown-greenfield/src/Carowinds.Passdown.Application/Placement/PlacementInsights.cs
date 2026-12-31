@@ -17,19 +17,6 @@ public readonly record struct PlacementInsightsPeriod(DateOnly From, DateOnly To
     public bool Contains(DateOnly date) => date >= From && date <= To;
 }
 
-/// <summary>How long ago someone was last placed somewhere. Says nothing about attendance, training or ability.</summary>
-public enum PlacementRecency
-{
-    /// <summary>No saved placement before today.</summary>
-    None,
-
-    /// <summary>Within the given number of days before today.</summary>
-    Recent,
-
-    /// <summary>Longer ago than that.</summary>
-    Older,
-}
-
 /// <summary>One date's fields for one person at one place. For Breaker / Float, <see cref="Opening"/> is AM and <see cref="Closing"/> is PM.</summary>
 public readonly record struct PlacementInsightsEntry(DateOnly Date, int Opening, int Closing)
 {
@@ -62,72 +49,8 @@ public sealed record PlacementInsightsPlace(string Id, string Name, bool IsHidde
 /// <summary>A saved text that isn't the name of anyone on the roster. It counts for nobody and is never matched by likeness.</summary>
 public sealed record PlacementInsightsUnresolvedName(string Key, string Text);
 
-/// <summary>A run of days drawn as one bar.</summary>
-public readonly record struct PlacementInsightsBucket(DateOnly From, DateOnly To);
-
-public enum PlacementInsightsBucketUnit
-{
-    Week,
-    Month,
-    Quarter,
-    Year,
-}
-
-/// <summary>The bars of a period: weeks while they fit, else the next larger unit that does.</summary>
-public sealed record PlacementInsightsBuckets(PlacementInsightsBucketUnit Unit, IReadOnlyList<PlacementInsightsBucket> Items)
-{
-    public const int Most = 18;
-
-    public static PlacementInsightsBuckets For(PlacementInsightsPeriod period)
-    {
-        if (period.IsEmpty)
-        {
-            return new PlacementInsightsBuckets(PlacementInsightsBucketUnit.Week, []);
-        }
-
-        foreach (var unit in new[] { PlacementInsightsBucketUnit.Week, PlacementInsightsBucketUnit.Month, PlacementInsightsBucketUnit.Quarter })
-        {
-            var items = Split(period, unit);
-            if (items.Count <= Most)
-            {
-                return new PlacementInsightsBuckets(unit, items);
-            }
-        }
-
-        var years = Split(period, PlacementInsightsBucketUnit.Year);
-        return new PlacementInsightsBuckets(PlacementInsightsBucketUnit.Year, years);
-    }
-
-    /// <summary>Weeks end yesterday, so the last bar is always seven full days; the first may be shorter. Others follow the calendar.</summary>
-    private static List<PlacementInsightsBucket> Split(PlacementInsightsPeriod period, PlacementInsightsBucketUnit unit)
-    {
-        var items = new List<PlacementInsightsBucket>();
-        for (var to = period.To; ;)
-        {
-            var start = unit switch
-            {
-                PlacementInsightsBucketUnit.Week => to.DayNumber < 6 ? DateOnly.MinValue : to.AddDays(-6),
-                PlacementInsightsBucketUnit.Month => new DateOnly(to.Year, to.Month, 1),
-                PlacementInsightsBucketUnit.Quarter => new DateOnly(to.Year, ((to.Month - 1) / 3 * 3) + 1, 1),
-                _ => new DateOnly(to.Year, 1, 1),
-            };
-            var from = start < period.From ? period.From : start;
-            items.Add(new PlacementInsightsBucket(from, to));
-            if (from <= period.From)
-            {
-                break;
-            }
-
-            to = from.AddDays(-1);
-        }
-
-        items.Reverse();
-        return items;
-    }
-}
-
 /// <summary>
-/// Phase 44B2 (spec §24A.15): the one calculation behind People, Locations, Matrix and Gaps. Built from the saved placements, the
+/// Phase 44B2 (spec §24A.15): the one calculation behind People, Locations and Names to check. Built from the saved placements, the
 /// roster and the locations as they are now; it reads and changes nothing itself and keeps no result on disk.
 /// <list type="bullet">
 /// <item>Only dates before today count, and only what was planned.</item>
@@ -340,41 +263,17 @@ public sealed class PlacementInsights
         return new PlacementInsightsCount(dates.Count, opening, closing, last);
     }
 
-    /// <summary>The number of dates in each bar.</summary>
-    public IReadOnlyList<int> Frequency(string? subject, string? place, PlacementInsightsBuckets buckets)
+    /// <summary>RC.19 Stage 7: the dates of each month of this year, January first. Together they are the dates of "This year".</summary>
+    public IReadOnlyList<int> DatesByMonth(string? subject, string? place)
     {
-        ArgumentNullException.ThrowIfNull(buckets);
-        return Frequency(Entries(subject, place).Select(e => e.Date), buckets);
-    }
-
-    /// <summary>The same for all <see cref="Unresolved"/> names together; a date several of them have is one date.</summary>
-    public IReadOnlyList<int> FrequencyUnresolved(string? place, PlacementInsightsBuckets buckets)
-    {
-        ArgumentNullException.ThrowIfNull(buckets);
-        return Frequency(Unresolved.SelectMany(u => Entries(u.Key, place)).Select(e => e.Date).Distinct(), buckets);
-    }
-
-    private static int[] Frequency(IEnumerable<DateOnly> dates, PlacementInsightsBuckets buckets)
-    {
-        var counts = new int[buckets.Items.Count];
-        foreach (var date in dates)
+        var months = new int[12];
+        foreach (var entry in Entries(subject, place, Period(PlacementInsightsPeriodKind.ThisYear)))
         {
-            for (var i = counts.Length - 1; i >= 0; i--)
-            {
-                if (date >= buckets.Items[i].From)
-                {
-                    counts[i] += date <= buckets.Items[i].To ? 1 : 0;
-                    break;
-                }
-            }
+            months[entry.Date.Month - 1]++;
         }
 
-        return counts;
+        return months;
     }
-
-    /// <summary>Whether a last date lies within the <paramref name="days"/> days before today.</summary>
-    public PlacementRecency Recency(DateOnly? last, int days) =>
-        last is not { } date ? PlacementRecency.None : date >= Today.AddDays(-days) ? PlacementRecency.Recent : PlacementRecency.Older;
 
     /// <summary>Whether the present rules let this person be placed there at all. History is shown either way.</summary>
     public static bool IsEligible(AdmissionsRosterMember member, PlacementInsightsPlace place)

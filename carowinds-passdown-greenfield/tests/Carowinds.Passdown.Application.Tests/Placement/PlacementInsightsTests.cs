@@ -2,7 +2,7 @@ using Carowinds.Passdown.Application.Placement;
 
 namespace Carowinds.Passdown.Application.Tests.Placement;
 
-/// <summary>Phase 44B2 (spec §24A.15): the one calculation behind People, Locations, Matrix and Gaps. Synthetic names only.</summary>
+/// <summary>Phase 44B2 (spec §24A.15): the one calculation behind People, Locations and Names to check. Synthetic names only.</summary>
 public sealed class PlacementInsightsTests
 {
     private const string A1 = PlacementEligibility.AdmissionsOneId;
@@ -96,14 +96,12 @@ public sealed class PlacementInsightsTests
     }
 
     [Theory]
-    [InlineData(30, PlacementRecency.Recent, 1)]
-    [InlineData(31, PlacementRecency.Older, 0)]
-    public void TheLast30Days_MeanTheSameForAPeriodAndForRecency(int daysAgo, PlacementRecency recency, int dates)
+    [InlineData(30, 1)]
+    [InlineData(31, 0)]
+    public void TheLast30Days_EndAfterTheThirtiethDayBack(int daysAgo, int dates)
     {
         var insights = Create((daysAgo, Day(At(Gate, "Synthetic Kim"))));
-        var count = insights.Count("kim", Gate, insights.Period(PlacementInsightsPeriodKind.Last30Days));
-        Assert.Equal((dates, recency), (count.Dates, insights.Recency(count.LastEver, 30)));
-        Assert.Equal(PlacementRecency.None, insights.Recency(null, 30));
+        Assert.Equal(new PlacementInsightsCount(dates, dates, 0, Today.AddDays(-daysAgo)), insights.Count("kim", Gate, insights.Period(PlacementInsightsPeriodKind.Last30Days)));
     }
 
     [Fact]
@@ -196,22 +194,20 @@ public sealed class PlacementInsightsTests
         Assert.False(Closed("waterpark-gate", PlacementInsightsPeriodKind.AllSaved)); // it has history there
     }
 
-    [Theory]
-    [InlineData(PlacementInsightsPeriodKind.Last30Days, 0, PlacementInsightsBucketUnit.Week, 5)]
-    [InlineData(PlacementInsightsPeriodKind.Last90Days, 0, PlacementInsightsBucketUnit.Week, 13)]
-    [InlineData(PlacementInsightsPeriodKind.ThisYear, 0, PlacementInsightsBucketUnit.Month, 12)]
-    [InlineData(PlacementInsightsPeriodKind.AllSaved, 1000, PlacementInsightsBucketUnit.Quarter, 12)]
-    [InlineData(PlacementInsightsPeriodKind.AllSaved, 3000, PlacementInsightsBucketUnit.Year, 9)]
-    public void Bars_AreWeeksWhileTheyFit_AndCoverThePeriodExactly(PlacementInsightsPeriodKind kind, int first, PlacementInsightsBucketUnit unit, int count)
+    [Fact]
+    public void Months_AreTheDatesOfThisYear_Exactly()
     {
-        var insights = Create((1, Day(At(Gate, "Synthetic Kim"))), (Math.Max(first, 2), Day(At(Gate, "Synthetic Kim"))));
-        var period = insights.Period(kind);
-        var buckets = PlacementInsightsBuckets.For(period);
+        var random = new Random(7);
+        var insights = Create([.. Enumerable.Range(-2, 700).Where(_ => random.Next(3) > 0).Select(d => (d, Day(At(Gate, "Synthetic Kim", "Synthetic Kim"), At(Guest, d % 2 == 0 ? "Synthetic Kim" : "TBD"))))]);
+        var year = insights.Period(PlacementInsightsPeriodKind.ThisYear);
 
-        Assert.Equal((unit, count), (buckets.Unit, buckets.Items.Count));
-        Assert.Equal((period.From, period.To), (buckets.Items[0].From, buckets.Items[^1].To));
-        Assert.All(buckets.Items.Zip(buckets.Items.Skip(1)), pair => Assert.Equal(pair.First.To.AddDays(1), pair.Second.From));
-        Assert.Equal(insights.Count("kim", Gate, period).Dates, insights.Frequency("kim", Gate, buckets).Sum());
+        foreach (var (subject, place) in new (string?, string?)[] { ("kim", null), ("kim", Gate), (null, Guest), ("patel", null) })
+        {
+            var months = insights.DatesByMonth(subject, place);
+            Assert.Equal(12, months.Count);
+            Assert.Equal(insights.Count(subject, place, year).Dates, months.Sum());
+            Assert.All(Enumerable.Range(1, 12), m => Assert.Equal(insights.Entries(subject, place, year).Count(e => e.Date.Month == m), months[m - 1]));
+        }
     }
 
     [Fact]
@@ -222,7 +218,7 @@ public sealed class PlacementInsightsTests
         var period = insights.Period(PlacementInsightsPeriodKind.ThisYear);
 
         Assert.True(period.IsEmpty);
-        Assert.Empty(PlacementInsightsBuckets.For(period).Items);
+        Assert.Equal(0, insights.DatesByMonth("kim", null).Sum());
         Assert.Equal((0, new DateOnly(2026, 12, 31)), (insights.Count("kim", null, period).Dates, insights.Count("kim", null, period).LastEver));
     }
 

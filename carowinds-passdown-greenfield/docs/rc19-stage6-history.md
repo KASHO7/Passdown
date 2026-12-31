@@ -1,6 +1,6 @@
 # RC.19 Stage 6 — Changed hours, Pass Perks and Deals in History
 
-Status: implemented locally. Not checked on Windows, not reviewed by the owner yet, not merged, not released.
+Status: implemented locally. Accepted by the owner on 2026-12-31 at `22b6863`. Not checked on Windows, not merged, not released.
 
 | | |
 |---|---|

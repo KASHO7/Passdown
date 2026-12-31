@@ -92,6 +92,7 @@ public partial class PlacementView : UserControl
         }
 
         SizeWeekColumns();
+        PlaceRosterPanel();
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -109,7 +110,13 @@ public partial class PlacementView : UserControl
     /// </summary>
     private void PlaceRosterPanel()
     {
-        var overlay = DayLayout.Bounds.Width > 0 && DayLayout.Bounds.Width < PlacementViewModel.RosterPanelOverlayBelow;
+        var width = DayLayout.Bounds.Width;
+        var overlay = width > 0 && width < PlacementViewModel.RosterPanelOverlayBelow;
+        _viewModel?.SetRosterPanelOverlay(overlay);
+        // RC.19 Stage 7: beside the table the panel takes the room the table leaves, up to a readable width.
+        RosterPanelHost.Width = overlay ? PlacementViewModel.RosterPanelWidth
+            : Math.Clamp(width - PlacementViewModel.DayTableMaxWidth - 12, PlacementViewModel.RosterPanelWidth, PlacementViewModel.RosterPanelMaxWidth);
+        RosterPanelHost.Classes.Set("stacked", RosterPanelHost.Width < 380);
         if (RosterPanelHost.Classes.Contains("overlay") == overlay && Grid.GetColumn(RosterPanelHost) == (overlay ? 0 : 1))
         {
             return;

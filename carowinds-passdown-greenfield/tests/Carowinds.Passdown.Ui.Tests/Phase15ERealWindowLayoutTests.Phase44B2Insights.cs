@@ -1,20 +1,16 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
-using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Carowinds.Passdown.Application.Placement;
-using Carowinds.Passdown.Desktop.Controls;
 using Carowinds.Passdown.Desktop.ViewModels;
 using Carowinds.Passdown.Desktop.Views;
 
 namespace Carowinds.Passdown.Ui.Tests;
 
 /// <summary>
-/// Phase 44B2: Placement's Insights in a real (headless) window — a large matrix realizes only the lines in view, names and
-/// headings stay in place while it scrolls, cells are chosen with keyboard and mouse, and both lists keep their own
-/// selection. A partial of this run-alone class. Synthetic names only; headless is not Windows evidence.
+/// Phase 44B2: Placement's Insights in a real (headless) window — a large roster realizes only the lines in view, headings
+/// stand over their columns, nothing is cut at the smallest window, and both lists keep their own selection. A partial of this run-alone class. Synthetic names only; headless is not Windows evidence.
 /// </summary>
 public partial class Phase15ERealWindowLayoutTests
 {
@@ -42,32 +38,15 @@ public partial class Phase15ERealWindowLayoutTests
         where T : Control => [.. window.GetVisualDescendants().OfType<T>().Where(c => c.IsEffectivelyVisible && c.Bounds.Width > 0)];
 
     [Fact]
-    public async Task Phase44B2_Matrix_RealizesOnlyTheLinesInView_AndKeepsNamesAndHeadingsInPlace()
+    public async Task Rc19_Insights_ALargeRoster_RealizesOnlyTheLinesInView_AndHeadingsCantBeChosen()
     {
-        var (placement, window) = await Phase44B2WindowAsync(PlacementInsightsPage.Matrix, 760, 640, people: 300);
+        var (placement, window) = await Phase44B2WindowAsync(PlacementInsightsPage.People, 1660, 860, people: 300);
         try
         {
-            Assert.Equal(302, placement.Insights.MatrixRows.Count);
-            var lines = Phase44B2Shown<PlacementMatrixLine>(window);
-            Assert.InRange(lines.Length, 8, 60);
-            var header = lines.Single(l => l.IsHeader);
-            var bar = Phase44B2Shown<ScrollBar>(window).Single(b => b.Name == "MatrixScroll");
-            Assert.True(bar.Maximum > 0);
-            Assert.True(header.ColumnWidth >= placement.Insights.MatrixColumnWidth);
-
-            var list = Phase44B2Shown<ListBox>(window).Single(l => l.Name == "MatrixList");
-            var top = header.TranslatePoint(default, window);
-            list.ScrollIntoView(250);
-            bar.Value = bar.Maximum;
-            Dispatcher.UIThread.RunJobs();
-            window.UpdateLayout();
-            Assert.Equal(top, header.TranslatePoint(default, window)); // the heading doesn't scroll away
-            lines = Phase44B2Shown<PlacementMatrixLine>(window);
-            Assert.InRange(lines.Length, 8, 60);
-            Assert.All(lines, l => Assert.Equal(bar.Maximum, l.Offset)); // cells move together; each line starts where it did
-            Assert.All(lines, l => Assert.Equal(header.TranslatePoint(default, window)!.Value.X, l.TranslatePoint(default, window)!.Value.X, 1));
-            Assert.Equal(-1, header.ColumnAt(PlacementMatrixLine.NameWidth - 1)); // the name covers what is under it
-            Assert.Equal(placement.Insights.MatrixColumns.Count - 1, header.ColumnAt(header.Bounds.Width - 2));
+            Assert.Equal(302, placement.Insights.People.Count);
+            var list = Phase44B2Shown<ListBox>(window).Single(l => l.Classes.Contains("summary"));
+            Assert.InRange(list.GetRealizedContainers().Count(), 8, 60);
+            Assert.False(list.ContainerFromIndex(0)!.IsEnabled);
         }
         finally
         {
@@ -76,41 +55,45 @@ public partial class Phase15ERealWindowLayoutTests
         }
     }
 
-    [Fact]
-    public async Task Phase44B2_Matrix_CellsAreChosenWithTheKeyboard_AndScrollIntoView()
+    [Theory]
+    [InlineData(1712, 4, true)] // 1920 wide, navigation open
+    [InlineData(1158, 4, false)] // 1366 wide
+    [InlineData(904, 1, false)] // the smallest window
+    [InlineData(752, 1, false)] // the smallest window with the navigation open
+    public async Task Rc19_Insights_HeadingsStandOverTheirColumns_NamesFit_AndTheChosenPeriodAlwaysShows(double width, int periods, bool showsMost)
     {
-        var (placement, window) = await Phase44B2WindowAsync(PlacementInsightsPage.Matrix, 760, 640, people: 42);
+        var (placement, window) = await Phase44B2WindowAsync(PlacementInsightsPage.People, width, 860, people: 14);
         try
         {
             var insights = placement.Insights;
-            var list = Phase44B2Shown<ListBox>(window).Single(l => l.Name == "MatrixList");
-            var bar = Phase44B2Shown<ScrollBar>(window).Single(b => b.Name == "MatrixScroll");
-            void Press(Key key)
+            foreach (var kind in Enum.GetValues<PlacementInsightsPeriodKind>())
             {
-                var from = (Control?)TopLevel.GetTopLevel(list)!.FocusManager!.GetFocusedElement() ?? list;
-                from.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, Source = from });
-                Dispatcher.UIThread.RunJobs();
-            }
+                insights.ShowPeriodCommand.Execute(kind);
+                foreach (var page in new[] { PlacementInsightsPage.People, PlacementInsightsPage.Locations })
+                {
+                    insights.ShowCommand.Execute(page);
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                    double Right(Visual v) => v.TranslatePoint(new Point(v.Bounds.Width, 0), window)!.Value.X;
+                    foreach (var (card, expected) in new[] { ("overview", periods), ("detail", width < 800 ? kind == PlacementInsightsPeriodKind.ThisYear ? 1 : 2 : 4) })
+                    {
+                        var counts = Phase44B2Shown<TextBlock>(window).Where(b => b.Classes.Contains("count") && b.GetVisualAncestors().OfType<Border>().Any(a => a.Classes.Contains(card))).ToArray();
+                        var headings = counts.Where(b => b.Classes.Contains("columnHeader")).ToArray();
+                        Assert.Equal(expected, headings.Length);
+                        Assert.Single(headings, h => h.Classes.Contains("current"));
+                        Assert.Equal(headings.Select(h => Math.Round(Right(h))).Order(), counts.Except(headings).Select(c => Math.Round(Right(c))).Distinct().Order());
+                    }
 
-            list.ContainerFromIndex(1)!.Focus(NavigationMethod.Tab);
-            var first = insights.SelectedMatrixRow;
-            Press(Key.Down);
-            Assert.NotSame(first, insights.SelectedMatrixRow);
-            for (var i = 0; i < 20; i++)
-            {
-                Press(Key.Right);
-            }
+                    Assert.Equal(showsMost, Phase44B2Shown<TextBlock>(window).Any(b => b.Text == insights.MostTitle));
+                    if (width != 752)
+                    {
+                        // The longest standard location, bold, takes 163 in the application's font (the headless font is wider, so its own width says nothing).
+                        Assert.All(Phase44B2Shown<TextBlock>(window).Where(b => b.Classes.Contains("itemName") && !((b.DataContext as PlacementInsightsRow)?.HasReason ?? false)), b => Assert.True(b.Bounds.Width >= 164, $"{page} {width}: {b.Text} has {b.Bounds.Width}"));
+                    }
 
-            Assert.Equal(insights.MatrixColumns.Count - 1, insights.SelectedMatrixColumn);
-            Assert.Equal(bar.Maximum, bar.Value, 1);
-            Assert.Contains("Breaker / Float", insights.MatrixCellTitle, StringComparison.Ordinal);
-            for (var i = 0; i < 20; i++)
-            {
-                Press(Key.Left);
+                    Assert.All(Phase44B2Shown<ScrollViewer>(window).Where(s => s.Parent is Border b && b.Classes.Contains("detail")), s => Assert.Equal(0, s.Offset.Y)); // who it is comes first
+                }
             }
-
-            Assert.Equal((0, 0d), (insights.SelectedMatrixColumn, bar.Value));
-            Assert.False(list.ContainerFromIndex(0)!.IsEnabled); // a group heading can't be selected
         }
         finally
         {
@@ -140,7 +123,7 @@ public partial class Phase15ERealWindowLayoutTests
             }
 
             // Choosing another person in the list itself.
-            var people = Phase44B2Shown<ListBox>(window).Single(l => l.Classes.Contains("list"));
+            var people = Phase44B2Shown<ListBox>(window).Single(l => l.Classes.Contains("summary"));
             people.SelectedIndex = people.ItemCount - 1;
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(insights.People[^1].Name, insights.PersonDetail!.Title);
@@ -168,7 +151,7 @@ public partial class Phase15ERealWindowLayoutTests
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 Assert.All(Phase44B2Shown<Button>(window), b => Assert.True(b.TranslatePoint(new Point(b.Bounds.Width, 0), window)!.Value.X <= width + 0.5, $"{page}: {b.Content} at {width}"));
-                foreach (var last in window.GetVisualDescendants().OfType<DockPanel>().Where(p => p.Classes.Contains("cLast") && p.IsEffectivelyVisible))
+                foreach (var last in window.GetVisualDescendants().OfType<Panel>().Where(p => p.Classes.Contains("cLast") && p.IsEffectivelyVisible))
                 {
                     Assert.True(last.TranslatePoint(new Point(last.Bounds.Width, 0), window)!.Value.X <= width - 22, $"{page}: last placed at {width}");
                 }

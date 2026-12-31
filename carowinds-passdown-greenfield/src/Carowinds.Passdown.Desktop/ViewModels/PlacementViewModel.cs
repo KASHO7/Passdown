@@ -148,9 +148,34 @@ public sealed partial class PlacementViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsRosterPanelShown), nameof(RosterPanelToggleText))]
     public partial bool IsRosterPanelVisible { get; private set; }
 
-    public bool IsRosterPanelShown => IsRosterPanelVisible && IsDayEditing && HasRosterPanel;
+    /// <summary>RC.19 Stage 7: the panel lies over the table because the window is small. There it opens only on request and that isn't saved.</summary>
+    private bool _isRosterPanelOverlay;
+    private bool _isRosterOverlayOpen;
 
-    public string RosterPanelToggleText => IsRosterPanelVisible ? "Hide roster panel" : "Show roster panel";
+    private bool IsRosterPanelWanted => _isRosterPanelOverlay ? _isRosterOverlayOpen : IsRosterPanelVisible;
+
+    public bool IsRosterPanelShown => IsRosterPanelWanted && IsDayEditing && HasRosterPanel;
+
+    /// <summary>Set by the view when its width changes. The saved choice is for the panel beside the table and stays as it is.</summary>
+    internal void SetRosterPanelOverlay(bool isOverlay)
+    {
+        if (_isRosterPanelOverlay == isOverlay)
+        {
+            return;
+        }
+
+        (_isRosterPanelOverlay, _isRosterOverlayOpen) = (isOverlay, false);
+        RosterPanelShownChanged();
+    }
+
+    private void RosterPanelShownChanged()
+    {
+        OnPropertyChanged(nameof(IsRosterPanelShown));
+        OnPropertyChanged(nameof(RosterPanelToggleText));
+        RefreshRosterPanel();
+    }
+
+    public string RosterPanelToggleText => IsRosterPanelWanted ? "Hide roster panel" : "Show roster panel";
 
     /// <summary>
     /// Phase 40D polish: the panel belongs to Day view only, so its command is offered there only (Week needs the width;
@@ -164,6 +189,13 @@ public sealed partial class PlacementViewModel : ObservableObject
     {
         if (!IsRosterPanelCommandAvailable)
         {
+            return;
+        }
+
+        if (_isRosterPanelOverlay)
+        {
+            _isRosterOverlayOpen = !_isRosterOverlayOpen;
+            RosterPanelShownChanged();
             return;
         }
 
@@ -206,6 +238,11 @@ public sealed partial class PlacementViewModel : ObservableObject
 
     /// <summary>Phase 40D: the roster panel's width; below <see cref="RosterPanelOverlayBelow"/> section width it overlays the table.</summary>
     public static double RosterPanelWidth => 290;
+
+    /// <summary>RC.19 Stage 7: the panel's widest, and the Day table's, on a large window.</summary>
+    public static double RosterPanelMaxWidth => 480;
+
+    public static double DayTableMaxWidth => 1080;
 
     public static double RosterPanelOverlayBelow => 1000;
 
@@ -765,7 +802,7 @@ public sealed partial class PlacementViewModel : ObservableObject
 
     // ----- Insights (Phase 44B2, spec §24A.15) -----
 
-    /// <summary>People, Locations, Matrix and Gaps: read-only counts of the saved placements before today.</summary>
+    /// <summary>People, Locations and Names to check: read-only counts of the saved placements before today.</summary>
     public PlacementInsightsViewModel Insights { get; }
 
     // ----- Shared -----

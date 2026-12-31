@@ -272,6 +272,8 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     // Phase 40D Milestone E: the roster panel beside Day view (and over it when narrow), its filter, and an empty roster.
     ("P40D-RosterPanel", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
         f.Vm.Placement!.ToggleRosterPanelCommand.Execute(null); Thread.Sleep(200); Pump(12); }),
+    ("RC19-DayRoster", () => new Fixture(placement: Phase44Fixtures.Store(), roster: Phase44Fixtures.Roster()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
+        f.Vm.Placement!.ToggleRosterPanelCommand.Execute(null); Thread.Sleep(200); Pump(12); }),
     ("P40D-RosterPanelUnassigned", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
         f.Vm.Placement!.ToggleRosterPanelCommand.Execute(null); Thread.Sleep(200); Pump(6);
         f.Vm.Placement.RosterPanel.SetFilterCommand.Execute(PlacementRosterPanelFilter.Unassigned); Pump(12); }),
@@ -304,12 +306,10 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     ("P44B2-People", () => new Fixture(placement: Phase44Fixtures.Store(), roster: Phase44Fixtures.Roster()), f => { Insights(f, PlacementInsightsPage.People);  }),
     ("P44B2-Locations", () => new Fixture(placement: Phase44Fixtures.Store(), roster: Phase44Fixtures.Roster()), f => { Insights(f, PlacementInsightsPage.Locations);  }),
     ("P44B2-LocationsBreaker", () => new Fixture(placement: Phase44Fixtures.Store(), roster: Phase44Fixtures.Roster()), f => { Insights(f, PlacementInsightsPage.Locations); f.Vm.Placement!.Insights.SelectedLocation = f.Vm.Placement.Insights.Locations[^1]; Pump(10); }),
-    ("P44B2-Matrix", () => new Fixture(placement: Phase44Fixtures.Store(), roster: Phase44Fixtures.Roster()), f => { Insights(f, PlacementInsightsPage.Matrix);  }),
-    ("P44B2-Matrix42", () => new Fixture(placement: Phase44Fixtures.Store(42), roster: Phase44Fixtures.Roster(42)), f => { Insights(f, PlacementInsightsPage.Matrix);  }),
-    ("P44B2-Gaps", () => new Fixture(placement: Phase44Fixtures.Store(), roster: Phase44Fixtures.Roster()), f => { Insights(f, PlacementInsightsPage.Gaps);  }),
     ("P44B2-Names", () => new Fixture(placement: Phase44Fixtures.Store(), roster: Phase44Fixtures.Roster()), f => { Insights(f, PlacementInsightsPage.Names);  }),
     ("P44B2-PeopleAll", () => new Fixture(placement: Phase44Fixtures.Store(), roster: Phase44Fixtures.Roster()), f => { Insights(f, PlacementInsightsPage.People); f.Vm.Placement!.Insights.SelectedPeriod = PlacementInsightsViewModel.PeriodOptions[3]; Pump(10); }),
-    ("P44B2-MatrixAll", () => new Fixture(placement: Phase44Fixtures.Store(42), roster: Phase44Fixtures.Roster(42)), f => { Insights(f, PlacementInsightsPage.Matrix); f.Vm.Placement!.Insights.SelectedPeriod = PlacementInsightsViewModel.PeriodOptions[3]; Pump(10); }),
+    ("RC19-LocationsYear", () => new Fixture(placement: Phase44Fixtures.Store(), roster: Phase44Fixtures.Roster()), f => { Insights(f, PlacementInsightsPage.Locations); f.Vm.Placement!.Insights.SelectedPeriod = PlacementInsightsViewModel.PeriodOptions[2]; f.Vm.Placement.Insights.SelectedLocation = f.Vm.Placement.Insights.Locations.Single(l => l.Name.StartsWith("Toll", StringComparison.Ordinal)); Pump(10); }),
+    ("RC19-PeopleYear", () => new Fixture(placement: Phase44Fixtures.Store(), roster: Phase44Fixtures.Roster()), f => { Insights(f, PlacementInsightsPage.People); f.Vm.Placement!.Insights.SelectedPeriod = PlacementInsightsViewModel.PeriodOptions[2]; Pump(10); }),
     ("P40-Locations", () => new Fixture(placement: Phase40Fixtures.Store()), f => { Go(f, AppSection.Placement); Thread.Sleep(800); Pump(10);
         f.Vm.Placement!.EditLocationsCommand.Execute(null); Pump(10); }),
     // Phase 40C: Edit locations and operating rules with Waterpark Gate's seasonal ranges expanded.
