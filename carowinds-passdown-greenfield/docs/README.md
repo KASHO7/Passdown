@@ -47,7 +47,7 @@ verification against source and tests.
 | [releases/](releases/) | Release readiness, notes, installation guides and Windows checklists per RC; latest published: [rc15-release-preparation.md](releases/rc15-release-preparation.md) (RC.15, §21); previous: [rc14-release-readiness.md](releases/rc14-release-readiness.md) |
 | [releases/rc16-release-preparation.md](releases/rc16-release-preparation.md) | RC.16 release preparation, publication (2026-12-12 UTC prerelease, §21), owner-confirmed RC.15 → RC.16 Windows update (§22) and release closure (§23). GitHub notes: [releases/rc16-release-notes.md](releases/rc16-release-notes.md) |
 | [releases/rc17-release-preparation.md](releases/rc17-release-preparation.md) | RC.17 "Reliability Update" release: scope, database library update, package and checks, publication (2026-12-25 prerelease, §10), owner-confirmed RC.16 → RC.17 Windows update (§11) and closure (§12). GitHub notes: [releases/rc17-release-notes.md](releases/rc17-release-notes.md) |
-| [releases/rc18-release-preparation.md](releases/rc18-release-preparation.md) | RC.18 "Placement and Reliability Update" release preparation: scope, compatibility, package and checks; **not published**. GitHub notes: [releases/rc18-release-notes.md](releases/rc18-release-notes.md) |
+| [releases/rc18-release-preparation.md](releases/rc18-release-preparation.md) | RC.18 "Placement and Reliability Update" release: scope, compatibility, package and checks, publication (2026-12-30 prerelease, §9), owner-confirmed RC.17 → RC.18 Windows update (§10) and closure (§11). GitHub notes: [releases/rc18-release-notes.md](releases/rc18-release-notes.md) |
 | [rc16-development-closeout.md](rc16-development-closeout.md) | RC.16 development close-out (2026-12-11): feature inventory since RC.15, Windows acceptance summary, compatibility review, Claude Code files untracked; RC.16 not yet prepared |
 
 ## Source investigation records (historical evidence of official-source behavior)
@@ -101,9 +101,9 @@ Notable groups:
   after the official calendar stops listing the date — implemented locally; Windows harness PASS, screen and PDF checks
   not yet reported; [Windows checklist](releases/rc15-pricing-retention-localtest-windows-checklist.md));
   [park-hours-pricing-reliability.md](park-hours-pricing-reliability.md) (late hours corrections with kept prices — merged,
-  unreleased; [Windows checklist](windows-checklist-park-hours.md), not run);
+  released in RC.18; [Windows checklist](windows-checklist-park-hours.md), carried into the combined check);
   [updater-unsaved-text-protection.md](updater-unsaved-text-protection.md) (nothing typed is lost silently when updating or
-  closing — merged, unreleased);
+  closing — released in RC.18);
   [phase37e-integrated-weather-pricing-release-readiness.md](phase37e-integrated-weather-pricing-release-readiness.md)
   (integrated validation and RC.15 release-readiness assessment, plus the owner-approved D-1 Calendar retained-price
   wording — the integrated `RC15-Phase37E2-LOCALTEST` build was owner-accepted on Windows (overall, §26); [Windows checklist](releases/rc15-phase37e-integrated-localtest-windows-checklist.md)).

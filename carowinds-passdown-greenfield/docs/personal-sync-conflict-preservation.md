@@ -97,7 +97,7 @@ Now the waiting version stays through folder changes, restarts and the way back,
 A folder that has nothing of the other version still gets this computer's own record; that settles nothing, and the other version goes on waiting.
 One mix can't be told apart: this computer's own JSON with a PDF that isn't its own. The PDF is then taken as damaged and put right.
 
-> **Superseded on 2026-12-26 by schema 19 (local branch, unreleased):** its PDF is now kept too, see [finalized-history-preservation.md](finalized-history-preservation.md). The list and the count are still open.
+> **Superseded on 2026-12-26 by schema 19 (released in RC.18):** its PDF is now kept too, see [finalized-history-preservation.md](finalized-history-preservation.md). The list and the count are still open.
 
 *What is kept of the other finalized version:* its text (the complete snapshot, with the checksum of its PDF) in this computer's database. **Its PDF is not kept here.** It is only in the old folder and on the computer that made
 it; if both are gone, it can't be recovered. The app does not list waiting finalized versions and offers no choice for them: Settings gives only the number a sync has just found, which is 0 in a new folder
@@ -157,7 +157,7 @@ Not part of this correction. RC.18 is planned as one combined release of reliabi
   Stage 1 of this, keeping the versions and PDFs, is implemented on a local branch: [finalized-history-preservation.md](finalized-history-preservation.md).
 - **High priority, data preservation: installing an update can discard unsaved text.** Text typed in the last moment that can't be saved is lost when the app closes for an update; ordinary closing warns. The updater must
   make sure that installing an update cannot silently discard unsaved changes.
-  Implemented on a local branch, not released: [updater-unsaved-text-protection.md](updater-unsaved-text-protection.md).
+  Released in RC.18: [updater-unsaved-text-protection.md](updater-unsaved-text-protection.md).
 - **Operational data backup (high priority):** a checked backup and a tried restoration before RC.18 is installed on the owner's computers.
 - **Placement:** integration, with the same reliability corrections.
 - **Database library:** its integration.

@@ -1,6 +1,6 @@
 # RC.18 final corrections
 
-Status: merged as PR #40 (`main` `7154258`), not released, not checked on Windows.
+Status: merged as PR #40 (`main` `7154258`), released in RC.18; accepted on Windows overall in the combined check of 2026-12-30.
 Authorized by the owner on 2026-12-29 (RC.18 FINAL CORRECTIONS, A to D).
 
 ## A. Unsaved input when Restart and Install is chosen

@@ -342,7 +342,7 @@ The original baseline cadences are:
 
 Later explicitly approved source-specific policies take precedence.
 
-**Park hours** (owner approval of 2026-12-28; not released): today's hours alone are checked every 30 minutes while the application is open. An ended date's hours are checked once more after midnight. Ticket prices keep the four-hour schedule.
+**Park hours** (owner approval of 2026-12-28; released in RC.18): today's hours alone are checked every 30 minutes while the application is open. An ended date's hours are checked once more after midnight. Ticket prices keep the four-hour schedule.
 
 Current precise cadence values, eligibility rules, and scheduling implementation must be maintained in the relevant retrieval architecture and configuration documentation.
 
@@ -403,7 +403,7 @@ When older verified information is used:
 - Retention applies only to the same date, category and product evidence; a date never verified shows no price. Show schedules and catalog products are unaffected; park hours have the rule below.
 - Manual overrides remain draft-only and keep their effective-price role.
 
-**Previously verified park hours** (owner approval of 2026-12-28, extended to future dates on 2026-12-29; not released). For every date:
+**Previously verified park hours** (owner approval of 2026-12-28, extended to future dates on 2026-12-29; released in RC.18). For every date:
 
 - An answer without hours, or no answer, doesn't erase verified hours or a confirmed closure. They stay with their original verification time and are presented as older information.
 - Newly published hours, earlier or later, and an explicit official closure for the date replace them.
@@ -855,7 +855,7 @@ Persistent notes and their included Passdown copies are separate concepts.
 
 Editing a persistent note must not silently modify an already included frozen copy where the established behavior preserves that copy.
 
-Adding, removing or updating an included note that could not be stored is said on the Passdown screen until the next note change is started or another date is opened; saving something else does not clear it. A note change that was stored is never undone by a later save (approved 2026-12-25; not released).
+Adding, removing or updating an included note that could not be stored is said on the Passdown screen until the next note change is started or another date is opened; saving something else does not clear it. A note change that was stored is never undone by a later save (approved 2026-12-25; released in RC.18).
 
 ### 13.3 Note presentation
 
@@ -899,7 +899,7 @@ Finalization must follow the established product workflow and validation require
 
 Do not reconstruct finalized records from current official information.
 
-Before automatic finalization the date's official hours are checked once more, if that is still outstanding (owner approval of 2026-12-28; not released). The check has a time limit; without an answer finalization goes on with the stored hours. It asks for no prices and never changes a record that is already finalized. Every other online refresh still runs after finalization.
+Before automatic finalization the date's official hours are checked once more, if that is still outstanding (owner approval of 2026-12-28; released in RC.18). The check has a time limit; without an answer finalization goes on with the stored hours. It asks for no prices and never changes a record that is already finalized. Every other online refresh still runs after finalization.
 
 ### 14.3 Immutability
 
@@ -1908,7 +1908,7 @@ Redesign approved by the product owner on 2026-12-10 after testing the first ver
 - Reads one year's sheet (for example `2026`) of an `.xlsx` workbook the user chooses: dates in column A, each location's Open and Close names in the columns under its name, and Breaker / Float AM 1–PM 2.
 - Reads only stored cell values; formulas are not evaluated. The workbook is never changed.
 - Shows a summary before saving (dates found, dates that already have a placement, columns it could not match). It fills only dates with no placement, so running it again is safe.
-- Phase 43D4A (owner brief 2026-12-20; planned for RC.18): from today on, names Admissions One doesn't allow (§24A.14) are left out of the import and reported; the rest of the date is imported. Past dates are imported as written.
+- Phase 43D4A (owner brief 2026-12-20; released in RC.18): from today on, names Admissions One doesn't allow (§24A.14) are left out of the import and reported; the rest of the date is imported. Past dates are imported as written.
 
 ### 24A.8 Storage and privacy
 
@@ -1946,7 +1946,7 @@ Owner decisions of 2026-12-20 for Phase 43D4A (`docs/phase43d4a-placement-sync-i
 
 ### 24A.9A Placement Sync (Phases 43D4 and 43D4A; accepted on Windows 2026-12-21 with a local folder, never tested on a real OneDrive)
 
-Authorized by the owner's Phase 43D4 brief of 2026-12-20 (owner decisions 1–4, `docs/phase43d4-placement-sync-production-integration.md` §1). Planned for RC.18 (integration authorized by the owner 2026-12-29, `docs/placement-integration-rc18.md`); RC.17 shipped without it.
+Authorized by the owner's Phase 43D4 brief of 2026-12-20 (owner decisions 1–4, `docs/phase43d4-placement-sync-production-integration.md` §1). Released in RC.18 (integration authorized by the owner 2026-12-29, `docs/placement-integration-rc18.md`); RC.17 shipped without it.
 
 - **Off by default, its own choice.** Settings → Placement Sync has one switch. It is never turned on by itself: not for an upgrade from RC.16, not because Personal Sync, a sync folder, placement data or other computers' Placement files exist, and not after its saved choice became unreadable (that is off and is said). Turning Personal Sync on or off never changes Placement Sync, and the other way round. Both may use one folder; each keeps its own files.
 - **Turning on** shares nothing by itself: it compares this computer with the chosen folder (also an empty one), shows the result, conflicts and same-named locations, and the privacy text, and only an explicit confirmation makes a backup, combines and starts. Cancelling changes nothing. The privacy text says: placements, the roster, locations, operating rules and colours are shared; the files hold employee names as readable text; the app doesn't encrypt them; anyone with access to the folder can read them; use an approved folder with restricted access; the local backups hold the same data.
@@ -2012,7 +2012,7 @@ Approved by the product owner on 2026-12-11 ("Approve all", decisions R1–R10 i
 
 ---
 
-### 24A.15 Placement Insights (Phase 44B2; designs approved by the owner 2026-12-22; planned for RC.18 by the owner's decision of 2026-12-29; accepted on Windows overall in the combined RC.18 check, 2026-12-30)
+### 24A.15 Placement Insights (Phase 44B2; designs approved by the owner 2026-12-22; released in RC.18, owner's decision of 2026-12-29; accepted on Windows overall in the combined RC.18 check, 2026-12-30)
 
 A fourth, read-only Placement view beside Day, Week and Overview: **People**, **Locations**, **Matrix** and **Gaps**, all from one calculation. Plan: `docs/phase44a-placement-insights-plan.md`; approved pictures: `docs/phase44b-placement-insights-visual-design.md`; record: `docs/phase44b2-placement-insights-implementation.md`.
 
