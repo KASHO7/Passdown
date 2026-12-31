@@ -42,8 +42,8 @@ public enum FirstHoursSource
     /// <summary>The day's events, which the official file kept at their planned times.</summary>
     EventTimes,
 
-    /// <summary>The park was planned to be open (owner), but at which hours was never recorded.</summary>
-    Unknown,
+    /// <summary>The planned hours as the owner stated them; no saved official schedule has them.</summary>
+    Owner,
 }
 
 /// <summary>A date's official hours changed after they were first seen.</summary>
@@ -52,6 +52,9 @@ public enum FirstHoursSource
 public sealed record ParkHoursChange(DateOnly Date, HoursChangeKind Kind, HoursChangeCertainty Certainty, int Minutes, IReadOnlyList<ParkHoursSeen> Versions)
 {
     public FirstHoursSource FirstHours { get; init; }
+
+    /// <summary>The closing the official website last showed, where the park closed at another time (owner). Null when they agree.</summary>
+    public TimeOnly? PublishedCloses { get; init; }
 
     /// <summary>Established later, not observed by this computer when it happened: the time of the change is unknown.</summary>
     public bool IsFoundAfterwards => FirstHours != FirstHoursSource.Observed;
@@ -111,7 +114,7 @@ public sealed record ParkHoursChange(DateOnly Date, HoursChangeKind Kind, HoursC
 
 /// <summary>
 /// Changes established outside this computer's own recording (docs/rc19-stage5-changed-hours.md and docs/rc19-stage9-final.md): the final hours are those
-/// of the official single-date files; each early closing or closure is confirmed by the owner. Part of the application, not written into any computer's records.
+/// of the official single-date files, except where <see cref="ParkHoursChange.PublishedCloses"/> says otherwise; each early closing or closure is confirmed by the owner. Part of the application, not written into any computer's records.
 /// </summary>
 public static class KnownParkHoursChanges
 {
@@ -128,14 +131,14 @@ public static class KnownParkHoursChanges
         ClosedEarly(new(2026, 4, 5), Hours(10, 20), new(16, 0), FirstHoursSource.AdmissionsRecord),
         ClosedEarly(new(2026, 7, 13), Hours(10, 21), new(19, 0), FirstHoursSource.AdmissionsRecord),
         ClosedEarly(new(2026, 7, 23), Hours(10, 20), new(14, 0), FirstHoursSource.AdmissionsRecord),
-        ClosedEarly(new(2026, 8, 2), Hours(10, 21), new(19, 30), FirstHoursSource.AdmissionsRecord),
+        ClosedEarly(new(2026, 8, 2), Hours(10, 21), new(19, 0), FirstHoursSource.AdmissionsRecord) with { PublishedCloses = new(19, 30) },
         ClosedEarly(new(2026, 8, 4), Hours(10, 20), new(18, 30), FirstHoursSource.AdmissionsRecord),
         ClosedEarly(new(2026, 8, 6), Hours(10, 20), new(18, 0), FirstHoursSource.AdmissionsRecord),
         ClosedEarly(new(2026, 8, 21), Hours(10, 21), new(16, 30), FirstHoursSource.AdmissionsRecord),
         ClosedEarly(new(2026, 10, 10), Hours(11, 0), new(15, 0), FirstHoursSource.EventTimes),
         ClosedEarly(new(2026, 11, 22), Hours(11, 18), new(13, 0), FirstHoursSource.SavedSchedule, Compared),
         ClosedAllDay(new(2026, 12, 23), Hours(12, 20), FirstHoursSource.SavedSchedule, Compared),
-        ClosedAllDay(new(2026, 12, 24), PublishedHours.Closed, FirstHoursSource.Unknown, ReadLater), // the saved schedule already said closed
+        ClosedAllDay(new(2026, 12, 24), Hours(12, 20), FirstHoursSource.Owner, ReadLater), // the saved schedule already said closed
         ClosedEarly(new(2026, 12, 27), Hours(12, 20), new(14, 0), FirstHoursSource.SavedSchedule, new(2026, 12, 29, 3, 58, 0, TimeSpan.Zero)),
     ];
 

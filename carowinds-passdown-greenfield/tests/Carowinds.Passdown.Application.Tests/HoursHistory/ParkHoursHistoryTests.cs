@@ -101,17 +101,18 @@ public class ParkHoursHistoryTests
                 (new DateOnly(2026, 4, 5), Early, 240, H(10, 20), H(10, 16), FirstHoursSource.AdmissionsRecord),
                 (new DateOnly(2026, 7, 13), Early, 120, H(10, 21), H(10, 19), FirstHoursSource.AdmissionsRecord),
                 (new DateOnly(2026, 7, 23), Early, 360, H(10, 20), H(10, 14), FirstHoursSource.AdmissionsRecord),
-                (new DateOnly(2026, 8, 2), Early, 90, H(10, 21), Until(10, 19, 30), FirstHoursSource.AdmissionsRecord),
+                (new DateOnly(2026, 8, 2), Early, 120, H(10, 21), H(10, 19), FirstHoursSource.AdmissionsRecord),
                 (new DateOnly(2026, 8, 4), Early, 90, H(10, 20), Until(10, 18, 30), FirstHoursSource.AdmissionsRecord),
                 (new DateOnly(2026, 8, 6), Early, 120, H(10, 20), H(10, 18), FirstHoursSource.AdmissionsRecord),
                 (new DateOnly(2026, 8, 21), Early, 270, H(10, 21), Until(10, 16, 30), FirstHoursSource.AdmissionsRecord),
                 (new DateOnly(2026, 10, 10), Early, 540, H(11, 0), H(11, 15), FirstHoursSource.EventTimes),
                 (new DateOnly(2026, 11, 22), Early, 300, H(11, 18), H(11, 13), FirstHoursSource.SavedSchedule),
                 (new DateOnly(2026, 12, 23), HoursChangeKind.ClosedAllDay, 0, H(12, 20), PublishedHours.Closed, FirstHoursSource.SavedSchedule),
-                (new DateOnly(2026, 12, 24), HoursChangeKind.ClosedAllDay, 0, PublishedHours.Closed, PublishedHours.Closed, FirstHoursSource.Unknown),
+                (new DateOnly(2026, 12, 24), HoursChangeKind.ClosedAllDay, 0, H(12, 20), PublishedHours.Closed, FirstHoursSource.Owner),
                 (new DateOnly(2026, 12, 27), Early, 360, H(12, 20), H(12, 14), FirstHoursSource.SavedSchedule),
             ],
             KnownParkHoursChanges.All.Select(c => (c.Date, c.Kind, c.Minutes, c.Original, c.Revised, c.FirstHours)));
+        Assert.Equal([(new DateOnly(2026, 8, 2), new TimeOnly(19, 30))], KnownParkHoursChanges.All.Where(c => c.PublishedCloses is not null).Select(c => (c.Date, c.PublishedCloses!.Value)));
         Assert.All(KnownParkHoursChanges.All, c => Assert.Equal((true, HoursChangeCertainty.Confirmed), (c.IsFoundAfterwards, c.Certainty)));
     }
 

@@ -54,8 +54,9 @@ public class Stage5ChangedHoursTests
         Assert.Equal("Official schedule saved Oct 17, 2026", Of(11, 22).OriginalSeenText);
 
         var planned = Of(12, 24);
-        Assert.Equal(("Planned to be open", "The planned hours weren't recorded", "Closed", "Closure confirmed"), (planned.OriginalText, planned.OriginalSeenText, planned.RevisedText, planned.CertaintyLabel));
-        Assert.DoesNotContain("First published", HoursChangePresentation.YesterdayText(KnownParkHoursChanges.All.Single(c => c.Date == new DateOnly(2026, 12, 24))));
+        Assert.Equal(("12 PM – 8 PM", "Planned hours, from Admissions", "Closed", "Closure confirmed"), (planned.OriginalText, planned.OriginalSeenText, planned.RevisedText, planned.CertaintyLabel));
+        Assert.Equal("Early closing confirmed. The park closed at 7 PM; the website last showed 7:30 PM.", Of(8, 2).CertaintyText);
+        Assert.EndsWith("Planned: 12 PM – 8 PM.", HoursChangePresentation.YesterdayText(KnownParkHoursChanges.All.Single(c => c.Date == new DateOnly(2026, 12, 24))));
     }
 
     [Fact]

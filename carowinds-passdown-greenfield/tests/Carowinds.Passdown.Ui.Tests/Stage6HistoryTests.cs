@@ -115,9 +115,9 @@ public class Stage6HistoryTests
     }
 
     [Fact]
-    public async Task AClosureWithoutKnownHours_IsPlannedToBeOpen_BesideAPassdownToo()
+    public async Task AClosure_ShowsItsPlannedHours_BesideAPassdownToo()
     {
-        var closed = KnownParkHoursChanges.All.Single(c => c.FirstHours == FirstHoursSource.Unknown);
+        var closed = KnownParkHoursChanges.All.Single(c => c.FirstHours == FirstHoursSource.Owner);
         var lookup = FakeOfficialHistoryLookup.WithRecords();
         lookup.Hours = date => new ParkHoursDayHistory(date, ParkHoursHistoryState.Changed, closed);
         var vm = await Shown(lookup, HistorySection.Deals);
@@ -125,7 +125,7 @@ public class Stage6HistoryTests
         vm.ShowDay(closed.Date);
         await vm.PendingDay;
 
-        Assert.Contains("Planned to be open at first, Closed at last", vm.DayRecords!.HoursText);
+        Assert.Contains("12 PM – 8 PM at first, Closed at last", vm.DayRecords!.HoursText);
     }
 
     [Fact]

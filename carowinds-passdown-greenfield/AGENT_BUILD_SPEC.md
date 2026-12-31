@@ -562,21 +562,21 @@ Owner decisions of 2026-12-30 and 2026-12-31 (build plan with amendments; Stage 
 
 A shortened schedule says what was published, not when the park actually closed. "Closed early" is said only where the early closing itself is confirmed, and as a question or "may have" where it is suspected.
 
-**Known without recording** (owner decisions of 2026-12-30 and 2026-12-31). They come with the application. The final hours are those of the official single-date files; when they changed is not recorded. Every one is confirmed by the owner, which supersedes "suspected" for 2026-11-22:
+**Known without recording** (owner decisions of 2026-12-30 and 2026-12-31). They come with the application. The final hours are those of the official single-date files, except 2026-08-02; when they changed is not recorded. Every one is confirmed by the owner, which supersedes "suspected" for 2026-11-22:
 
 | Date | First hours | Final hours | First hours from |
 |---|---|---|---|
 | 2026-04-05 | 10 AM–8 PM | 10 AM–4 PM | Admissions' record of early closings |
 | 2026-07-13 | 10 AM–9 PM | 10 AM–7 PM | Admissions' record |
 | 2026-07-23 | 10 AM–8 PM | 10 AM–2 PM | Admissions' record |
-| 2026-08-02 | 10 AM–9 PM | 10 AM–7:30 PM | Admissions' record (it gives 7 PM as the closing) |
+| 2026-08-02 | 10 AM–9 PM | 10 AM–7 PM (owner; the official file says 7:30 PM, which is shown with it) | Admissions' record |
 | 2026-08-04 | 10 AM–8 PM | 10 AM–6:30 PM | Admissions' record |
 | 2026-08-06 | 10 AM–8 PM | 10 AM–6 PM | Admissions' record |
 | 2026-08-21 | 10 AM–9 PM | 10 AM–4:30 PM | Admissions' record |
 | 2026-10-10 | 11 AM–12 AM | 11 AM–3 PM | The day's official event times |
 | 2026-11-22 | 11 AM–6 PM | 11 AM–1 PM | Official schedule saved 2026-10-17 |
 | 2026-12-23 | 12–8 PM | Closed | Official schedule saved 2026-10-17 |
-| 2026-12-24 | Planned to be open, hours not recorded | Closed | Owner; the saved schedule already said closed |
+| 2026-12-24 | 12–8 PM | Closed | Owner; the schedule saved 2026-10-17 already said closed |
 | 2026-12-27 | 12–8 PM | 12–2 PM | Official schedule saved 2026-10-17 |
 
 **What isn't known:** a date without a record, a date first seen after it was over, a date without a change since a stated day, and an unreadable record are different statements. None of the others may read as "unchanged".

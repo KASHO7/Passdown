@@ -8,7 +8,7 @@ Narrator, larger display scaling and a real OneDrive. What you accepted for Stag
 | | |
 |---|---|
 | The one file you need | `LOCAL-ONLY-RC19-Final-Check.zip` (test app, made-up data, helper, this list) |
-| Settings → About this build shows | `0.1.0-rc.19-LOCALTEST.stage9c` (a longer code after it is normal) |
+| Settings → About this build shows | `0.1.0-rc.19-LOCALTEST.stage9d` (a longer code after it is normal) |
 | What it is | An unsigned, local test build. Not a release |
 
 ## Before you start
@@ -26,7 +26,7 @@ Narrator, larger display scaling and a real OneDrive. What you accepted for Stag
 
 | # | Do | You should see |
 |---|---|---|
-| 1 | **Did we close early?** In Calendar search `closed early`. Open December 27, December 24, then December 20. | The early closings from your sheet are listed (April 5 to August 21), with October 10, November 22 and December 27, all confirmed. December 23 and 24 say closed all day; December 24 says "Planned to be open" without hours. December 20 is made up: first until 8 PM, then until 5 PM, with the time the change was seen. It doesn't say when the park really closed. |
+| 1 | **Did we close early?** In Calendar search `closed early`. Open December 27, December 24, then December 20. | The early closings from your sheet are listed (April 5 to August 21), with October 10, November 22 and December 27, all confirmed. December 23 and 24 say closed all day; December 24 was planned 12 PM – 8 PM. December 20 is made up: first until 8 PM, then until 5 PM, with the time the change was seen. It doesn't say when the park really closed. |
 | 2 | **Past perks and deals.** In History open **Changed hours**, **Pass Perks** and **Deals**. In Deals search `renew`, `mug`, then `giraffe`. | Pass Perks are grouped by month, with the real ones of September, November and December too. Click a month: its perks close; click again: they open. `renew` finds December's "Renewal Special"; it says that it comes with the application. Bring-A-Friend and Park Ticket aren't in the list. "Made-up Mug Monday" shows $25.00 and before that $20.00, each with dates. "Made-up Family Bundle" says since when it is no longer listed. After an online check that can apply to both, because the park never had them. For `giraffe` it says that nothing recorded matches, and since when this computer has records. |
 | 3 | **Placement for a day.** In Placement open tomorrow. Enter two names, change one, clear one. Go to another day and back. Then make the window as small as it goes. | The roster is beside the day and shows who isn't placed. Your entries are still there. In the small window nothing overlaps, and **Roster** opens the list. |
 | 4 | **Insights.** Placement → **Insights** → People, and choose **This year**. Click a person, then look at **Locations**. | 30 days, 90 days, This year and All saved are side by side. The months of the person add up to "This year so far". You can tell quickly who is often in the same place. Matrix and Gaps are gone. |
