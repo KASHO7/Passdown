@@ -1,6 +1,6 @@
 # RC.19 Stage 7 — Daily Placement and Placement Insights
 
-Status: accepted by the owner on 2026-12-31 at `e7ebf8b`; the Insights design was approved before it was built. Not checked on Windows, not merged, not released.
+Status: accepted by the owner on 2026-12-31 at `e7ebf8b`; the Insights design was approved before it was built. Windows: the owner's final check was "All fine" overall (2026-12-31, `docs/windows-validation-rc19.md`). Not merged, not released.
 
 | | |
 |---|---|

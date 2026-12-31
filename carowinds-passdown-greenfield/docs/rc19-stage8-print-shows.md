@@ -1,6 +1,6 @@
 # RC.19 Stage 8 — Print Shows on one page
 
-Status: accepted by the owner on 2026-12-31 at `8e7b9ea`, with its differences. Not checked on Windows, not merged, not released.
+Status: accepted by the owner on 2026-12-31 at `8e7b9ea`, with its differences. Windows: the owner's final check was "All fine" overall (2026-12-31, `docs/windows-validation-rc19.md`). Not merged, not released.
 
 | | |
 |---|---|

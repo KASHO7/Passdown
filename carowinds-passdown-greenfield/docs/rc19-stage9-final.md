@@ -1,6 +1,6 @@
 # RC.19 Stage 9 — Remaining screens, Excel import, final check
 
-Status: implemented locally and accepted by the owner on 2026-12-31 at `cc23e8c`, with all follow-ups. Not checked on Windows yet, not merged, not released.
+Status: implemented locally and accepted by the owner on 2026-12-31 at `cc23e8c`, with all follow-ups. Windows: the owner's final check was "All fine" overall (2026-12-31, `docs/windows-validation-rc19.md`). Not merged, not released.
 
 | | |
 |---|---|

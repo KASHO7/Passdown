@@ -1,6 +1,6 @@
 # Windows check: RC.19
 
-Status: prepared, not run. 10 checks, about 75 minutes; check 10 needs a second computer. You can stop after any check and go on later.
+Status: **accepted by the owner on 2026-12-31, "All fine" overall.** 10 checks, about 75 minutes; check 10 needs a second computer. You can stop after any check and go on later.
 
 **What this is about:** what is new since your last check: past hours, perks and deals, Placement and Insights, the Excel import, Print Shows, Notes and Settings. Then
 Narrator, larger display scaling and a real OneDrive. What you accepted for Stages 1 to 4 isn't repeated. Only made-up data, except where check 5 says so.
@@ -68,4 +68,4 @@ data to `C:\PassdownRC19Final\Aside`. If you copied your own workbook into the t
 - Fourth kit (2026-12-31, months that open and close, more perks and deals): `LOCAL-ONLY-RC19-Final-Check-4.zip`, SHA-256 `4654b4367948b643010a64c6acb723452567d29027576200e1d6872a8df82322`. Test app in it: SHA-256 `adfdecb88468680d5e3c5efe96223316d05b5061b60cfc745a77356a4978e342`, 311 files, built from `feature/rc19-stage1-shared-look` at `76a9cb5`; content validation, the real-ZIP test and the kit's self-check on the Mac passed
 - Third kit, replaced the first two (2026-12-31, with the owner's follow-ups): `LOCAL-ONLY-RC19-Final-Check-3.zip`, SHA-256 `acdcfca8843cda41ae3602e89867b705cb39acf63aa904b31fd9b9709b9951f3`. Test app in it: SHA-256 `9be1e408ca85436a32e0f9da723cd8b02b1467d2f65a516c99c564b83efa5ef6`, 311 files, built from `feature/rc19-stage1-shared-look` at `0639420`; content validation and the real-ZIP test passed. Its self-check passed on the Mac. The check that a second computer has no past deals proved nothing in the first two kits, because the checking tool stopped before the deals; corrected, and it now has to read to the end
 - Test app in the first two kits: SHA-256 `3f325a511a783193b47939a9f3d8291e1af529b4693cd76ef10e1b7e250751fe`, 311 files, built from `feature/rc19-stage1-shared-look` at `8c5ef7f`; content validation and the real-ZIP test passed. Later commits change only this document
-- Results: none reported yet
+- Results: owner, 2026-12-31, after the fifth kit was handed over: "All fine". No result per check, Windows version, printer, scaling, Narrator or OneDrive detail was reported, so none is claimed
