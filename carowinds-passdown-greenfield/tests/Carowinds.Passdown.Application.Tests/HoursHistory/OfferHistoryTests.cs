@@ -153,11 +153,36 @@ public class OfferHistoryTests
 
         Assert.Equal(["Synthetic Mug Monday"], Titles(offers, "monday mug"));
         Assert.Equal(["Synthetic Mug Monday"], Titles(offers, "$20"));
-        Assert.Equal(["Synthetic Mug Monday"], Titles(offers, "valid"));
-        Assert.Equal(["Free Upgrade to Gold", "Renewal Special", "Synthetic Mug Monday", "Synthetic Other"], Titles(offers, "").Order());
-        Assert.Equal(2, Titles(offers, "Nov 2026").Count());
-        Assert.Equal(["Synthetic Other"], Titles(offers, "11/22/2026")); // the mug was gone that day
+        Assert.Equal(["Synthetic Mug Monday"], Titles(offers, "valid mondays"));
+        Assert.Equal(KnownOffers.Deals.Select(d => d.Title).Append("Synthetic Mug Monday").Append("Synthetic Other").Order(), Titles(offers, "").Order());
+        string[] blackFriday = ["2027 Silver Pass Bundle", "Black Friday Deal", "Resorts Black Friday Deal"];
+        Assert.Equal([.. blackFriday, "Synthetic Mug Monday", "Synthetic Other"], Titles(offers, "Nov 2026").Order(StringComparer.Ordinal));
+        Assert.Equal([.. blackFriday, "Synthetic Other"], Titles(offers, "11/22/2026").Order(StringComparer.Ordinal)); // the mug was gone that day
         Assert.Empty(Titles(offers, "Oct 2026"));
+    }
+
+    [Fact]
+    public async Task ADealThisComputerRecordedItself_TakesThePlaceOfTheKnownOne_ButNotNextYears()
+    {
+        async Task<IReadOnlyList<RecordedOffer>> BlackFriday(DateTimeOffset seen) =>
+            (await Recorded(new OfficialDealsDocument([Deal("$69", seen, "own", "Black Friday Deal")]))).Items.Where(d => d.Title == "Black Friday Deal").ToList();
+
+        Assert.False(Assert.Single(await BlackFriday(new(2026, 11, 22, 15, 0, 0, TimeSpan.Zero))).IsFromApplication);
+        Assert.Equal(2, (await BlackFriday(new(2027, 11, 22, 15, 0, 0, TimeSpan.Zero))).Count);
+    }
+
+    [Fact]
+    public void KnownPerks_AreListedOnTheirOfficialDates()
+    {
+        var all = new RecordedOffers(KnownOffers.Perks, null);
+        IEnumerable<string> On(int month, int day) => OfficialHistoryLookup.Find(all, new HistoryQuery("", [], new(2026, month, day), new(2026, month, day)), RecordedOfferKind.PassPerks).Items.Select(p => p.Title);
+
+        Assert.Equal(["Season Passholder & Member Appreciation Weekend"], On(9, 26));
+        Assert.Empty(On(9, 28));
+        Assert.Contains("BOGO 50% Off Churro", On(11, 5));
+        Assert.DoesNotContain("BOGO 50% Off Churro", On(12, 1));
+        Assert.Contains("FREE Bring-A-Friend Perk", On(12, 24));
+        Assert.Equal(KnownOffers.Perks.Count + KnownOffers.Deals.Count, KnownOffers.Perks.Concat(KnownOffers.Deals).Select(o => o.Key).Distinct().Count());
     }
 
     [Fact]
@@ -188,7 +213,7 @@ public class OfferHistoryTests
 
         Assert.Equal(["Synthetic Other"], await Listed("", friend, park, Other(0)));
         Assert.Equal(["Synthetic Other"], await Listed("Nov 2026", friend, park, Other(0)));
-        Assert.Equal(["Synthetic Other"], (await lookup.GetDealsSeenAsync(new DateOnly(2026, 11, 21))).Items.Select(d => d.Title));
+        Assert.Equal(["Synthetic Other"], (await lookup.GetDealsSeenAsync(new DateOnly(2026, 11, 21))).Items.Where(d => !d.IsFromApplication).Select(d => d.Title));
         Assert.Equal(["Bring-A-Friend Ticket"], await Listed("bring-a-friend", friend, park, Other(0)));
 
         Assert.Equal(["Park Ticket"], await Listed("", friend, park with { SavingsText = "Save $20" }));

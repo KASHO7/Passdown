@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Carowinds.Passdown.Application.HoursHistory;
 using Carowinds.Passdown.Application.Time;
 using Carowinds.Passdown.Desktop.Presentation;
@@ -18,12 +19,24 @@ public enum HistorySection
 /// <summary>One row of a list of official records. The key keeps the choice when the list is read again.</summary>
 public sealed record OfficialHistoryRow(string Key, string TitleText, string DetailText, string? TagText)
 {
-    /// <summary>A month over the perks listed for it: neither a record nor selectable.</summary>
-    public bool IsHeading { get; init; }
+    /// <summary>Set for a month over the perks listed for it, which opens and closes them.</summary>
+    public OfficialHistoryMonth? Month { get; init; }
+
+    public bool IsHeading => Month is not null;
 
     public bool IsRecord => !IsHeading;
 
     public string AccessibleText => string.Join(". ", new[] { TitleText, TagText, DetailText }.Where(text => !string.IsNullOrEmpty(text)));
+}
+
+/// <summary>Whether a month's perks are shown under it.</summary>
+public sealed partial class OfficialHistoryMonth : ObservableObject
+{
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StateText))]
+    public partial bool IsExpanded { get; set; } = true;
+
+    public string StateText => IsExpanded ? "Expanded" : "Collapsed";
 }
 
 /// <summary>What this computer recorded around the date of a finalized Passdown. Not part of that record.</summary>
@@ -37,6 +50,9 @@ public sealed partial class OfficialHistoryViewModel(IOfficialHistoryLookup look
 {
     private ParkHoursChangesOverview? _changes;
     private readonly Dictionary<RecordedOfferKind, RecordedOffers> _offers = [];
+    private readonly HashSet<string> _closedMonths = [];
+    private IReadOnlyList<DateOnly?>? _months;
+    private string? _shownKey;
     private bool _isReplacingRows;
     private int _version;
     private int _dayVersion;
@@ -61,10 +77,11 @@ public sealed partial class OfficialHistoryViewModel(IOfficialHistoryLookup look
     [NotifyPropertyChangedFor(nameof(HasRows))]
     public partial IReadOnlyList<OfficialHistoryRow> Rows { get; private set; } = [];
 
-    /// <summary><see cref="Rows"/> with the month headings between them.</summary>
+    /// <summary><see cref="Rows"/> with the month headings between them, without the rows of closed months.</summary>
     [ObservableProperty]
-    public partial IReadOnlyList<OfficialHistoryRow> ListItems { get; private set; } = [];
+    public partial ObservableCollection<OfficialHistoryRow> ListItems { get; private set; } = [];
 
+    /// <summary>A month can be the current row, for the keyboard; the page then stays on the record shown before.</summary>
     [ObservableProperty]
     public partial OfficialHistoryRow? SelectedRow { get; set; }
 
@@ -136,7 +153,9 @@ public sealed partial class OfficialHistoryViewModel(IOfficialHistoryLookup look
         if (section != Section)
         {
             Section = section;
-            Rows = ListItems = [];
+            Rows = [];
+            ListItems = [];
+            (_months, _shownKey) = (null, null);
             (SelectedRow, Hours, Offer, CoverageText, DayAnswerText, ErrorText) = (null, null, null, null, null, null);
             Refresh();
         }
@@ -163,12 +182,57 @@ public sealed partial class OfficialHistoryViewModel(IOfficialHistoryLookup look
         }
     }
 
-    partial void OnSearchTextChanged(string value) => PendingLoad = ApplyAsync(++_version);
+    /// <summary>A search opens every month, so that nothing it finds stays hidden.</summary>
+    partial void OnSearchTextChanged(string value)
+    {
+        foreach (var month in ListItems.Where(row => row.Month is { IsExpanded: false }).ToList())
+        {
+            ToggleMonth(month);
+        }
+
+        _closedMonths.Clear();
+        PendingLoad = ApplyAsync(++_version);
+    }
+
+    /// <summary>Closes or opens a month in place, so the list keeps its position and the keyboard its row.</summary>
+    [RelayCommand]
+    private void ToggleMonth(OfficialHistoryRow? row)
+    {
+        var index = row is null ? -1 : ListItems.IndexOf(row);
+        if (index < 0 || row!.Month is not { } month)
+        {
+            return;
+        }
+
+        _isReplacingRows = true;
+        var selected = SelectedRow;
+        if (month.IsExpanded)
+        {
+            _closedMonths.Add(row.Key);
+            while (index + 1 < ListItems.Count && !ListItems[index + 1].IsHeading)
+            {
+                ListItems.RemoveAt(index + 1);
+            }
+        }
+        else
+        {
+            _closedMonths.Remove(row.Key);
+            foreach (var item in Rows.Where((_, i) => MonthKey(_months?[i]) == row.Key))
+            {
+                ListItems.Insert(++index, item);
+            }
+        }
+
+        month.IsExpanded = !month.IsExpanded;
+        SelectedRow = selected is not null && ListItems.Contains(selected) ? selected : row;
+        _isReplacingRows = false;
+    }
 
     partial void OnSelectedRowChanged(OfficialHistoryRow? value)
     {
-        if (!_isReplacingRows)
+        if (!_isReplacingRows && value is not { IsHeading: true })
         {
+            _shownKey = value?.Key;
             ShowSelected();
         }
     }
@@ -254,30 +318,40 @@ public sealed partial class OfficialHistoryViewModel(IOfficialHistoryLookup look
     /// <summary>Keeps the choice while it is among the rows, otherwise shows the first.</summary>
     private void Replace(IReadOnlyList<OfficialHistoryRow> rows, IReadOnlyList<DateOnly?>? months = null)
     {
-        var key = SelectedRow?.Key;
         _isReplacingRows = true;
         if (!rows.SequenceEqual(Rows))
         {
-            Rows = rows;
-            ListItems = months is null ? rows : WithMonths(rows, months);
+            (Rows, _months) = (rows, months);
+            ListItems = new ObservableCollection<OfficialHistoryRow>(months is null ? rows : WithMonths(rows, months));
         }
 
-        SelectedRow = rows.FirstOrDefault(row => row.Key == key) ?? rows.FirstOrDefault();
+        var shown = rows.FirstOrDefault(row => row.Key == _shownKey) ?? rows.FirstOrDefault();
+        _shownKey = shown?.Key;
+        SelectedRow = shown is null || ListItems.Contains(shown) ? shown : ListItems.First(row => row.Key == MonthKey(_months?[rows.ToList().IndexOf(shown)]));
         _isReplacingRows = false;
         ShowSelected();
     }
 
-    private static List<OfficialHistoryRow> WithMonths(IReadOnlyList<OfficialHistoryRow> rows, IReadOnlyList<DateOnly?> months)
+    private static string? MonthKey(DateOnly? month) => month is { } first ? $"month:{first:yyyy-MM}" : null;
+
+    private List<OfficialHistoryRow> WithMonths(IReadOnlyList<OfficialHistoryRow> rows, IReadOnlyList<DateOnly?> months)
     {
         var items = new List<OfficialHistoryRow>();
         for (var i = 0; i < rows.Count; i++)
         {
             if (months[i] is { } month && (i == 0 || months[i - 1] != month))
             {
-                items.Add(new OfficialHistoryRow($"month:{month:yyyy-MM}", month.ToString("MMMM yyyy", Domain.PresentationCulture.UnitedStates), string.Empty, null) { IsHeading = true });
+                var count = months.Count(other => other == month);
+                items.Add(new OfficialHistoryRow(MonthKey(month)!, month.ToString("MMMM yyyy", Domain.PresentationCulture.UnitedStates), count == 1 ? "1 perk" : $"{count} perks", null)
+                {
+                    Month = new OfficialHistoryMonth { IsExpanded = !_closedMonths.Contains(MonthKey(month)!) },
+                });
             }
 
-            items.Add(rows[i]);
+            if (MonthKey(months[i]) is not { } key || !_closedMonths.Contains(key))
+            {
+                items.Add(rows[i]);
+            }
         }
 
         return items;
@@ -285,10 +359,10 @@ public sealed partial class OfficialHistoryViewModel(IOfficialHistoryLookup look
 
     private void ShowSelected()
     {
-        Hours = IsChangedHours && SelectedRow is { } row && _changes?.Changes.FirstOrDefault(change => change.Date.ToString("O") == row.Key) is { } chosen
+        Hours = IsChangedHours && _shownKey is { } date && _changes?.Changes.FirstOrDefault(change => change.Date.ToString("O") == date) is { } chosen
             ? HoursChangePresentation.Build(chosen)
             : null;
-        Offer = !IsChangedHours && SelectedRow is { } offerRow && _offers.TryGetValue(Kind, out var all) && all.Items.FirstOrDefault(offer => offer.Key == offerRow.Key) is { } found
+        Offer = !IsChangedHours && _shownKey is { } key && _offers.TryGetValue(Kind, out var all) && all.Items.FirstOrDefault(offer => offer.Key == key) is { } found
             ? OfferHistoryPresentation.Build(found, all)
             : null;
     }
@@ -314,7 +388,7 @@ public sealed partial class OfficialHistoryViewModel(IOfficialHistoryLookup look
             if (version == _dayVersion)
             {
                 DayRecords = new OfficialDayRecords(
-                    hours.Change is { } change ? $"{HoursChangePresentation.Build(change).Headline}: {HoursChangePresentation.Hours(change.Original)} at first, {HoursChangePresentation.Hours(change.Revised)} at last."
+                    hours.Change is { } change ? $"{HoursChangePresentation.Build(change).Headline}: {HoursChangePresentation.Build(change).OriginalText} at first, {HoursChangePresentation.Hours(change.Revised)} at last."
                         : HoursChangePresentation.CoverageText(hours, date, Today) ?? "This computer has no record of its hours yet.",
                     Names(perks), Note(perks, RecordedOfferKind.PassPerks, query), Names(deals), Note(deals, RecordedOfferKind.Deals, query));
             }

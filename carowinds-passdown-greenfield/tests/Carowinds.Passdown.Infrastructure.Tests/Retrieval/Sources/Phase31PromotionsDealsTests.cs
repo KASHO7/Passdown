@@ -1,4 +1,5 @@
 using System.Net;
+using Carowinds.Passdown.Application.HoursHistory;
 using Carowinds.Passdown.Application.Retrieval;
 using Carowinds.Passdown.Domain;
 using Carowinds.Passdown.Domain.Promotions;
@@ -92,6 +93,21 @@ public class Phase31PromotionsDealsTests
         var row = Assert.Single(result.Payload!.Products, p => p.DisplayName == "2027 Silver Pass Bundle");
         Assert.Equal(159m, row.CurrentPriceAmount);
         Assert.Equal(287m, row.ComparisonPriceAmount);
+    }
+
+    [Fact]
+    public async Task TheBlackFridayDealsThatComeWithTheApplication_MatchTheOfficialPage()
+    {
+        var (result, _) = await RetrieveAsync();
+
+        foreach (var title in new[] { "Black Friday Deal", "2027 Silver Pass Bundle", "Resorts Black Friday Deal" })
+        {
+            var (known, official) = (KnownOffers.Deals.Single(deal => deal.Title == title), Deal(result, title));
+            var price = known.Fields.Single(field => field.Label == "Price").Value;
+            Assert.Contains(official.AdvertisedPriceText ?? official.PriceOptions.Single(o => o.Title == "Silver Pass").PriceText!, price, StringComparison.Ordinal);
+            Assert.Equal(official.PurchaseDeadline?.Date ?? official.CampaignEnd!.Date, known.OfficialEnd);
+            Assert.Equal(official.SavingsText, known.Fields.SingleOrDefault(field => field.Label == "Savings")?.Value);
+        }
     }
 
     [Fact]

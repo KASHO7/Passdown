@@ -32,6 +32,9 @@ public sealed record RecordedOffer(string Title, DateTimeOffset FirstSeenAt, Dat
     /// <summary>The first day the offer itself states, where it was only seen later.</summary>
     public DateOnly? OfficialStart { get; init; }
 
+    /// <summary>The last day the offer itself states; only for one that comes with the application.</summary>
+    public DateOnly? OfficialEnd { get; init; }
+
     /// <summary>The last successful check couldn't tell whether it is still listed.</summary>
     public bool IsUnconfirmed { get; init; }
 
@@ -50,7 +53,7 @@ public sealed record RecordedOffer(string Title, DateTimeOffset FirstSeenAt, Dat
 
     /// <summary>Seen on or around at least one day of the period: first seen by its end, last seen from its start, and not in a pause.</summary>
     public bool WasSeenBetween(DateOnly from, DateOnly to) =>
-        (OfficialStart ?? ParkHoursChange.EasternDate(FirstSeenAt)) <= to && ParkHoursChange.EasternDate(LastSeenAt) >= from
+        (OfficialStart ?? ParkHoursChange.EasternDate(FirstSeenAt)) <= to && (OfficialEnd ?? ParkHoursChange.EasternDate(LastSeenAt)) >= from
         && !Gaps.Any(gap => ParkHoursChange.EasternDate(gap.LastSeenAt) < from && ParkHoursChange.EasternDate(gap.ListedAgainAt) > to);
 }
 
@@ -265,7 +268,7 @@ public sealed partial class OfficialHistoryLookup(IParkHoursHistoryService hours
     {
         var record = await documents.GetAsync(PassPerksDocumentIds.PassPerks, cancellationToken).ConfigureAwait(false);
         var document = OfficialSeasonJson.TryDeserialize<PassPerksDocument>(record?.SuccessPayloadJson);
-        return Recorded(record, document?.HasUnreadablePast, document?.Perks?.Select(perk => new RecordedOffer(
+        return KnownOffers.AddTo(Recorded(record, document?.HasUnreadablePast, document?.Perks?.Select(perk => new RecordedOffer(
             perk.Title, perk.FirstSeenAt, perk.LastVerifiedAt, perk.NoLongerListedSince is null && !perk.LastCheckIncomplete && perk.LastVerifiedAt >= record!.SuccessCheckedAt)
         {
             Key = perk.PerkId,
@@ -277,7 +280,7 @@ public sealed partial class OfficialHistoryLookup(IParkHoursHistoryService hours
             CurrentSince = perk.TermsFirstSeenAt ?? (perk.PreviousVersions.Count == 0 ? perk.FirstSeenAt : null),
             Earlier = perk.PreviousVersions.Select(version => new RecordedOfferVersion(version.LastVerifiedAt, PublishedOfferFields.Of(version))).ToList(),
             Gaps = perk.ListingGaps,
-        }));
+        })), KnownOffers.Perks);
     }
 
     private async Task<RecordedOffers> LoadDealsAsync(CancellationToken cancellationToken)
@@ -296,7 +299,7 @@ public sealed partial class OfficialHistoryLookup(IParkHoursHistoryService hours
             Earlier = deal.PreviousVersions.Select(version => new RecordedOfferVersion(version.LastVerifiedAt, PublishedOfferFields.Of(version.Offer))).ToList(),
             Gaps = deal.ListingGaps,
         }));
-        return recorded with { Items = [.. recorded.Items, .. KnownOffers.Deals] };
+        return KnownOffers.AddTo(recorded, KnownOffers.Deals);
     }
 
     /// <summary>The usual saving of Bring-A-Friend is not special; a price cut on the Park Ticket is. A highlight, own dates or choices make either a deal.</summary>

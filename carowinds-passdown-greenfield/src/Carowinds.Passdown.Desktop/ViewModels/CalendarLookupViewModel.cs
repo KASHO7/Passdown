@@ -63,7 +63,7 @@ public sealed partial class CalendarLookupViewModel(IOfficialHistoryLookup looku
         ? null
         : day.Date.ToString("dddd, MMMM d, yyyy", PresentationCulture.UnitedStates) + ": "
             + (day.Change is { } change
-                ? $"{HoursChangePresentation.Build(change).Headline}. {HoursChangePresentation.Hours(change.Original)} at first, {HoursChangePresentation.Hours(change.Revised)} at last."
+                ? $"{HoursChangePresentation.Build(change).Headline}. {HoursChangePresentation.Build(change).OriginalText} at first, {HoursChangePresentation.Hours(change.Revised)} at last."
                 : HoursChangePresentation.CoverageText(day, day.Date, today()) ?? "This computer has no record of its hours yet.");
 
     public IReadOnlyList<CalendarLookupChangeRow> Changes => Result?.Changes.Select(change => new CalendarLookupChangeRow(HoursChangePresentation.Build(change), Open)).ToList() ?? [];

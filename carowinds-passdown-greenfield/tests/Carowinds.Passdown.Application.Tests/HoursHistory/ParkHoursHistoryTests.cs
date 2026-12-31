@@ -239,7 +239,7 @@ public class ParkHoursHistoryTests
     [Fact]
     public async Task NoMatch_AndNothingRecorded_AreDifferentAnswers()
     {
-        var none = await Lookup.SearchAsync("mug");
+        var none = await Lookup.SearchAsync("giraffe");
         Assert.False(none.HasMatches);
         Assert.Null(none.Deals.RecordedSince);
 
@@ -254,9 +254,9 @@ public class ParkHoursHistoryTests
         Assert.Equal(Now.AddDays(-30), other.Deals.RecordedSince);
 
         Assert.Equal(
-            ["Synthetic Family Bundle", "Synthetic Mug Monday", "Free Upgrade to Gold", "Renewal Special"],
+            ["Synthetic Family Bundle", "Synthetic Mug Monday", .. KnownOffers.Deals.Select(deal => deal.Title).Order()],
             (await Lookup.SearchAsync("all deals")).Deals.Items.OrderBy(i => i.IsFromApplication).ThenBy(i => i.Title).Select(i => i.Title));
-        Assert.Equal(["Renewal Special"], (await Lookup.SearchAsync("renew")).Deals.Items.Select(i => i.Title));
+        Assert.Equal(["Renewal Special", "Season Pass Sale"], (await Lookup.SearchAsync("renew")).Deals.Items.Select(i => i.Title));
     }
 
     [Fact]

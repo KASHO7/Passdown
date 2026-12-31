@@ -33,7 +33,7 @@ public sealed record OfferHistoryPresentation(
         if (offer.IsFromApplication)
         {
             return new OfferHistoryPresentation(
-                offer.Title, offer.Group, "Ended", [new("Saved from the website", Day(offer.LastSeenAt))], "Comes with the application. This computer didn't record it itself.",
+                offer.Title, offer.Group, $"On the official website {Day(offer.LastSeenAt)}", [new("Saved from the website", Day(offer.LastSeenAt))], "Comes with the application. This computer didn't record it itself.",
                 offer.Fields.Where(field => field.IsOfficialDate).Select(Fact).ToList(),
                 offer.Fields.Where(field => !field.IsOfficialDate && field.Label != "Name").Select(Fact).ToList(), [], null) { SeenHeading = "Where this comes from" };
         }
@@ -105,7 +105,7 @@ public static class HistoryCoverage
         var unreadable = found.HasUnreadable ? " An earlier record can't be read; it was kept." : string.Empty;
         if (found.Items.Count > 0)
         {
-            return $"This computer has seen {name} since {HoursChangePresentation.Day(since)}. Earlier ones aren't known." + unreadable;
+            return $"This computer has seen {name} since {HoursChangePresentation.Day(since)}. {(found.Items.Any(item => item.IsFromApplication) ? "Others from before" : "Earlier ones")} aren't known." + unreadable;
         }
 
         if (query.To < ParkHoursChange.EasternDate(since))

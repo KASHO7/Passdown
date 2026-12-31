@@ -507,6 +507,7 @@ var scenarios = new List<(string Name, Func<Fixture> Create, Action<Fixture> Arr
     ("S6-Perks", () => new Fixture(), f => { Go(f, AppSection.History); f.Vm.History.Official!.ShowCommand.Execute(HistorySection.PassPerks); Pump(8); }),
     ("S6-PerkMonths", () => new Fixture(officialHistory: WithPerkMonths()), f => { Go(f, AppSection.History); f.Vm.History.Official!.ShowCommand.Execute(HistorySection.PassPerks); Pump(8); }),
     ("S6-KnownHours", () => new Fixture(officialHistory: WithKnown()), f => { Go(f, AppSection.History); f.Vm.History.Official!.ShowCommand.Execute(HistorySection.ChangedHours); Pump(8); f.Vm.History.Official.SearchText = "Dec 24"; Pump(8); f.Vm.History.Official.SearchText = ""; Pump(8); }),
+    ("S6-KnownPerks", () => new Fixture(officialHistory: WithKnown()), f => { Go(f, AppSection.History); var o = f.Vm.History.Official!; o.ShowCommand.Execute(HistorySection.PassPerks); Pump(8); o.SelectedRow = o.Rows[^1]; Pump(4); o.ToggleMonthCommand.Execute(o.ListItems.First(r => r.IsHeading && r.TitleText.StartsWith("November"))); Pump(8); }),
     ("S6-KnownDeal", () => new Fixture(officialHistory: WithKnown()), f => { Go(f, AppSection.History); f.Vm.History.Official!.ShowCommand.Execute(HistorySection.Deals); Pump(8); f.Vm.History.Official.SearchText = "renew"; Pump(8); }),
     ("S6-Deals", () => new Fixture(), f => { Go(f, AppSection.History); f.Vm.History.Official!.ShowCommand.Execute(HistorySection.Deals); Pump(8); }),
     ("S6-NoMatch", () => new Fixture(), f => { Go(f, AppSection.History); f.Vm.History.Official!.ShowCommand.Execute(HistorySection.Deals); Pump(8); f.Vm.History.Official.SearchText = "Jul 2026"; Pump(8); }),
@@ -781,6 +782,7 @@ static FakeOfficialHistoryLookup WithKnown() => new()
 {
     Changes = new(Carowinds.Passdown.Application.HoursHistory.KnownParkHoursChanges.All.Reverse().ToList(), FakeOfficialHistoryLookup.Since, false),
     Deals = new(Carowinds.Passdown.Application.HoursHistory.KnownOffers.Deals, null),
+    Perks = new(Carowinds.Passdown.Application.HoursHistory.KnownOffers.Perks, null),
 };
 
 static FakeOfficialHistoryLookup WithPerkMonths()

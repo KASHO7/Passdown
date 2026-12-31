@@ -55,7 +55,7 @@ public class Stage6HistoryTests
     {
         var shown = OfferHistoryPresentation.Build(KnownOffers.Deals[0], RecordedOffers.NotRecorded);
 
-        Assert.Equal(("Renewal Special", "Ended"), (shown.Title, shown.StateText));
+        Assert.Equal(("Renewal Special", "On the official website Dec 31, 2026"), (shown.Title, shown.StateText));
         Assert.Equal([new("Saved from the website", "Dec 31, 2026")], shown.Seen);
         Assert.Equal("Where this comes from", shown.SeenHeading);
         Assert.Contains("didn't record it itself", shown.StartNote);
@@ -83,6 +83,49 @@ public class Stage6HistoryTests
         vm.ShowCommand.Execute(HistorySection.Deals);
         await vm.PendingLoad;
         Assert.DoesNotContain(vm.ListItems, row => row.IsHeading);
+    }
+
+    [Fact]
+    public async Task AMonth_ClosesAndOpens_KeepsItsPage_AndASearchOpensIt()
+    {
+        var lookup = FakeOfficialHistoryLookup.WithRecords();
+        lookup.Perks = FakeOfficialHistoryLookup.PerksOfTwoMonths;
+        var vm = await Shown(lookup, HistorySection.PassPerks);
+        var december = vm.ListItems[0];
+        Assert.Equal(("2 perks", "Expanded"), (december.DetailText, december.Month!.StateText));
+
+        vm.ToggleMonthCommand.Execute(december);
+        Assert.Equal(["December 2026", "November 2026", "Synthetic Free Churro"], vm.ListItems.Select(row => row.TitleText));
+        Assert.Equal(("Collapsed", december, "Synthetic Free Cocoa", "3"), (december.Month.StateText, vm.SelectedRow, vm.Offer!.Title, vm.CountText));
+
+        vm.Refresh();
+        await vm.PendingLoad;
+        Assert.Equal((3, december, "Synthetic Free Cocoa"), (vm.ListItems.Count, vm.SelectedRow, vm.Offer!.Title));
+
+        vm.ToggleMonthCommand.Execute(december);
+        Assert.Equal(["December 2026", "Synthetic Free Cocoa", "Synthetic Photo", "November 2026", "Synthetic Free Churro"], vm.ListItems.Select(row => row.TitleText));
+
+        vm.ToggleMonthCommand.Execute(december);
+        vm.SearchText = "photo";
+        await vm.PendingLoad;
+        Assert.Equal(["December 2026", "Synthetic Photo"], vm.ListItems.Select(row => row.TitleText));
+        vm.SearchText = string.Empty;
+        await vm.PendingLoad;
+        Assert.Equal(5, vm.ListItems.Count);
+    }
+
+    [Fact]
+    public async Task AClosureWithoutKnownHours_IsPlannedToBeOpen_BesideAPassdownToo()
+    {
+        var closed = KnownParkHoursChanges.All.Single(c => c.FirstHours == FirstHoursSource.Unknown);
+        var lookup = FakeOfficialHistoryLookup.WithRecords();
+        lookup.Hours = date => new ParkHoursDayHistory(date, ParkHoursHistoryState.Changed, closed);
+        var vm = await Shown(lookup, HistorySection.Deals);
+
+        vm.ShowDay(closed.Date);
+        await vm.PendingDay;
+
+        Assert.Contains("Planned to be open at first, Closed at last", vm.DayRecords!.HoursText);
     }
 
     [Fact]

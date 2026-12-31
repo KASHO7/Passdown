@@ -157,7 +157,7 @@ public class Stage5ChangedHoursTests
 
         await Search(lookup, "all deals");
 
-        Assert.Equal(["Saved from the website Dec 31, 2026", "Saved from the website Dec 31, 2026"], lookup.Deals.Select(d => d.SeenText));
+        Assert.Equal([.. Enumerable.Repeat("Saved from the website Dec 31, 2026", 2), .. Enumerable.Repeat("Saved from the website Nov 21, 2026", 3), "Saved from the website Aug 20, 2026"], lookup.Deals.Select(d => d.SeenText));
     }
 
     [Fact]

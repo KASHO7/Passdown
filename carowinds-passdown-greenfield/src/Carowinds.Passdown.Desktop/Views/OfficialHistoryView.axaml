@@ -12,8 +12,16 @@
       <Setter Property="CornerRadius" Value="0" />
       <Setter Property="BorderThickness" Value="0,0,0,1" />
       <Setter Property="BorderBrush" Value="{DynamicResource PassdownDividerBrush}" />
-      <!-- A month over its perks can't be chosen; the arrow keys pass over it. -->
-      <Setter Property="IsEnabled" Value="{Binding IsRecord, DataType=vm:OfficialHistoryRow, FallbackValue=True}" />
+      <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleText, DataType=vm:OfficialHistoryRow, FallbackValue={x:Null}}" />
+      <Setter Property="AutomationProperties.ItemStatus" Value="{Binding Month.StateText, DataType=vm:OfficialHistoryRow, FallbackValue={x:Null}, TargetNullValue={x:Null}}" />
+    </Style>
+    <Style Selector="PathIcon.monthChevron">
+      <Setter Property="Width" Value="12" />
+      <Setter Property="Height" Value="12" />
+      <Setter Property="RenderTransform" Value="rotate(-90deg)" />
+    </Style>
+    <Style Selector="PathIcon.monthChevron.expanded">
+      <Setter Property="RenderTransform" Value="none" />
     </Style>
   </UserControl.Styles>
 
@@ -53,7 +61,13 @@
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:OfficialHistoryRow">
                 <Panel>
-                <TextBlock Text="{Binding TitleText}" Classes="sectionTitle" Margin="0" IsVisible="{Binding IsHeading}" AutomationProperties.HeadingLevel="3" />
+                <!-- A month opens and closes its perks: click it, or Enter, Space, Left and Right (code-behind). -->
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Background="Transparent" IsVisible="{Binding IsHeading}">
+                  <PathIcon Classes="monthChevron" Classes.expanded="{Binding Month.IsExpanded, FallbackValue=False}" Data="{StaticResource PassdownChevronDownGeometry}"
+                            VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+                  <TextBlock Grid.Column="1" Text="{Binding TitleText}" Classes="sectionTitle" Margin="0" />
+                  <TextBlock Grid.Column="2" Text="{Binding DetailText}" Classes="muted" VerticalAlignment="Center" />
+                </Grid>
                 <StackPanel Spacing="4" AutomationProperties.Name="{Binding AccessibleText}" IsVisible="{Binding IsRecord}">
                   <TextBlock Text="{Binding TitleText}" FontWeight="SemiBold" TextWrapping="Wrap" />
                   <Border Classes="statePill" HorizontalAlignment="Left" IsVisible="{Binding TagText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">

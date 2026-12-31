@@ -49,6 +49,8 @@ No function, saved data, rule or sync behaviour changed on these screens.
 | Perks by month | Month headings in History, newest first |
 | Bring-A-Friend and Park Ticket are no deals | Left out of History's Deals and the Calendar unless something is special; still recorded and found by name |
 | Season Pass buying and renewal offers | Read from the official Season Pass page. On 2026-12-31 it had: renew 12/1–12/31 with a free Daily Fast Lane Plus (Gold, Prestige), free upgrade to Gold until 12/31, Gold $95 (saves $14), Prestige renewal $239. Offers gone from the site can't be added |
+| Close and open a perk month | Click or keyboard; a quick second click counts too |
+| Past perks and deals on the website | Official site read on 2026-12-31 (page list, perks, offers, event and news pages). It shows only the current month of perks; the Black Friday address now leads to the season passes. Found and built in: December perks, the September Appreciation Weekend page, the end of the Season Pass Sale (September 7). From official pages the project saved earlier: November perks and Black Friday (2026-11-21), the sale's prices (2026-08-20). Perks of January to October otherwise not found |
 | December 23 and 24 | Owner: both were planned to be open and stayed closed. The official schedule saved on 2026-10-17 has 12–8 PM for the 23rd and says closed for the 24th, so the planned hours of the 24th aren't known and the application says so |
 | Earlier early closings | The official files of all 207 days from March 25 to October 17 were read (public, no personal data); they hold only the last published hours. The planned hours came from the owner's Admissions record (April 5, July 13 and 23, August 2, 4, 6, 21; only date, planned and closing hours were used). It agrees with the official files, except August 2: 7 PM there, 7:30 PM officially, shown as published. The two July rows had no visible date and were matched by their hours. October 10: confirmed by the owner, planned hours from the official event times of the day (11 AM to midnight). May 23 in that record is the water park, which is not part of changed hours (spec §9.4) |
 
@@ -77,7 +79,7 @@ Compared with RC.18, only two files of the sync feature differ, both of its Sett
 | Check | Result |
 |---|---|
 | Complete automated run from a clean build, 2026-12-31 | 9,074 passed, 0 failed, 0 skipped: domain 533, application 1,812, storage 2,611, PDF 740, screens 3,378. 0 warnings |
-| Follow-ups of 2026-12-31, complete run from a clean build | 9,084 passed, 0 failed, 0 skipped: domain 533, application 1,813, storage 2,615, PDF 740, screens 3,383. 0 warnings |
+| Follow-ups of 2026-12-31, complete run from a clean build | 9,091 passed, 0 failed, 0 skipped: domain 533, application 1,815, storage 2,618, PDF 740, screens 3,385. 0 warnings |
 | Import | Synthetic workbooks for every row of the table above, renamed locations, protected dates |
 | Pictures with synthetic data, 1920×1080 and 960×640, Light and Dark | Notes, Settings, comparison, price history and import preview rendered on the Mac; a selection looked at closely |
 | Windows test package | Current one built from `0639420` with the follow-ups, contents and real-ZIP test passed; identity in the [Windows plan](windows-validation-rc19.md) |
