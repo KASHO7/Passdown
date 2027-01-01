@@ -1,6 +1,6 @@
 # RC.19 Stage 6 — Changed hours, Pass Perks and Deals in History
 
-Status: implemented locally. Accepted by the owner on 2026-12-31 at `22b6863`. Windows: the owner's final check was "All fine" overall (2026-12-31, `docs/windows-validation-rc19.md`). Not merged, not released.
+Status: implemented locally. Accepted by the owner on 2026-12-31 at `22b6863`. Windows: the owner's final check was "All fine" overall (2026-12-31, `docs/windows-validation-rc19.md`). Released in RC.19.
 
 | | |
 |---|---|

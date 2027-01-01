@@ -1,6 +1,6 @@
 # RC.19 Stage 1 — Shared look and sidebar
 
-Status: implemented locally and accepted by the owner at `1114d09`. Windows: the owner's check of Stages 1–4 was "All fine" overall (2026-12-31, `docs/windows-validation-rc19-stages1-4.md`). Not merged, not released.
+Status: implemented locally and accepted by the owner at `1114d09`. Windows: the owner's check of Stages 1–4 was "All fine" overall (2026-12-31, `docs/windows-validation-rc19-stages1-4.md`). Released in RC.19.
 
 | | |
 |---|---|

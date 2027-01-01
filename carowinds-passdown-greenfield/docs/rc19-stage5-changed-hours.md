@@ -1,6 +1,6 @@
 # RC.19 Stage 5 — Changed hours and Calendar
 
-Status: accepted by the owner at `35fae7d` on 2026-12-31, with its differences and limitations. Windows: the owner's final check was "All fine" overall (2026-12-31, `docs/windows-validation-rc19.md`). Not merged, not released.
+Status: accepted by the owner at `35fae7d` on 2026-12-31, with its differences and limitations. Windows: the owner's final check was "All fine" overall (2026-12-31, `docs/windows-validation-rc19.md`). Released in RC.19.
 
 | | |
 |---|---|
