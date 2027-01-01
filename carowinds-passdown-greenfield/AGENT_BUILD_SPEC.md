@@ -455,7 +455,7 @@ The Dashboard's Daily Feature summary shows formulas formatted with the same ren
 
 ### Today's work
 
-Since RC.19 (owner-approved prototype and plan, 2026-12-30; Stage 4 authorized 2026-12-31; implemented, not released).
+Since RC.19 (owner-approved prototype and plan, 2026-12-30; Stage 4 authorized 2026-12-31; released in RC.19).
 
 - The Dashboard shows where today's Placement, Morning Message and Passdown stand and opens each of them, always on today's Eastern date.
 - **Placement:** how many open locations have names and which are still to be entered. Open means open by its rule or an exception, or with someone placed there. A location without an automatic status is never counted as missing, and unknown park hours never count as complete. One name where two are usual is a quiet hint, except at Lost & Found and South Gate, where one is enough. A placement that can't be read, or is only partly restored, is said in words.
@@ -513,7 +513,7 @@ Preserve the approved Calendar design, including:
 
 Do not communicate event or operational status by color alone.
 
-Since RC.19 (owner-approved prototype of 2026-12-30; Stage 5 authorized 2026-12-31; implemented, not released): the day cells mark changed hours (§9.4) and a past open day without a finalized Passdown once this computer has a first one; a finalized date is the ordinary case and is no longer marked in its cell, but still announced and shown in the panel. Older information reads "Older hours". Narrow days use shorter words, and nothing essential is cut off.
+Since RC.19 (owner-approved prototype of 2026-12-30; Stage 5 authorized 2026-12-31; released in RC.19): the day cells mark changed hours (§9.4) and a past open day without a finalized Passdown once this computer has a first one; a finalized date is the ordinary case and is no longer marked in its cell, but still announced and shown in the panel. Older information reads "Older hours". Narrow days use shorter words, and nothing essential is cut off.
 
 The selected-date Daily ticket line shows a previously verified price (§7.5) with its original verification date, "$49.00 · last verified Nov 27", and an accessible name that adds "availability not confirmed"; other price states keep their existing wording (owner decision D-1, Phase 37E, 2026-11-28, `docs/phase37e-integrated-weather-pricing-release-readiness.md`; released in RC.15).
 
@@ -529,7 +529,7 @@ Do not interpret an unsuccessful retrieval as evidence that a previously known p
 
 Maintain appropriate historical information and provenance.
 
-**Permanent history of perks and deals** (owner decisions of 2026-12-30 and 2026-12-31; Stage 6 authorized 2026-12-31; implemented, not released). It replaces the former limit of 400 days:
+**Permanent history of perks and deals** (owner decisions of 2026-12-30 and 2026-12-31; Stage 6 authorized 2026-12-31; released in RC.19). It replaces the former limit of 400 days:
 
 - No recorded perk or deal is ever dropped.
 - When the published price, wording or dates of one change, the earlier version is kept whole, with when it was last seen, and when the new one was first seen. Spacing and the order of lines are no change.
@@ -540,7 +540,7 @@ Maintain appropriate historical information and provenance.
 
 ### 9.4 Changed hours and lookup
 
-Owner decisions of 2026-12-30 and 2026-12-31 (build plan with amendments; Stage 5 authorized 2026-12-31). Implemented, not released.
+Owner decisions of 2026-12-30 and 2026-12-31 (build plan with amendments; Stage 5 authorized 2026-12-31). Released in RC.19.
 
 **Recording**
 
@@ -616,7 +616,7 @@ The workspace provides:
 
 Changing workspace tabs must preserve the current draft and must not trigger unintended online retrieval.
 
-Layout (owner approval of RC.19 Stage 3, 2026-12-31; implemented, not released):
+Layout (owner approval of RC.19 Stage 3, 2026-12-31; released in RC.19):
 
 - The page bar holds Print, Actions and, last, Create PDF as the primary action; Show Preview stands there only while the preview is hidden. Save PDF, the copies, PDF styles, Check Online and Season Price History are under Actions.
 - Each tab is one plain page of rows with a label and a value. The usual case carries no source label; what differs is marked in words: a changed gate time or price ("Changed", with the normal or official value beside it), hours that are not the official ones, older data, failed retrievals and values that couldn't be saved.
@@ -672,7 +672,7 @@ A verified closure must remain distinguishable from an unknown operating schedul
 
 An applicable private-buyout override may establish custom operational hours without altering official cached data.
 
-Which hours apply is one choice (owner approval of RC.19 Stage 3, 2026-12-31; implemented, not released): Official, Manual, or Private buyout. Only the fields of the choice are shown, and the official hours stay visible beside other hours. Changing the choice keeps the valid times typed for the others; an entry that isn't valid is asked about before its field goes (§18.4). In a draft that has both manual hours and a private buyout switched on, the buyout applies, as before, and showing the draft changes nothing.
+Which hours apply is one choice (owner approval of RC.19 Stage 3, 2026-12-31; released in RC.19): Official, Manual, or Private buyout. Only the fields of the choice are shown, and the official hours stay visible beside other hours. Changing the choice keeps the valid times typed for the others; an entry that isn't valid is asked about before its field goes (§18.4). In a draft that has both manual hours and a private buyout switched on, the buyout applies, as before, and showing the draft changes nothing.
 
 ### 10.6 Early Ride Time
 
@@ -824,7 +824,7 @@ The editor must support:
 
 Opening or dismissing an editor must not unintentionally modify a price.
 
-A changed price can also be set back beside it on the Products page with "Use official" (owner approval of RC.19 Stage 3, 2026-12-31; implemented, not released).
+A changed price can also be set back beside it on the Products page with "Use official" (owner approval of RC.19 Stage 3, 2026-12-31; released in RC.19).
 
 ### 11.7 Product controls
 
@@ -1021,7 +1021,7 @@ Finalized versions of other computers (§16.4) stand beside the record of their 
 
 ### 14.5 Changed hours, Pass Perks and Deals
 
-Owner-approved prototype and build plan of 2026-12-30; Stage 6 authorized 2026-12-31. Implemented, not released.
+Owner-approved prototype and build plan of 2026-12-30; Stage 6 authorized 2026-12-31. Released in RC.19.
 
 - History has four sections: Passdowns, Changed hours, Pass Perks and Deals. A date opened from the Calendar shows Passdowns.
 - The last three read the records of §9.3 and §9.4 on this computer, work offline and are read-only. They can be searched by date, month or year; changed hours also by kind ("closed early"), perks and deals by name, price or any published words, earlier ones included.
@@ -1105,7 +1105,7 @@ The live preview must not mutate persisted draft information.
 
 A previously selected date's PDF must not appear as if it belongs to the current date.
 
-Reading the preview (owner approval of RC.19 Stage 3, 2026-12-31; implemented, not released): until its divider is moved, the preview takes the room the editor doesn't need, up to a page at full size; a width chosen with the divider is kept. Enlarge shows the preview alone where it is smaller than that, and "Back to editing" returns. Its controls stand on one line. Print and Save PDF are on the page, not repeated in the preview.
+Reading the preview (owner approval of RC.19 Stage 3, 2026-12-31; released in RC.19): until its divider is moved, the preview takes the room the editor doesn't need, up to a page at full size; a width chosen with the divider is kept. Enlarge shows the preview alone where it is smaller than that, and "Back to editing" returns. Its controls stand on one line. Print and Save PDF are on the page, not repeated in the preview.
 
 ### 15.6 Printing and saving
 
@@ -1194,7 +1194,7 @@ For drafts, notes, monthly ERT and ERT date overrides, including their deletions
 - If the chosen sync folder is missing, it is reported as unavailable and never created anew; edits stay on the computer and go out when it is back.
 - Closing the app or installing an update waits at most 2 seconds for Personal Sync. Edits are saved on the computer first; unsent ones go out at the next start.
 
-Finding a waiting conflict (owner-approved RC.19 plan, 2026-12-30; implemented, not released):
+Finding a waiting conflict (owner-approved RC.19 plan, 2026-12-30; released in RC.19):
 
 - While a Personal Sync or Placement Sync conflict waits on this computer, the sidebar shows "To decide" with their number on every page. Without one, nothing is shown.
 - One click opens the existing review, Personal Sync's first. Nothing opens by itself, there is no pop-up, and the click decides nothing.
@@ -1262,7 +1262,7 @@ After this computer's database was lost or replaced by an older copy (Stage 4, o
 - While finalized records may still come back, their dates are not finalized automatically, for however long that takes. Their drafts stay available. Later dates are finalized as always, and with Personal Sync off nothing waits.
 - Settings says what was taken back, for which dates a record could not be, and that records which never reached the folder can't come back. Files are called missing only if they were seen in the folder.
 
-The comparison names every field and marks those that differ, in words and in weight (RC.19 Stage 9, 2026-12-31; implemented, not released). What each choice does is unchanged.
+The comparison names every field and marks those that differ, in words and in weight (RC.19 Stage 9, 2026-12-31; released in RC.19). What each choice does is unchanged.
 
 ### 16.5 Local database protection
 
@@ -1377,7 +1377,7 @@ Preserve the approved application shell, including:
 
 Do not introduce placeholder navigation for deferred features.
 
-Navigation order (owner-approved RC.19 plan, 2026-12-30; implemented, not released): Dashboard, Calendar, Passdown, Placement, Morning Message, Operational Notes, History; at the bottom "To decide" (only while a synchronization conflict waits, §16.4) and Settings.
+Navigation order (owner-approved RC.19 plan, 2026-12-30; released in RC.19): Dashboard, Calendar, Passdown, Placement, Morning Message, Operational Notes, History; at the bottom "To decide" (only while a synchronization conflict waits, §16.4) and Settings.
 
 ### 18.3 Date controls
 
@@ -1923,7 +1923,7 @@ The Morning Message is the daily Microsoft Teams post for team leads. It is asse
 
 ### 24.3 Access
 
-Since RC.19 (owner-approved plan, 2026-12-30; implemented, not released). Until RC.18 it was an overlay opened only from Associate Passdown.
+Since RC.19 (owner-approved plan, 2026-12-30; released in RC.19). Until RC.18 it was an overlay opened only from Associate Passdown.
 
 - It is a page of its own, in the sidebar after Placement. Associate Passdown → Actions → Morning Message… opens the same page.
 - It shows the message for the date open in Associate Passdown and says which date that is. Opening it never changes the date and never checks online. While that Passdown isn't loaded yet, the page says so and then shows the message by itself.

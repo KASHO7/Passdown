@@ -1,6 +1,7 @@
 # RC.19 GitHub release notes
 
-Body of the GitHub prerelease **"Carowinds Operations v0.1.0-rc.19"** (tag `v0.1.0-rc.19`, prerelease, not latest). The body is everything below the line.
+Body of the GitHub prerelease **"Carowinds Operations v0.1.0-rc.19"** (tag `v0.1.0-rc.19`, prerelease, not latest).
+Posted 2027-01-01T07:17:53Z with the owner's approval ([record](rc19-release-preparation.md) §9). The body is everything below the line.
 
 ---
 
