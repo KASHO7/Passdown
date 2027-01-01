@@ -1,0 +1,32 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Carowinds.Passdown.Desktop.ViewModels"
+             x:Class="Carowinds.Passdown.Desktop.Views.UnsavedQuestionView"
+             x:DataType="vm:UnsavedQuestionViewModel">
+
+  <!-- RC.19 Stage 2: the one question before typed text would be lost. The focus starts on Keep editing, which Escape means too. -->
+  <UserControl.KeyBindings>
+    <KeyBinding Gesture="Escape" Command="{Binding KeepEditingCommand}" />
+  </UserControl.KeyBindings>
+
+  <Border Classes="modalScrim">
+    <Border x:Name="QuestionDialog" Classes="modalDialog" Width="460" Margin="20" Padding="22,18"
+            HorizontalAlignment="Center" VerticalAlignment="Center"
+            KeyboardNavigation.TabNavigation="Cycle"
+            AutomationProperties.Name="{Binding Title}"
+            AutomationProperties.LiveSetting="Assertive">
+      <StackPanel Spacing="8">
+        <TextBlock Text="{Binding Title}" Classes="sectionTitle" Margin="0" />
+        <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+        <TextBlock x:Name="QuestionText" Text="{Binding Text}" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
+        <TextBlock Text="{Binding Problem}" IsVisible="{Binding HasProblem}" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,10,0,0">
+          <Button x:Name="KeepEditingButton" Content="Keep editing" Classes="secondaryAction" Command="{Binding KeepEditingCommand}"
+                  AutomationProperties.HelpText="{Binding Problem}" />
+          <Button x:Name="DiscardButton" Content="{Binding DiscardText}" Classes="secondaryAction" Command="{Binding DiscardCommand}" />
+          <Button x:Name="SaveTypedButton" Content="Save" Classes="primaryAction" Command="{Binding SaveCommand}" IsVisible="{Binding CanSave}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </Border>
+</UserControl>

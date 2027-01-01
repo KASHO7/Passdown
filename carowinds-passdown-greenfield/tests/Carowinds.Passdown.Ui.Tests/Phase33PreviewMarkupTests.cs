@@ -36,12 +36,13 @@ public partial class Phase33PreviewMarkupTests
     }
 
     [Fact]
-    public void BothPrintButtons_UseTheOneSharedPrintCommand()
+    public void Print_IsOneSharedCommand_OnThePageHeader_NotRepeatedInThePreview()
     {
-        Assert.Contains("x:Name=\"AssociatePrintMenuItem\"", AssociateMarkup); // Phase 35B: Actions → Print (also Ctrl+P)
+        Assert.Contains("x:Name=\"AssociatePrintButton\"", AssociateMarkup); // RC.19 Stage 3: on the page header (also Ctrl+P)
         Assert.Contains("<KeyBinding Gesture=\"Ctrl+P\" Command=\"{Binding Preview.PrintCommand}\" />", AssociateMarkup);
         Assert.Contains("Command=\"{Binding Preview.PrintCommand}\"", AssociateMarkup);
-        Assert.Contains("Command=\"{Binding PrintCommand}\"", PreviewMarkup); // DataContext = the same Preview
+        Assert.DoesNotContain("PrintCommand", PreviewMarkup); // the header above it has Print at every window size
+        Assert.Contains("Command=\"{Binding Preview.SavePdfCommand}\"", AssociateMarkup); // Save PDF: Actions
         Assert.Contains("<views:PassdownPdfPreviewView x:Name=\"PreviewPane\" DataContext=\"{Binding Preview}\" />", AssociateMarkup);
         Assert.Contains("Command=\"{Binding CreatePdfCommand}\"", AssociateMarkup); // Create PDF is kept
     }
@@ -50,13 +51,16 @@ public partial class Phase33PreviewMarkupTests
     public void Toolbar_HasEveryRequiredControl()
     {
         var markup = PreviewMarkup;
-        foreach (var command in new[] { "PrintCommand", "SavePdfCommand", "PreviousPageCommand", "NextPageCommand", "ZoomInCommand", "ZoomOutCommand", "FitWidthCommand", "FitPageCommand", "RefreshCommand", "HidePreviewCommand" })
+        foreach (var command in new[] { "EnlargePreviewCommand", "ShowEditorCommand", "PreviousPageCommand", "NextPageCommand", "ZoomInCommand", "ZoomOutCommand", "FitWidthCommand", "FitPageCommand", "RefreshCommand", "HidePreviewCommand" })
         {
             Assert.Contains($"Command=\"{{Binding {command}}}\"", markup);
         }
 
         Assert.Contains("Text=\"{Binding PageIndicatorText}\"", markup);
-        Assert.Contains("<WrapPanel x:Name=\"PreviewToolbar\"", markup); // wraps rather than overflowing
+        Assert.Contains("<WrapPanel Grid.Column=\"1\" x:Name=\"PreviewToolbar\"", markup); // wraps rather than overflowing
+        // The title gives way in a narrow preview: without clipping it was drawn over the page number (RC.19 Stage 3).
+        Assert.Matches("x:Name=\"PreviewTitle\"[^>]*ClipToBounds=\"True\"", PreviewMarkup);
+        Assert.Matches("x:Name=\"PreviewCaptionText\"[^>]*ClipToBounds=\"True\"", PreviewMarkup);
         Assert.Contains("x:Name=\"TogglePreviewButton\"", AssociateMarkup);
     }
 

@@ -1,4 +1,5 @@
 using System.Net;
+using Carowinds.Passdown.Application.HoursHistory;
 using Carowinds.Passdown.Application.PassPerks;
 using Carowinds.Passdown.Application.Retrieval;
 using Carowinds.Passdown.Domain;
@@ -67,6 +68,21 @@ public class Phase32PassPerksSourceTests
         Assert.Equal(PassPerksSource.ParkPageUrl, client.Requests[0].Uri);
         Assert.Equal("November Perks: 7 Pass Perks verified.", result.Evidence.Detail);
         Assert.All(observation.Perks, p => Assert.Equal(PassPerksSource.ParkPageUrl, p.SourceUrl));
+    }
+
+    [Theory]
+    [InlineData("carowinds-perks-and-play.html", 11, 21, 7)]
+    [InlineData("carowinds-perks-and-play-2026-12-31.html", 12, 31, 8)]
+    public async Task ThePerksThatComeWithTheApplication_AreTheOfficialOnes_WordForWord(string page, int month, int day, int count)
+    {
+        var official = (await RetrieveAsync(Client(park: Fixture(page)), new DateTimeOffset(2026, month, day, 15, 0, 0, TimeSpan.Zero))).Payload!;
+        var known = KnownOffers.Perks.Where(perk => perk.Month == official.Campaign.FirstDay).OrderBy(perk => perk.Title, StringComparer.Ordinal).ToList();
+
+        Assert.Equal(count, known.Count);
+        Assert.All(known, perk => Assert.Equal(official.Campaign.OfficialHeading, perk.Group));
+        Assert.Equal(
+            official.Perks.OrderBy(perk => perk.Title, StringComparer.Ordinal).Select(perk => string.Join(" | ", PublishedOfferFields.Of(perk).Where(f => f.Label != "Dates" || known.Single(k => k.Title == perk.Title).Fields.Any(k => k.Label == "Dates")).Select(f => f.Label + "=" + f.Value.Replace("\nBook Now", string.Empty, StringComparison.Ordinal)))),
+            known.Select(perk => string.Join(" | ", perk.Fields.Select(f => f.Label + "=" + f.Value))));
     }
 
     [Fact]

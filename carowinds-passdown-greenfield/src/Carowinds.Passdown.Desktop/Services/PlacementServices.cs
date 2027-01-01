@@ -53,6 +53,32 @@ public sealed class PlacementHoursSource(IOperationsCalendarService calendar)
     }
 }
 
+/// <summary>
+/// RC.19 Stage 4 (spec §8): today's placement for the Dashboard, from the files and saved hours Placement itself reads. Never writes. A file that
+/// can't be read, or a restore that isn't finished, is said and never shown as "nothing placed".
+/// </summary>
+public sealed class PlacementDayStatusReader(IPlacementStore store, IPlacementRulesStore? rulesStore = null, PlacementHoursSource? hoursSource = null, IPlacementRestoreRecovery? restore = null)
+{
+    public async Task<DashboardPlacementStatus> ReadAsync(DateOnly date)
+    {
+        if (restore is not null && restore.Check() != PlacementRestoreState.None)
+        {
+            return new DashboardPlacementStatus(null, "A backup is only partly restored. Open Placement to finish it.");
+        }
+
+        if (await store.CheckAsync().ConfigureAwait(true) is PlacementFileStatus.Malformed or PlacementFileStatus.UnsupportedVersion or PlacementFileStatus.Inaccessible)
+        {
+            return new DashboardPlacementStatus(null, "The saved placement couldn't be read. Open Placement for details.");
+        }
+
+        var locations = await store.LoadLocationsAsync().ConfigureAwait(true);
+        var day = await store.LoadDayAsync(date).ConfigureAwait(true);
+        var hours = hoursSource is null ? null : (await hoursSource.LoadMonthAsync(date).ConfigureAwait(true)).GetValueOrDefault(date);
+        var rules = rulesStore is null ? PlacementRuleSet.Defaults : (await rulesStore.LoadAsync().ConfigureAwait(true)).Rules;
+        return new DashboardPlacementStatus(PlacementDayProgress.For(date, hours ?? PlacementParkDay.NotChecked, locations, day, rules));
+    }
+}
+
 /// <summary>Phase 40 (spec §24A.6): places the placement picture on the clipboard.</summary>
 public interface IPlacementImageCopier
 {

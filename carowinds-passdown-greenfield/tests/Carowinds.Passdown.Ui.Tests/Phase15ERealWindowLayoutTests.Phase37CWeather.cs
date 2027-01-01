@@ -57,7 +57,7 @@ public partial class Phase15ERealWindowLayoutTests
         var weather = AbsoluteBounds(Card(window, "Weather"), window);
         var pricing = AbsoluteBounds(Card(window, "Daily admission"), window);
         var shows = AbsoluteBounds(Card(window, "Today's shows"), window);
-        var passdown = AbsoluteBounds(Card(window, "Passdown Status"), window);
+        var passdown = AbsoluteBounds(Card(window, "Today's work"), window);
 
         Assert.True(weather.Height > 0 && weather.Width > 0, "the Weather card is realized");
         Assert.True(weather.Right <= window.ClientSize.Width + 1.0, "Weather runs past the window edge");

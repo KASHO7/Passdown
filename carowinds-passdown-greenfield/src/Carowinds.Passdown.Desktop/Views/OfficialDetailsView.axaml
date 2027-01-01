@@ -15,11 +15,11 @@
     <DataTemplate DataType="presentation:OfficialDetailsLine" x:DataType="presentation:OfficialDetailsLine">
       <StackPanel Spacing="1" Margin="0,2,0,4" AutomationProperties.Name="{Binding AutomationName}">
         <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Classes.muted="{Binding IsMuted}" />
-        <TextBlock FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasStatus}">
+        <TextBlock FontSize="{DynamicResource PassdownFontSizeBody}" TextWrapping="Wrap" IsVisible="{Binding HasStatus}">
           <Run Text="{Binding StatusLabel, Mode=OneWay}" FontWeight="SemiBold" />
           <Run Text="{Binding DeadlineSuffix, Mode=OneWay}" />
         </TextBlock>
-        <TextBlock Text="{Binding DeadlineText}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"
+        <TextBlock Text="{Binding DeadlineText}" FontSize="{DynamicResource PassdownFontSizeBody}" FontWeight="SemiBold" TextWrapping="Wrap"
                    IsVisible="{Binding ShowsPlainDeadline}" />
         <TextBlock Text="{Binding Note}" IsVisible="{Binding HasNote}" Classes="muted" FontStyle="Italic" TextWrapping="Wrap" />
       </StackPanel>
@@ -48,11 +48,11 @@
       <!-- Header: name, category, official price and status. -->
       <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="20,16,20,10">
         <StackPanel Grid.Column="0" Spacing="2">
-          <TextBlock x:Name="TitleText" Text="{Binding Details.Title}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"
+          <TextBlock x:Name="TitleText" Text="{Binding Details.Title}" FontSize="{DynamicResource PassdownFontSizePageTitle}" FontWeight="SemiBold" TextWrapping="Wrap"
                      AutomationProperties.HeadingLevel="1" />
           <TextBlock Text="{Binding Details.Subtitle}" IsVisible="{Binding Details.HasSubtitle}" Classes="muted" TextWrapping="Wrap" />
           <WrapPanel ItemSpacing="12" Margin="0,6,0,0" IsVisible="{Binding Details.HasPriceText}">
-            <TextBlock Text="{Binding Details.PriceText}" Classes="officialPrice" FontSize="16" VerticalAlignment="Center"
+            <TextBlock Text="{Binding Details.PriceText}" Classes="officialPrice" FontSize="{DynamicResource PassdownFontSizeSectionHeading}" VerticalAlignment="Center"
                        AutomationProperties.Name="{Binding Details.PriceText, StringFormat='Official price {0}'}" />
             <ItemsControl ItemsSource="{Binding Details.PriceNotes}" VerticalAlignment="Center">
               <ItemsControl.ItemsPanel>
@@ -105,7 +105,7 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:OfficialSourceLinkViewModel">
                 <StackPanel Spacing="1">
-                  <Button Classes="linkAction" FontSize="12" Padding="4,2" Margin="-4,0,0,0" HorizontalAlignment="Left"
+                  <Button Classes="linkAction" FontSize="{DynamicResource PassdownFontSizeCaption}" Padding="4,2" Margin="-4,0,0,0" HorizontalAlignment="Left"
                           Content="{Binding Label}" Command="{Binding OpenCommand}"
                           AutomationProperties.Name="{Binding Label}"
                           AutomationProperties.HelpText="{Binding HelpText}"

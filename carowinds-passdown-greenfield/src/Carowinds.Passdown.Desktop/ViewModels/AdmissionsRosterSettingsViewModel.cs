@@ -277,8 +277,29 @@ public sealed partial class AdmissionsRosterSettingsViewModel : ViewModelBase
         ClearBulkPreview();
     }
 
+    /// <summary>Asks before typed names are given up; set by the shell. Without one, Cancel gives them up.</summary>
+    internal UnsavedQuestionViewModel? Question { get; set; }
+
+    /// <summary>Closes an editor of names, after asking about <paramref name="unsaved"/>.</summary>
+    internal void Close(Action close, Func<UnsavedEntry?> unsaved, Func<Task<bool>> saveAsync)
+    {
+        if (Question is null)
+        {
+            close();
+        }
+        else
+        {
+            _ = Question.LeaveAsync(close, new UnsavedEditor(unsaved, saveAsync, () => { }));
+        }
+    }
+
     [RelayCommand]
-    private void CancelBulk()
+    private void CancelBulk() => Close(
+        CloseBulk,
+        () => string.IsNullOrWhiteSpace(BulkText) ? null : new UnsavedEntry("Names for the roster", BulkText, "They are not in the roster yet. Preview and add them, or leave without them."),
+        () => Task.FromResult(false)); // never without the preview
+
+    private void CloseBulk()
     {
         IsBulkOpen = false;
         BulkText = string.Empty;
@@ -530,11 +551,18 @@ public sealed partial class AdmissionsRosterMemberViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void CancelRename()
-    {
-        EndRename();
-        _owner.ShowCurrent();
-    }
+    private void CancelRename() => _owner.Close(
+        () =>
+        {
+            EndRename();
+            _owner.ShowCurrent();
+        },
+        () => HasTypedName ? new UnsavedEntry($"New name for {Name}", EditName) : null,
+        async () =>
+        {
+            await SaveRenameAsync().ConfigureAwait(true);
+            return !IsEditing;
+        });
 
     internal void EndRename()
     {

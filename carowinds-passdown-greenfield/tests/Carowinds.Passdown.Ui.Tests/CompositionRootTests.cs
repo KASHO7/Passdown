@@ -261,7 +261,8 @@ public class CompositionRootTests
         var provider = App.BuildServiceProvider();
 
         Assert.NotNull(provider.GetRequiredService<IOperationsCalendarService>());
-        Assert.NotNull(provider.GetRequiredService<OperationsCalendarViewModel>());
+        Assert.NotNull(provider.GetRequiredService<OperationsCalendarViewModel>().Lookup); // RC.19 Stage 5
+        Assert.NotNull(provider.GetRequiredService<Carowinds.Passdown.Application.HoursHistory.IParkHoursHistoryService>());
         Assert.NotNull(provider.GetRequiredService<MainViewModel>());
     }
 }

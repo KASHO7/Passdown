@@ -25,8 +25,9 @@ The app opens on the Dashboard — a one-screen summary of today's park status,
 passdown status, and data freshness, built from what's already saved on your
 computer (it loads instantly and never needs the internet on its own). The
 navigation on the left of the window opens Dashboard, Calendar, Passdown,
-Operational Notes, History and Settings. Buttons on the Dashboard such as "Open
-Passdown", "Review Notes" and "Open History" jump to the matching screen. "Check
+Placement, Morning Message, Operational Notes, History and Settings. "Today's
+work" shows where today's Placement, Morning Message and Passdown stand and opens
+them. "Check
 Online" on the Dashboard explicitly contacts the official Carowinds sources, the
 same as Actions → "Check Online" on the Passdown screen. The Dashboard also
 summarizes active Operational Notes — see "Operational Notes" below.
@@ -38,8 +39,9 @@ month-grid view for planning and jumping to a specific date, built entirely from
 what's already saved on your computer (it never needs the internet on its own, and
 selecting a date or changing months never changes any saved data). Each day cell
 shows a compact summary: park hours (or Closed/Custom Hours/Private Buyout/Not
-Published/Unavailable), whether that date's passdown is a draft or finalized, and a
-count of relevant Operational Notes. Use the previous/next month arrows, "Today"
+Published/Unavailable), changed hours such as an early closing, and a count of
+relevant Operational Notes. The search finds a date, a change of hours, a perk or a
+deal in what this computer has saved. Use the previous/next month arrows, "Today"
 and the previous/next day arrows to move around, then "Open Passdown", "View
 Finalized History" (once that date is finalized), or "Open Operational Notes" to
 jump to the matching screen for the selected date.
@@ -85,7 +87,7 @@ Before upgrading from an older version
   versions do not understand, so going back to an older version is not guaranteed
   to be safe.
 - Coming from rc.17 or older: that version does not contain the backup helpers.
-  Extract the rc.18 ZIP into a separate, new folder first, start the backup from
+  Extract this version's ZIP into a separate, new folder first, start the backup from
   that folder, and test it there with "Restore Operational Data.cmd". Do not open
   the app in the new folder yet. Only then update your existing installation.
 - Personal Sync users: upgrade EVERY computer that shares the sync folder before
@@ -196,8 +198,8 @@ you saved. It first writes a checked copy of the database to the "backups"
 folder. rc.17 and older cannot open the upgraded database, so going back means
 restoring a backup, and everything changed after that backup is then missing.
 
-Before updating to rc.18, on every computer:
-1. Extract the rc.18 ZIP into a separate, new folder. Do not open the app there.
+Before updating from rc.17 or older, on every computer:
+1. Extract the new ZIP into a separate, new folder. Do not open the app there.
 2. Close the app. In the new folder double-click "Back Up Operational Data.cmd"
    and wait for "RESULT: OK - complete and checked".
 3. Test that backup with "Restore Operational Data.cmd" in the same folder.
@@ -206,6 +208,13 @@ Before updating to rc.18, on every computer:
    during this one update.
 Update all computers that share a sync folder together. Computers with different
 versions may lose each other's changes.
+
+Version 0.1.0-rc.19 uses the same database format as rc.18: upgrading from rc.18
+changes nothing in the database. Upgrading from rc.17 or older performs the rc.18
+upgrade described above. The record of changed park hours, Pass Perks and deals
+(new in rc.19) is kept in this computer's database only: it is not synchronized
+and is not added to drafts or PDFs. Going back to rc.18 is not recommended: it can
+drop the new details of perks and deals, and those not seen for 400 days.
 
 If an update is interrupted
 ----------------------------
@@ -225,6 +234,11 @@ day's passdown finalizes automatically the morning after it happens (after 6:00 
 the following day) and is stored exactly as associates saw it, including the exact
 PDF — nothing in History can be edited or deleted, and nothing is ever regenerated.
 Use it to look up or re-print an exact past passdown at any time.
+
+Beside the passdowns, "Changed hours", "Pass Perks" and "Deals" show what this
+computer saw on the official website, and a few entries of 2026 that come with the
+app and say so. Search works offline. These records are not part of any finalized
+passdown.
 
 Something not working?
 ------------------------

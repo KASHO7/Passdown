@@ -32,12 +32,12 @@ public class OperationsCalendarOperatingStatePresentationTests
 
         var presentation = OperationsCalendarOperatingStatePresentation.Build(OperationsCalendarOperatingState.Closed, hours);
 
-        Assert.Equal("CLOSED", presentation.CompactStateLabel);
+        Assert.Equal("Closed", presentation.CompactStateLabel);
         Assert.Null(presentation.CompactHoursLine);
         Assert.Equal("Closed", presentation.AccessibilityText);
     }
 
-    // Part F: Custom shows both a "CUSTOM" label and the overridden hours.
+    // Part F: Custom shows both a "Custom" label and the overridden hours.
     [Fact]
     public void Build_CustomHours_ShowsCustomLabelAndOverriddenHours()
     {
@@ -45,7 +45,7 @@ public class OperationsCalendarOperatingStatePresentationTests
 
         var presentation = OperationsCalendarOperatingStatePresentation.Build(OperationsCalendarOperatingState.CustomHours, hours);
 
-        Assert.Equal("CUSTOM", presentation.CompactStateLabel);
+        Assert.Equal("Custom", presentation.CompactStateLabel);
         Assert.Equal("9 AM–11 PM", presentation.CompactHoursLine);
         Assert.Equal("Custom Hours, 9 AM to 11 PM", presentation.AccessibilityText);
     }
@@ -58,7 +58,7 @@ public class OperationsCalendarOperatingStatePresentationTests
 
         var presentation = OperationsCalendarOperatingStatePresentation.Build(OperationsCalendarOperatingState.PrivateBuyout, hours);
 
-        Assert.Equal("BUYOUT", presentation.CompactStateLabel);
+        Assert.Equal("Buyout", presentation.CompactStateLabel);
         Assert.Equal("6 PM–11 PM", presentation.CompactHoursLine);
         Assert.DoesNotContain("Closed", presentation.AccessibilityText);
         Assert.DoesNotContain("Error", presentation.AccessibilityText, StringComparison.OrdinalIgnoreCase);
@@ -72,7 +72,7 @@ public class OperationsCalendarOperatingStatePresentationTests
 
         var presentation = OperationsCalendarOperatingStatePresentation.Build(OperationsCalendarOperatingState.NotPublished, hours);
 
-        Assert.Equal("NOT PUBLISHED", presentation.CompactStateLabel);
+        Assert.Equal("Not published", presentation.CompactStateLabel);
         Assert.Null(presentation.CompactHoursLine);
         Assert.Equal("Hours not published", presentation.AccessibilityText);
     }
@@ -85,7 +85,7 @@ public class OperationsCalendarOperatingStatePresentationTests
 
         var presentation = OperationsCalendarOperatingStatePresentation.Build(OperationsCalendarOperatingState.Unavailable, hours);
 
-        Assert.Equal("UNAVAILABLE", presentation.CompactStateLabel);
+        Assert.Equal("Unavailable", presentation.CompactStateLabel);
         Assert.Equal("Hours unavailable", presentation.AccessibilityText);
     }
 

@@ -52,7 +52,7 @@ public partial class Phase15ERealWindowLayoutTests
             Assert.True(summary.MathView.IsEffectivelyVisible);
             Assert.True(summary.MathView.Bounds.Height > 0 && summary.MathView.Bounds.Width > 0);
             Assert.Equal(Phase42ABrush("PassdownTextSecondaryBrush", variant).ToString(), summary.MathView.Foreground?.ToString());
-            Assert.Equal(11.5, summary.MathView.FontSize);
+            Assert.Equal(13, summary.MathView.FontSize); // supporting text since RC.19 (11.5 before)
 
             // Inside its metric column: never past the card's edge, and no taller than the plain text's two lines would be with formulas.
             var card = summary.GetVisualAncestors().OfType<StackPanel>().First(panel => Avalonia.Automation.AutomationProperties.GetName(panel) == "Daily feature");

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Carowinds.Passdown.Application.MorningMessage;
+using Carowinds.Passdown.Desktop.Presentation;
 using Carowinds.Passdown.Desktop.Services;
 using Carowinds.Passdown.Documents.Associate;
 using Carowinds.Passdown.Documents.MorningMessage;
@@ -16,8 +17,14 @@ namespace Carowinds.Passdown.Desktop.ViewModels;
 /// </summary>
 public sealed record MorningMessageSource(DateOnly OperatingDate, AssociatePassdownDocumentModel Model, PdfWeatherOutlook? Weather);
 
+/// <summary>RC.19 Stage 4: when a date's message was copied in this session, and whether it would read differently now.</summary>
+public sealed record MorningMessageCopyState(DateOnly Date, DateTimeOffset CopiedAt, bool HasChanged)
+{
+    public string Text => $"Copied {EasternTimestampFormat.Time(CopiedAt)}{(HasChanged ? ", changed since" : string.Empty)}";
+}
+
 /// <summary>
-/// Phase 39 (spec §24): the Morning Message overlay, opened from Associate Passdown → Actions. Passdown values are
+/// Phase 39 (spec §24): the Morning Message, a page of its own since RC.19 (the shell opens and closes it with its section). Passdown values are
 /// read-only here; the message-only fields are saved per date on this computer (debounced, flushed on copy and close)
 /// through <see cref="IMorningMessageStore"/>. Opening, editing and copying never retrieve online data, save the passdown
 /// draft, finalize or change the date. Message text is never logged.
@@ -50,6 +57,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
     private int _editVersion;
     private bool _isCloseWarning;
     private int _openGeneration;
+    private readonly Func<DateTimeOffset> _utcNow;
 
     public MorningMessageViewModel(
         IMorningMessageStore store,
@@ -61,8 +69,10 @@ public sealed partial class MorningMessageViewModel : ObservableObject
         Func<DateOnly, Task<PlacementTable?>>? loadPlacement = null,
         IPlacementImageCopier? pictureCopier = null,
         Func<PlacementTable, byte[]>? renderPng = null,
-        Func<bool>? isPlacementPartlyRestored = null)
+        Func<bool>? isPlacementPartlyRestored = null,
+        Func<DateTimeOffset>? utcNow = null)
     {
+        _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
         _isPlacementPartlyRestored = isPlacementPartlyRestored ?? (() => false);
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _clipboard = clipboard ?? throw new ArgumentNullException(nameof(clipboard));
@@ -77,6 +87,18 @@ public sealed partial class MorningMessageViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsOpen { get; private set; }
+
+    partial void OnIsOpenChanged(bool value)
+    {
+        if (value)
+        {
+            IsWaitingForPassdown = false; // also when it is opened over the wait, to show text that isn't stored yet
+        }
+    }
+
+    /// <summary>The page is shown, but the Passdown it reads from isn't loaded (set by the shell).</summary>
+    [ObservableProperty]
+    public partial bool IsWaitingForPassdown { get; internal set; }
 
     [ObservableProperty]
     public partial string OperatingDateText { get; private set; } = string.Empty;
@@ -147,7 +169,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
     /// <summary>Completes when the most recently scheduled save has finished (tests).</summary>
     internal Task PendingSave { get; private set; } = Task.CompletedTask;
 
-    /// <summary>Opens the overlay for the date currently open in Associate Passdown. Does nothing without one.</summary>
+    /// <summary>Opens the message for the date currently open in Associate Passdown. Does nothing without one.</summary>
     public async Task OpenAsync()
     {
         if (_captureSource() is not { } source)
@@ -212,7 +234,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
     private async Task CloseAsync()
     {
         IsOpen = false;
-        if (await FlushAsync().ConfigureAwait(true))
+        if (await FlushAsync().ConfigureAwait(true) && !IsOpen)
         {
             _source = null;
         }
@@ -230,6 +252,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
         var plain = MorningMessagePlainTextRenderer.Render(document);
         var html = MorningMessageHtmlRenderer.Render(document);
         LastHtml = html;
+        var copying = CurrentFingerprint();
         await FlushAsync().ConfigureAwait(true);
 
         if (_formattedWriter is { IsSupported: true } writer)
@@ -237,7 +260,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
             try
             {
                 writer.Write(html, plain);
-                SetStatus("Morning Message copied. Paste it into Teams.", isError: false);
+                SetCopied(copying, "Morning Message copied. Paste it into Teams.");
                 return;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -246,7 +269,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
             }
         }
 
-        await CopyPlainAsync(plain, "Morning Message copied as plain text (formatted copy wasn't available).").ConfigureAwait(true);
+        await CopyPlainAsync(plain, "Morning Message copied as plain text (formatted copy wasn't available).", copying).ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -258,8 +281,9 @@ public sealed partial class MorningMessageViewModel : ObservableObject
             return;
         }
 
+        var copying = CurrentFingerprint();
         await FlushAsync().ConfigureAwait(true);
-        await CopyPlainAsync(MorningMessagePlainTextRenderer.Render(document), "Morning Message copied as plain text.").ConfigureAwait(true);
+        await CopyPlainAsync(MorningMessagePlainTextRenderer.Render(document), "Morning Message copied as plain text.", copying).ConfigureAwait(true);
     }
 
     /// <summary>Replaces this date's Reminders with the most recent earlier date's, only when pressed.</summary>
@@ -287,18 +311,117 @@ public sealed partial class MorningMessageViewModel : ObservableObject
         SetStatus($"Reminders copied from {found.OperatingDate.ToString("MMMM d", CultureInfo.GetCultureInfo("en-US"))}.", isError: false);
     }
 
-    private async Task CopyPlainAsync(string plain, string successMessage)
+    private async Task CopyPlainAsync(string plain, string successMessage, CopiedMessage copying)
     {
         try
         {
             await _clipboard.SetTextAsync(plain).ConfigureAwait(true);
-            SetStatus(successMessage, isError: false);
+            SetCopied(copying with { WithoutPicture = true }, successMessage);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger?.LogError("Morning Message copy failed ({ExceptionType}).", ex.GetType().Name);
             SetStatus("Couldn't copy to the clipboard. Try again.", isError: true);
         }
+    }
+
+    // ----- RC.19 Stage 4: the way to Placement, and what was copied -----
+
+    /// <summary>"Edit placement": asks the shell for this date's placement. The text here is saved first, or the page stays.</summary>
+    public event EventHandler<DateOnly>? EditPlacementRequested;
+
+    [RelayCommand]
+    private async Task EditPlacementAsync()
+    {
+        if (_source is { } source && await FlushAsync().ConfigureAwait(true) && IsOpen && _source?.OperatingDate == source.OperatingDate)
+        {
+            EditPlacementRequested?.Invoke(this, source.OperatingDate);
+        }
+    }
+
+    /// <summary>What a reader of the message would see: its words and its placement picture. The forecast moves by itself and isn't part of it, only whether it is included.</summary>
+    /// <param name="WithoutPicture">Copied as plain text, which has no picture: a new placement doesn't change it.</param>
+    private sealed record CopiedMessage(DateOnly Date, string Words, bool HasWeather, byte[]? Picture, bool WithoutPicture = false)
+    {
+        public bool SameAs(CopiedMessage other) =>
+            Date == other.Date && Words == other.Words && HasWeather == other.HasWeather && (WithoutPicture || (Picture ?? []).AsSpan().SequenceEqual(other.Picture ?? []));
+    }
+
+    private (CopiedMessage Message, DateTimeOffset At)? _copied;
+
+    /// <summary>For the page: null until the shown date's message was copied in this session.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CopyStateText))]
+    [NotifyPropertyChangedFor(nameof(HasCopyStateText))]
+    public partial MorningMessageCopyState? CopyState { get; private set; }
+
+    /// <summary>Quiet, and not said twice: right after copying the status line says it.</summary>
+    public string? CopyStateText => HasStatusMessage ? null : CopyState?.Text;
+
+    public bool HasCopyStateText => CopyStateText is not null;
+
+    partial void OnStatusMessageChanged(string? value)
+    {
+        OnPropertyChanged(nameof(CopyStateText));
+        OnPropertyChanged(nameof(HasCopyStateText));
+    }
+
+    private bool _isCopiedStatus;
+
+    private CopiedMessage CurrentFingerprint() => Fingerprint(_source!, CurrentContent(), CurrentPreferences(), _placement);
+
+    private static CopiedMessage Fingerprint(MorningMessageSource source, MorningMessageContent content, MorningMessagePreferences preferences, MorningMessagePlacementPicture? placement)
+    {
+        var document = MorningMessageBuilder.Build(source.Model, content, preferences, weather: null, placement);
+        return new CopiedMessage(source.OperatingDate, MorningMessagePlainTextRenderer.Render(document), preferences.IncludeWeather, preferences.IncludePlacement ? placement?.Png : null);
+    }
+
+    private void SetCopied(CopiedMessage message, string status)
+    {
+        _copied = (message, _utcNow());
+        SetStatus(status, isError: false);
+        _isCopiedStatus = true;
+        RefreshCopyState();
+    }
+
+    private void RefreshCopyState()
+    {
+        if (_source is not { } source || _copied is not { } copied || copied.Message.Date != source.OperatingDate)
+        {
+            CopyState = null;
+            return;
+        }
+
+        var hasChanged = !copied.Message.SameAs(CurrentFingerprint());
+        CopyState = new MorningMessageCopyState(source.OperatingDate, copied.At, hasChanged);
+        if (hasChanged && _isCopiedStatus)
+        {
+            StatusMessage = null; // "copied" alone would no longer be the whole truth
+            _isCopiedStatus = false;
+        }
+    }
+
+    /// <summary>
+    /// For the Dashboard: whether <paramref name="date"/>'s message was copied in this session and has changed since. Reads only what is saved
+    /// here, and only after a copy; a date whose Passdown isn't loaded is reported as copied, without a claim about changes.
+    /// </summary>
+    internal async Task<MorningMessageCopyState?> DescribeCopyAsync(DateOnly date)
+    {
+        if (_copied is not { } copied || copied.Message.Date != date)
+        {
+            return null;
+        }
+
+        var hasChanged = false;
+        if (!HasUnsavedText && _captureSource() is { } source && source.OperatingDate == date)
+        {
+            var preferences = await _store.LoadPreferencesAsync().ConfigureAwait(true);
+            var content = await _store.LoadContentAsync(date).ConfigureAwait(true);
+            var placement = await LoadPlacementAsync(date).ConfigureAwait(true);
+            hasChanged = !copied.Message.SameAs(Fingerprint(source, content, preferences, placement));
+        }
+
+        return new MorningMessageCopyState(date, copied.At, hasChanged);
     }
 
     /// <summary>Re-reads the passdown at copy time (latest edits), but never for a different date.</summary>
@@ -320,6 +443,16 @@ public sealed partial class MorningMessageViewModel : ObservableObject
         var document = Build(latest);
         ApplyPreview(document);
         return document;
+    }
+
+    /// <summary>The open date's Passdown was read again while the page is shown: the preview follows. What was typed here stays.</summary>
+    internal void RefreshSource()
+    {
+        if (IsOpen && _source is { } shown && _captureSource() is { } latest && latest.OperatingDate == shown.OperatingDate)
+        {
+            _source = latest;
+            RebuildPreview();
+        }
     }
 
     private MorningMessageDocument Build(MorningMessageSource source) => MorningMessageBuilder.Build(
@@ -492,6 +625,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
             : _placementWaits ? [.. document.Notices, PlacementWaits]
             : _note.Text is { } note && _note.Date == _source?.OperatingDate ? [.. document.Notices, _placement is null ? note : $"{note} {PictureUsesSaved}"]
             : document.Notices;
+        RefreshCopyState();
     }
 
     private MorningMessageContent CurrentContent() => new(DapNote ?? string.Empty, BreakPlan ?? string.Empty, Reminders ?? string.Empty, OdNotes ?? string.Empty);
@@ -503,6 +637,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
         StatusMessage = message;
         StatusIsError = isError;
         _isCloseWarning = false;
+        _isCopiedStatus = false;
     }
 
     /// <summary>The close warning goes as soon as nothing here is unsaved any more: it would announce a loss that can't happen.</summary>
@@ -583,7 +718,7 @@ public sealed partial class MorningMessageViewModel : ObservableObject
         }
     }
 
-    /// <summary>True while text or options here are not stored, also after the overlay was closed because storing failed.</summary>
+    /// <summary>True while text or options here are not stored, also after the page was left because storing failed.</summary>
     internal bool HasUnsavedText => _contentDirty || _preferencesDirty || !_saving.IsCompleted;
 
     /// <summary>Tells one unsaved text from another (closing asks once per text).</summary>

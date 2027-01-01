@@ -92,7 +92,14 @@ public sealed record OperationsCalendarDay(
     int RelevantOperationalNoteCount,
     OperationsCalendarOperatingState OperatingState,
     AssociateParkHoursView ParkHours,
-    int ImportantOperationalNoteCount = 0);
+    int ImportantOperationalNoteCount = 0)
+{
+    /// <summary>RC.19 Stage 5: a recorded or known change of the official hours. Null says nothing by itself; see <see cref="OperationsCalendarSelectedDateSummary.HoursHistory"/>.</summary>
+    public HoursHistory.ParkHoursChange? HoursChange { get; init; }
+
+    /// <summary>RC.19 Stage 5: a past open day without a finalized Passdown, after this computer's first one. Earlier days were never expected to have one.</summary>
+    public bool IsMissingFinalPassdown { get; init; }
+}
 
 /// <summary>
 /// A date's passdown status for the Operations Calendar's selected-date summary (Phase 12A Part D) —
@@ -125,6 +132,9 @@ public sealed record OperationsCalendarSelectedDateSummary(
     int ImportantOperationalNoteCount = 0,
     OperationsCalendarDailyAdmissionPrice? DailyAdmission = null)
 {
+    /// <summary>RC.19 Stage 5: what this computer recorded about changes of the date's official hours; null when that couldn't be read.</summary>
+    public HoursHistory.ParkHoursDayHistory? HoursHistory { get; init; }
+
     /// <summary>
     /// Phase 21C: the selected date's recorded official show schedule — always this exact date's
     /// (never carried over from a previously selected date, never today's lineup on a past date).

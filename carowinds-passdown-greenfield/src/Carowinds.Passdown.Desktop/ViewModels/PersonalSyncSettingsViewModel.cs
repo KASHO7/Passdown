@@ -563,6 +563,28 @@ public partial class PersonalSyncSettingsViewModel : ViewModelBase
         IsReviewingConflicts = true;
     }
 
+    /// <summary>
+    /// RC.19: opens the review from anywhere in the app; a single conflict is opened at once. A comparison already on screen stays as it is.
+    /// Returns the part of the page to scroll to.
+    /// </summary>
+    internal async Task<string> ShowConflictsToDecideAsync()
+    {
+        try
+        {
+            await ReviewConflictsAsync().ConfigureAwait(true);
+            if (SelectedConflictDetail is null && Conflicts is [var only])
+            {
+                await OpenConflictAsync(only).ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to read the Personal Sync conflicts.");
+        }
+
+        return SelectedConflictDetail is not null ? "ConflictDetail" : IsReviewingConflicts ? "ConflictList" : "ConflictCallout";
+    }
+
     [RelayCommand]
     private void CloseConflicts()
     {

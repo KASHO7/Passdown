@@ -9,7 +9,7 @@ using Avalonia.VisualTree;
 namespace Carowinds.Passdown.Ui.Tests;
 
 /// <summary>
-/// Phase 37F: the "Weather Outlook" checkbox in Overview → Include in Passdown, in a real (headless) window, Light and
+/// Phase 37F: the "Weather Outlook" checkbox in Overview → Also print, in a real (headless) window, Light and
 /// Dark, at the 960 px minimum and wider — present, inside the window, directly below Shows in the same column, the
 /// next Tab stop after Shows, the same checkbox styling as its neighbours, bound both ways, and absent from the Actions
 /// menu. A partial of this run-alone class.
@@ -21,7 +21,7 @@ public partial class Phase33PreviewWindowTests
     [InlineData(960d, 640d, "Dark")]
     [InlineData(1280d, 720d, "Light")]
     [InlineData(1920d, 1080d, "Dark")]
-    public async Task WeatherOutlookCheckbox_SitsDirectlyBelowShows_InIncludeInPassdown_AndBindsBothWays(double width, double height, string theme)
+    public async Task WeatherOutlookCheckbox_SitsDirectlyAfterShows_InAlsoPrint_AndBindsBothWays(double width, double height, string theme)
     {
         var w = await RealizeWorkspaceAsync(width, height, theme == "Dark" ? ThemeVariant.Dark : ThemeVariant.Light);
         var boxes = w.Window.GetVisualDescendants().OfType<CheckBox>().ToList();
@@ -36,19 +36,27 @@ public partial class Phase33PreviewWindowTests
         Assert.Equal("Include Weather Outlook in the Passdown", AutomationProperties.GetName(weather));
         Assert.True(weather.Focusable && weather.IsTabStop && weather.IsEffectivelyEnabled);
 
-        // Same column, next row: directly below Shows. Phase 42A (UX-01): Shows now carries its "what will print" caption
-        // underneath, so "directly below" is measured from the Shows choice (checkbox and its caption) — nothing else
-        // sits between them.
-        var weatherRect = AbsoluteBounds(weather, w.Window);
+        // RC.19 Stage 3: the choices fill up to three columns row by row, so directly after Shows means the next cell: beside it, or the
+        // first cell of the next row. Shows is measured with its "what will print" caption (Phase 42A).
         var showsRect = AbsoluteBounds(shows, w.Window);
+        var weatherRect = AbsoluteBounds(weather, w.Window);
         var showsChoice = w.Window.GetVisualDescendants().OfType<StackPanel>().Single(panel => panel.Name == "IncludeShowsChoice");
-        var showsChoiceRect = AbsoluteBounds(showsChoice, w.Window);
-        Assert.True(showsChoiceRect.Contains(showsRect.TopLeft) && showsRect.Bottom <= showsChoiceRect.Bottom + 0.5);
-        Assert.Equal(showsRect.X, weatherRect.X, 0.5);
-        Assert.True(weatherRect.Y >= showsChoiceRect.Bottom - 0.5, $"Weather Outlook {weatherRect} is not below Shows {showsChoiceRect}");
-        Assert.True(weatherRect.Y - showsChoiceRect.Bottom <= 8, $"Weather Outlook {weatherRect} is not directly below Shows {showsChoiceRect}");
+        var firstChoice = boxes.Single(box => AutomationProperties.GetName(box) == "Include Daily Admission in the Passdown");
+        AssertNextCell();
         Assert.True(weatherRect.Width > 0 && weatherRect.X >= 0 && weatherRect.Right <= w.Window.ClientSize.Width + 1, $"Weather Outlook {weatherRect} is outside the window");
         Assert.Equal(showsRect.Height, weatherRect.Height, 0.5);
+
+        void AssertNextCell()
+        {
+            showsRect = AbsoluteBounds(shows, w.Window);
+            weatherRect = AbsoluteBounds(weather, w.Window);
+            var showsChoiceRect = AbsoluteBounds(showsChoice, w.Window);
+            Assert.True(showsChoiceRect.Contains(showsRect.TopLeft) && showsRect.Bottom <= showsChoiceRect.Bottom + 0.5);
+            var isBeside = Math.Abs(weatherRect.Y - showsRect.Y) <= 0.5 && Math.Abs(weatherRect.X - showsRect.X - 240) <= 0.5;
+            var startsNextRow = Math.Abs(weatherRect.X - AbsoluteBounds(firstChoice, w.Window).X) <= 0.5
+                && weatherRect.Y >= showsChoiceRect.Bottom - 0.5 && weatherRect.Y - showsChoiceRect.Bottom <= 8;
+            Assert.True(isBeside || startsNextRow, $"Weather Outlook {weatherRect} is not directly after Shows {showsChoiceRect}");
+        }
 
         // Same styling as its neighbours (no local overrides), and the next keyboard stop after Shows.
         Assert.Equal(shows.Classes.Where(c => !c.StartsWith(':')).ToArray(), weather.Classes.Where(c => !c.StartsWith(':')).ToArray()); // style classes; ':checked' is state
@@ -81,19 +89,15 @@ public partial class Phase33PreviewWindowTests
         Assert.True(weather.IsChecked);
 
         // In season (this fixture) the SCarowinds / Haunt box is shown; off season it is hidden. The panel's fixed
-        // ItemWidth keeps a hidden item's cell, so Shows keeps its place and Weather Outlook stays directly below it.
+        // ItemWidth keeps a hidden item's cell, so Shows keeps its place and Weather Outlook stays directly after it.
         var haunt = boxes.Single(box => AutomationProperties.GetName(box) == "Include SCarowinds / Haunt in the Passdown");
         Assert.True(haunt.IsVisible);
         var showsBefore = AbsoluteBounds(shows, w.Window);
         haunt.IsVisible = false;
         Pump();
         w.Window.UpdateLayout();
-        showsRect = AbsoluteBounds(shows, w.Window);
-        weatherRect = AbsoluteBounds(weather, w.Window);
-        showsChoiceRect = AbsoluteBounds(showsChoice, w.Window); // Phase 42A: Shows with its caption
+        AssertNextCell();
         Assert.Equal(showsBefore, showsRect);
-        Assert.Equal(showsRect.X, weatherRect.X, 0.5);
-        Assert.True(weatherRect.Y >= showsChoiceRect.Bottom - 0.5 && weatherRect.Y - showsChoiceRect.Bottom <= 8, $"off season, Weather Outlook {weatherRect} is not directly below Shows {showsChoiceRect}");
 
         // No duplicate in the Actions menu.
         var actions = (Button)Named(w.Window, "PassdownActionsButton");

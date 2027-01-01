@@ -4,6 +4,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using System.ComponentModel;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Carowinds.Passdown.Desktop.Presentation;
 using Carowinds.Passdown.Desktop.ViewModels;
@@ -43,14 +44,14 @@ public partial class AssociateView : UserControl
         {
             if (e.OffsetDelta != default)
             {
-                _priceEditor?.CancelIfOpen();
+                _priceEditor?.RequestClose();
             }
         };
         ProductsSectionScroll.SizeChanged += (_, e) =>
         {
             if (e.WidthChanged || e.HeightChanged)
             {
-                _priceEditor?.CancelIfOpen();
+                _priceEditor?.RequestClose();
             }
         };
         PreviewSplitter.AddHandler(KeyUpEvent, (_, e) =>
@@ -65,6 +66,12 @@ public partial class AssociateView : UserControl
     private PassdownPdfPreviewViewModel? _preview;
     private PriceEditorViewModel? _priceEditor;
     private Control? _priceEditAnchor;
+    private AssociateViewModel? _continuing;
+
+    /// <summary>RC.19 Stage 2: after "Keep editing" the focus goes to the field that holds the text the question was about.</summary>
+    private void GoOnWith(object? sender, string typed) => Dispatcher.UIThread.Post(
+        () => this.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(box => box.IsEffectivelyVisible && box.Text == typed)?.Focus(NavigationMethod.Tab),
+        DispatcherPriority.Background);
 
     protected override void OnDataContextChanged(EventArgs e)
     {
@@ -72,6 +79,19 @@ public partial class AssociateView : UserControl
         if (_priceEditor is not null)
         {
             _priceEditor.Closed -= PriceEditor_OnClosed;
+        }
+
+        if (_continuing is not null)
+        {
+            _continuing.RejectedEntryContinued -= GoOnWith;
+            _continuing.EarlyRideTimeEditor.Continued -= GoOnWith;
+        }
+
+        _continuing = DataContext as AssociateViewModel;
+        if (_continuing is not null)
+        {
+            _continuing.RejectedEntryContinued += GoOnWith;
+            _continuing.EarlyRideTimeEditor.Continued += GoOnWith;
         }
 
         _priceEditor = (DataContext as AssociateViewModel)?.PriceEditor;

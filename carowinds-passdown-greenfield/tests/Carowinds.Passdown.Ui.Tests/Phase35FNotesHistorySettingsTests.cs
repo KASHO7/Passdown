@@ -119,6 +119,19 @@ public class Phase35FNotesHistorySettingsTests
         Assert.Equal("3 notes", vm.NoteCountText);
     }
 
+    /// <summary>RC.19 Stage 9: under the two dates, only what they don't already say.</summary>
+    [Theory]
+    [InlineData(0, "Expires today")]
+    [InlineData(1, "Expires tomorrow")]
+    [InlineData(9, null)] // "Through …" would repeat the date beside it
+    [InlineData(-1, null)] // none: "Until resolved" is already the end date
+    public void NoteDetail_RelativeText_NeverRepeatsTheDates(int days, string? expected)
+    {
+        var note = days < 0 ? Note("T") with { EffectiveThrough = null } : Note("T", through: days);
+
+        Assert.Equal(expected, OperationalNoteDetailPresentation.Build(note, Today).RelativeText);
+    }
+
     [Theory]
     [InlineData(null, "No additional detail entered.", false)]
     [InlineData("   ", "No additional detail entered.", false)]

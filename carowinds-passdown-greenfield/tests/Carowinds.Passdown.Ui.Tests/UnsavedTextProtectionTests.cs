@@ -50,7 +50,7 @@ public sealed class UnsavedTextProtectionTests
     [InlineData("placement", "Placement")]
     [InlineData("placement location", "Placement")]
     [InlineData("ride time", "Early Ride Time (in Passdown)")]
-    [InlineData("message", "Morning Message (in Passdown)")]
+    [InlineData("message", "Morning Message")]
     [InlineData("roster add", "Admissions Roster (in Settings)")]
     [InlineData("roster list", "Admissions Roster (in Settings)")]
     [InlineData("roster rename", "Admissions Roster (in Settings)")]
@@ -205,14 +205,78 @@ public sealed class UnsavedTextProtectionTests
         app.Main.Notes.NewNoteCommand.Execute(null);
         app.Main.Notes.EditorTitle = Typed;
 
-        Assert.All(new System.Windows.Input.ICommand[]
+        // RC.19 Stage 2: the buttons ask instead of being off. The page stays, and an update still waits for the note.
+        foreach (var command in new System.Windows.Input.ICommand[]
         {
             app.Main.ShowSettingsSectionCommand, app.Main.ShowDashboardSectionCommand, app.Main.ShowAssociateSectionCommand,
             app.Main.ShowHistorySectionCommand, app.Main.ShowOperationsCalendarSectionCommand, app.Main.ShowPlacementSectionCommand,
-        }, command => Assert.False(command.CanExecute(null)));
+        })
+        {
+            command.Execute(null);
+            Assert.True(app.Main.Question.IsOpen);
+            Assert.Equal(AppSection.OperationalNotes, app.Main.SelectedSection);
+            app.Main.Question.KeepEditingCommand.Execute(null);
+            await app.Main.Question.Pending;
+            Assert.Equal((AppSection.OperationalNotes, Typed, true), (app.Main.SelectedSection, app.Main.Notes.EditorTitle, app.Main.Notes.IsEditing));
+        }
+
+        await app.RestartAndInstallAsync();
+        Assert.Equal((0, 0), (app.Launches, app.Ended));
 
         app.Main.Notes.CancelCommand.Execute(null);
-        Assert.True(app.Main.ShowSettingsSectionCommand.CanExecute(null));
+        await app.DiscardAsync();
+        app.Main.ShowSettingsSectionCommand.Execute(null);
+        Assert.Equal(AppSection.Settings, app.Main.SelectedSection);
+    });
+
+    [Theory] // RC.19 Stage 2
+    [InlineData("placement location")]
+    [InlineData("roster list")]
+    [InlineData("roster rename")]
+    public Task Cancel_AsksAboutTypedNames_AndKeepsOrDropsThem(string kind) => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        await app.TypeUnsavedAsync(kind);
+        var cancel = kind switch
+        {
+            "placement location" => app.Placement.CancelLocationsCommand,
+            "roster list" => app.Roster.CancelBulkCommand,
+            _ => (System.Windows.Input.ICommand)app.Roster.TeamLeads[0].CancelRenameCommand,
+        };
+
+        cancel.Execute(null);
+        Assert.Equal((true, kind != "roster list"), (app.Main.Question.IsOpen, app.Main.Question.CanSave));
+        app.Main.Question.KeepEditingCommand.Execute(null);
+        await app.Main.Question.Pending;
+        app.AssertStillTyped(kind);
+        Assert.NotEmpty(app.Main.UnsavedPlaces);
+
+        cancel.Execute(null);
+        await app.DiscardAsync();
+        await app.Idle();
+        Assert.Empty(app.Main.UnsavedPlaces);
+        Assert.DoesNotContain(app.Roster.TeamLeads, r => r.IsEditing || r.Name == Typed);
+        Assert.False(app.Placement.IsEditingLocations);
+    });
+
+    [Fact]
+    public Task Cancel_ThenSave_StoresTheTypedNames() => UiThreadPump.RunAsync(async () =>
+    {
+        var app = await OpenAsync();
+        await app.TypeUnsavedAsync("roster rename");
+        app.Roster.TeamLeads[0].CancelRenameCommand.Execute(null);
+        app.Main.Question.SaveCommand.Execute(null);
+        await app.Main.Question.Pending;
+        Assert.Equal((Typed, false), (app.Roster.TeamLeads[0].Name, app.Roster.TeamLeads[0].IsEditing));
+
+        await app.TypeUnsavedAsync("placement location");
+        app.Placement.CancelLocationsCommand.Execute(null);
+        app.Main.Question.SaveCommand.Execute(null);
+        await app.Main.Question.Pending;
+        await app.Idle();
+        Assert.False(app.Placement.IsEditingLocations);
+        await app.Placement.EditLocationsCommand.ExecuteAsync(null);
+        Assert.Equal(Typed, app.Placement.LocationEditors[0].Name);
     });
 
     [Theory]
@@ -255,7 +319,7 @@ public sealed class UnsavedTextProtectionTests
     [InlineData("placement", "Placement")]
     [InlineData("placement location", "Placement")]
     [InlineData("ride time", "AssociatePassdown")]
-    [InlineData("message", "AssociatePassdown")]
+    [InlineData("message", "MorningMessage")]
     [InlineData("roster add", "Settings")]
     [InlineData("roster rename", "Settings")]
     [InlineData("passdown", "AssociatePassdown")]
@@ -898,11 +962,21 @@ public sealed class UnsavedTextProtectionTests
             else if (kind == "ride time")
             {
                 Associate.EarlyRideTimeEditor.CancelErtEditorCommand.Execute(null);
+                await DiscardAsync();
             }
             else if (kind == "roster list")
             {
                 Roster.CancelBulkCommand.Execute(null);
+                await DiscardAsync();
             }
+        }
+
+        /// <summary>RC.19 Stage 2: giving text up is always an answer to a question.</summary>
+        public Task DiscardAsync()
+        {
+            Assert.True(Main.Question.IsOpen);
+            Main.Question.DiscardCommand.Execute(null);
+            return Main.Question.Pending;
         }
     }
 }

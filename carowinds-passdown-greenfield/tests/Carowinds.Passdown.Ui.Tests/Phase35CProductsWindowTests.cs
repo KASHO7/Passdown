@@ -118,7 +118,7 @@ public partial class Phase33PreviewWindowTests
             Assert.True(edit.Focusable);
             Assert.True(edit.IsTabStop);
             var texts = products.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
-            Assert.Contains("Manual override", texts);
+            Assert.Contains("Changed", texts);
             Assert.Contains("$42.00", texts); // the official value stays visible beside the override
         }
         finally
@@ -145,7 +145,7 @@ public partial class Phase33PreviewWindowTests
             Assert.True(w.ViewModel.PriceEditor.IsOpen);
             var popup = PricePopup(w.Window);
             Assert.True(popup.IsOpen);
-            Assert.Same(cell, popup.PlacementTarget); // the price cell, so its "Manual override" hint stays visible
+            Assert.Same(cell, popup.PlacementTarget); // the price cell, so its "Changed" mark stays visible
             var panel = InWindow(PricePanel(w.Window), w.Window);
             Assert.True(panel.Top >= cellRect.Bottom - 0.5, $"popover {panel} should open below the price cell {cellRect}");
             Assert.True(Math.Abs(panel.Right - cellRect.Right) < 2, $"popover {panel} should align with the price cell's right edge {cellRect}");

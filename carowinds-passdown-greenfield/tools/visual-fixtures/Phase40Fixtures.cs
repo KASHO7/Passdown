@@ -3,6 +3,27 @@ using Carowinds.Passdown.Application.Placement;
 /// <summary>Phase 40: an in-memory Admissions placement with synthetic names (never the real profile's file).</summary>
 internal static class Phase40Fixtures
 {
+    /// <summary>RC.19 Stage 9: what a synthetic workbook gave, for the import preview.</summary>
+    internal sealed class Workbook : IPlacementWorkbookReader
+    {
+        public Task<PlacementWorkbookReadResult> ReadAsync(string path, string? sheetName, IReadOnlyList<PlacementLocation> locations, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new PlacementWorkbookReadResult("2026",
+                Enumerable.Range(1, 40).ToDictionary(i => new DateOnly(2027, 1, 1).AddDays(i), _ => new PlacementDay([new PlacementAssignment("sales", "Synthetic Rivera", "", false)], [])),
+                ["Festival of Music"], ["2026", "2025"])
+            {
+                Locations = [.. locations.Where(l => l.Id != "training").Select((l, i) => new PlacementWorkbookLocation(l.Id, l.Name, $"{(char)('D' + (2 * i))}", l.Id == "sales" ? null : $"{(char)('E' + (2 * i))}", 40 - i, 38 - i))],
+                BreakerColumns = "Z–AC",
+                BreakerDates = 22,
+                SkippedColumns = [new("AE", "Festival of Music", 12)],
+                RowsWithoutDate = [44, 71],
+            });
+    }
+
+    internal sealed class WorkbookPicker : Carowinds.Passdown.Desktop.Services.IPlacementWorkbookPicker
+    {
+        public Task<string?> PickAsync(CancellationToken cancellationToken = default) => Task.FromResult<string?>("synthetic.xlsx");
+    }
+
     /// <summary>A synthetic name the Overview search fixture looks for.</summary>
     public const string SearchName = "Synthetic Hayes";
 
@@ -77,6 +98,15 @@ internal static class Phase40Fixtures
             }
         }
 
+        return store;
+    }
+
+    /// <summary>RC.19 Stage 4: the Dashboard fixture's own date, with one open location still without names and one with an opening name only.</summary>
+    public static IPlacementStore DashboardStore()
+    {
+        var store = (MemoryPlacementStore)Store();
+        var day = store.Days[Fixtures.Today];
+        store.Days[Fixtures.Today] = new PlacementDay([.. day.Assignments.Where(a => a.LocationId != "guest-services")], day.Breakers);
         return store;
     }
 

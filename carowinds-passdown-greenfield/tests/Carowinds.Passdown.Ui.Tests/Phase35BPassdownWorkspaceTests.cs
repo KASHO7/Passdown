@@ -57,7 +57,7 @@ public class Phase35BPassdownWorkspaceTests
     // ------------------------------------------------------------------ toolbar
 
     [Fact]
-    public void Toolbar_TitleDateAndDraftStatusWrapLeft_CreatePdfAndActionsStayRight()
+    public void Toolbar_TitleDateAndDraftStatusWrapLeft_PrintActionsAndCreatePdfStayRight()
     {
         var toolbar = Element(Markup, "PassdownToolbar");
         var left = Element(toolbar, "AssociateActionBar");
@@ -66,10 +66,11 @@ public class Phase35BPassdownWorkspaceTests
         Assert.Contains("<WrapPanel Grid.Column=\"0\" x:Name=\"AssociateActionBar\"", toolbar);
         Assert.Contains("<StackPanel Grid.Column=\"1\" x:Name=\"PassdownActions\"", toolbar);
         Assert.Contains("<Grid ColumnDefinitions=\"*,Auto\"", toolbar); // the actions column is never squeezed off
-        Assert.True(IndexOf(left, "Text=\"Associate Passdown\"") < IndexOf(left, "x:Name=\"DateNavigator\""));
+        Assert.True(IndexOf(left, "Text=\"Passdown\"") < IndexOf(left, "x:Name=\"DateNavigator\""));
         Assert.True(IndexOf(left, "x:Name=\"DateNavigator\"") < IndexOf(left, "x:Name=\"DraftStatus\""));
-        Assert.True(IndexOf(right, "x:Name=\"TogglePreviewButton\"") < IndexOf(right, "x:Name=\"CreatePdfButton\""));
-        Assert.True(IndexOf(right, "x:Name=\"CreatePdfButton\"") < IndexOf(right, "x:Name=\"PassdownActionsButton\""));
+        Assert.True(IndexOf(right, "x:Name=\"TogglePreviewButton\"") < IndexOf(right, "x:Name=\"AssociatePrintButton\""));
+        Assert.True(IndexOf(right, "x:Name=\"AssociatePrintButton\"") < IndexOf(right, "x:Name=\"PassdownActionsButton\""));
+        Assert.True(IndexOf(right, "x:Name=\"PassdownActionsButton\"") < IndexOf(right, "x:Name=\"CreatePdfButton\"")); // the primary action stands last
 
         var primaries = Regex.Matches(toolbar, "<Button [^>]*Classes=\"primaryAction\"[^>]*>", RegexOptions.Singleline);
         Assert.Contains("Command=\"{Binding CreatePdfCommand}\"", Assert.Single(primaries).Value);
@@ -112,14 +113,17 @@ public class Phase35BPassdownWorkspaceTests
 
         string[] commands =
         [
-            "Preview.PrintCommand", "Preview.SavePdfCommand", "CopyForTeamsCommand", "CopyForTeamsCommand", "CopyForTeamsCommand",
+            "Preview.SavePdfCommand", "CopyForTeamsCommand", "CopyForTeamsCommand", "CopyForTeamsCommand",
             "OpenMorningMessageCommand", "Preview.TogglePreviewCommand", "SelectTemplateCommand", "SelectTemplateCommand", "SelectTemplateCommand",
             "CheckOnlineCommand", "OpenPriceHistoryCommand",
         ];
         var bound = Regex.Matches(menu, "Command=\"\\{Binding ([\\w.]+)\\}\"").Select(m => m.Groups[1].Value).ToArray();
         Assert.Equal(commands, bound);
 
-        Assert.Contains("InputGesture=\"Ctrl+P\"", menu);
+        // RC.19 Stage 3: Print stands on the bar itself, with the same command and its shortcut in the tooltip.
+        var print = Element(Markup, "AssociatePrintButton");
+        Assert.Contains("Command=\"{Binding Preview.PrintCommand}\"", print);
+        Assert.Contains("Ctrl+P", print);
         Assert.Contains("CommandParameter=\"{x:Static preferences:AssociatePassdownTemplate.Classic}\"", menu);
         Assert.Contains("CommandParameter=\"{x:Static preferences:AssociatePassdownTemplate.Compact}\"", menu);
         Assert.Contains("CommandParameter=\"{x:Static preferences:AssociatePassdownTemplate.Modern}\"", menu);
@@ -128,10 +132,10 @@ public class Phase35BPassdownWorkspaceTests
     }
 
     [Fact]
-    public void CtrlP_PrintsWithTheSameCommandAsActionsAndThePreview()
+    public void CtrlP_PrintsWithTheSameCommandAsThePrintButton()
     {
         Assert.Contains("<KeyBinding Gesture=\"Ctrl+P\" Command=\"{Binding Preview.PrintCommand}\" />", Markup);
-        Assert.Single(Regex.Matches(Markup, "<KeyBinding Gesture=\"Ctrl\\+P\"")); // one binding; the menu item only displays the gesture
+        Assert.Single(Regex.Matches(Markup, "<KeyBinding Gesture=\"Ctrl\\+P\"")); // one binding; the button only names the shortcut
     }
 
     [Fact]
@@ -146,7 +150,7 @@ public class Phase35BPassdownWorkspaceTests
         Assert.False(string.IsNullOrEmpty(AutomationProperties.GetHelpText(button)));
 
         var items = Assert.IsType<MenuFlyout>(button.Flyout).Items.OfType<MenuItem>().ToList();
-        Assert.Equal(12, items.Count); // Print, Save PDF, 3 × Copy, Morning Message (Phase 39) (Placement moved to its own section in Phase 40), Show/Hide Preview, 3 × PDF style, Check Online, Price History
+        Assert.Equal(11, items.Count); // Save PDF (Print is on the bar, RC.19), 3 × Copy, Morning Message (Phase 39) (Placement moved to its own section in Phase 40), Show/Hide Preview, 3 × PDF style, Check Online, Price History
         Assert.All(items.Where(i => i.Name != "TogglePreviewMenuItem"), i => Assert.False(string.IsNullOrEmpty(AutomationProperties.GetName(i))));
         Assert.Contains("AutomationProperties.Name=\"{Binding Preview.TogglePreviewLabel}\"", Element(Markup, "TogglePreviewMenuItem"));
         Assert.Equal(4, Assert.IsType<MenuFlyout>(button.Flyout).Items.OfType<Separator>().Count()); // output · copy · preview · style · online
@@ -193,11 +197,12 @@ public class Phase35BPassdownWorkspaceTests
     }
 
     [Fact]
-    public void WorkspaceMeta_NamesThePdfStyle_AndKeepsOfficialFreshnessQuiet()
+    public void WorkspaceMeta_KeepsOfficialFreshnessQuiet_AndTheActionsNameThePdfStyle()
     {
         var meta = Element(Markup, "WorkspaceMeta");
 
-        Assert.Contains("Text=\"{Binding SelectedTemplateOption.Label, StringFormat='{}{0} PDF style'}\"", meta);
+        // RC.19 Stage 3: the style in use is checked under Actions, in Create PDF's tooltip and above the preview.
+        Assert.Contains("ToolTip.Tip=\"{Binding SelectedTemplateOption.Label", Element(Markup, "CreatePdfButton"));
         Assert.Contains("x:Name=\"AssociateOfficialDataStatusText\"", meta);
         Assert.Contains("TextTrimming=\"CharacterEllipsis\"", meta);
         Assert.Contains("ToolTip.Tip=\"{Binding OfficialDataStatus.Presentation.DetailText}\"", meta);
@@ -212,8 +217,8 @@ public class Phase35BPassdownWorkspaceTests
     {
         var sheet = Element(Markup, "OverviewSheet");
 
-        string[] headings = ["Park Hours &amp; Gates", "Attendance &amp; Early Ride Time", "Daily Feature", "Include in Passdown"];
-        var positions = headings.Select(h => IndexOf(sheet, $"<TextBlock Text=\"{h}\" Classes=\"overviewTitle\" />")).ToList();
+        string[] headings = ["Hours and gates", "Attendance and rides", "Daily Feature", "Also print"];
+        var positions = headings.Select(h => IndexOf(sheet, $"Text=\"{h}\" Classes=\"overviewTitle\"")).ToList();
         Assert.Equal(positions.OrderBy(p => p), positions);
         Assert.Equal(4, Regex.Matches(sheet, "Classes=\"overviewSection( last)?\"").Count);
         Assert.Contains("x:Name=\"IncludeInPassdownPanel\" Classes=\"overviewSection last\"", sheet);
@@ -225,7 +230,7 @@ public class Phase35BPassdownWorkspaceTests
     public void ParkHours_KeepsTheOfficialHeadline_GateOverrides_AndTheEventSource()
     {
         var markup = Markup;
-        var hours = markup[IndexOf(markup, "AutomationProperties.Name=\"Park hours\"")..IndexOf(markup, "Text=\"Attendance &amp; Early Ride Time\"")];
+        var hours = markup[IndexOf(markup, "AutomationProperties.Name=\"Park hours\"")..IndexOf(markup, "Text=\"Attendance and rides\"")];
 
         foreach (var binding in new[]
                  {
@@ -233,30 +238,30 @@ public class Phase35BPassdownWorkspaceTests
                      "ParkHours.WaterparkHeadlineText", "ParkHours.NorthGateText", "ParkHours.AvenueText", "NorthGateIsOverridden", "AvenueIsOverridden",
                      "NorthGateOverrideText, UpdateSourceTrigger=LostFocus", "AvenueOverrideText, UpdateSourceTrigger=LostFocus",
                      "ResetNorthGateOverrideCommand", "ResetAvenueOverrideCommand", "NorthGateOverrideError", "AvenueOverrideError",
-                     "ManualHoursOverrideEnabled", "PrivateBuyoutEnabled", "SeasonContext.HeadingText", "SeasonContext.Events", "SeasonContext.FreshnessText",
+                     "UsesOfficialHours", "UsesManualHours", "UsesPrivateBuyoutHours", "OfficialHoursNote", "ShowsHoursBadge", "SeasonContext.HeadingText", "SeasonContext.Events", "SeasonContext.FreshnessText",
                  })
         {
             Assert.Contains("{Binding " + binding, hours);
         }
 
-        Assert.Contains("<Binding Path=\"ParkHours.BadgeKind\" />", hours); // status dot (shape + text badge, never colour alone)
-        Assert.Contains("<Border Classes=\"sourceTag official\"><TextBlock Text=\"Official\" /></Border>", hours);
-        Assert.Contains("<Border Classes=\"sourceTag\"><TextBlock Text=\"Entered here\" /></Border>", hours); // overrides are manual
-        Assert.Contains("x:Name=\"OfficialEventsBox\" Classes=\"sourceBox\" IsVisible=\"{Binding HasSeasonContext}\"", hours);
-        Assert.Contains("<TextBlock Text=\"Main Park Hours\"", hours);
-        Assert.Contains("<TextBlock Text=\"North Gate\"", hours);
-        Assert.Contains("<TextBlock Text=\"Avenue Entrance\"", hours);
+        Assert.Equal(2, Regex.Matches(hours, "<TextBlock Text=\"Changed\" />").Count); // a changed gate time is marked in words
+        Assert.Matches("x:Name=\"OfficialEventsBox\" [^>]*IsVisible=\"\\{Binding HasSeasonContext\\}\"", hours);
+        foreach (var label in new[] { "Park hours", "North Gate", "Avenue Entrance", "Carolina Harbor", "Official events" })
+        {
+            Assert.Contains($"Text=\"{label}\" Classes=\"rowLabel", hours);
+        }
+
         Assert.DoesNotContain("<TextBox Text=\"{Binding ParkHours.HeadlineText", hours); // official hours are never an input
     }
 
     [Fact]
-    public void ManualOverrideAndBuyoutFields_AppearOnlyWithTheirCheckbox_AndCommitOnBlurOrEnter()
+    public void ManualAndBuyoutFields_AppearOnlyWithTheirChoice_AndCommitOnBlurOrEnter()
     {
         var manual = Element(Markup, "ManualHoursFields");
         var buyout = Element(Markup, "PrivateBuyoutFields");
 
-        Assert.Contains("IsVisible=\"{Binding ManualHoursOverrideEnabled}\"", manual);
-        Assert.Contains("IsVisible=\"{Binding PrivateBuyoutEnabled}\"", buyout);
+        Assert.Contains("IsVisible=\"{Binding UsesManualHours}\"", manual);
+        Assert.Contains("IsVisible=\"{Binding UsesPrivateBuyoutHours}\"", buyout);
         foreach (var (group, bindings) in new[] { (manual, new[] { "ManualOpeningTimeText", "ManualClosingTimeText" }), (buyout, new[] { "PrivateBuyoutOpeningTimeText", "PrivateBuyoutClosingTimeText" }) })
         {
             foreach (var binding in bindings)
@@ -278,16 +283,15 @@ public class Phase35BPassdownWorkspaceTests
     public void AttendanceAndEarlyRide_KeepCountRegrouping_TheEditCommand_AndTheFullEditor()
     {
         var markup = Markup;
-        var group = markup[IndexOf(markup, "Text=\"Attendance &amp; Early Ride Time\"")..IndexOf(markup, "<TextBlock Text=\"Daily Feature\" Classes=\"overviewTitle\" />")];
+        var group = markup[IndexOf(markup, "Text=\"Attendance and rides\"")..IndexOf(markup, "<TextBlock Text=\"Daily Feature\" Classes=\"overviewTitle\"")];
 
         Assert.Contains("x:Name=\"ProjectedAttendanceTextBox\" Classes=\"countInput\"", group);
         Assert.Contains("x:Name=\"PreSoldsTextBox\" Classes=\"countInput\"", group);
         Assert.Equal(2, Regex.Matches(group, "LostFocus=\"CountTextBox_OnLostFocus\"").Count);
-        var edit = Regex.Match(group, "<Button Grid.Column=\"1\" Content=\"Edit Attractions\"[^>]*>", RegexOptions.Singleline).Value;
+        var edit = Regex.Match(group, "<Button Content=\"Edit Attractions\"[^>]*>", RegexOptions.Singleline).Value;
         Assert.Contains("Command=\"{Binding EarlyRideTimeEditor.OpenErtEditorCommand}\"", edit);
         Assert.Contains("AutomationProperties.Name=\"Edit Attractions for Early Ride Time\"", edit); // visible label is in the name
         Assert.Contains("{Binding EarlyRideTimeStatusText}", group);
-        Assert.Contains("<TextBlock Text=\"Your setting\" />", group);
         Assert.Contains("IsVisible=\"{Binding EarlyRideTimeEditor.IsErtEditorOpen}\"", group);
         foreach (var command in new[] { "EarlyRideTimeEditor.SaveMonthlyErtCommand", "EarlyRideTimeEditor.SaveOverrideCommand", "EarlyRideTimeEditor.RemoveOverrideCommand", "EarlyRideTimeEditor.CancelErtEditorCommand" })
         {
@@ -299,12 +303,12 @@ public class Phase35BPassdownWorkspaceTests
     public void DailyFeature_KeepsTheTypeSelector_MathPicker_TabOrder_AndRenderedPreview()
     {
         var markup = Markup;
-        var group = markup[IndexOf(markup, "<TextBlock Text=\"Daily Feature\" Classes=\"overviewTitle\" />")..IndexOf(markup, "x:Name=\"IncludeInPassdownPanel\"")];
+        var group = markup[IndexOf(markup, "<TextBlock Text=\"Daily Feature\" Classes=\"overviewTitle\"")..IndexOf(markup, "x:Name=\"IncludeInPassdownPanel\"")];
 
         Assert.Contains("ItemsSource=\"{Binding DailyFeatureTypeOptions}\"", group);
         Assert.Contains("SelectedItem=\"{Binding SelectedDailyFeatureTypeOption}\"", group);
         Assert.Contains("AutomationProperties.Name=\"Daily Feature type\"", group);
-        Assert.Contains("<TextBlock Text=\"Feature type\"", group); // the visible label matches the accessible name
+        Assert.Contains("Text=\"Feature type\" Classes=\"rowLabel\"", group); // the visible label matches the accessible name
         Assert.Contains("spell:SpellCheck.ExcludeMath=\"True\"", group);
         Assert.Contains("<controls:DailyFeatureMathPreview Classes=\"attachedPreview\"", group);
         Assert.Contains("Source=\"{Binding #DailyFeatureTextBox.Text}\"", group);
@@ -318,7 +322,7 @@ public class Phase35BPassdownWorkspaceTests
         var include = Element(Markup, "IncludeInPassdownPanel");
 
         string[] order = ["IncludeDailyAdmission", "IncludeFastLane", "IncludePromotions", "IncludeSeasonPasses", "IncludeAddOns", "IncludeHauntedAttractions", "IncludeOperationalNotes", "IncludeShows",
-            "IncludeWeatherOutlook"]; // Phase 37F: the Weather Outlook device preference, directly below Shows
+            "IncludeWeatherOutlook"]; // Phase 37F: the Weather Outlook device preference, directly after Shows
         Assert.Equal(order, Regex.Matches(include, "<CheckBox [^>]*IsChecked=\"\\{Binding (Include\\w+)\\}\"", RegexOptions.Singleline).Select(m => m.Groups[1].Value));
         Assert.Contains("IsVisible=\"{Binding ShowHauntedOption}\"", include);
         Assert.Contains("{Binding HauntedSeasonNote}", include);

@@ -27,6 +27,18 @@ internal sealed class InMemoryOfficialReferenceDocumentRepository : IOfficialRef
         return Task.CompletedTask;
     }
 
+    public Task MergeSuccessAsync(string sourceId, SourceEvidence evidence, Func<string?, DateTimeOffset?, OfficialReferenceDocumentMerge> merge, CancellationToken cancellationToken = default)
+    {
+        var stored = _records.GetValueOrDefault(sourceId);
+        var merged = merge(stored?.SuccessPayloadJson, stored?.SuccessCheckedAt);
+        if (merged.PreviousIsUnreadable)
+        {
+            _records[$"{sourceId}/unreadable/{SaveCount}"] = stored!;
+        }
+
+        return SaveSuccessAsync(sourceId, evidence, merged.PayloadJson, cancellationToken);
+    }
+
     public Task SaveAttemptAsync(string sourceId, SourceEvidence evidence, CancellationToken cancellationToken = default)
     {
         SaveCount++;

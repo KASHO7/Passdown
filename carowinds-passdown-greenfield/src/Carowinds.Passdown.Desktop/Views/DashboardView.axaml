@@ -9,49 +9,40 @@
              x:Class="Carowinds.Passdown.Desktop.Views.DashboardView"
              x:DataType="vm:OperationsDashboardViewModel">
 
-  <!-- Phase 10A: the Operations Dashboard — a read/navigation surface answering "what do I need to know
-       today?", not another editing form. Phase 35E (Dashboard follow-up) lays it out as the approved
-       Admissions Overview (carowinds_dashboard_phase35_reference.html): a page header with the shared
-       official-data line and Check Online; one gate-operations card (park hours, Avenue Entrance, North
-       Gate, Early Ride Time); then two columns — today's Associate Passdown and Shows & Entertainment on
-       the left, Daily Ticket Pricing, Operational Notes and the month's Pass Perks on the right — and the
-       Official Data card (source breakdown and Deep Refresh, collapsed). Every value is the existing
-       snapshot's; nothing here is sample data. The gate grid and the two columns reflow by width in
-       code-behind (layout only). Shared typography, buttons and disclosures come from
-       Themes/PassdownStyles.axaml; only this screen's deltas live below. -->
+  <!-- The Dashboard (spec §8; RC.19 Stage 4, approved polished prototype): "what do I need to know today, and what is left to do?",
+       not another editing form. Park hours, gates and Early Ride Time first; then today's work (Placement, Morning Message, Passdown, with
+       the next one as the primary button) and notes, the shows, and weather, prices and perks; the Official Data details last. Every value is the
+       existing snapshot's or read from this computer; nothing here is sample data. Sections are separated by space and hairlines, not
+       boxes. The columns reflow by width in code-behind (layout only). Only this screen's deltas to Themes/PassdownStyles.axaml live below. -->
   <UserControl.Styles>
-    <!-- One Dashboard card: white surface, hairline border, 5 px corners; the optional 3 px rule on top is
-         a child Border.cardRule (decorative — every card also has a title). -->
+    <!-- One Dashboard section: a heading over a hairline, no box. -->
     <Style Selector="Border.dashCard">
-      <Setter Property="Background" Value="{DynamicResource PassdownSurfaceBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="BorderBrush" Value="{DynamicResource PassdownBorderBrush}" />
-      <Setter Property="CornerRadius" Value="5" />
-      <Setter Property="ClipToBounds" Value="True" />
+      <Setter Property="Background" Value="Transparent" />
     </Style>
-    <Style Selector="Border.cardRule">
-      <Setter Property="Height" Value="3" />
-      <Setter Property="Background" Value="{DynamicResource PassdownCardRuleBlueBrush}" />
-    </Style>
-    <Style Selector="Border.cardRule.teal">
-      <Setter Property="Background" Value="{DynamicResource PassdownCardRuleTealBrush}" />
-    </Style>
-    <Style Selector="Border.cardRule.amber">
-      <Setter Property="Background" Value="{DynamicResource PassdownCardRuleAmberBrush}" />
-    </Style>
-    <Style Selector="Border.cardRule.slate">
-      <Setter Property="Background" Value="{DynamicResource PassdownCardRuleSlateBrush}" />
-    </Style>
-    <!-- The card's title band: secondary surface, thin divider below. -->
     <Style Selector="Border.cardTitleBand">
-      <Setter Property="Background" Value="{DynamicResource PassdownSurfaceSecondaryBrush}" />
       <Setter Property="BorderThickness" Value="0,0,0,1" />
       <Setter Property="BorderBrush" Value="{DynamicResource PassdownDividerBrush}" />
-      <Setter Property="MinHeight" Value="37" />
-      <Setter Property="Padding" Value="16,9" />
+      <Setter Property="MinHeight" Value="42" />
+      <Setter Property="Padding" Value="0,0,0,8" />
+    </Style>
+    <!-- One line of today's work: what it is and where it stands, with its button. -->
+    <Style Selector="Border.jobRow">
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PassdownDividerBrush}" />
+      <Setter Property="Padding" Value="0,14" />
+    </Style>
+    <Style Selector="TextBlock.jobName">
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeSectionHeading}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource PassdownTextPrimaryBrush}" />
+    </Style>
+    <Style Selector="Border.jobRow Button.primaryAction, Border.jobRow Button.secondaryAction">
+      <Setter Property="MinWidth" Value="192" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Top" />
     </Style>
     <Style Selector="TextBlock.cardTitle">
-      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeSectionHeading}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextPrimaryBrush}" />
       <Setter Property="VerticalAlignment" Value="Center" />
@@ -64,7 +55,7 @@
     </Style>
     <!-- A compact text link in a title band or card footer (the shared link look at caption size). -->
     <Style Selector="Button.cardLink">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="Padding" Value="4,2" />
       <Setter Property="MinHeight" Value="0" />
       <Setter Property="VerticalAlignment" Value="Center" />
@@ -80,7 +71,7 @@
       <Setter Property="Padding" Value="0,0,20,0" />
     </Style>
     <Style Selector="TextBlock.gateLabel">
-      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="LetterSpacing" Value="0.6" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
@@ -88,46 +79,39 @@
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.gateHeadline">
-      <Setter Property="FontSize" Value="23" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizePrimaryValue}" />
       <Setter Property="FontWeight" Value="Bold" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextPrimaryBrush}" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.gateValue">
-      <Setter Property="FontSize" Value="18" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizePageTitle}" />
       <Setter Property="FontWeight" Value="Bold" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextPrimaryBrush}" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.gateSupport">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
       <Setter Property="Margin" Value="0,4,0,0" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
-    <!-- Passdown card: the three entered figures on a quiet inset. -->
-    <Style Selector="Border.metrics">
-      <Setter Property="Background" Value="{DynamicResource PassdownSurfaceSecondaryBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="BorderBrush" Value="{DynamicResource PassdownDividerBrush}" />
-      <Setter Property="CornerRadius" Value="4" />
-      <Setter Property="Padding" Value="14,12" />
-    </Style>
+    <!-- The Passdown's three entered figures. -->
     <Style Selector="TextBlock.metricLabel">
-      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="LetterSpacing" Value="0.3" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.metricNumber">
-      <Setter Property="FontSize" Value="18" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizePageTitle}" />
       <Setter Property="FontWeight" Value="Bold" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextPrimaryBrush}" />
       <Setter Property="Margin" Value="0,3,0,0" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.metricText">
-      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeBody}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextPrimaryBrush}" />
       <Setter Property="Margin" Value="0,4,0,0" />
@@ -137,34 +121,34 @@
     <Style Selector="Border.cardRow">
       <Setter Property="BorderThickness" Value="0,0,0,1" />
       <Setter Property="BorderBrush" Value="{DynamicResource PassdownDividerBrush}" />
-      <Setter Property="Padding" Value="16,11" />
+      <Setter Property="Padding" Value="0,11" />
     </Style>
     <Style Selector="TextBlock.rowName">
-      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeBody}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextPrimaryBrush}" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.rowText">
-      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeBody}" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextPrimaryBrush}" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.priceValue">
-      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeBody}" />
       <Setter Property="FontWeight" Value="Bold" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextPrimaryBrush}" />
       <Setter Property="FontFeatures" Value="+tnum" />
     </Style>
     <!-- Phase 23B: today's show times, with the shared disclosure toggle inline after them. -->
     <Style Selector="TextBlock.showTimes">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeBody}" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
       <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="TextBlock.showVenue">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="TextAlignment" Value="Right" />
       <Setter Property="MaxWidth" Value="190" />
@@ -177,13 +161,13 @@
       <Setter Property="Padding" Value="4,0" />
       <Setter Property="Margin" Value="2,0,0,0" />
       <Setter Property="MinHeight" Value="0" />
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <!-- Phase 37C Weather card (approved D4 mock-up): section labels, the observed temperature, forecast values,
          and the stale / unavailable / alert strips. Status is always stated in words; colour only reinforces it. -->
     <Style Selector="TextBlock.wxKind">
-      <Setter Property="FontSize" Value="10.5" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="LetterSpacing" Value="0.6" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
@@ -197,14 +181,14 @@
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.wxSide">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeCaption}" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
       <Setter Property="TextAlignment" Value="Right" />
       <Setter Property="VerticalAlignment" Value="Bottom" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.wxUnavailable">
-      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeBody}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownUnavailableBrush}" />
       <Setter Property="TextWrapping" Value="Wrap" />
@@ -245,34 +229,32 @@
     </Style>
     <!-- "Price not available" must never look like a price. -->
     <Style Selector="TextBlock.statValue.unavailable">
-      <Setter Property="FontSize" Value="16" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeSectionHeading}" />
       <Setter Property="Foreground" Value="{DynamicResource PassdownTextSecondaryBrush}" />
     </Style>
   </UserControl.Styles>
 
-  <Grid RowDefinitions="Auto,*">
+  <Grid RowDefinitions="Auto,*" Background="{DynamicResource PassdownSurfaceBrush}">
 
     <!-- Page header: the operating date over the one page heading; on the right the shared official-data
          freshness line (Phase 19A) and the existing Check Online action. The title column is "*" so the
          status group (Auto) stays visible at the 960×640 minimum window (Phase 15E). -->
-    <Border Grid.Row="0" Padding="24,14,24,13" Background="{DynamicResource PassdownSurfaceBrush}"
-            BorderThickness="0,0,0,1" BorderBrush="{DynamicResource PassdownDividerBrush}">
+    <Border Grid.Row="0" Classes="pageHeader">
       <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="16">
-        <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-          <TextBlock x:Name="OperatingDayCaption" Text="{Binding Presentation.OperatingDayLabel}" Classes="muted" FontSize="12"
-                     TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+        <WrapPanel Grid.Column="0" Orientation="Horizontal" ItemSpacing="14" LineSpacing="2" VerticalAlignment="Center">
+          <TextBlock Text="Dashboard" Classes="pageTitle" VerticalAlignment="Center" AutomationProperties.HeadingLevel="1" />
+          <TextBlock x:Name="OperatingDayCaption" Text="{Binding Presentation.OperatingDayLabel}" VerticalAlignment="Center"
                      AutomationProperties.Name="{Binding Presentation.OperatingDayLabel}" />
-          <TextBlock Text="Admissions Overview" Classes="pageTitle" FontSize="22" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-        </StackPanel>
+        </WrapPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center" HorizontalAlignment="Right">
           <StackPanel Spacing="2" VerticalAlignment="Center"
                       IsVisible="{Binding OfficialDataStatus, Converter={x:Static ObjectConverters.IsNotNull}}">
-            <TextBlock x:Name="OfficialDataStatusText" Text="{Binding OfficialDataStatus.Presentation.Text}" Classes="muted" FontSize="12"
+            <TextBlock x:Name="OfficialDataStatusText" Text="{Binding OfficialDataStatus.Presentation.Text}" Classes="muted"
                        HorizontalAlignment="Right" TextWrapping="NoWrap"
                        AutomationProperties.Name="{Binding OfficialDataStatus.Presentation.AutomationText}"
                        AutomationProperties.LiveSetting="Polite"
                        ToolTip.Tip="{Binding OfficialDataStatus.Presentation.DetailText}" />
-            <TextBlock Text="{Binding OfficialDataStatus.Presentation.DetailText}" Classes="muted" FontSize="11"
+            <TextBlock Text="{Binding OfficialDataStatus.Presentation.DetailText}" Classes="muted"
                        HorizontalAlignment="Right" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxWidth="360"
                        IsVisible="{Binding OfficialDataStatus.Presentation.DetailText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           </StackPanel>
@@ -299,7 +281,7 @@
     </Border>
 
     <ScrollViewer Grid.Row="1" x:Name="DashboardScroller" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel x:Name="DashboardContent" Spacing="16" Margin="24,20,24,28" MaxWidth="1640">
+      <StackPanel x:Name="DashboardContent" Spacing="16" Margin="24,20,24,28">
 
         <ProgressBar IsIndeterminate="True" Height="3" IsVisible="{Binding IsLoading}" AutomationProperties.Name="Loading dashboard" />
 
@@ -311,14 +293,13 @@
                   AutomationProperties.HelpText="Reloads today's summary from your saved local information. Does not check the website." />
         </StackPanel>
 
-        <StackPanel Spacing="16" IsVisible="{Binding HasSnapshot}">
+        <StackPanel Spacing="26" IsVisible="{Binding HasSnapshot}">
 
           <!-- 1. Gate operations: park hours (the strongest value on the page), Avenue Entrance, North Gate,
                Early Ride Time — the existing effective values (overrides included), never recomputed here. -->
           <Border x:Name="OperationsOverview" Classes="dashCard" AutomationProperties.Name="Gate operations">
             <DockPanel>
-              <Border DockPanel.Dock="Top" Classes="cardRule" />
-              <StackPanel Margin="20,18,20,12" Spacing="0">
+              <StackPanel Spacing="0">
                 <Grid x:Name="GateGrid" ColumnDefinitions="1.45*,1*,1*,1.22*" RowDefinitions="Auto,Auto" RowSpacing="16">
                   <Border x:Name="GateHoursColumn" Grid.Column="0" Classes="gateColumn leading" AutomationProperties.Name="Park hours">
                     <StackPanel>
@@ -347,24 +328,27 @@
                   <Border x:Name="GateErtColumn" Grid.Column="3" Classes="gateColumn" AutomationProperties.Name="Early Ride Time">
                     <StackPanel>
                       <TextBlock Text="EARLY RIDE TIME" Classes="gateLabel" />
-                      <TextBlock Text="{Binding Presentation.EarlyRideTimeText}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"
+                      <TextBlock Text="{Binding Presentation.EarlyRideTimeText}" FontSize="{DynamicResource PassdownFontSizeBody}" FontWeight="SemiBold" TextWrapping="Wrap"
                                  Foreground="{DynamicResource PassdownTextPrimaryBrush}" />
                     </StackPanel>
                   </Border>
                 </Grid>
                 <Border Height="1" Background="{DynamicResource PassdownDividerBrush}" Margin="0,15,0,8" />
+                <!-- RC.19 Stage 5: the day before, only when its published closing moved earlier during the day or it was closed altogether. -->
+                <WrapPanel x:Name="YesterdayClosure" Orientation="Horizontal" ItemSpacing="4" Margin="0,0,0,4"
+                           IsVisible="{Binding Presentation.YesterdayClosureText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                  <TextBlock Text="{Binding Presentation.YesterdayClosureText}" Classes="rowText" VerticalAlignment="Center" />
+                  <Button Content="View yesterday" Classes="linkAction" Command="{Binding OpenYesterdayInCalendarCommand}"
+                          AutomationProperties.Name="View yesterday in the Calendar" />
+                </WrapPanel>
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                   <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Presentation.ParkHours.VerificationText}" Classes="muted" FontSize="11.5" TextWrapping="Wrap"
+                    <TextBlock Text="{Binding Presentation.ParkHours.VerificationText}" Classes="muted" TextWrapping="Wrap"
                                IsVisible="{Binding Presentation.ParkHours.VerificationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                    <TextBlock Text="{Binding Presentation.ParkHours.StaleNoteText}" Classes="muted statusStale" FontSize="11.5" TextWrapping="Wrap"
+                    <TextBlock Text="{Binding Presentation.ParkHours.StaleNoteText}" Classes="muted statusStale" TextWrapping="Wrap"
                                IsVisible="{Binding Presentation.ParkHours.StaleNoteText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                   </StackPanel>
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <TextBlock Classes="muted" FontSize="11.5" VerticalAlignment="Center">
-                      <Run Text="Operating date:" />
-                      <Run Text="{Binding Presentation.OperatingDateShortText, Mode=OneWay}" />
-                    </TextBlock>
                     <Button Content="View in Calendar" Classes="linkAction cardLink"
                             Command="{Binding OpenCalendarCommand}"
                             AutomationProperties.Name="View in Calendar"
@@ -375,34 +359,61 @@
             </DockPanel>
           </Border>
 
-          <!-- 2. Two columns (stacked when narrow): the passdown and shows on the left; pricing, notes and Pass Perks on the right. -->
+          <!-- 2. Today's work, notes and shows on the left; weather, prices and Pass Perks on the right. Three columns when maximized at 1080p, one when narrow. -->
           <Grid x:Name="DashboardColumns" ColumnDefinitions="1.88*,16,1*" RowDefinitions="Auto,Auto">
-            <StackPanel x:Name="DashboardPrimaryColumn" Grid.Column="0" Spacing="16">
+            <Grid x:Name="DashboardPrimaryColumn" Grid.Column="0" RowDefinitions="Auto,Auto" RowSpacing="26">
+             <StackPanel x:Name="DashboardWorkColumn" Spacing="26">
 
-              <!-- Today's Associate Passdown: the real draft/finalized state (a draft is neutral, never a
-                   warning), today's entered figures, the passdown's own note lines and the latest finalized
-                   record (metadata only). Open Passdown / Review Notes always target today's Eastern date. -->
-              <Border Classes="dashCard" AutomationProperties.Name="Passdown Status">
-                <DockPanel>
-                  <Border DockPanel.Dock="Top" Classes="cardRule" />
-                  <Border DockPanel.Dock="Top" Classes="cardTitleBand">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                      <TextBlock Grid.Column="0" Text="Today's Associate Passdown" Classes="cardTitle" TextWrapping="Wrap" />
-                      <TextBlock Grid.Column="1" Text="{Binding Presentation.LastSavedLocallyText}" Classes="cardMeta"
-                                 IsVisible="{Binding Presentation.HasLastSavedLocallyText}" />
+              <!-- RC.19 Stage 4: today's work. Each line says where it stands; the next one has the primary button, and every one can be opened at
+                   any time. A draft is neutral, never a warning. Everything opens today's Eastern date. -->
+              <Border Classes="dashCard" AutomationProperties.Name="Today's work">
+                <StackPanel>
+                  <Border Classes="cardTitleBand">
+                    <TextBlock Text="Today's work" Classes="cardTitle" AutomationProperties.HeadingLevel="2" />
+                  </Border>
+                  <Border Classes="jobRow" AutomationProperties.Name="Placement status" IsVisible="{Binding HasPlacement}">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                      <StackPanel Spacing="3">
+                        <TextBlock Text="Placement" Classes="jobName" />
+                        <TextBlock x:Name="PlacementWorkText" Text="{Binding DayWork.PlacementText}" Classes="rowText" />
+                        <TextBlock Text="{Binding DayWork.PlacementDetail}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding DayWork.HasPlacementDetail}" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Content="Open Placement" Classes.primaryAction="{Binding DayWork.IsPlacementNext}" Classes.secondaryAction="{Binding !DayWork.IsPlacementNext}"
+                              Command="{Binding OpenPlacementCommand}"
+                              AutomationProperties.Name="Open Placement"
+                              AutomationProperties.HelpText="Opens today's Placement in Day view." />
                     </Grid>
                   </Border>
-                  <StackPanel Margin="17,14,17,15" Spacing="0">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                      <TextBlock Grid.Column="0" Text="{Binding Presentation.PassdownStatusText}" FontSize="12.5" FontWeight="SemiBold"
-                                 Foreground="{DynamicResource PassdownTextSecondaryBrush}" TextWrapping="Wrap" />
-                      <TextBlock Grid.Column="1" Text="{Binding Presentation.PassdownStatusNoteText}" Classes="cardMeta" />
+                  <Border Classes="jobRow" AutomationProperties.Name="Morning Message status">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                      <StackPanel Spacing="3">
+                        <TextBlock Text="Morning Message" Classes="jobName" />
+                        <TextBlock x:Name="MessageWorkText" Text="{Binding DayWork.MessageText}" Classes="rowText" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Content="Open Morning Message" Classes.primaryAction="{Binding DayWork.IsMessageNext}" Classes.secondaryAction="{Binding !DayWork.IsMessageNext}"
+                              Command="{Binding OpenMorningMessageCommand}"
+                              AutomationProperties.Name="Open Morning Message"
+                              AutomationProperties.HelpText="Opens today's Morning Message." />
                     </Grid>
-                    <TextBlock Text="{Binding Presentation.PassdownCardDetailText}" Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0"
-                               IsVisible="{Binding Presentation.HasPassdownCardDetailText}" />
-
-                    <Border Classes="metrics" Margin="0,12">
-                      <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+                  </Border>
+                  <Border Classes="jobRow" AutomationProperties.Name="Passdown Status">
+                    <StackPanel>
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <StackPanel Spacing="3">
+                          <TextBlock Text="Passdown" Classes="jobName" />
+                          <TextBlock Text="{Binding Presentation.PassdownStatusText}" Classes="rowText" />
+                          <TextBlock Text="{Binding Presentation.LastSavedLocallyText}" Classes="muted" TextWrapping="Wrap"
+                                     IsVisible="{Binding Presentation.HasLastSavedLocallyText}" />
+                          <TextBlock Text="{Binding Presentation.PassdownCardDetailText}" Classes="muted" TextWrapping="Wrap"
+                                     IsVisible="{Binding Presentation.HasPassdownCardDetailText}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="Open Passdown" Classes.primaryAction="{Binding DayWork.IsPassdownNext}" Classes.secondaryAction="{Binding !DayWork.IsPassdownNext}"
+                                Command="{Binding OpenPassdownCommand}"
+                                IsVisible="{Binding Presentation.ShowOpenPassdownAction}"
+                                AutomationProperties.Name="Open Passdown"
+                                AutomationProperties.HelpText="Opens today's Associate Passdown for editing." />
+                      </Grid>
+                      <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12" Margin="0,14,0,0">
                         <StackPanel Grid.Column="0" AutomationProperties.Name="Projected attendance">
                           <TextBlock Text="PROJECTED ATTENDANCE" Classes="metricLabel" />
                           <TextBlock Text="{Binding Presentation.AttendanceText}" Classes="metricNumber" />
@@ -417,25 +428,27 @@
                           <!-- Phase 42A (UX-02): a formula is shown formatted (the PDFs' renderer), anything else as typed. -->
                           <controls:DailyFeatureSummaryText x:Name="DailyFeatureSummary" Text="{Binding Presentation.DailyFeatureText}"
                                                             MaxLines="2" Margin="0,3,0,0"
-                                                            TextElement.FontSize="11.5"
+                                                            TextElement.FontSize="{DynamicResource PassdownFontSizeCaption}"
                                                             TextElement.Foreground="{DynamicResource PassdownTextSecondaryBrush}" />
                         </StackPanel>
                       </Grid>
-                    </Border>
-
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="0,0,0,6" AutomationProperties.Name="Passdown Notes">
-                      <TextBlock Grid.Column="0" Text="Passdown notes for print:" FontSize="12.5" Foreground="{DynamicResource PassdownTextSecondaryBrush}" TextWrapping="Wrap" />
-                      <TextBlock Grid.Column="1" Text="{Binding Presentation.NotesSummaryText}" FontSize="12.5" FontWeight="SemiBold"
-                                 Foreground="{DynamicResource PassdownTextPrimaryBrush}" />
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="0,12,0,0" AutomationProperties.Name="Passdown Notes">
+                      <TextBlock Grid.Column="0" Text="Passdown notes for print:" VerticalAlignment="Center" FontSize="{DynamicResource PassdownFontSizeCaption}" Foreground="{DynamicResource PassdownTextSecondaryBrush}" TextWrapping="Wrap" />
+                      <TextBlock Grid.Column="1" Text="{Binding Presentation.NotesSummaryText}" FontSize="{DynamicResource PassdownFontSizeBody}" FontWeight="SemiBold"
+                                 Foreground="{DynamicResource PassdownTextPrimaryBrush}" VerticalAlignment="Center" />
+                      <Button Grid.Column="2" Content="Review Notes" Classes="linkAction cardLink"
+                              Command="{Binding OpenNotesCommand}"
+                              AutomationProperties.Name="Review Notes"
+                              AutomationProperties.HelpText="Opens today's Associate Passdown Notes section, where the passdown's notes can be reviewed and edited." />
                     </Grid>
-                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="0,0,0,12" AutomationProperties.Name="Latest finalized passdown">
-                      <TextBlock Grid.Column="0" Text="Latest finalized:" FontSize="12.5" Foreground="{DynamicResource PassdownTextSecondaryBrush}"
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="0,2,0,0" AutomationProperties.Name="Latest finalized passdown">
+                      <TextBlock Grid.Column="0" Text="Latest finalized:" FontSize="{DynamicResource PassdownFontSizeCaption}" Foreground="{DynamicResource PassdownTextSecondaryBrush}"
                                  VerticalAlignment="Center" TextWrapping="Wrap" />
-                      <TextBlock Grid.Column="1" Text="{Binding Presentation.LatestFinalized.PassdownDateText}" FontSize="12.5" FontWeight="SemiBold"
+                      <TextBlock Grid.Column="1" Text="{Binding Presentation.LatestFinalized.PassdownDateText}" FontSize="{DynamicResource PassdownFontSizeBody}" FontWeight="SemiBold"
                                  Foreground="{DynamicResource PassdownTextPrimaryBrush}" VerticalAlignment="Center"
                                  ToolTip.Tip="{Binding Presentation.LatestFinalized.FinalizedText}"
                                  IsVisible="{Binding Presentation.LatestFinalized, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                      <TextBlock Grid.Column="1" Text="No finalized passdowns yet" FontSize="12.5" Foreground="{DynamicResource PassdownTextSecondaryBrush}"
+                      <TextBlock Grid.Column="1" Text="No finalized passdowns yet" FontSize="{DynamicResource PassdownFontSizeCaption}" Foreground="{DynamicResource PassdownTextSecondaryBrush}"
                                  VerticalAlignment="Center"
                                  IsVisible="{Binding Presentation.LatestFinalized, Converter={x:Static ObjectConverters.IsNull}}" />
                       <Button Grid.Column="2" Content="Open History" Classes="linkAction cardLink"
@@ -444,28 +457,60 @@
                               AutomationProperties.HelpText="Opens the read-only Passdown History screen." />
                     </Grid>
 
-                    <WrapPanel Orientation="Horizontal">
-                      <Button Content="Open Passdown" Classes="primaryAction" Margin="0,0,9,6"
-                              Command="{Binding OpenPassdownCommand}"
-                              IsVisible="{Binding Presentation.ShowOpenPassdownAction}"
-                              AutomationProperties.Name="Open Passdown"
-                              AutomationProperties.HelpText="Opens today's Associate Passdown for editing." />
-                      <Button Content="Review Notes" Classes="secondaryAction" Margin="0,0,9,6"
-                              Command="{Binding OpenNotesCommand}"
-                              AutomationProperties.Name="Review Notes"
-                              AutomationProperties.HelpText="Opens today's Associate Passdown Notes section, where the passdown's notes can be reviewed and edited." />
-                    </WrapPanel>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </Border>
+
+              <!-- Operational Notes: the existing "relevant today" notes (bounded preview, true count),
+                   Important only when a supervisor marked it so (said in words, never colour alone).
+                   Displaying a note never changes it or its Passdown inclusion. -->
+              <Border Classes="dashCard" AutomationProperties.Name="Active operational notes">
+                <DockPanel>
+                  <Border DockPanel.Dock="Top" Classes="cardTitleBand">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                      <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Operational Notes" Classes="cardTitle" Margin="0,0,8,0" />
+                        <TextBlock Text="{Binding Presentation.ActiveOperationalNotes.SummaryText}" Classes="cardMeta"
+                                   Classes.statusError="{Binding Presentation.ActiveOperationalNotes.LoadFailed}" />
+                      </WrapPanel>
+                      <Button Grid.Column="1" Content="View Notes" Classes="linkAction cardLink"
+                              Command="{Binding OpenOperationalNotesCommand}"
+                              AutomationProperties.Name="View Notes"
+                              AutomationProperties.HelpText="Opens the Operational Notes manager." />
+                    </Grid>
+                  </Border>
+                  <StackPanel Margin="0,11,0,12" Spacing="8">
+                    <TextBlock Text="No operational notes are active today." Classes="muted" TextWrapping="Wrap"
+                               IsVisible="{Binding Presentation.ActiveOperationalNotes.ShowEmptyState}" />
+                    <ItemsControl ItemsSource="{Binding Presentation.ActiveOperationalNotes.Items}"
+                                  IsVisible="{Binding Presentation.ActiveOperationalNotes.HasNotes}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="presentation:DashboardOperationalNoteItemPresentation">
+                          <StackPanel Spacing="3" Margin="0,0,0,8" AutomationProperties.Name="{Binding AccessibleSummary}">
+                            <TextBlock Text="{Binding Title}" Classes="rowName" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+                            <WrapPanel Orientation="Horizontal">
+                              <TextBlock Classes="priorityText important" Text="Important · " IsVisible="{Binding IsImportant}" />
+                              <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding DashboardMetaText}" />
+                            </WrapPanel>
+                          </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding Presentation.ActiveOperationalNotes.OverflowText}" Classes="muted"
+                               IsVisible="{Binding Presentation.ActiveOperationalNotes.HasOverflow}" />
                   </StackPanel>
                 </DockPanel>
               </Border>
+             </StackPanel>
 
+             <StackPanel x:Name="DashboardShowsColumn" Grid.Row="1">
               <!-- Shows & Entertainment (Phase 21C/23B): the official schedule's upcoming performances.
                    Empty/unpublished/failed states are one quiet line; only a confirmed empty schedule says
                    "No shows scheduled". Each show: name, then its times (a long list starts with four and
                    "+N more", expanded in place — in-memory state only), venue on the right. -->
               <Border Classes="dashCard" AutomationProperties.Name="Today's shows" IsVisible="{Binding ShowsPresentation, Converter={x:Static ObjectConverters.IsNotNull}}">
                 <DockPanel>
-                  <Border DockPanel.Dock="Top" Classes="cardRule teal" />
                   <Border DockPanel.Dock="Top" Classes="cardTitleBand">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                       <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
@@ -478,7 +523,7 @@
                     </Grid>
                   </Border>
                   <StackPanel>
-                    <TextBlock Text="{Binding ShowsPresentation.StatusText}" Classes="muted" TextWrapping="Wrap" Margin="16,12,16,0"
+                    <TextBlock Text="{Binding ShowsPresentation.StatusText}" Classes="muted" TextWrapping="Wrap" Margin="0,12,0,0"
                                IsVisible="{Binding ShowsPresentation.HasStatusText}" />
                     <ItemsControl x:Name="DashboardShowRows" ItemsSource="{Binding ShowRows}" IsVisible="{Binding ShowsPresentation.HasRows}"
                                   AutomationProperties.Name="Today's upcoming shows">
@@ -503,8 +548,8 @@
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="16,8,12,10">
-                      <TextBlock Grid.Column="0" Text="{Binding ShowsPresentation.StartedEarlierText}" Classes="muted" FontSize="12" TextWrapping="Wrap"
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="0,8,0,10">
+                      <TextBlock Grid.Column="0" Text="{Binding ShowsPresentation.StartedEarlierText}" Classes="muted" TextWrapping="Wrap"
                                  VerticalAlignment="Center" IsVisible="{Binding ShowsPresentation.HasStartedEarlierText}" />
                       <Button Grid.Column="1" Content="View Shows" Classes="linkAction cardLink"
                               Command="{Binding OpenShowsCommand}"
@@ -514,9 +559,10 @@
                   </StackPanel>
                 </DockPanel>
               </Border>
-            </StackPanel>
+             </StackPanel>
+            </Grid>
 
-            <StackPanel x:Name="DashboardSecondaryColumn" Grid.Column="2" Spacing="16">
+            <StackPanel x:Name="DashboardSecondaryColumn" Grid.Column="2" Spacing="26">
 
               <!-- Phase 37C: Weather (owner-approved D4 mock-up, docs/phase37c-dashboard-weather-integration.md). Top of the
                    right-hand column, so in the stacked layout it follows Shows and precedes Pricing. Informational only:
@@ -528,7 +574,6 @@
                       AutomationProperties.Name="Weather"
                       AutomationProperties.HelpText="{Binding Presentation.AutomationText}">
                 <DockPanel>
-                  <Border DockPanel.Dock="Top" Classes="cardRule teal" />
                   <Border DockPanel.Dock="Top" Classes="cardTitleBand">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                       <TextBlock Grid.Column="0" Text="Weather" Classes="cardTitle" />
@@ -539,7 +584,7 @@
 
                   <StackPanel>
                     <!-- Loading: nothing cached yet and the first check is pending or running. -->
-                    <StackPanel Margin="16,11,16,12" Spacing="8" IsVisible="{Binding Presentation.IsLoading}">
+                    <StackPanel Margin="0,11,0,12" Spacing="8" IsVisible="{Binding Presentation.IsLoading}">
                       <TextBlock Text="{x:Static presentation:DashboardWeatherPresentation.LoadingText}" Classes="muted" TextWrapping="Wrap"
                                  AutomationProperties.LiveSetting="Polite" />
                       <ProgressBar IsIndeterminate="True" Height="3" AutomationProperties.Name="Loading weather" />
@@ -551,12 +596,12 @@
                       <Border x:Name="WeatherStatusStrip" Classes="wxStatus" Classes.stale="{Binding Presentation.StatusIsStale}"
                               IsVisible="{Binding Presentation.HasStatusStrip}">
                         <StackPanel Spacing="1">
-                          <TextBlock TextWrapping="Wrap" FontSize="12" AutomationProperties.LiveSetting="Polite">
+                          <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource PassdownFontSizeBody}" AutomationProperties.LiveSetting="Polite">
                             <Run Text="{Binding Presentation.StatusHeadline}" FontWeight="Bold" />
                             <Run Text=" " />
                             <Run Text="{Binding Presentation.StatusDetail}" Foreground="{DynamicResource PassdownTextSecondaryBrush}" />
                           </TextBlock>
-                          <TextBlock Text="{Binding Presentation.StatusAlertText}" Classes="cardMeta" FontSize="12"
+                          <TextBlock Text="{Binding Presentation.StatusAlertText}" Classes="cardMeta"
                                      Classes.statusStale="{Binding Presentation.StatusIsStale}"
                                      IsVisible="{Binding Presentation.HasStatusAlertText}" />
                         </StackPanel>
@@ -569,9 +614,9 @@
                                     Data="M12 2.5 1.5 21h21L12 2.5Zm-1.1 6.7h2.2v6.2h-2.2V9.2Zm0 7.6h2.2V19h-2.2v-2.2Z"
                                     Foreground="{DynamicResource PassdownWarningBrush}" AutomationProperties.AccessibilityView="Raw" />
                           <StackPanel Grid.Column="1" Spacing="1">
-                            <TextBlock Text="{Binding Presentation.AlertHeadline}" FontSize="12.5" FontWeight="Bold" TextWrapping="Wrap"
+                            <TextBlock Text="{Binding Presentation.AlertHeadline}" FontSize="{DynamicResource PassdownFontSizeBody}" FontWeight="Bold" TextWrapping="Wrap"
                                        Foreground="{DynamicResource PassdownWarningBrush}" AutomationProperties.LiveSetting="Polite" />
-                            <TextBlock Text="{Binding Presentation.AlertPrimaryText}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap"
+                            <TextBlock Text="{Binding Presentation.AlertPrimaryText}" FontSize="{DynamicResource PassdownFontSizeBody}" FontWeight="SemiBold" TextWrapping="Wrap"
                                        Foreground="{DynamicResource PassdownTextPrimaryBrush}" />
                             <TextBlock Text="{Binding Presentation.AlertSecondaryText}" Classes="cardMeta"
                                        IsVisible="{Binding Presentation.HasAlertSecondaryText}" />
@@ -579,16 +624,16 @@
                         </Grid>
                       </Border>
 
-                      <StackPanel Margin="16,11,16,4">
+                      <StackPanel Margin="0,11,0,4">
                         <!-- Observed: the station's own reading, identified by station, distance and time (never "at the park"). -->
                         <StackPanel x:Name="WeatherObserved" AutomationProperties.Name="Observed conditions">
                           <TextBlock Text="{Binding Presentation.ObservedKindText}" Classes="wxKind" />
                           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="{Binding Presentation.HasObservation}">
                             <TextBlock Grid.Column="0" Classes="wxValue" Classes.statusStale="{Binding Presentation.ObservationIsStale}"
                                        TextWrapping="Wrap" VerticalAlignment="Bottom">
-                              <Run Text="{Binding Presentation.TemperatureText}" FontSize="22" FontWeight="Bold" />
+                              <Run Text="{Binding Presentation.TemperatureText}" FontSize="{DynamicResource PassdownFontSizePageTitle}" FontWeight="Bold" />
                               <Run Text=" " />
-                              <Run Text="{Binding Presentation.ConditionText}" FontSize="13" FontWeight="SemiBold" />
+                              <Run Text="{Binding Presentation.ConditionText}" FontSize="{DynamicResource PassdownFontSizeBody}" FontWeight="SemiBold" />
                             </TextBlock>
                             <TextBlock Grid.Column="1" Text="{Binding Presentation.WindText}" Classes="wxSide" Margin="0,0,0,3"
                                        IsVisible="{Binding Presentation.HasWindText}" />
@@ -608,20 +653,20 @@
                           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="{Binding Presentation.HasForecast}">
                             <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Bottom">
                               <TextBlock Margin="0,0,18,0" IsVisible="{Binding Presentation.HasHigh}" VerticalAlignment="Bottom">
-                                <Run Text="High " FontSize="12" Foreground="{DynamicResource PassdownTextSecondaryBrush}" />
-                                <Run Text="{Binding Presentation.HighText}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource PassdownTextPrimaryBrush}" />
+                                <Run Text="High " FontSize="{DynamicResource PassdownFontSizeCaption}" Foreground="{DynamicResource PassdownTextSecondaryBrush}" />
+                                <Run Text="{Binding Presentation.HighText}" FontSize="{DynamicResource PassdownFontSizeSectionHeading}" FontWeight="Bold" Foreground="{DynamicResource PassdownTextPrimaryBrush}" />
                               </TextBlock>
-                              <TextBlock Text="{x:Static presentation:DashboardWeatherPresentation.HighNotInForecastText}" FontSize="12" Margin="0,0,18,2"
+                              <TextBlock Text="{x:Static presentation:DashboardWeatherPresentation.HighNotInForecastText}" FontSize="{DynamicResource PassdownFontSizeCaption}" Margin="0,0,18,2"
                                          Foreground="{DynamicResource PassdownTextSecondaryBrush}" TextWrapping="Wrap" VerticalAlignment="Bottom"
                                          IsVisible="{Binding Presentation.ShowHighNotInForecast}" />
                               <TextBlock IsVisible="{Binding Presentation.HasLow}" VerticalAlignment="Bottom">
-                                <Run Text="Low " FontSize="12" Foreground="{DynamicResource PassdownTextSecondaryBrush}" />
-                                <Run Text="{Binding Presentation.LowText}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource PassdownTextPrimaryBrush}" />
+                                <Run Text="Low " FontSize="{DynamicResource PassdownFontSizeCaption}" Foreground="{DynamicResource PassdownTextSecondaryBrush}" />
+                                <Run Text="{Binding Presentation.LowText}" FontSize="{DynamicResource PassdownFontSizeSectionHeading}" FontWeight="Bold" Foreground="{DynamicResource PassdownTextPrimaryBrush}" />
                               </TextBlock>
                             </WrapPanel>
                             <TextBlock Grid.Column="1" Classes="wxSide" IsVisible="{Binding Presentation.HasRainChance}">
                               <Run Text="Rain chance " />
-                              <Run Text="{Binding Presentation.RainChanceText}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource PassdownTextPrimaryBrush}" />
+                              <Run Text="{Binding Presentation.RainChanceText}" FontSize="{DynamicResource PassdownFontSizeSectionHeading}" FontWeight="Bold" Foreground="{DynamicResource PassdownTextPrimaryBrush}" />
                             </TextBlock>
                             <TextBlock Grid.Column="1" Classes="wxSide" MaxWidth="120"
                                        Text="{x:Static presentation:DashboardWeatherPresentation.RainChanceUnavailableText}"
@@ -638,7 +683,7 @@
                       </StackPanel>
 
                       <!-- Footer: the details disclosure and the alert check time. -->
-                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="16,2,16,8">
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,2,0,8">
                         <ToggleButton x:Name="WeatherDetailsToggle" Grid.Column="0" Classes="disclosureHeader" Margin="-8,0,0,0"
                                       IsChecked="{Binding IsExpanded}" IsVisible="{Binding Presentation.CanExpand}"
                                       AutomationProperties.Name="{Binding ToggleText}"
@@ -655,7 +700,7 @@
 
                       <!-- Expanded details: every active alert, sources, Refresh Weather and the informational-only note. -->
                       <Border x:Name="WeatherDetails" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource PassdownDividerBrush}"
-                              Padding="16,10,16,12" IsVisible="{Binding IsExpanded}">
+                              Padding="0,10,0,12" IsVisible="{Binding IsExpanded}">
                         <StackPanel Spacing="10">
                           <StackPanel Spacing="8" IsVisible="{Binding Presentation.HasAlerts}">
                             <TextBlock Text="{Binding Presentation.AlertsHeading}" Classes="wxKind" />
@@ -667,7 +712,7 @@
                                     <Grid ColumnDefinitions="3,*">
                                       <Border Grid.Column="0" Background="{DynamicResource PassdownWarningBrush}" />
                                       <StackPanel Grid.Column="1" Margin="10,7" Spacing="2">
-                                        <TextBlock Text="{Binding Item.Event}" FontSize="12.5" FontWeight="Bold" TextWrapping="Wrap"
+                                        <TextBlock Text="{Binding Item.Event}" FontSize="{DynamicResource PassdownFontSizeBody}" FontWeight="Bold" TextWrapping="Wrap"
                                                    Foreground="{DynamicResource PassdownTextPrimaryBrush}" />
                                         <TextBlock Text="{Binding Item.SeverityAndTimingText}" Classes="showTimes" />
                                         <TextBlock Text="{Binding Item.AppliesToText}" Classes="showTimes" />
@@ -689,15 +734,15 @@
                             <ItemsControl.ItemTemplate>
                               <DataTemplate x:DataType="presentation:DashboardWeatherDetailRow">
                                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,0,0,3">
-                                  <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="12" Foreground="{DynamicResource PassdownTextSecondaryBrush}" />
-                                  <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="12" FontWeight="SemiBold" TextAlignment="Right" TextWrapping="Wrap"
+                                  <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="{DynamicResource PassdownFontSizeCaption}" Foreground="{DynamicResource PassdownTextSecondaryBrush}" />
+                                  <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="{DynamicResource PassdownFontSizeBody}" FontWeight="SemiBold" TextAlignment="Right" TextWrapping="Wrap"
                                              Foreground="{DynamicResource PassdownTextPrimaryBrush}" Classes.statusStale="{Binding IsStale}" />
                                 </Grid>
                               </DataTemplate>
                             </ItemsControl.ItemTemplate>
                           </ItemsControl>
 
-                          <TextBlock Text="{Binding Presentation.ObservationNoteText}" Classes="cardMeta" FontSize="11"
+                          <TextBlock Text="{Binding Presentation.ObservationNoteText}" Classes="cardMeta"
                                      IsVisible="{Binding Presentation.HasObservationNote}" />
 
                           <StackPanel Spacing="6">
@@ -717,8 +762,8 @@
                           </StackPanel>
 
                           <StackPanel Spacing="2">
-                            <TextBlock Text="{x:Static presentation:DashboardWeatherPresentation.SafetyNoteText}" Classes="cardMeta" FontSize="11" />
-                            <Button Content="NWS forecast on weather.gov" Classes="linkAction cardLink" Padding="0" FontSize="11" HorizontalAlignment="Left"
+                            <TextBlock Text="{x:Static presentation:DashboardWeatherPresentation.SafetyNoteText}" Classes="cardMeta" />
+                            <Button Content="NWS forecast on weather.gov" Classes="linkAction cardLink" Padding="0" FontSize="{DynamicResource PassdownFontSizeCaption}" HorizontalAlignment="Left"
                                     Command="{Binding OpenLinkCommand}" CommandParameter="{Binding Presentation.ForecastPage}"
                                     AutomationProperties.Name="Open NWS forecast on weather.gov" />
                           </StackPanel>
@@ -735,7 +780,6 @@
               <Border Classes="dashCard" AutomationProperties.Name="Daily admission"
                       AutomationProperties.HelpText="{Binding Presentation.Admission.AutomationText}">
                 <DockPanel>
-                  <Border DockPanel.Dock="Top" Classes="cardRule" />
                   <Border DockPanel.Dock="Top" Classes="cardTitleBand">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                       <TextBlock Grid.Column="0" Text="Daily Ticket Pricing" Classes="cardTitle" TextWrapping="Wrap" />
@@ -751,11 +795,11 @@
                                   AutomationProperties.Name="Today's official prices">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="presentation:DashboardPriceRowPresentation">
-                          <Border Classes="cardRow" Padding="16,10" AutomationProperties.Name="{Binding AccessibleName}">
+                          <Border Classes="cardRow" Padding="0,10" AutomationProperties.Name="{Binding AccessibleName}">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                               <StackPanel Grid.Column="0">
                                 <TextBlock Text="{Binding ProductName}" Classes="rowText" />
-                                <TextBlock Text="May be out of date" Classes="muted statusStale" FontSize="11.5" IsVisible="{Binding IsStale}" />
+                                <TextBlock Text="May be out of date" Classes="muted statusStale" IsVisible="{Binding IsStale}" />
                               </StackPanel>
                               <TextBlock Grid.Column="1" Text="{Binding PriceText}" Classes="priceValue" />
                             </Grid>
@@ -763,68 +807,26 @@
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <StackPanel Margin="16,9,16,11" Spacing="2" IsVisible="{Binding Presentation.Pricing.HasRows}">
-                      <TextBlock Text="{Binding Presentation.Pricing.FreshnessText}" Classes="muted" FontSize="11.5" TextWrapping="Wrap"
+                    <StackPanel Margin="0,9,0,11" Spacing="2" IsVisible="{Binding Presentation.Pricing.HasRows}">
+                      <TextBlock Text="{Binding Presentation.Pricing.FreshnessText}" Classes="muted" TextWrapping="Wrap"
                                  Classes.statusStale="{Binding Presentation.Pricing.IsStale}"
                                  IsVisible="{Binding Presentation.Pricing.HasFreshnessText}" />
-                      <TextBlock Text="{Binding Presentation.Pricing.MoreText}" Classes="muted" FontSize="11.5"
+                      <TextBlock Text="{Binding Presentation.Pricing.MoreText}" Classes="muted"
                                  IsVisible="{Binding Presentation.Pricing.HasMoreText}" />
                     </StackPanel>
 
                     <!-- No dated price for today: the Phase 22C admission reference (product-identified or an honest reason). -->
-                    <StackPanel Margin="16,12,16,14" Spacing="2" IsVisible="{Binding Presentation.Pricing.HasNoRows}">
+                    <StackPanel Margin="0,12,0,14" Spacing="2" IsVisible="{Binding Presentation.Pricing.HasNoRows}">
                       <TextBlock Text="{Binding Presentation.Admission.ProductName}" Classes="rowText" FontWeight="SemiBold"
                                  IsVisible="{Binding Presentation.Admission.HasProductName}" />
-                      <TextBlock x:Name="AdmissionPriceText" Text="{Binding Presentation.Admission.PriceText}" Classes="statValue" FontSize="18"
+                      <TextBlock x:Name="AdmissionPriceText" Text="{Binding Presentation.Admission.PriceText}" Classes="statValue" FontSize="{DynamicResource PassdownFontSizePageTitle}"
                                  Classes.unavailable="{Binding !Presentation.Admission.HasPrice}" TextWrapping="Wrap"
                                  AutomationProperties.Name="{Binding Presentation.Admission.AutomationText}" />
                       <TextBlock Text="{Binding Presentation.Admission.QualifierText}" Classes="muted" TextWrapping="Wrap" />
                       <TextBlock Text="{Binding Presentation.Admission.FreshnessText}" Classes="muted" Classes.statusStale="{Binding Presentation.Admission.IsStale}"
-                                 FontSize="11.5" TextWrapping="Wrap"
+                                 TextWrapping="Wrap"
                                  IsVisible="{Binding Presentation.Admission.HasFreshnessText}" />
                     </StackPanel>
-                  </StackPanel>
-                </DockPanel>
-              </Border>
-
-              <!-- Operational Notes: the existing "relevant today" notes (bounded preview, true count),
-                   Important only when a supervisor marked it so (said in words, never colour alone).
-                   Displaying a note never changes it or its Passdown inclusion. -->
-              <Border Classes="dashCard" AutomationProperties.Name="Active operational notes">
-                <DockPanel>
-                  <Border DockPanel.Dock="Top" Classes="cardRule slate" />
-                  <Border DockPanel.Dock="Top" Classes="cardTitleBand">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                      <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="Operational Notes" Classes="cardTitle" Margin="0,0,8,0" />
-                        <TextBlock Text="{Binding Presentation.ActiveOperationalNotes.SummaryText}" Classes="cardMeta"
-                                   Classes.statusError="{Binding Presentation.ActiveOperationalNotes.LoadFailed}" />
-                      </WrapPanel>
-                      <Button Grid.Column="1" Content="View Notes" Classes="linkAction cardLink"
-                              Command="{Binding OpenOperationalNotesCommand}"
-                              AutomationProperties.Name="View Notes"
-                              AutomationProperties.HelpText="Opens the Operational Notes manager." />
-                    </Grid>
-                  </Border>
-                  <StackPanel Margin="16,11,16,12" Spacing="8">
-                    <TextBlock Text="No operational notes are active today." Classes="muted" FontSize="12" TextWrapping="Wrap"
-                               IsVisible="{Binding Presentation.ActiveOperationalNotes.ShowEmptyState}" />
-                    <ItemsControl ItemsSource="{Binding Presentation.ActiveOperationalNotes.Items}"
-                                  IsVisible="{Binding Presentation.ActiveOperationalNotes.HasNotes}">
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="presentation:DashboardOperationalNoteItemPresentation">
-                          <StackPanel Spacing="3" Margin="0,0,0,8" AutomationProperties.Name="{Binding AccessibleSummary}">
-                            <TextBlock Text="{Binding Title}" Classes="rowName" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
-                            <WrapPanel Orientation="Horizontal">
-                              <TextBlock Classes="priorityText important" Text="Important · " IsVisible="{Binding IsImportant}" />
-                              <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="{Binding DashboardMetaText}" />
-                            </WrapPanel>
-                          </StackPanel>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <TextBlock Text="{Binding Presentation.ActiveOperationalNotes.OverflowText}" Classes="muted" FontSize="12"
-                               IsVisible="{Binding Presentation.ActiveOperationalNotes.HasOverflow}" />
                   </StackPanel>
                 </DockPanel>
               </Border>
@@ -836,7 +838,6 @@
                       AutomationProperties.HelpText="{x:Static presentation:DashboardPassPerksPresentation.PublicListingNote}"
                       IsVisible="{Binding Presentation.PassPerks, Converter={x:Static ObjectConverters.IsNotNull}}">
                 <DockPanel>
-                  <Border DockPanel.Dock="Top" Classes="cardRule amber" />
                   <Border DockPanel.Dock="Top" Classes="cardTitleBand">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                       <TextBlock Grid.Column="0" Text="{Binding Presentation.PassPerks.Heading}" Classes="cardTitle" TextWrapping="Wrap" />
@@ -846,8 +847,8 @@
                               AutomationProperties.HelpText="Opens today's Associate Passdown Products section, where every Pass Perk and its official details are listed." />
                     </Grid>
                   </Border>
-                  <StackPanel Margin="16,11,16,12" Spacing="10">
-                    <TextBlock Text="{Binding Presentation.PassPerks.EmptyText}" Classes="muted" FontSize="12" TextWrapping="Wrap"
+                  <StackPanel Margin="0,11,0,12" Spacing="10">
+                    <TextBlock Text="{Binding Presentation.PassPerks.EmptyText}" Classes="muted" TextWrapping="Wrap"
                                IsVisible="{Binding Presentation.PassPerks.HasEmptyText}" />
                     <ItemsControl ItemsSource="{Binding Presentation.PassPerks.Items}" IsVisible="{Binding Presentation.PassPerks.HasItems}">
                       <ItemsControl.ItemTemplate>
@@ -858,27 +859,27 @@
                               <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="presentation:DashboardPerkDatePresentation">
                                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="0,2,0,0">
-                                    <TextBlock Grid.Column="0" Text="{Binding Label}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
-                                    <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="12" FontWeight="SemiBold" TextAlignment="Right"
+                                    <TextBlock Grid.Column="0" Text="{Binding Label}" Classes="muted" TextWrapping="Wrap" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="{DynamicResource PassdownFontSizeBody}" FontWeight="SemiBold" TextAlignment="Right"
                                                Foreground="{DynamicResource PassdownTextPrimaryBrush}" />
                                   </Grid>
                                 </DataTemplate>
                               </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <TextBlock Text="{Binding DetailText}" Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasDetailText}" />
+                            <TextBlock Text="{Binding DetailText}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding HasDetailText}" />
                             <TextBlock Text="{Binding StatusLabel}" Classes="fieldWarning" IsVisible="{Binding HasStatusLabel}" />
                             <TextBlock Text="{Binding NoticeText}" Classes="fieldWarning" TextWrapping="Wrap" IsVisible="{Binding HasNoticeText}" />
                           </StackPanel>
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <TextBlock Text="{Binding Presentation.PassPerks.MoreText}" Classes="muted" FontSize="12"
+                    <TextBlock Text="{Binding Presentation.PassPerks.MoreText}" Classes="muted"
                                IsVisible="{Binding Presentation.PassPerks.HasMoreText}" />
                     <StackPanel Spacing="2">
-                      <TextBlock Text="{Binding Presentation.PassPerks.StatusText}" Classes="muted" FontSize="11" TextWrapping="Wrap"
+                      <TextBlock Text="{Binding Presentation.PassPerks.StatusText}" Classes="muted" TextWrapping="Wrap"
                                  Classes.statusWarning="{Binding Presentation.PassPerks.IsStatusWarning}"
                                  IsVisible="{Binding Presentation.PassPerks.HasStatusText}" />
-                      <TextBlock Text="{x:Static presentation:DashboardPassPerksPresentation.PublicListingNote}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                      <TextBlock Text="{x:Static presentation:DashboardPassPerksPresentation.PublicListingNote}" Classes="muted" TextWrapping="Wrap" />
                     </StackPanel>
                   </StackPanel>
                 </DockPanel>
@@ -890,10 +891,10 @@
                unavailable or unverified) and the source breakdown and Deep Refresh on request. Check Online
                is in the page header. -->
           <Border Classes="dashCard" AutomationProperties.Name="Data status">
-            <StackPanel Margin="20,14,20,12" Spacing="8">
+            <StackPanel Spacing="8">
               <StackPanel Spacing="2">
                 <TextBlock Text="OFFICIAL DATA" Classes="gateLabel" Margin="0,0,0,2" />
-                <TextBlock TextWrapping="Wrap" FontSize="12.5">
+                <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource PassdownFontSizeBody}">
                   <Run Text="{Binding Presentation.DataHealth.OverallHeadline}" FontWeight="SemiBold" />
                   <Run Text="  ·  " Foreground="{DynamicResource PassdownTextSecondaryBrush}" />
                   <Run Text="{Binding Presentation.DataHealth.SummaryText}" Foreground="{DynamicResource PassdownTextSecondaryBrush}" />
@@ -901,7 +902,7 @@
                 <TextBlock x:Name="DataAttentionText" Text="{Binding Presentation.DataHealth.AttentionText}" Classes="muted statusWarning"
                            FontWeight="SemiBold" TextWrapping="Wrap"
                            IsVisible="{Binding Presentation.DataHealth.HasAttention}" />
-                <TextBlock Text="{Binding Presentation.DataHealth.LastVerifiedText}" Classes="muted" FontSize="12"
+                <TextBlock Text="{Binding Presentation.DataHealth.LastVerifiedText}" Classes="muted"
                            IsVisible="{Binding Presentation.DataHealth.LastVerifiedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
               </StackPanel>
 
@@ -943,7 +944,7 @@
                                   AutomationProperties.HelpText="{Binding TimestampText}">
                               <StackPanel Grid.Column="0" Spacing="0">
                                 <TextBlock Text="{Binding CategoryLabel}" />
-                                <TextBlock Text="{Binding TimestampText}" Classes="muted" FontSize="12"
+                                <TextBlock Text="{Binding TimestampText}" Classes="muted"
                                            IsVisible="{Binding TimestampText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                               </StackPanel>
                               <TextBlock Grid.Column="1" Text="{Binding StatusText}" FontWeight="SemiBold" />
@@ -963,7 +964,7 @@
                                   AutomationProperties.HelpText="{Binding TimestampText}">
                               <StackPanel Grid.Column="0" Spacing="0">
                                 <TextBlock Text="{Binding CategoryLabel}" />
-                                <TextBlock Text="{Binding TimestampText}" Classes="muted" FontSize="12"
+                                <TextBlock Text="{Binding TimestampText}" Classes="muted"
                                            IsVisible="{Binding TimestampText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                               </StackPanel>
                               <TextBlock Grid.Column="1" Text="{Binding StatusText}" FontWeight="SemiBold" />

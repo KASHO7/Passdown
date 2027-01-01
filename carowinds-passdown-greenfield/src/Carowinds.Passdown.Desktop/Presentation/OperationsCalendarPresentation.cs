@@ -35,6 +35,12 @@ public sealed record OperationsCalendarPresentation(
     /// <summary>Phase 13D Part G: omitted cleanly (no blank placeholder) whenever the waterpark's hours were not published for the selected date.</summary>
     public bool HasWaterparkHours => WaterparkHoursText is not null;
 
+    /// <summary>RC.19 Stage 5: the first and final official hours when they changed.</summary>
+    public HoursChangePresentation? HoursChange { get; init; }
+
+    /// <summary>RC.19 Stage 5: without a change, what this computer can say about it.</summary>
+    public string? HoursCoverageText { get; init; }
+
 
     public static OperationsCalendarPresentation Build(OperationsCalendarSnapshot snapshot)
     {
@@ -82,7 +88,11 @@ public sealed record OperationsCalendarPresentation(
             parkHoursPresentation.StaleNoteText,
             parkHoursPresentation.WaterparkHeadlineText,
             BuildDailyAdmissionPriceText(selected.DailyAdmission),
-            BuildDailyAdmissionPriceAccessibleText(selected.DailyAdmission));
+            BuildDailyAdmissionPriceAccessibleText(selected.DailyAdmission))
+        {
+            HoursChange = selected.HoursHistory?.Change is { } change ? HoursChangePresentation.Build(change) : null,
+            HoursCoverageText = selected.HoursHistory?.Change is null ? HoursChangePresentation.CoverageText(selected.HoursHistory, selected.Date, snapshot.Today) : null,
+        };
     }
 
     /// <summary>

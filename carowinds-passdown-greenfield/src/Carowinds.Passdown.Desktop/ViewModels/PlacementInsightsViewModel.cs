@@ -11,21 +11,17 @@ public enum PlacementInsightsPage
 {
     People,
     Locations,
-    Matrix,
-    Gaps,
     Names,
 }
 
 /// <summary>
-/// Phase 44B2 (spec §24A.15; design approved 2026-12-22): Placement's Insights. Four read-only views and the list of names that
-/// aren't on the roster, all from one <see cref="PlacementInsights"/>. Nothing here saves, corrects a name or suggests who
+/// Phase 44B2, redrawn in RC.19 Stage 7 (spec §24A.15; design approved 2026-12-31): Placement's Insights. People and Locations,
+/// each a list with the dates of all four periods and the selected one's details, and the list of names that aren't on the
+/// roster, all from one <see cref="PlacementInsights"/>. Read-only. Nothing here saves, corrects a name or suggests who
 /// should be placed. A date opens in Day view. Only the view on screen is built.
 /// </summary>
 public sealed partial class PlacementInsightsViewModel : ObservableObject
 {
-    /// <summary>The same marks everywhere outside Gaps, where the number of days can be chosen.</summary>
-    public const int RecentDays = 30;
-
     internal const int LatestDates = 4;
 
     private static readonly CultureInfo UnitedStates = CultureInfo.GetCultureInfo("en-US");
@@ -40,40 +36,29 @@ public sealed partial class PlacementInsightsViewModel : ObservableObject
     private string? _personPlaceId;
     private string? _placeId;
     private string? _placePersonId;
-    private string? _gapPlaceId;
     private string? _nameKey;
-    private string? _matrixPersonId;
 
     public PlacementInsightsViewModel(Func<DateOnly, Task> openDay, Func<DateOnly> today)
     {
         _openDay = openDay ?? throw new ArgumentNullException(nameof(openDay));
         _today = today ?? throw new ArgumentNullException(nameof(today));
         SelectedPeriod = PeriodOptions[1];
-        SelectedGap = GapOptions[1];
     }
 
     // ----- What is shown -----
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsPeople), nameof(IsLocations), nameof(IsMatrix), nameof(IsGaps), nameof(IsNames), nameof(IsViewShown), nameof(ShowsPeriod), nameof(ShowsListSearch), nameof(SearchLabel))]
+    [NotifyPropertyChangedFor(nameof(IsPeople), nameof(IsLocations), nameof(IsNames), nameof(IsViewShown), nameof(SearchLabel))]
     public partial PlacementInsightsPage View { get; private set; }
 
     public bool IsPeople => View == PlacementInsightsPage.People;
 
     public bool IsLocations => View == PlacementInsightsPage.Locations;
 
-    public bool IsMatrix => View == PlacementInsightsPage.Matrix;
-
-    public bool IsGaps => View == PlacementInsightsPage.Gaps;
-
     /// <summary>The page behind Actions → Names to check.</summary>
     public bool IsNames => View == PlacementInsightsPage.Names;
 
     public bool IsViewShown => !IsNames;
-
-    public bool ShowsPeriod => View is PlacementInsightsPage.People or PlacementInsightsPage.Locations or PlacementInsightsPage.Matrix;
-
-    public bool ShowsListSearch => IsPeople || IsLocations;
 
     public string SearchLabel => IsLocations ? "Find a location" : "Find a person";
 
@@ -110,30 +95,42 @@ public sealed partial class PlacementInsightsViewModel : ObservableObject
         new("All saved dates", PlacementInsightsPeriodKind.AllSaved),
     ];
 
-    public static IReadOnlyList<PlacementInsightsGapOption> GapOptions { get; } = [new(14), new(30), new(60), new(90)];
-
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLast30Days), nameof(IsLast90Days), nameof(IsThisYear), nameof(IsAllSaved), nameof(MostTitle))]
     public partial PlacementInsightsPeriodOption SelectedPeriod { get; set; }
 
-    [ObservableProperty]
-    public partial PlacementInsightsGapOption SelectedGap { get; set; }
+    public bool IsLast30Days => SelectedPeriod.Kind == PlacementInsightsPeriodKind.Last30Days;
+
+    public bool IsLast90Days => SelectedPeriod.Kind == PlacementInsightsPeriodKind.Last90Days;
+
+    public bool IsThisYear => SelectedPeriod.Kind == PlacementInsightsPeriodKind.ThisYear;
+
+    public bool IsAllSaved => SelectedPeriod.Kind == PlacementInsightsPeriodKind.AllSaved;
+
+    [RelayCommand]
+    private void ShowPeriod(PlacementInsightsPeriodKind kind) => SelectedPeriod = PeriodOptions.Single(o => o.Kind == kind);
+
+    /// <summary>"Most often, this year": the heading of what follows the chosen period.</summary>
+    public string MostTitle => $"Most often, {PeriodWords}";
+
+    private string PeriodWords => SelectedPeriod.Kind switch
+    {
+        PlacementInsightsPeriodKind.Last30Days => "last 30 days",
+        PlacementInsightsPeriodKind.Last90Days => "last 90 days",
+        PlacementInsightsPeriodKind.ThisYear => "this year",
+        _ => "all saved dates",
+    };
 
     [ObservableProperty]
     public partial string SearchText { get; set; } = string.Empty;
 
     partial void OnSelectedPeriodChanged(PlacementInsightsPeriodOption value) => Build();
 
-    partial void OnSelectedGapChanged(PlacementInsightsGapOption value) => Build();
-
     partial void OnSearchTextChanged(string value) => Build();
 
     /// <summary>"Sep 23 – Dec 21 · 56 dates with a placement".</summary>
     [ObservableProperty]
     public partial string? PeriodText { get; private set; }
-
-    /// <summary>"Bars: dates placed each week".</summary>
-    [ObservableProperty]
-    public partial string? BarsText { get; private set; }
 
     /// <summary>Why there is nothing to show, instead of zeros.</summary>
     [ObservableProperty]
@@ -172,8 +169,8 @@ public sealed partial class PlacementInsightsViewModel : ObservableObject
     internal void Clear()
     {
         _data = null;
-        (People, PersonDetail, Locations, LocationDetail, MatrixRows, GapRows, Names, NameDetail) = ([], null, [], null, [], [], [], null);
-        (SelectedPerson, SelectedLocation, SelectedMatrixRow, SelectedName) = (null, null, null, null);
+        (People, PersonDetail, Locations, LocationDetail, Names, NameDetail) = ([], null, [], null, [], null);
+        (SelectedPerson, SelectedLocation, SelectedName) = (null, null, null);
     }
 
     private PlacementInsightsPeriod Period => _data!.Period(SelectedPeriod.Kind);
@@ -190,7 +187,7 @@ public sealed partial class PlacementInsightsViewModel : ObservableObject
 
     private void BuildView(PlacementInsights data)
     {
-        var period = Period;
+        var period = IsNames ? data.Period(PlacementInsightsPeriodKind.AllSaved) : Period; // the names are of all saved dates
         var dates = data.Count(null, null, period).Dates;
         PeriodText = period.IsEmpty ? "No dates yet this year" : $"{Span(period)} · {Plural(dates, "date")} with a placement";
         EmptyText = !_isRosterReadable
@@ -200,9 +197,8 @@ public sealed partial class PlacementInsightsViewModel : ObservableObject
                 : data.People.Count == 0 && !IsNames
                     ? "Nobody is on the Admissions Roster yet, so there is nobody to count for. Add people in Settings → Admissions Roster."
                     : null;
-        var open = IsGaps ? data.CountUnresolved(null, data.Period(PlacementInsightsPeriodKind.AllSaved)).Assignments : data.CountUnresolved(null, period).Assignments;
-        UnresolvedText = open == 0 ? null
-            : $"{Plural(open, "assignment")} {(IsGaps ? "in all saved dates" : "in this period")} with names not on the roster";
+        var open = data.CountUnresolved(null, period).Assignments;
+        UnresolvedText = open == 0 ? null : $"{Plural(open, "assignment")} in this period with names not on the roster";
         if (HasEmptyText)
         {
             return;
@@ -215,12 +211,6 @@ public sealed partial class PlacementInsightsViewModel : ObservableObject
                 break;
             case PlacementInsightsPage.Locations:
                 BuildLocations(data);
-                break;
-            case PlacementInsightsPage.Matrix:
-                BuildMatrix(data);
-                break;
-            case PlacementInsightsPage.Gaps:
-                BuildGaps(data);
                 break;
             default:
                 BuildNames(data);
@@ -246,15 +236,15 @@ public sealed partial class PlacementInsightsViewModel : ObservableObject
 
     /// <summary>Group headings and people, by name inside each group; never by count.</summary>
     [ObservableProperty]
-    public partial IReadOnlyList<PlacementInsightsListItem> People { get; private set; } = [];
+    public partial IReadOnlyList<PlacementInsightsSummary> People { get; private set; } = [];
 
     [ObservableProperty]
-    public partial PlacementInsightsListItem? SelectedPerson { get; set; }
+    public partial PlacementInsightsSummary? SelectedPerson { get; set; }
 
     [ObservableProperty]
     public partial PlacementInsightsDetail? PersonDetail { get; private set; }
 
-    partial void OnSelectedPersonChanged(PlacementInsightsListItem? value)
+    partial void OnSelectedPersonChanged(PlacementInsightsSummary? value)
     {
         if (!_building && value is { Id: { } id } && id != _personId && _data is { } data)
         {
@@ -265,19 +255,14 @@ public sealed partial class PlacementInsightsViewModel : ObservableObject
 
     private void BuildPeople(PlacementInsights data)
     {
-        var period = Period;
-        var list = new List<PlacementInsightsListItem>();
-        foreach (var (title, members) in Groups(data, includeInactive: true))
+        var list = new List<PlacementInsightsSummary>();
+        foreach (var (title, members) in Groups(data))
         {
             var shown = members.Where(m => Matches(m.DisplayName, SearchText)).ToArray();
             if (shown.Length > 0)
             {
-                list.Add(PlacementInsightsListItem.Heading(title, "Dates"));
-                list.AddRange(shown.Select(m =>
-                {
-                    var dates = data.Count(m.Id, null, period).Dates;
-                    return new PlacementInsightsListItem(m.Id, m.DisplayName, dates.ToString(UnitedStates), $"{m.DisplayName}, {title}, {Plural(dates, "date")} placed");
-                }));
+                list.Add(PlacementInsightsSummary.Heading(title));
+                list.AddRange(shown.Select(m => PersonSummary(data, m, title)));
             }
         }
 
@@ -286,6 +271,17 @@ public sealed partial class PlacementInsightsViewModel : ObservableObject
         _personId = selected?.Id;
         SelectedPerson = selected;
         BuildPerson(data);
+    }
+
+    private PlacementInsightsSummary PersonSummary(PlacementInsights data, AdmissionsRosterMember member, string group)
+    {
+        var period = Period;
+        var places = data.Places.Select(p => (Place: p, data.Count(member.Id, p.Id, period).Dates)).ToArray();
+        var used = places.Count(p => p.Dates > 0);
+        var possible = places.Count(p => p.Dates > 0 || (!p.Place.IsHidden && PlacementInsights.IsEligible(member, p.Place)));
+        var most = places.Select(p => (Name: PlaceName(p.Place), p.Dates)).Append((Name: BreakerAndFloat, data.Count(member.Id, PlacementInsightsPlace.BreakerFloatId, period).Dates))
+            .MaxBy(p => p.Dates); // the first of equals, in the list's order
+        return Summary(data, member.Id, member.DisplayName, group, null, k => data.Count(member.Id, null, k), most, null, $"{used} of {possible}", $"at {used} of {possible} locations");
     }
 
     private void BuildPerson(PlacementInsights data)
@@ -297,7 +293,6 @@ public sealed partial class PlacementInsightsViewModel : ObservableObject
         }
 
         var period = Period;
-        var buckets = PlacementInsightsBuckets.For(period);
         var rows = new List<PlacementInsightsRow>();
         var placed = 0;
         foreach (var place in data.Places)
@@ -309,52 +304,37 @@ public sealed partial class PlacementInsightsViewModel : ObservableObject
             }
 
             placed += count.Dates > 0 ? 1 : 0;
-            var reason = count.Dates > 0 ? null
-                : count.LastEver is null && !PlacementInsights.IsEligible(member, place) ? "Supervisor & Above only"
+            // Somebody with earlier dates there keeps the numbers; the reason is for a line that could only be zeros.
+            var reason = count.LastEver is not null ? null
+                : !PlacementInsights.IsEligible(member, place) ? "Supervisor & Above only"
                 : data.IsClosedThroughout(place, period) ? "Closed for the whole period" : null;
-            rows.Add(Row(data, place.Id, PlaceName(place), BrushOf(place.Id), count, data.Frequency(member.Id, place.Id, buckets), reason));
+            rows.Add(Row(data, place.Id, PlaceName(place), BrushOf(place.Id), k => data.Count(member.Id, place.Id, k), reason));
         }
 
-        var breaker = data.Count(member.Id, PlacementInsightsPlace.BreakerFloatId, period);
-        rows.Add(Row(data, PlacementInsightsPlace.BreakerFloatId, NotSeparated, null, breaker, data.Frequency(member.Id, PlacementInsightsPlace.BreakerFloatId, buckets), null, isBreaker: true));
+        rows.Add(Row(data, PlacementInsightsPlace.BreakerFloatId, BreakerAndFloat, null, k => data.Count(member.Id, PlacementInsightsPlace.BreakerFloatId, k), null, isBreaker: true));
         var total = data.Count(member.Id, null, period);
         PersonDetail = Detail(
-            member.DisplayName,
+            data, member.DisplayName,
             member.IsActive ? $"{GroupName(member)} today" : $"Inactive today ({GroupName(member)})",
             total.Dates == 0
                 ? "No saved placement in this period"
                 : $"{Plural(total.Dates, "date")} placed{(placed == 0 ? string.Empty : $", at {Plural(placed, "location")}")} · {Plural(total.Assignments, "assignment")} on those dates",
-            rows, buckets, data, period);
+            rows, member.Id, null);
         SelectRow(PersonDetail, _personPlaceId);
     }
 
     // ----- Locations -----
 
     [ObservableProperty]
-    public partial IReadOnlyList<PlacementInsightsListItem> Locations { get; private set; } = [];
+    public partial IReadOnlyList<PlacementInsightsSummary> Locations { get; private set; } = [];
 
     [ObservableProperty]
-    public partial PlacementInsightsListItem? SelectedLocation { get; set; }
+    public partial PlacementInsightsSummary? SelectedLocation { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OpeningTitle), nameof(ClosingTitle))]
     public partial PlacementInsightsDetail? LocationDetail { get; private set; }
 
-    public string OpeningTitle => _placeId == PlacementInsightsPlace.BreakerFloatId ? "AM" : "Opening";
-
-    public string ClosingTitle => _placeId == PlacementInsightsPlace.BreakerFloatId ? "PM" : "Closing";
-
-    /// <summary>Active people the location may take who weren't placed there in the period, by name, with their last saved date.</summary>
-    [ObservableProperty]
-    public partial IReadOnlyList<PlacementInsightsLastPlaced> NotPlaced { get; private set; } = [];
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasNotPlaced))]
-    public partial string? NotPlacedTitle { get; private set; }
-
-    public bool HasNotPlaced => NotPlacedTitle is not null;
-
-    partial void OnSelectedLocationChanged(PlacementInsightsListItem? value)
+    partial void OnSelectedLocationChanged(PlacementInsightsSummary? value)
     {
         if (!_building && value is { Id: { } id } && id != _placeId && _data is { } data)
         {
@@ -365,34 +345,30 @@ public sealed partial class PlacementInsightsViewModel : ObservableObject
 
     private void BuildLocations(PlacementInsights data)
     {
-        var period = Period;
-        var list = new List<PlacementInsightsListItem>();
-        var shown = data.Places.Where(p => Matches(p.Name, SearchText)).ToArray();
-        if (shown.Length > 0)
+        var list = data.Places.Where(p => Matches(p.Name, SearchText)).Select(p => LocationSummary(data, p, PlaceName(p))).ToList();
+        if (Matches(BreakerAndFloat, SearchText))
         {
-            list.Add(PlacementInsightsListItem.Heading("Location", "People"));
-            list.AddRange(shown.Select(p => Item(p, PlaceName(p))));
-        }
-
-        if (Matches(NotSeparated, SearchText))
-        {
-            list.Add(PlacementInsightsListItem.Heading("Breaker and Float", string.Empty));
-            list.Add(Item(PlacementInsights.BreakerFloat, NotSeparated));
+            list.Add(LocationSummary(data, PlacementInsights.BreakerFloat, BreakerAndFloat));
         }
 
         Locations = list;
-        var selected = list.FirstOrDefault(p => p.Id is not null && p.Id == _placeId) ?? list.FirstOrDefault(p => p.Id is not null);
+        var selected = list.FirstOrDefault(p => p.Id == _placeId) ?? list.FirstOrDefault();
         _placeId = selected?.Id;
         SelectedLocation = selected;
         BuildLocation(data);
+    }
 
-        PlacementInsightsListItem Item(PlacementInsightsPlace place, string name)
-        {
-            var people = data.People.Count(m => data.Count(m.Id, place.Id, period).Dates > 0);
-            var isClosed = people == 0 && data.IsClosedThroughout(place, period);
-            return new PlacementInsightsListItem(
-                place.Id, name, isClosed ? "Closed" : people.ToString(UnitedStates), $"{name}, {(isClosed ? "closed for the whole period" : Plural(people, "person", "people") + " placed")}", BrushOf(place.Id));
-        }
+    private PlacementInsightsSummary LocationSummary(PlacementInsights data, PlacementInsightsPlace place, string name)
+    {
+        var period = Period;
+        var people = data.People.Select(m => (Member: m, data.Count(m.Id, place.Id, period).Dates)).ToArray();
+        var active = people.Where(p => p.Member.IsActive).ToArray();
+        var used = active.Count(p => p.Dates > 0);
+        var possible = active.Count(p => p.Dates > 0 || PlacementInsights.IsEligible(p.Member, place));
+        var most = people.Select(p => (Name: p.Member.DisplayName, p.Dates)).DefaultIfEmpty().MaxBy(p => p.Dates);
+        var isClosed = data.IsClosedThroughout(place, period);
+        return Summary(data, place.Id, name, null, BrushOf(place.Id), k => data.Count(null, place.Id, k), most, isClosed ? "Closed for the whole period" : null,
+            isClosed ? string.Empty : $"{used} of {possible}", $"{used} of {possible} active people");
     }
 
     private void BuildLocation(PlacementInsights data)
@@ -400,35 +376,30 @@ public sealed partial class PlacementInsightsViewModel : ObservableObject
         var place = _placeId == PlacementInsightsPlace.BreakerFloatId ? PlacementInsights.BreakerFloat : data.Places.FirstOrDefault(p => p.Id == _placeId);
         if (place is null)
         {
-            (NotPlaced, NotPlacedTitle, LocationDetail) = ([], null, null);
+            LocationDetail = null;
             return;
         }
 
         var period = Period;
-        var buckets = PlacementInsightsBuckets.For(period);
         var counts = data.People.Select(m => (Member: m, Count: data.Count(m.Id, place.Id, period))).ToArray();
-        var rows = counts.Where(c => c.Count.Dates > 0)
-            .Select(c => Row(data, c.Member.Id, c.Member.DisplayName, null, c.Count, data.Frequency(c.Member.Id, place.Id, buckets), null, isInactive: !c.Member.IsActive))
+        // Active people first, whoever was there longest ago at the top (never: first). Others only with history there.
+        var rows = counts.Where(c => c.Count.LastEver is not null || (c.Member.IsActive && PlacementInsights.IsEligible(c.Member, place)))
+            .OrderBy(c => !c.Member.IsActive).ThenBy(c => c.Count.LastEver ?? DateOnly.MinValue)
+            .Select(c => Row(data, c.Member.Id, c.Member.DisplayName, null, k => data.Count(c.Member.Id, place.Id, k), null, isInactive: !c.Member.IsActive, isBreaker: place.IsBreakerFloat))
             .ToList();
-        var people = rows.Count;
-        var unresolved = data.CountUnresolved(place.Id, period);
-        if (unresolved.Dates > 0)
+        if (data.CountUnresolved(place.Id, period).LastEver is not null)
         {
-            rows.Add(Row(data, PlacementInsightsRow.UnresolvedId, "Names to check", null, unresolved, data.FrequencyUnresolved(place.Id, buckets), null));
+            rows.Add(Row(data, PlacementInsightsRow.UnresolvedId, "Names to check", null, k => data.CountUnresolved(place.Id, k), null, isBreaker: place.IsBreakerFloat));
         }
 
-        var isClosed = data.IsClosedThroughout(place, period);
-        var missing = isClosed ? [] : counts.Where(c => c.Count.Dates == 0 && c.Member.IsActive && PlacementInsights.IsEligible(c.Member, place)).ToArray();
-        NotPlaced = missing.Select(c => Last(data, c.Member, c.Count.LastEver, RecentDays)).ToArray();
-        NotPlacedTitle = missing.Length == 0 ? null : $"Active, not placed here in this period ({missing.Length})";
         var total = data.Count(null, place.Id, period);
         LocationDetail = Detail(
-            place.IsBreakerFloat ? "Breaker / Float (not separated)" : PlaceName(place),
-            place.IsBreakerFloat ? "Saved placements don't say which of the two" : null,
-            isClosed ? "Closed for the whole period"
+            data, place.IsBreakerFloat ? "Breaker and Float (not separated)" : PlaceName(place),
+            place.IsBreakerFloat ? "Saved placements don't say which of the two" : PlacementEligibility.IsRestricted(place.Id) ? "Supervisor & Above only" : "Any active person",
+            data.IsClosedThroughout(place, period) ? "Closed for the whole period"
                 : total.Dates == 0 ? "No saved placement in this period"
-                : $"{Plural(people, "person", "people")} placed here on {Plural(total.Dates, "date")} · {Plural(total.Assignments, "assignment")}",
-            rows, buckets, data, period);
+                : $"{Plural(counts.Count(c => c.Count.Dates > 0), "person", "people")} placed here on {Plural(total.Dates, "date")} · {Plural(total.Assignments, "assignment")}",
+            rows, null, place.Id);
         SelectRow(LocationDetail, _placePersonId);
     }
 
@@ -483,10 +454,10 @@ public sealed partial class PlacementInsightsViewModel : ObservableObject
         BuildDates();
     }
 
-    /// <summary>The line chosen before, or the one with the most recent date.</summary>
+    /// <summary>The line chosen before, or the one with the most dates in the period.</summary>
     private void SelectRow(PlacementInsightsDetail detail, string? id)
     {
-        var row = detail.Rows.FirstOrDefault(r => r.Id == id) ?? detail.Rows.Where(r => r.Dates > 0 && !r.IsUnresolved).MaxBy(r => r.LastEver) ?? detail.Rows.FirstOrDefault();
+        var row = detail.Rows.FirstOrDefault(r => r.Id == id) ?? detail.Rows.Where(r => !r.IsUnresolved && !r.HasReason).MaxBy(r => r.Dates) ?? detail.Rows.FirstOrDefault();
         if (IsPeople)
         {
             SelectedPersonRow = row;
@@ -513,8 +484,8 @@ public sealed partial class PlacementInsightsViewModel : ObservableObject
                 .Select(g => new PlacementInsightsEntry(g.Key, g.Sum(e => e.Opening), g.Sum(e => e.Closing))).OrderBy(e => e.Date).ToArray()
             : data.Entries(subject, place, Period)).Reverse().ToArray();
         DatesTitle = entries.Length == 0
-            ? $"{row.Name}: no dates in this period"
-            : $"{row.Name}: {row.SplitText}";
+            ? $"{row.FullName}, {PeriodWords}: no dates"
+            : $"{row.FullName}, {PeriodWords}: {row.SplitText}";
         Dates = entries.Take(ShowsAllDates ? int.MaxValue : LatestDates).Select(e => new PlacementInsightsDateLink(e.Date, WeekDate(e.Date, data.Today), Shift(e, place == PlacementInsightsPlace.BreakerFloatId))).ToArray();
         AllDatesText = entries.Length <= LatestDates ? null : ShowsAllDates ? "Show fewer" : $"All {entries.Length} dates";
     }
@@ -522,229 +493,6 @@ public sealed partial class PlacementInsightsViewModel : ObservableObject
     /// <summary>Opens a date in Day view, like Overview. The Passdown date is not changed.</summary>
     [RelayCommand]
     private Task OpenDateAsync(DateOnly date) => _openDay(date);
-
-    // ----- Matrix -----
-
-    [ObservableProperty]
-    public partial IReadOnlyList<PlacementMatrixColumn> MatrixColumns { get; private set; } = [];
-
-    [ObservableProperty]
-    public partial IReadOnlyList<PlacementMatrixRow> MatrixRows { get; private set; } = [];
-
-    [ObservableProperty]
-    public partial PlacementMatrixRow? SelectedMatrixRow { get; set; }
-
-    /// <summary>The selected cell's column; the row is <see cref="SelectedMatrixRow"/>.</summary>
-    [ObservableProperty]
-    public partial int SelectedMatrixColumn { get; set; }
-
-    /// <summary>The least a column needs; wider when a last date has to show its year. The view widens columns to fill the window.</summary>
-    [ObservableProperty]
-    public partial double MatrixColumnWidth { get; private set; } = PlacementMatrixColumn.Width;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsMatrixAll), nameof(IsMatrixSupervisors), nameof(IsMatrixTeamLeads))]
-    public partial AdmissionsRosterGroup? MatrixGroup { get; private set; }
-
-    public bool IsMatrixAll => MatrixGroup is null;
-
-    public bool IsMatrixSupervisors => MatrixGroup == AdmissionsRosterGroup.SupervisorAndAbove;
-
-    public bool IsMatrixTeamLeads => MatrixGroup == AdmissionsRosterGroup.TeamLead;
-
-    [ObservableProperty]
-    public partial bool ShowsInactive { get; set; } = true;
-
-    [ObservableProperty]
-    public partial string MatrixSearch { get; set; } = string.Empty;
-
-    /// <summary>"Waterpark Gate isn't shown: closed for the whole period." or null.</summary>
-    [ObservableProperty]
-    public partial string? MatrixNote { get; private set; }
-
-    [ObservableProperty]
-    public partial string? MatrixCellTitle { get; private set; }
-
-    [ObservableProperty]
-    public partial string? MatrixCellText { get; private set; }
-
-    [ObservableProperty]
-    public partial bool CanShowMatrixDates { get; private set; }
-
-    [ObservableProperty]
-    public partial bool HasNoMatrixRows { get; private set; }
-
-    [RelayCommand]
-    private void ShowMatrixGroup(AdmissionsRosterGroup? group)
-    {
-        MatrixGroup = group;
-        Build();
-    }
-
-    partial void OnShowsInactiveChanged(bool value) => Build();
-
-    partial void OnMatrixSearchChanged(string value) => Build();
-
-    partial void OnSelectedMatrixRowChanged(PlacementMatrixRow? value)
-    {
-        if (!_building && value?.Id is { } id)
-        {
-            _matrixPersonId = id;
-        }
-
-        DescribeCell();
-    }
-
-    partial void OnSelectedMatrixColumnChanged(int value) => DescribeCell();
-
-    private void BuildMatrix(PlacementInsights data)
-    {
-        var period = Period;
-        var closed = data.Places.Where(p => data.IsClosedThroughout(p, period)).ToArray();
-        // A hidden location is a column only when it has something in the period.
-        var places = data.Places.Except(closed).Where(p => !p.IsHidden || data.Count(null, p.Id, period).Dates > 0).ToArray();
-        var before = MatrixColumns.ElementAtOrDefault(SelectedMatrixColumn)?.Place.Id;
-        var columns = places.Select(p => new PlacementMatrixColumn(p, PlaceName(p), PlacementMatrixColumn.Short(PlaceName(p)), BrushOf(p.Id)))
-            .Append(new PlacementMatrixColumn(PlacementInsights.BreakerFloat, "Breaker / Float (not separated)", "Breaker / Float", null)).ToArray();
-        MatrixNote = closed.Length == 0 ? null
-            : $"{string.Join(", ", closed.Select(p => p.Name))} {(closed.Length == 1 ? "isn't" : "aren't")} shown: closed for the whole period.";
-
-        var rows = new List<PlacementMatrixRow>();
-        var hasOtherYear = false;
-        foreach (var (title, members) in Groups(data, ShowsInactive).Where(g => MatrixGroup is null || g.Group == MatrixGroup))
-        {
-            var shown = members.Where(m => Matches(m.DisplayName, MatrixSearch)).ToArray();
-            if (shown.Length == 0)
-            {
-                continue;
-            }
-
-            rows.Add(PlacementMatrixRow.Heading($"{title} ({shown.Length})"));
-            foreach (var member in shown)
-            {
-                var cells = columns.Select(c => Cell(data, member, c.Place, period)).ToArray();
-                hasOtherYear |= cells.Any(c => c.Count.Dates > 0 && c.Count.LastEver is { } last && last.Year != data.Today.Year);
-                var said = columns.Zip(cells).Where(p => p.Second.Count.Dates > 0).Select(p => $"{p.First.Name} {Plural(p.Second.Count.Dates, "date")}, last {p.Second.DateText}").ToArray();
-                rows.Add(new PlacementMatrixRow(member.Id, member.DisplayName, cells, $"{member.DisplayName}, {title}: {(said.Length == 0 ? "no saved placement in this period" : string.Join("; ", said))}"));
-            }
-        }
-
-        MatrixColumnWidth = hasOtherYear ? PlacementMatrixColumn.WidthWithYear : PlacementMatrixColumn.Width;
-        MatrixColumns = columns;
-        MatrixRows = rows;
-        HasNoMatrixRows = rows.Count == 0;
-        var column = Array.FindIndex(columns, c => c.Place.Id == before);
-        SelectedMatrixColumn = Math.Max(0, column);
-        SelectedMatrixRow = rows.FirstOrDefault(r => r.Id is not null && r.Id == _matrixPersonId) ?? rows.FirstOrDefault(r => r.Id is not null);
-        _matrixPersonId = SelectedMatrixRow?.Id;
-        DescribeCell();
-    }
-
-    private static PlacementMatrixCell Cell(PlacementInsights data, AdmissionsRosterMember member, PlacementInsightsPlace place, PlacementInsightsPeriod period)
-    {
-        var count = data.Count(member.Id, place.Id, period);
-        return new PlacementMatrixCell(
-            count,
-            count.Dates == 0 ? null : count.Dates.ToString(UnitedStates),
-            count.Dates == 0 ? null : ShortDate(count.LastEver!.Value, data.Today),
-            count.Dates > 0 && data.Recency(count.LastEver, RecentDays) == PlacementRecency.Recent,
-            count.LastEver is not null || PlacementInsights.IsEligible(member, place));
-    }
-
-    private void DescribeCell()
-    {
-        if (_data is not { } data || SelectedMatrixRow is not { Id: not null } row || MatrixColumns.ElementAtOrDefault(SelectedMatrixColumn) is not { } column
-            || row.Cells.ElementAtOrDefault(SelectedMatrixColumn) is not { } cell)
-        {
-            (MatrixCellTitle, MatrixCellText, CanShowMatrixDates) = (null, null, false);
-            return;
-        }
-
-        var count = cell.Count;
-        MatrixCellTitle = $"{row.Name}, {column.Name}";
-        CanShowMatrixDates = count.Dates > 0;
-        MatrixCellText = count.Dates > 0
-            ? $"{Plural(count.Dates, "date")} · {Plural(count.Assignments, "assignment")} ({Split(count, column.Place.IsBreakerFloat)}) · last {LongDate(count.LastEver!.Value, data.Today)}"
-            : count.LastEver is { } last ? $"none in this period · last {LongDate(last, data.Today)}"
-            : !cell.IsPossible ? "Supervisor & Above only"
-            : "none saved";
-    }
-
-    /// <summary>The selected cell's dates, in People.</summary>
-    [RelayCommand]
-    private void ShowMatrixDates()
-    {
-        if (CanShowMatrixDates && SelectedMatrixRow?.Id is { } person && MatrixColumns.ElementAtOrDefault(SelectedMatrixColumn) is { } column)
-        {
-            (_personId, _personPlaceId) = (person, column.Place.Id);
-            Show(PlacementInsightsPage.People);
-            ShowsAllDates = true;
-            BuildDates();
-        }
-    }
-
-    // ----- Gaps -----
-
-    [ObservableProperty]
-    public partial IReadOnlyList<PlacementGapRow> GapRows { get; private set; } = [];
-
-    [ObservableProperty]
-    public partial string? GapsText { get; private set; }
-
-    [ObservableProperty]
-    public partial string? GapRecentTitle { get; private set; }
-
-    [ObservableProperty]
-    public partial string? GapOlderTitle { get; private set; }
-
-    private void BuildGaps(PlacementInsights data)
-    {
-        var days = SelectedGap.Days;
-        var window = new PlacementInsightsPeriod(data.Today.AddDays(-days), data.Today.AddDays(-1));
-        GapsText = $"Active roster members each location may take, by their last saved date. All saved dates count, back to {LongDate(data.FirstDate!.Value, data.Today)}.";
-        (GapRecentTitle, GapOlderTitle) = ($"Last {days} days", $"Over {days} days ago");
-        var places = data.Places.Where(p => !p.IsHidden).ToArray();
-        var active = data.People.Where(m => m.IsActive).ToArray();
-        _gapPlaceId ??= places.FirstOrDefault(p => !data.IsClosedThroughout(p, window))?.Id;
-        GapRows = places.Select(place =>
-        {
-            if (data.IsClosedThroughout(place, window))
-            {
-                return new PlacementGapRow(place.Id, place.Name, BrushOf(place.Id), [], [], [], active.Length, $"Closed for the last {days} days. Gaps are shown again when it opens.", null, false, days);
-            }
-
-            var people = active.Where(m => PlacementInsights.IsEligible(m, place)).Select(m => Last(data, m, data.Count(m.Id, place.Id, window).LastEver, days)).ToArray();
-            var unresolved = data.CountUnresolved(place.Id, data.Period(PlacementInsightsPeriodKind.AllSaved)).Assignments;
-            return new PlacementGapRow(
-                place.Id, place.Name, BrushOf(place.Id),
-                [.. people.Where(p => p.Recency == PlacementRecency.Recent)],
-                [.. people.Where(p => p.Recency == PlacementRecency.Older)],
-                [.. people.Where(p => p.Recency == PlacementRecency.None)],
-                active.Length,
-                null,
-                unresolved == 0 ? null : $"{Plural(unresolved, "saved assignment")} here {(unresolved == 1 ? "has a name that isn't" : "have names that aren't")} on the roster, so someone may have been here more recently.",
-                place.Id == _gapPlaceId,
-                days);
-        }).ToArray();
-    }
-
-    /// <summary>Opens one location's names; the one open before closes.</summary>
-    [RelayCommand]
-    private void ToggleGap(PlacementGapRow? row)
-    {
-        if (row is null || row.IsClosed)
-        {
-            return;
-        }
-
-        var opens = !row.IsExpanded;
-        foreach (var other in GapRows)
-        {
-            other.IsExpanded = opens && other == row;
-        }
-
-        _gapPlaceId = opens ? row.Id : string.Empty;
-    }
 
     // ----- Names to check (read-only: nothing is matched, corrected or remembered here) -----
 
@@ -802,33 +550,14 @@ public sealed partial class PlacementInsightsViewModel : ObservableObject
 
     // ----- Shared -----
 
-    private const string NotSeparated = "Not separated";
+    private const string BreakerAndFloat = "Breaker and Float";
 
-    private static IEnumerable<(string Title, AdmissionsRosterGroup? Group, AdmissionsRosterMember[] Members)> GroupList(PlacementInsights data) =>
+    private static IEnumerable<(string Title, AdmissionsRosterMember[] Members)> Groups(PlacementInsights data) =>
     [
-        ("Supervisor & Above", AdmissionsRosterGroup.SupervisorAndAbove, [.. data.People.Where(m => m is { IsActive: true, IsSupervisor: true })]),
-        ("Team Lead", AdmissionsRosterGroup.TeamLead, [.. data.People.Where(m => m is { IsActive: true, IsSupervisor: false })]),
+        ("Supervisor & Above", [.. data.People.Where(m => m is { IsActive: true, IsSupervisor: true })]),
+        ("Team Lead", [.. data.People.Where(m => m is { IsActive: true, IsSupervisor: false })]),
+        ("Inactive", [.. data.People.Where(m => !m.IsActive)]),
     ];
-
-    private IEnumerable<PlacementInsightsGroup> Groups(PlacementInsights data, bool includeInactive)
-    {
-        foreach (var (title, group, members) in GroupList(data))
-        {
-            yield return new PlacementInsightsGroup(title, members, group);
-        }
-
-        // With one group chosen in the matrix, its inactive people stay in view under their own heading.
-        var inactive = data.People.Where(m => !m.IsActive && (!IsMatrix || MatrixGroup is null || m.Group == MatrixGroup)).ToArray();
-        if (includeInactive && inactive.Length > 0)
-        {
-            yield return new PlacementInsightsGroup("Inactive", inactive, IsMatrix ? MatrixGroup : null);
-        }
-    }
-
-    private sealed record PlacementInsightsGroup(string Title, IReadOnlyList<AdmissionsRosterMember> Members, AdmissionsRosterGroup? Group)
-    {
-        public void Deconstruct(out string title, out IReadOnlyList<AdmissionsRosterMember> members) => (title, members) = (Title, Members);
-    }
 
     private static string GroupName(AdmissionsRosterMember member) => member.IsSupervisor ? "Supervisor & Above" : "Team Lead";
 
@@ -839,61 +568,87 @@ public sealed partial class PlacementInsightsViewModel : ObservableObject
     private static bool Matches(string name, string search) =>
         search.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(part => name.Contains(part, StringComparison.CurrentCultureIgnoreCase));
 
-    private PlacementInsightsDetail Detail(
-        string title, string? subtitle, string summary, IReadOnlyList<PlacementInsightsRow> rows, PlacementInsightsBuckets buckets, PlacementInsights data, PlacementInsightsPeriod period)
-    {
-        BarsText = $"Bars: dates placed each {buckets.Unit.ToString().ToLowerInvariant()}";
-        // One scale for every person and location: the most dates with a placement any bar could have.
-        var most = data.Frequency(null, null, buckets).DefaultIfEmpty(0).Max();
-        return new PlacementInsightsDetail(title, subtitle, summary, rows, AxisLabels(buckets), Math.Max(1, most), PeriodText!);
-    }
-
-    private static string[] AxisLabels(PlacementInsightsBuckets buckets)
-    {
-        var labels = new string[buckets.Items.Count];
-        for (var i = 0; i < labels.Length; i++)
+    /// <summary>All four periods side by side, in <see cref="PeriodOptions"/>' order.</summary>
+    private PlacementInsightsCell[] Cells(PlacementInsights data, Func<PlacementInsightsPeriod, PlacementInsightsCount> count) =>
+        [.. PeriodOptions.Select(o =>
         {
-            var from = buckets.Items[i].From;
-            var before = i == 0 ? (DateOnly?)null : buckets.Items[i - 1].From;
-            labels[i] = buckets.Unit switch
-            {
-                PlacementInsightsBucketUnit.Week => before is { } b && b.Month != from.Month ? from.ToString("MMM", UnitedStates) : string.Empty,
-                PlacementInsightsBucketUnit.Month => from.ToString("MMM", UnitedStates),
-                _ => before is { } b && b.Year == from.Year ? string.Empty : from.ToString("yyyy", UnitedStates),
-            };
-        }
+            var dates = count(data.Period(o.Kind)).Dates;
+            return new PlacementInsightsCell(o.Kind, dates, dates.ToString("N0", UnitedStates), o == SelectedPeriod);
+        })];
 
-        return labels;
-    }
+    private static string Said(IReadOnlyList<PlacementInsightsCell> cells) =>
+        $"{Plural(cells[0].Dates, "date")} in the last 30 days, {cells[1].Text} in the last 90 days, {cells[2].Text} this year, {cells[3].Text} in all saved dates";
 
-    private PlacementInsightsRow Row(
-        PlacementInsights data, string id, string name, IBrush? brush, PlacementInsightsCount count, IReadOnlyList<int> bars, string? reason, bool isInactive = false, bool isBreaker = false)
+    private PlacementInsightsSummary Summary(
+        PlacementInsights data, string id, string name, string? group, IBrush? brush, Func<PlacementInsightsPeriod, PlacementInsightsCount> count,
+        (string Name, int Dates) most, string? reason, string used, string usedSaid)
     {
-        var recency = data.Recency(count.LastEver, RecentDays);
-        var last = count.LastEver is { } date ? LongDate(date, data.Today) : "None saved";
-        var ago = count.LastEver is { } d ? Ago(d, data.Today) : null;
-        return new PlacementInsightsRow(id, name, brush, count.Dates, count.LastEver, bars, reason)
+        var cells = Cells(data, count);
+        var total = count(Period);
+        var last = total.LastEver is { } date ? LongDate(date, data.Today) : "Never saved";
+        var ago = total.LastEver is { } d ? Ago(d, data.Today) : null;
+        var mostCount = most.Dates == 0 ? null : $"{most.Dates.ToString("N0", UnitedStates)} of {total.Dates.ToString("N0", UnitedStates)}";
+        var none = reason ?? "None in this period";
+        return new PlacementInsightsSummary(id, name, cells)
         {
-            IsInactive = isInactive,
-            IsBreaker = isBreaker,
-            DatesText = count.Dates.ToString(UnitedStates),
-            OpeningText = Number(count.Opening),
-            ClosingText = Number(count.Closing),
-            SplitText = Split(count, isBreaker || (IsLocations && _placeId == PlacementInsightsPlace.BreakerFloatId)),
-            Recency = recency,
+            Brush = brush,
+            MostText = mostCount is null ? none : most.Name,
+            MostCountText = mostCount,
+            Share = total.Dates == 0 ? 0 : (double)most.Dates / total.Dates,
+            UsedText = used,
             LastText = last,
-            AgoText = ago is null ? null : "· " + ago,
-            AutomationName = $"{name}{(isInactive ? ", inactive" : string.Empty)}: "
-                + (reason is not null && count.LastEver is null ? reason
-                    : $"{reason ?? $"{Plural(count.Dates, "date")}, {Split(count, isBreaker)} in this period"}; {(ago is null ? "none saved" : $"last placed {last}, {ago}")}"),
+            HasLast = ago is not null,
+            AgoText = ago,
+            AutomationName = $"{name}{(group is null ? string.Empty : $", {group}")}: {Said(cells)}; "
+                + (mostCount is null ? $"{none.ToLowerInvariant()}" : $"{PeriodWords} most often {most.Name}, {mostCount}, {usedSaid}")
+                + (ago is null ? "; never saved" : $"; last placed {last}, {ago}"),
         };
     }
 
-    private static PlacementInsightsLastPlaced Last(PlacementInsights data, AdmissionsRosterMember member, DateOnly? last, int days)
+    private PlacementInsightsDetail Detail(
+        PlacementInsights data, string title, string? subtitle, string summary, IReadOnlyList<PlacementInsightsRow> rows, string? subject, string? place)
     {
-        var text = last is { } date ? LongDate(date, data.Today) : "None saved";
-        var ago = last is { } d ? "· " + Ago(d, data.Today) : null;
-        return new PlacementInsightsLastPlaced(member.DisplayName, last, text, ago, data.Recency(last, days), $"{member.DisplayName}, {(last is null ? "none saved" : $"last placed {text}")}");
+        var most = Math.Max(1, rows.Select(r => r.Dates).DefaultIfEmpty(0).Max());
+        var year = data.Period(PlacementInsightsPeriodKind.ThisYear);
+        var dates = data.Count(subject, place, year).Dates;
+        var months = data.DatesByMonth(subject, place);
+        var highest = Math.Max(1, months.Max());
+        // Saved dates that begin during this year: a month before them is unknown, not zero.
+        var first = data.FirstDate is { } f && f > year.From ? f : year.From;
+        var shown = months.Select((count, i) =>
+        {
+            var month = new DateOnly(data.Today.Year, i + 1, 1);
+            var isKnown = !year.IsEmpty && month <= year.To && month.AddMonths(1) > first;
+            return new PlacementInsightsMonth(
+                month.ToString("MMM", UnitedStates), isKnown ? count.ToString(UnitedStates) : string.Empty, isKnown ? Math.Round(PlacementInsightsMonth.Highest * count / highest) : 0, isKnown);
+        }).ToArray();
+        var span = year.IsEmpty ? "No dates yet this year"
+            : first > year.To ? "No saved dates this year"
+            : $"{Span(new PlacementInsightsPeriod(first, year.To))}{(first > year.From ? ", from the first saved date" : string.Empty)}";
+        return new PlacementInsightsDetail(
+            title, subtitle, summary, [.. rows.Select(r => r with { Share = (double)r.Dates / most })],
+            dates.ToString("N0", UnitedStates), dates == 1 ? "date" : "dates", span, shown,
+            $"This year so far: {Plural(dates, "date")}, {span}. {string.Join(", ", shown.Where(m => m.IsPast).Select(m => $"{m.Label} {m.CountText}"))}");
+    }
+
+    private PlacementInsightsRow Row(
+        PlacementInsights data, string id, string name, IBrush? brush, Func<PlacementInsightsPeriod, PlacementInsightsCount> count, string? reason, bool isInactive = false, bool isBreaker = false)
+    {
+        var cells = Cells(data, count);
+        var total = count(Period);
+        var last = total.LastEver is { } date ? LongDate(date, data.Today) : "Never saved";
+        var split = Split(total, isBreaker);
+        return new PlacementInsightsRow(id, name, cells, total.LastEver, reason)
+        {
+            Brush = brush,
+            IsInactive = isInactive,
+            SplitText = split,
+            FullName = id == PlacementInsightsPlace.BreakerFloatId ? "Breaker and Float (not separated)" : name,
+            LastText = last,
+            HasLast = total.LastEver is not null,
+            AutomationName = $"{name}{(isInactive ? ", inactive" : string.Empty)}: "
+                + (reason ?? $"{Said(cells)}; {PeriodWords} {split}; {(total.LastEver is { } d ? $"last placed {last}, {Ago(d, data.Today)}" : "never saved")}"),
+        };
     }
 
     private static string Shift(PlacementInsightsEntry entry, bool isBreaker) => (entry.Opening > 0, entry.Closing > 0) switch
@@ -906,8 +661,6 @@ public sealed partial class PlacementInsightsViewModel : ObservableObject
     private static string Split(PlacementInsightsCount count, bool isBreaker) =>
         isBreaker ? $"{count.Opening} AM, {count.Closing} PM" : $"{count.Opening} opening, {count.Closing} closing";
 
-    private static string Number(int value) => value == 0 ? "–" : value.ToString(UnitedStates);
-
     private static string Plural(int count, string one, string? many = null) => count == 1 ? $"1 {one}" : $"{count.ToString("N0", UnitedStates)} {many ?? one + "s"}";
 
     private static string Span(PlacementInsightsPeriod period) => period.From.Year == period.To.Year
@@ -918,9 +671,6 @@ public sealed partial class PlacementInsightsViewModel : ObservableObject
     private static string LongDate(DateOnly date, DateOnly today) => date.ToString(date.Year == today.Year ? "MMM d" : "MMM d, yyyy", UnitedStates);
 
     private static string WeekDate(DateOnly date, DateOnly today) => date.ToString(date.Year == today.Year ? "ddd, MMM d" : "ddd, MMM d, yyyy", UnitedStates);
-
-    /// <summary>"Dec 20" or "Nov 9 ’25": a matrix cell has no room for more.</summary>
-    private static string ShortDate(DateOnly date, DateOnly today) => date.ToString("MMM d", UnitedStates) + (date.Year == today.Year ? string.Empty : date.ToString(" ’yy", UnitedStates));
 
     internal static string Ago(DateOnly date, DateOnly today)
     {

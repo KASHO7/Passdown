@@ -162,6 +162,12 @@ public sealed record OfficialPassPerk
     /// <summary>The latest check could not fully read the page, so this perk was kept with its last verified details.</summary>
     public bool LastCheckIncomplete { get; init; }
 
+    /// <summary>The check that first found the current wording; null when recorded before RC.19 kept it.</summary>
+    public DateTimeOffset? TermsFirstSeenAt { get; init; }
+
+    /// <summary>Times it was not listed before being listed again, oldest first.</summary>
+    public IReadOnlyList<OfficialListingGap> ListingGaps { get; init; } = [];
+
     /// <summary>Earlier official wordings of this perk, oldest first.</summary>
     public IReadOnlyList<PassPerkTermsVersion> PreviousVersions { get; init; } = [];
 

@@ -21,7 +21,7 @@
           AutomationProperties.Name="What's New in Carowinds Operations">
     <Grid RowDefinitions="Auto,*,Auto">
       <StackPanel Grid.Row="0" Spacing="2" Margin="0,0,0,12">
-        <TextBlock Text="What's New in Carowinds Operations" Classes="sectionTitle" FontSize="18" Margin="0" />
+        <TextBlock Text="What's New in Carowinds Operations" Classes="sectionTitle" FontSize="{DynamicResource PassdownFontSizePageTitle}" Margin="0" />
         <TextBlock Text="{Binding VersionText}" FontWeight="Medium" />
         <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
         <TextBlock Text="{Binding PublishedText}" Classes="muted"

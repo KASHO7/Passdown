@@ -94,10 +94,13 @@ public sealed class CatalogSourceRegistration : SourceRegistration
             return;
         }
 
-        var previousRecord = await _dealsDocuments.GetAsync(OfficialReferenceDocumentIds.Deals, cancellationToken).ConfigureAwait(false);
-        var previous = OfficialSeasonJson.TryDeserialize<OfficialDealsDocument>(previousRecord?.SuccessPayloadJson) ?? OfficialDealsDocument.Empty;
-        var merged = previous.Merge(observation, evidence.TimeChecked);
-        await _dealsDocuments.SaveSuccessAsync(OfficialReferenceDocumentIds.Deals, evidence, OfficialSeasonJson.Serialize(merged), cancellationToken).ConfigureAwait(false);
+        await _dealsDocuments.MergeSuccessAsync(OfficialReferenceDocumentIds.Deals, evidence, (json, previousCheckedAt) =>
+        {
+            var stored = OfficialSeasonJson.TryDeserialize<OfficialDealsDocument>(json) is { Promotions: not null } readable ? readable : null;
+            var isUnreadable = stored is null && !string.IsNullOrWhiteSpace(json);
+            var merged = (stored ?? OfficialDealsDocument.Empty with { HasUnreadablePast = isUnreadable }).Merge(observation, evidence.TimeChecked, previousCheckedAt);
+            return new(OfficialSeasonJson.Serialize(merged), isUnreadable);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task SaveProductDetailsAsync(Domain.Retrieval.SourceEvidence evidence, OfficialProductDetailsObservation? observation, CancellationToken cancellationToken)

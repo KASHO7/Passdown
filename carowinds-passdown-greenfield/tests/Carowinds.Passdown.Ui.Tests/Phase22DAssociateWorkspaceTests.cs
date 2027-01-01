@@ -297,15 +297,16 @@ public sealed class Phase22DAssociateWorkspaceTests
     public void Toolbar_KeepsEveryActionInTheSameOrder()
     {
         var markup = Markup();
-        // Phase 35B: date navigation, the draft status, Create PDF, then the Actions menu and its items in reading order.
+        // RC.19 Stage 3: date navigation, the draft status, Print, the Actions menu and its items, then Create PDF last.
         string[] order =
         [
             "AutomationProperties.Name=\"Previous day\"", "AutomationProperties.Name=\"Operating date\"", "AutomationProperties.Name=\"Next day\"",
-            "AutomationProperties.Name=\"Today\"", "AutomationProperties.Name=\"Save status\"", "AutomationProperties.Name=\"Create PDF\"",
-            "AutomationProperties.Name=\"Passdown actions\"", "AutomationProperties.Name=\"Print Passdown\"", "AutomationProperties.Name=\"Save PDF\"",
+            "AutomationProperties.Name=\"Today\"", "AutomationProperties.Name=\"Save status\"",
+            "AutomationProperties.Name=\"Print Passdown\"", "AutomationProperties.Name=\"Passdown actions\"", "AutomationProperties.Name=\"Save PDF\"",
             "AutomationProperties.Name=\"Copy operations summary\"", "AutomationProperties.Name=\"Copy today's pricing\"",
             "AutomationProperties.Name=\"Copy operations summary and pricing\"", "AutomationProperties.Name=\"Classic PDF style\"",
             "AutomationProperties.Name=\"Check this date online\"", "AutomationProperties.Name=\"Open Season Price History\"",
+            "AutomationProperties.Name=\"Create PDF\"",
         ];
         var positions = order.Select(o => markup.IndexOf(o, StringComparison.Ordinal)).ToList();
 
@@ -358,7 +359,7 @@ public sealed class Phase22DAssociateWorkspaceTests
             "ParkHours.HeadlineText", "ParkHours.BadgeText", "ParkHours.VerificationText", "ParkHours.StaleNoteText", "ParkHours.WaterparkHeadlineText",
             "ParkHours.NorthGateText", "ParkHours.AvenueText", "NorthGateOverrideText", "AvenueOverrideText", "ResetNorthGateOverrideCommand", "ResetAvenueOverrideCommand",
             "ProjectedAttendanceText", "ProjectedAttendanceError", "PreSoldsText", "PreSoldsError", "EarlyRideTimeStatusText", "EarlyRideTimeEditor.OpenErtEditorCommand",
-            "DailyFeatureTypeOptions", "SelectedDailyFeatureTypeOption", "DailyFeatureText", "EarlyRideTimeEditor.IsErtEditorOpen", "ManualHoursOverrideEnabled", "PrivateBuyoutEnabled",
+            "DailyFeatureTypeOptions", "SelectedDailyFeatureTypeOption", "DailyFeatureText", "EarlyRideTimeEditor.IsErtEditorOpen", "UsesManualHours", "UsesPrivateBuyoutHours", "UseHoursCommand",
             "PrivateBuyoutDetails", "ManualHoursWarningText", "PrivateBuyoutHoursWarningText", "IncludeShows", "ShowsStatusText",
             // Phase 35D: the schedule freshness reads as the Shows heading's second line (date · freshness), built from ShowsFreshnessText.
             "ShowsSubtitleText", "ShowRows",
@@ -382,14 +383,23 @@ public sealed class Phase22DAssociateWorkspaceTests
     }
 
     [Fact]
-    public void OfficialAndManualRegions_SayWhereValuesComeFrom_InWords()
+    public void Regions_MarkOnlyWhatDiffers_InWords_AndKeepTheSourceCheckTime()
     {
         var markup = Markup();
 
-        Assert.True(Regex.Matches(markup, "Classes=\"sourceTag official\"><TextBlock Text=\"Official").Count >= 3); // hours, shows, products
-        Assert.True(Regex.Matches(markup, "Classes=\"sourceTag\"><TextBlock Text=\"Entered here\"").Count >= 4); // attendance, daily feature, overrides, notes, custom
-        Assert.Contains("<TextBlock Text=\"Your setting\" />", markup); // Early Ride configuration
-        Assert.Contains("Selector=\"Border.sourceTag.official TextBlock\"", markup);
+        // RC.19 Stage 3 (owner-approved): no tag for the usual case; a changed gate time or price is marked in words beside its official value.
+        Assert.DoesNotContain("sourceTag", markup);
+        Assert.Equal(3, Regex.Matches(markup, "<TextBlock Text=\"Changed\" />").Count); // North Gate, Avenue, a price
+        foreach (var binding in new[]
+                 {
+                     "NorthGateIsOverridden", "AvenueIsOverridden", "NorthGateNormalText", "AvenueNormalText", "ShowsHoursBadge", "OfficialHoursNote", "HasOverride", "OfficialPriceText",
+                     "ParkHours.VerificationText", "ParkHours.StaleNoteText", "VerificationNoteText", "Status.StatusText", "ShowsSubtitleText",
+                 })
+        {
+            Assert.Contains("{Binding " + binding, markup);
+        }
+
+        Assert.Contains("Text=\"User-entered items are not official Carowinds prices.", markup);
         Assert.Contains("AutomationProperties.Name=\"Park hours\"", markup);
         Assert.Contains("AutomationProperties.Name=\"Attendance\"", markup);
         Assert.True(markup.IndexOf("AutomationProperties.Name=\"Park hours\"", StringComparison.Ordinal) < markup.IndexOf("AutomationProperties.Name=\"Attendance\"", StringComparison.Ordinal));
@@ -461,9 +471,9 @@ public sealed class Phase22DAssociateWorkspaceTests
         var template = Regex.Match(markup, "<DataTemplate x:DataType=\"vm:ProductRowViewModel\">.*?</DataTemplate>", RegexOptions.Singleline).Value;
 
         Assert.Contains("Text=\"{Binding OfficialPriceText}\" Classes=\"officialPrice\"", template);
-        Assert.Contains("ColumnDefinitions=\"28,*,100,158,96\"", template); // Phase 35C: Inc · Product · Official · Display price · Details
-        Assert.Contains("Text=\"OFFICIAL\"", markup);
-        Assert.Contains("Text=\"DISPLAY PRICE\"", markup);
+        Assert.Contains("ColumnDefinitions=\"40,*,100,170,84\"", template); // Print · Product · Official · Prints as · Details
+        Assert.Contains("Text=\"Official\" Classes=\"columnHeader\"", markup);
+        Assert.Contains("Text=\"Prints as\"", markup);
         Assert.Contains("Selector=\"TextBlock.officialPrice\"", markup);
     }
 

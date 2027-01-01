@@ -13,7 +13,7 @@ using Carowinds.Passdown.Ui.Tests.TestSupport;
 
 namespace Carowinds.Passdown.Ui.Tests;
 
-/// <summary>Phase 39 (spec §24): the Morning Message overlay as reached from Associate Passdown.</summary>
+/// <summary>Phase 39 (spec §24): the Morning Message as reached from Associate Passdown.</summary>
 public sealed class MorningMessageViewModelTests
 {
     private static readonly DateOnly Today = new(2026, 8, 21);

@@ -107,7 +107,7 @@ The application includes:
 8. Settings.
 9. PDF Preview and Document Output.
 10. Application Updates.
-11. Morning Message (the team-lead Teams message, opened from Associate Passdown; §24) — approved 2026-12-10, see §4.4.
+11. Morning Message (the team-lead Teams message, its own navigation section since RC.19; §24) — approved 2026-12-10, see §4.4.
 12. Admissions Placement (placement planning by day and week with an overview, and location operating rules; its own navigation section; §24A) — approved 2026-12-10, redesign approved the same day, Phase 40C refinement approved 2026-12-11, see §4.4.
 
 Some capabilities are integrated into other workspaces rather than exposed as independent navigation destinations.
@@ -154,7 +154,7 @@ The following requirements apply throughout the application:
 - Never overwrite verified cached information because a retrieval attempt failed.
 - Never overwrite official cached values with manual draft edits.
 - Never trigger online retrieval merely because the selected date changes.
-- Never silently discard manual user entries.
+- Never silently discard manual user entries. Typed text that isn't saved is asked about before it would be lost (§18.4).
 - Never silently resolve conflicting synchronized edits.
 - Never modify finalized historical Passdowns.
 - Never sacrifice operational accuracy for visual appearance.
@@ -282,7 +282,7 @@ A station observation is not a measurement taken at the park and must be identif
 - It fits the existing header of each template (Classic, Modern, Compact) without adding a row, a page or header height; when even its most compact form does not fit, it is omitted. It reads in black and white.
 - Each generation uses one immutable weather summary captured with the rest of the document for that document's own date; creating, previewing, printing or saving a PDF never requests weather, and a weather refresh can never change a document already being generated. A weather update alone does not redraw a preview already on screen: Print, Save PDF and Create PDF use the latest cached weather, so they can include newer weather than the preview showed a moment earlier, and the preview then shows the document just printed or saved. Output is never older than the preview and never another date's weather. The RC.15 release notes state this (owner decision D-2, Phase 37E, 2026-11-28, `docs/phase37e-integrated-weather-pricing-release-readiness.md`).
 - Weather is not added to drafts, Personal Sync, finalized snapshots or the database. Finalized PDFs keep their stored bytes; scheduled finalization, which runs after the operating day, produces no forecast for past hours.
-- **Include Weather Outlook** (owner requirement restated in the Phase 37F follow-up brief, 2026-11-27): a checkbox labelled "Weather Outlook" in the Overview's Include in Passdown choices, directly below Shows, decides whether the outlook is included (moved there from the Actions menu by the owner, 2026-11-27; there is no second control). It is on when nothing has been saved, is remembered on this computer only (a device preference, §16.6: never in drafts, Personal Sync, the database or finalized snapshots), and applies the same way to the live preview, Print, Save PDF and Create PDF; each document captures the setting together with its weather. Changing it refreshes the preview promptly. When it is off, no template prints any weather and each keeps its original layout with no reserved space. It never changes finalized History documents.
+- **Include Weather Outlook** (owner requirement restated in the Phase 37F follow-up brief, 2026-11-27): a checkbox labelled "Weather Outlook" in the Overview's Also print choices (named Include in Passdown until RC.18), directly after Shows, decides whether the outlook is included (moved there from the Actions menu by the owner, 2026-11-27; there is no second control). It is on when nothing has been saved, is remembered on this computer only (a device preference, §16.6: never in drafts, Personal Sync, the database or finalized snapshots), and applies the same way to the live preview, Print, Save PDF and Create PDF; each document captures the setting together with its weather. Changing it refreshes the preview promptly. When it is off, no template prints any weather and each keeps its original layout with no reserved space. It never changes finalized History documents.
 - **Settings control** (owner brief "Phase 37D — Calendar Weather Integration + PDF Weather Default Setting", 2026-11-27): Settings → Passdown Defaults shows the same preference as a checkbox labelled "Include Weather Outlook by default", described as "Include the Weather Outlook in Passdown PDFs when a valid forecast is available." It supersedes the earlier statement that the Passdown checkbox is the only control: the two checkboxes are one preference (one stored value, `passdown-weather-outlook.json`; no second preference, no separate default-versus-override). Changing either changes the other at once and refreshes the Passdown preview; the last saved choice applies after a restart; a first-time user starts with it on. A change that cannot be saved still applies until the app closes, and Settings says it was not saved.
 
 Approved presentation decisions (owner decisions D4, D6 and D7, 2026-11-27):
@@ -409,6 +409,7 @@ When older verified information is used:
 - Newly published hours, earlier or later, and an explicit official closure for the date replace them.
 - The end of the operating day is not a closure, and the application never concludes a closure from missing hours.
 - Manual hours stay in effect whatever the source answers.
+- Replaced hours are kept in the history of changed hours (§9.4).
 
 ### 7.6 Retrieval efficiency
 
@@ -452,9 +453,21 @@ Dashboard navigation must not trigger unintended online retrieval.
 
 The Dashboard's Daily Feature summary shows formulas formatted with the same renderer as the Passdown PDFs and the editor preview, keeping the surrounding words; text without a formula that can be laid out (including malformed math) is shown as typed. (Phase 42A UX-02; owner-approved 2026-12-11, implemented, released in RC.16.)
 
+### Today's work
+
+Since RC.19 (owner-approved prototype and plan, 2026-12-30; Stage 4 authorized 2026-12-31; implemented, not released).
+
+- The Dashboard shows where today's Placement, Morning Message and Passdown stand and opens each of them, always on today's Eastern date.
+- **Placement:** how many open locations have names and which are still to be entered. Open means open by its rule or an exception, or with someone placed there. A location without an automatic status is never counted as missing, and unknown park hours never count as complete. One name where two are usual is a quiet hint, except at Lost & Found and South Gate, where one is enough. A placement that can't be read, or is only partly restored, is said in words.
+- **Morning Message:** when today's message was copied, and "changed since" when it would read differently now. This is remembered only while the app is open and is never saved or synced. After a restart it says that nothing was copied since the app was opened, not that the message wasn't sent. The forecast moving on its own doesn't count as a change.
+- **Passdown:** its status, the entered figures, notes and latest finalized record, as before.
+- The next of the three is the primary button: Placement while names are missing, then the message until it is copied, then the Passdown. It is a suggestion: nothing is blocked, and there is no warning. A closed park or a finalized Passdown asks for nothing before it.
+- Showing all this reads only this computer's files and never checks online.
+- **The day before** (Stage 5): one line when its published closing moved earlier during the day or it was closed altogether, worded with the certainty of §9.4 and with a link to that date in the Calendar. Other changes aren't mentioned.
+
 ### Dashboard design status
 
-The current Dashboard follows the approved Admissions Overview visual reference, which the product owner supplied after the earlier reference gap and accepted on Windows with the final Phase 35 candidate (`docs/phase35e-dashboard-calendar-redesign.md`, `docs/phase35g-final-uiux-polish-readiness.md`).
+The current Dashboard follows the approved polished RC.19 prototype (owner, 2026-12-30): one page of plain sections, with weather, prices and Pass Perks at the right and a third column in a maximized 1080p window. Until RC.18 it followed the approved Admissions Overview visual reference, which the product owner supplied after the earlier reference gap and accepted on Windows with the final Phase 35 candidate (`docs/phase35e-dashboard-calendar-redesign.md`, `docs/phase35g-final-uiux-polish-readiness.md`).
 
 Any further Dashboard redesign must follow an explicitly approved visual reference. Do not invent or substitute a generic Dashboard redesign when the approved reference has not been supplied.
 
@@ -500,6 +513,8 @@ Preserve the approved Calendar design, including:
 
 Do not communicate event or operational status by color alone.
 
+Since RC.19 (owner-approved prototype of 2026-12-30; Stage 5 authorized 2026-12-31; implemented, not released): the day cells mark changed hours (§9.4) and a past open day without a finalized Passdown once this computer has a first one; a finalized date is the ordinary case and is no longer marked in its cell, but still announced and shown in the panel. Older information reads "Older hours". Narrow days use shorter words, and nothing essential is cut off.
+
 The selected-date Daily ticket line shows a previously verified price (§7.5) with its original verification date, "$49.00 · last verified Nov 27", and an accessible name that adds "availability not confirmed"; other price states keep their existing wording (owner decision D-1, Phase 37E, 2026-11-28, `docs/phase37e-integrated-weather-pricing-release-readiness.md`; released in RC.15).
 
 Approved weather forecast details for the selected date (§6.6; Phase 37D, released in RC.15) appear only in the selected-date panel; they must not crowd the day cells or change the existing open/closed, draft/finalized, or Pass Perks presentation.
@@ -513,6 +528,60 @@ The Show Pass Perks preference controls its approved visibility across applicabl
 Do not interpret an unsuccessful retrieval as evidence that a previously known perk has expired or disappeared.
 
 Maintain appropriate historical information and provenance.
+
+**Permanent history of perks and deals** (owner decisions of 2026-12-30 and 2026-12-31; Stage 6 authorized 2026-12-31; implemented, not released). It replaces the former limit of 400 days:
+
+- No recorded perk or deal is ever dropped.
+- When the published price, wording or dates of one change, the earlier version is kept whole, with when it was last seen, and when the new one was first seen. Spacing and the order of lines are no change.
+- "No longer listed" needs a successful check that could tell. A failed check, a page or offer that couldn't be read, or an answer without any deal ends nothing. A time it wasn't listed before being listed again is kept too.
+- What wasn't recorded is said to be unknown, never filled in: deal versions from before this version of the application, and when a deal that had already ended was first missing.
+- Reading, merging and saving happen in one step or not at all. A record that can't be read is kept aside, never overwritten, and mentioned.
+- It stays on the computer (§16.3) and causes no request. Products still lists ended deals for 400 days; all of them are in History (§14.5).
+
+### 9.4 Changed hours and lookup
+
+Owner decisions of 2026-12-30 and 2026-12-31 (build plan with amendments; Stage 5 authorized 2026-12-31). Implemented, not released.
+
+**Recording**
+
+- Every version of a date's official main-gate hours that this computer sees is kept for good, with when it was first and last seen. The first hours are never replaced.
+- Only successful official answers with hours, or an official closure, count. Failed checks, blank or "not published" answers, manual hours and private buyouts never create or end a change. The same hours seen again add nothing.
+- Replacing the current hours and recording the earlier ones happen together or not at all. After an interruption the next check does both.
+- A record that can't be read is kept, never overwritten, and said to be unreadable. New hours are still saved.
+- No reason is asked for. Carolina Harbor's hours are not part of this.
+- Recording causes no request, and the history stays on the computer (§16.3): it is what this computer observed, and the application says so.
+
+**What a change is called**
+
+| Kind | When |
+|---|---|
+| Closing moved earlier | The longer hours were still seen on the day itself (Eastern) and shorter ones after that |
+| Extended | The day became longer and neither opening later nor closing earlier |
+| Closed all day | Hours were published, then a closure |
+| Hours changed | Everything else, including hours shortened before the day, or while the application wasn't checking, so that it can't be told |
+
+A shortened schedule says what was published, not when the park actually closed. "Closed early" is said only where the early closing itself is confirmed, and as a question or "may have" where it is suspected.
+
+**Known without recording** (owner decisions of 2026-12-30 and 2026-12-31). They come with the application. The final hours are those of the official single-date files, except 2026-08-02; when they changed is not recorded. Every one is confirmed by the owner, which supersedes "suspected" for 2026-11-22:
+
+| Date | First hours | Final hours | First hours from |
+|---|---|---|---|
+| 2026-04-05 | 10 AM–8 PM | 10 AM–4 PM | Admissions' record of early closings |
+| 2026-07-13 | 10 AM–9 PM | 10 AM–7 PM | Admissions' record |
+| 2026-07-23 | 10 AM–8 PM | 10 AM–2 PM | Admissions' record |
+| 2026-08-02 | 10 AM–9 PM | 10 AM–7 PM (owner; the official file says 7:30 PM, which is shown with it) | Admissions' record |
+| 2026-08-04 | 10 AM–8 PM | 10 AM–6:30 PM | Admissions' record |
+| 2026-08-06 | 10 AM–8 PM | 10 AM–6 PM | Admissions' record |
+| 2026-08-21 | 10 AM–9 PM | 10 AM–4:30 PM | Admissions' record |
+| 2026-10-10 | 11 AM–12 AM | 11 AM–3 PM | The day's official event times |
+| 2026-11-22 | 11 AM–6 PM | 11 AM–1 PM | Official schedule saved 2026-10-17 |
+| 2026-12-23 | 12–8 PM | Closed | Official schedule saved 2026-10-17 |
+| 2026-12-24 | 12–8 PM | Closed | Owner; the schedule saved 2026-10-17 already said closed |
+| 2026-12-27 | 12–8 PM | 12–2 PM | Official schedule saved 2026-10-17 |
+
+**What isn't known:** a date without a record, a date first seen after it was over, a date without a change since a stated day, and an unreadable record are different statements. None of the others may read as "unchanged".
+
+**Lookup:** the Calendar finds a date ("Nov 22"), changed hours ("closed early", "extended", "closed all day") and Pass Perks and deals by name, from this computer's saved records only. It says since when it has records and tells "no match" from "nothing recorded". The dates of perks and deals are when they were seen, not their official validity. The selected date also lists the deals seen around it.
 
 ---
 
@@ -546,6 +615,12 @@ The workspace provides:
 - Editing controls.
 
 Changing workspace tabs must preserve the current draft and must not trigger unintended online retrieval.
+
+Layout (owner approval of RC.19 Stage 3, 2026-12-31; implemented, not released):
+
+- The page bar holds Print, Actions and, last, Create PDF as the primary action; Show Preview stands there only while the preview is hidden. Save PDF, the copies, PDF styles, Check Online and Season Price History are under Actions.
+- Each tab is one plain page of rows with a label and a value. The usual case carries no source label; what differs is marked in words: a changed gate time or price ("Changed", with the normal or official value beside it), hours that are not the official ones, older data, failed retrievals and values that couldn't be saved.
+- A message about a sync conflict offers "Compare and choose", which opens the conflict review.
 
 ### 10.3 Overview information
 
@@ -597,6 +672,8 @@ A verified closure must remain distinguishable from an unknown operating schedul
 
 An applicable private-buyout override may establish custom operational hours without altering official cached data.
 
+Which hours apply is one choice (owner approval of RC.19 Stage 3, 2026-12-31; implemented, not released): Official, Manual, or Private buyout. Only the fields of the choice are shown, and the official hours stay visible beside other hours. Changing the choice keeps the valid times typed for the others; an entry that isn't valid is asked about before its field goes (§18.4). In a draft that has both manual hours and a private buyout switched on, the buyout applies, as before, and showing the draft changes nothing.
+
 ### 10.6 Early Ride Time
 
 Preserve approved ERT functionality, including:
@@ -645,7 +722,7 @@ Changing dates must not mix information between separate drafts.
 
 Pending changes must be handled safely before operations that depend on the latest saved or captured draft.
 
-Closing the app (owner approval of 2026-12-29): when something typed is unsaved or could not be saved, in any of the places listed in §20.3, the app stays open once, shows where it is and says that closing again discards it. Closing again with the same text ends the app. Not covered, as before: a note that was typed but never saved, and a time still being typed in its field.
+Closing the app (owner approval of 2026-12-29): when something typed is unsaved or could not be saved, in any of the places listed in §20.3, the app stays open once, shows where it is and says that closing again discards it. Closing again with the same text ends the app; text typed or changed since the warning, also while the app is saving to close, is never given up by it but warned about again, and once closing is decided nothing more can be typed (owner, 2026-12-31). Since RC.19 (owner approval of Stage 2, 2026-12-30) this includes a note that was typed but never saved, a price typed in the price editor and a time still being typed in its field, and the warning counts for about two minutes: closing later warns again.
 
 ---
 
@@ -747,6 +824,8 @@ The editor must support:
 
 Opening or dismissing an editor must not unintentionally modify a price.
 
+A changed price can also be set back beside it on the Products page with "Use official" (owner approval of RC.19 Stage 3, 2026-12-31; implemented, not released).
+
 ### 11.7 Product controls
 
 Preserve approved controls for:
@@ -814,7 +893,7 @@ Do not fabricate show names, times, locations, or schedules.
 
 Only include approved and selected show information in the Associate Passdown.
 
-**Print summaries (Phase 42A UX-01; owner-approved 2026-12-11, implemented, released in RC.16).** Under Overview ▸ Include in Passdown, the Shows and Season Passes switches each show a short caption of what will actually print, and the Shows page states the same for Shows. The counts come from the same document model the PDF is built from (never a separate approximation): Shows count the distinct selected shows on this date's schedule that will print, and only while the Shows switch is on; Season Passes count the eligible new-purchase prices that will print (switch on, the product included, a new-purchase price) — renewal-only and membership offers never count. When nothing will print, the caption says why (switch off, no shows selected, no schedule for the date, selected shows not on the schedule, or no Season Pass price included). The captions update with the switches, show selection, Select all / Clear, product includes, date changes, loads, refreshes and restored drafts; they are text (not colour alone) and are read by Narrator. They change no default, selection, draft, eligibility rule or PDF content.
+**Print summaries (Phase 42A UX-01; owner-approved 2026-12-11, implemented, released in RC.16).** Under Overview ▸ Also print (named Include in Passdown until RC.18), the Shows and Season Passes switches each show a short caption of what will actually print, and the Shows page states the same for Shows. The counts come from the same document model the PDF is built from (never a separate approximation): Shows count the distinct selected shows on this date's schedule that will print, and only while the Shows switch is on; Season Passes count the eligible new-purchase prices that will print (switch on, the product included, a new-purchase price) — renewal-only and membership offers never count. When nothing will print, the caption says why (switch off, no shows selected, no schedule for the date, selected shows not on the schedule, or no Season Pass price included). The captions update with the switches, show selection, Select all / Clear, product includes, date changes, loads, refreshes and restored drafts; they are text (not colour alone) and are read by Narrator. They change no default, selection, draft, eligibility rule or PDF content.
 
 ### 12.1 Guest Shows printing (Phase 41A; approved 2026-12-11; released in RC.16)
 
@@ -824,7 +903,8 @@ Supervisors are asked about entertainment by guests. **Print Shows**, beside Sel
 - Content comes only from the date's verified official show schedule — the same last-known-good classification the Shows page, Dashboard and Calendar use. It is the whole official schedule for the date, independent of which shows are selected for the Passdown. Opening, previewing, printing and saving never retrieve online data, never save or change the draft, History or official data, and never change the date. Changing the Passdown date closes it.
 - The printout: "Carowinds Show Schedule", the full date ("Saturday, December 12, 2026"), then one row per show — name, venue when the official schedule gives one, and every published start time in Eastern wall-clock order (times after midnight at the end of the operating day). Rows are ordered by each show's first performance, then name. Duplicate shows and duplicate times print once; a show with no published time is not printed; missing venues and times are never invented. A small note says the times are from the official Carowinds schedule as checked on the stated date and time (ET) and that performances and times are subject to change.
 - It never prints show ids, the Passdown selection, operational or Passdown notes, staffing, Admissions Placement, prices, weather, supervisor comments or source-verification details.
-- US Letter portrait, black on white, embedded fonts, no emoji or images for text. Long names and long time lists wrap. A typical schedule fits one page; a schedule that does not fit is first tried with slightly tighter spacing and otherwise continues onto further pages with a short "continued" heading and the column labels on each page, rows never split, "Page N of M" only when there is more than one page, and no blank pages.
+- US Letter portrait, black on white, embedded fonts, no emoji or images for text. Long names and long time lists wrap; nothing is shortened, left out or printed over something else.
+- **One page with the largest readable text (RC.19 Stage 8; owner-approved plan of 2026-12-30, amended "readability comes before one page"; supersedes the tighter-spacing rule of Phase 41A).** Show names and times are between 20 and 12 points, venues at least 10, and nothing is below 9 points. The schedule is one list with the times beside the names, or two columns with the times under the names when that allows text at least 1 point larger or is the only way to fit. If it doesn't fit one page at 12 points, it takes the fewest pages that hold it, with the largest text for that number, and Print Shows says so in words. Later pages have a short "continued" heading, the labels repeat on each page, rows are never split unless a single show is longer than a page, "Page N of M" appears only when there is more than one page, and there are no blank pages.
 - Only a verified schedule with at least one performance can print. No shows scheduled, park closed, not published, not checked, could not be checked, or nothing recorded for a past date each show their reason in words and offer nothing to print. A verified schedule kept after a later failed check still prints, with an in-app caution naming when it was last verified; a past date with a recorded schedule prints with an in-app note that it is a past date. These cautions are never printed.
 - No new database schema, sync format, preference or file. The Associate Passdown PDF, its templates, preview and finalized History PDFs are unchanged.
 
@@ -925,6 +1005,8 @@ Preserve the approved read-only History experience, including:
 - Opening the stored final PDF.
 - Saving a copy of the stored final PDF.
 
+Since RC.19 this is History's first section; §14.5 has the others.
+
 History search must not introduce unintended searches through PDF content or unrelated private note content.
 
 Saving a PDF copy must not modify the original finalized record.
@@ -936,6 +1018,19 @@ Finalized versions of other computers (§16.4) stand beside the record of their 
 - Text and PDF on screen always belong to the chosen version. A missing or unverified PDF is never replaced by another.
 - "Reviewed" marks one version as seen on this computer and can be taken back. It decides nothing, changes no record, text or PDF, and is not sent. Later versions are not covered by it.
 - A count that can't be read is shown as unknown, not as zero.
+
+### 14.5 Changed hours, Pass Perks and Deals
+
+Owner-approved prototype and build plan of 2026-12-30; Stage 6 authorized 2026-12-31. Implemented, not released.
+
+- History has four sections: Passdowns, Changed hours, Pass Perks and Deals. A date opened from the Calendar shows Passdowns.
+- The last three read the records of §9.3 and §9.4 on this computer, work offline and are read-only. They can be searched by date, month or year; changed hours also by kind ("closed early"), perks and deals by name, price or any published words, earlier ones included.
+- A perk or deal shows its official dates, what was published, what changed (before and after) and when this computer saw it. Official dates and days seen are always apart and named.
+- Owner decisions of 2026-12-31: Pass Perks are grouped by the month they are listed for, newest first. Clicking a month closes its perks, a second click opens them (keyboard: Enter, Space, Left, Right). All are open at first, and a search opens them; the perk shown beside the list stays. The ordinary Bring-A-Friend Ticket and Park Ticket are sold every open day and are not listed as deals in History or the Calendar, unless something is special about them (a highlighted offer, its own dates or choices, or a price cut on the Park Ticket). They are still recorded, and searching for their name finds them.
+- Owner decision of 2026-12-31: offers for buying or renewing a Season Pass on the official Season Pass page (a saving, a renewal price or special, a highlighted offer, a free upgrade) are recorded as deals. A pass at its plain price is not one. The page adds no product and no price to a Passdown. Offers that were no longer published when first checked can't be added. Pass Perks and deals of 2026 that could still be established from official pages come with the application, with the day the page was saved, marked as not recorded by this computer: the perks of November and December and the Appreciation Weekend of September 25–27; the Season Pass Sale until September 7, the three Black Friday deals, the December Renewal Special and the Free Upgrade to Gold. One this computer recorded itself takes its place. They stand on their official dates. The perks of the other months are not known.
+- "No match", "recorded only since …, so it can't tell", "nothing recorded yet" and "can't be read" are different answers.
+- A changed date can be opened in the Calendar.
+- Beside a finalized Passdown stand the hours, perks and deals recorded around its date, marked as not part of the record. They never change the record, its PDF, its versions or its review.
 
 ---
 
@@ -1010,6 +1105,8 @@ The live preview must not mutate persisted draft information.
 
 A previously selected date's PDF must not appear as if it belongs to the current date.
 
+Reading the preview (owner approval of RC.19 Stage 3, 2026-12-31; implemented, not released): until its divider is moved, the preview takes the room the editor doesn't need, up to a page at full size; a width chosen with the divider is kept. Enlarge shows the preview alone where it is smaller than that, and "Back to editing" returns. Its controls stand on one line. Print and Save PDF are on the page, not repeated in the preview.
+
 ### 15.6 Printing and saving
 
 Preserve the approved document actions, including:
@@ -1073,7 +1170,7 @@ Preserve the established supported synchronization entities, including applicabl
 
 Additional synchronized entities require explicit approval and compatibility analysis.
 
-Weather information (§6.6) is not synchronized.
+Weather information (§6.6) is not synchronized. The histories of changed hours (§9.4) and of perks and deals (§9.3) are not synchronized (owner decision, 2026-12-30).
 
 ### 16.4 Conflict handling
 
@@ -1096,6 +1193,12 @@ For drafts, notes, monthly ERT and ERT date overrides, including their deletions
 - While another computer still uses an older version (RC.17 or earlier), the updated one asks when it can't tell. Edits made on the older computer stay at risk, so release notes must say to update all computers together.
 - If the chosen sync folder is missing, it is reported as unavailable and never created anew; edits stay on the computer and go out when it is back.
 - Closing the app or installing an update waits at most 2 seconds for Personal Sync. Edits are saved on the computer first; unsent ones go out at the next start.
+
+Finding a waiting conflict (owner-approved RC.19 plan, 2026-12-30; implemented, not released):
+
+- While a Personal Sync or Placement Sync conflict waits on this computer, the sidebar shows "To decide" with their number on every page. Without one, nothing is shown.
+- One click opens the existing review, Personal Sync's first. Nothing opens by itself, there is no pop-up, and the click decides nothing.
+- Finalized versions of other computers are not counted: nothing is decided about them (History has its own count).
 
 Conflict preservation (owner authorization of 2026-12-26):
 
@@ -1158,6 +1261,8 @@ After this computer's database was lost or replaced by an older copy (Stage 4, o
 - A draft, note or Early Ride Time that differs is the usual conflict. Neither the local nor the shared version is replaced without a decision. Deleted records stay deleted, also when they were deleted while another sync folder was in use.
 - While finalized records may still come back, their dates are not finalized automatically, for however long that takes. Their drafts stay available. Later dates are finalized as always, and with Personal Sync off nothing waits.
 - Settings says what was taken back, for which dates a record could not be, and that records which never reached the folder can't come back. Files are called missing only if they were seen in the folder.
+
+The comparison names every field and marks those that differ, in words and in weight (RC.19 Stage 9, 2026-12-31; implemented, not released). What each choice does is unchanged.
 
 ### 16.5 Local database protection
 
@@ -1272,6 +1377,8 @@ Preserve the approved application shell, including:
 
 Do not introduce placeholder navigation for deferred features.
 
+Navigation order (owner-approved RC.19 plan, 2026-12-30; implemented, not released): Dashboard, Calendar, Passdown, Placement, Morning Message, Operational Notes, History; at the bottom "To decide" (only while a synchronization conflict waits, §16.4) and Settings.
+
 ### 18.3 Date controls
 
 Preserve approved compact date-navigation behavior.
@@ -1282,6 +1389,7 @@ Date controls must provide:
 - Previous and next date navigation.
 - Calendar selection.
 - Today functionality where approved.
+- The same joined control in Passdown, Placement and Calendar: previous, date or period, next, Today (RC.19).
 - Keyboard accessibility.
 - Accurate Eastern operating-date behavior.
 
@@ -1307,6 +1415,18 @@ Preserve consistent:
 - Motion behavior.
 
 Do not invent a separate visual language for each workspace.
+
+Text sizes (owner-approved RC.19 plan, 2026-12-30): 28 for the one main value, 20 for page titles and values, 16 for section headings, 14 for ordinary text, 13 for supporting text. Views use these shared sizes and set none of their own. Printed documents are not affected. Hints in empty fields are as readable as supporting text in both themes.
+
+Unsaved text (owner approval of RC.19 Stage 2, 2026-12-30): editors that keep their text until Save, and entries that aren't valid, are protected by one question in the same words everywhere.
+
+- It is asked before leaving the page, changing the date, or closing the editor (Cancel, ×, Escape, a click outside), for prices, Early Ride Time, gate, manual and private buyout times, attendance and pre-solds, operational notes, Placement locations, and names being added to or renamed in the roster.
+- **Keep editing** changes nothing: the page, date and text stay exactly as they were, also when the text is incomplete or not valid. It has the focus, and Escape means it.
+- **Don't save** gives the text up. Text is only given up by this answer (or **Leave without it**), or by closing the app a second time.
+- **Save** uses the editor's own save. If that fails, nothing is left: the text stays with the editor's message. An entry that can't be saved as it is offers no Save, says why, and offers **Leave without it**.
+- Nothing is asked when nothing was changed, when the text is back as it was, or when it is saved, automatic saving included. An empty new note simply closes.
+- Newer official data, Personal Sync and Check Online never replace a price being typed; they are shown once it is saved or given up.
+- Text refused because of a sync conflict stays in its editor while the conflict is decided in Settings, without a question.
 
 ### 18.5 Approved design references
 
@@ -1485,7 +1605,7 @@ Preserve the established update system, including:
 Unsaved information (owner approval of 2026-12-29; applies to updates started from RC.18 on):
 
 - While Restart and Install prepares the update, nothing can be typed.
-- The update is not installed while anything typed is unsaved or could not be saved: Passdown, Early Ride Time, Morning Message, Placement and its locations, Operational Notes, or the Admissions roster. The app stays open, keeps the text, names where it is, and Personal Sync and Placement Sync go on.
+- The update is not installed while anything typed is unsaved or could not be saved: Passdown, Early Ride Time, Morning Message, Placement and its locations, Operational Notes, or the Admissions roster, and since RC.19 a price being typed. The app stays open, keeps the text, names where it is, and Personal Sync and Placement Sync go on.
 - Placement entries that were kept for the next start because they couldn't be saved postpone an update too, also those of an earlier run that Placement hasn't taken in yet. Ordinary closing may go on when they are safely kept; if they can't be kept, closing asks as in §10.8 (owner decision 2026-12-29).
 - If the updater is already waiting for the app to close, the message says so, and until when closing the app installs the update. A retry never starts a second updater.
 - **Not Now** cancels a waiting installation: closing the app then only closes it. The download stays, and the update is installed only after Restart and Install is chosen again. If the cancellation isn't possible, the app says so. An installation that has begun changing files is never interrupted (owner authorization of 2026-12-29).
@@ -1611,6 +1731,9 @@ Distinguish development-host measurements from actual Windows performance result
 - Applicable events and Pass Perks appear correctly.
 - Selected-date details remain consistent.
 - Date navigation does not trigger unintended retrieval.
+- Changed hours show the first and final hours and when the change was seen; a failed check changes nothing.
+- "closed early" finds the twelve known dates of §9.4, all confirmed.
+- A date without a record is never presented as unchanged.
 
 ### 22.6 Operational Notes
 
@@ -1629,6 +1752,8 @@ Distinguish development-host measurements from actual Windows performance result
 - PDF copies can be saved without modifying the original.
 - Current official data does not change historical records.
 - No unauthorized reopen or edit functionality is introduced.
+- A deal whose price changed shows both prices and when the change was seen; a failed or partly read check never ends one.
+- A search tells no match from a time this computer has no records of.
 
 ### 22.8 PDF output
 
@@ -1798,8 +1923,13 @@ The Morning Message is the daily Microsoft Teams post for team leads. It is asse
 
 ### 24.3 Access
 
-- Opened from Associate Passdown → Actions → Morning Message…, as an overlay; it is not a navigation section.
-- It shows the message for the date open in Associate Passdown. Changing that date closes the overlay.
+Since RC.19 (owner-approved plan, 2026-12-30; implemented, not released). Until RC.18 it was an overlay opened only from Associate Passdown.
+
+- It is a page of its own, in the sidebar after Placement. Associate Passdown → Actions → Morning Message… opens the same page.
+- It shows the message for the date open in Associate Passdown and says which date that is. Opening it never changes the date and never checks online. While that Passdown isn't loaded yet, the page says so and then shows the message by itself.
+- Leaving the page saves what was typed.
+- **Edit placement** (Stage 4, authorized 2026-12-31) opens the message's own date in Placement's Day view. **Back to Morning Message**, shown there only after that, saves the names and returns to the same date's message with the new names. Text or names that can't be saved keep their page open. The message page itself has no placement editor (owner, 2026-12-30).
+- After copying, the page says when, and "changed since" if the message would read differently now. Nothing about this enters the copied text.
 - The three existing Copy for Teams actions are unchanged: same entries, same plain-text output.
 
 ### 24.4 Content and order
@@ -1867,7 +1997,7 @@ Redesign approved by the product owner on 2026-12-10 after testing the first ver
 - Placement is a navigation section, after Passdown in the sidebar. Associate Passdown no longer has a Placement action.
 - It opens in **Day** view on today (Phase 40C, owner-approved 2026-12-11; previously Week). A Day / Week / Overview / Insights switch changes the view (Month was retired in Phase 40C; Insights, §24A.15, was added in Phase 44B2); the section keeps its view and date while the user visits other sections.
 - **Week view** (Monday–Sunday) shows one row per location and one column per date, with each date's park hours (or "Park closed") in its header. Open and Close names are typed directly into the grid; Breaker / Float AM 1–PM 2 are rows under the locations. Selecting a date's header opens it in Day view. Phase 40C (owner-approved 2026-12-11): confirmed park-closed dates with nothing placed are hidden, with "Park closed Mon 7, Tue 8 — hidden" and **Show closed days** (not remembered); private-buyout, manual-hours and unknown-hours dates and any date with names are never hidden, and a week that is closed every day still shows its dates. The shown dates share the width; below a readable minimum the grid scrolls sideways, and the location column and date headers stay in place while it scrolls. Empty cells are neutral (the unfilled tint is retired). The summary counts the week's dates by park operation — e.g. "2 operating days · 5 closed days", plus "N days not known" when hours are not known (Phase 40D polish, owner request 2026-12-11; supersedes the 40C count of assigned and closed locations): only a confirmed park closure counts as closed, a private buyout or manual-hours date is operating, unknown hours are never closed, all seven dates count whether or not closed days are hidden, and it never counts spots to fill. A cell for a location closed that date reads "Closed" (reason on hover); names on a location its rule closes are kept and shown as a conflict; each cell's menu offers Open / Closed / Follow its rule for this date and Clear names.
-- **Day view** (Phase 40C) is the single-date editor. Its header shows the effective park hours (with Private buyout / Manual hours when they apply, or why the hours are not known) and, when known, the Avenue and North Gate opening times, plus **Edit hours in Passdown…**, which saves the placement and opens Passdown's Overview on that date — the one Placement action that changes the Passdown date, because the user chose it; hours, buyout and entrance overrides are edited only there. Each location row has Open and Close names and a **Status** in words: Assigned, the reason the location is open (e.g. "Open with the park"), the reason it is closed (e.g. "Closed — park closed", "Closed for this date"), a conflict ("Has names, but closed — …") or "—" for a manual location. Empty fields are neutral (no unfilled tint) and a closed location with no names shows a dash. Filters show All, Assigned, Unassigned or Closed locations; a row stays visible while it is being edited until the filter or date changes. A factual summary ("7 assigned · 4 closed · 2 open by rule") replaces counts of spots to fill. Copy Picture is the primary action; Copy from previous date, Show / Hide picture preview, Import from Excel… and Edit locations and rules are in an **Actions** menu. The picture preview is hidden by default, shown under the table when the user turns it on, and that choice is remembered on this computer.
+- **Day view** (Phase 40C) is the single-date editor. Its header shows the effective park hours (with Private buyout / Manual hours when they apply, or why the hours are not known) and, when known, the Avenue and North Gate opening times, plus **Edit hours in Passdown…**, which saves the placement and opens Passdown's Overview on that date — the one Placement action that changes the Passdown date, because the user chose it; hours, buyout and entrance overrides are edited only there. Each location row has Open and Close names and a **Status** in words: Assigned, the reason the location is open (e.g. "Open with the park"), the reason it is closed (e.g. "Closed — park closed", "Closed for this date"), a conflict ("Has names, but closed — …") or "—" for a manual location. Empty fields are neutral (no unfilled tint) and a closed location with no names shows a dash. Filters show All, Assigned, Unassigned or Closed locations; a row stays visible while it is being edited until the filter or date changes. A factual summary ("7 assigned · 4 closed · 2 open by rule") replaces counts of spots to fill. RC.19 Stage 7 (owner-approved 2026-12-31): the hours have their own line above the table, the table keeps a readable width instead of stretching across a wide window, and Copy Picture is in the page header beside Actions. Copy Picture is the primary action; Copy from previous date, Show / Hide picture preview, Import from Excel… and Edit locations and rules are in an **Actions** menu. The picture preview is hidden by default, shown under the table when the user turns it on, and that choice is remembered on this computer.
 - **Overview** (Phase 40C, owner-approved 2026-12-11; replaces the retired Month view) is read-only and navigates by month. **Upcoming** lists every date of the shown month from today on with its park hours and a factual status — "Not started", "Park closed", or "Placement saved · 4 assigned · 1 closed" (counted as in Day view). **History** lists the shown month's saved placements before today, newest first. One search box finds saved placements by employee name, location or date across every saved date on the chosen side of today, and says what matched (e.g. "Synthetic Rivera — Admissions One, Close"). Selecting a date shows its park line, each location with names (Open / Close, a conflict when that location is closed that date), the closed locations and Breaker / Float; **Open placement** opens that date in Day view. The Overview never saves and never changes the Passdown date.
 - Previous, next and today controls move by day, week or month (Overview) according to the view. Any date can be edited, including future dates.
 - Moving between dates and views never changes the Passdown date, never retrieves online data and never saves the passdown draft. Edits are saved after a short pause and before changing date, view or section, and when the application closes.
@@ -1908,6 +2038,12 @@ Redesign approved by the product owner on 2026-12-10 after testing the first ver
 - Reads one year's sheet (for example `2026`) of an `.xlsx` workbook the user chooses: dates in column A, each location's Open and Close names in the columns under its name, and Breaker / Float AM 1–PM 2.
 - Reads only stored cell values; formulas are not evaluated. The workbook is never changed.
 - Shows a summary before saving (dates found, dates that already have a placement, columns it could not match). It fills only dates with no placement, so running it again is safe.
+- **RC.19 Stage 9 (owner's correction request of 2026-12-31, after an import brought in only one field):**
+  - A heading matches with its number before, after or missing, and with "Admissions" in front. A location renamed here is still found by its original name or number. A heading that fits two locations matches neither.
+  - A location's columns end where the next heading begins; one location's names never go into another's field. Without an Open/Close row the dates start directly under the headings.
+  - The preview lists every location and Breaker / Float with the column each field comes from and on how many dates it has names, or "Not found in this sheet". Under "Not imported" it names every column with text that has no place here, rows with names but no date, and dates that are in the sheet twice (the lowest row is used).
+  - A date typed as text without a year belongs to the sheet's year. A weekday that doesn't fit the date makes the row one without a date.
+  - A date that already has anything saved is kept whole, also where a field is empty; the preview says so and names the dates when they are few.
 - Phase 43D4A (owner brief 2026-12-20; released in RC.18): from today on, names Admissions One doesn't allow (§24A.14) are left out of the import and reported; the rest of the date is imported. Past dates are imported as written.
 
 ### 24A.8 Storage and privacy
@@ -2008,21 +2144,23 @@ Approved by the product owner on 2026-12-11 ("Approve all", decisions R1–R10 i
 - **Unresolved eligibility and the check at the save (Phase 43D4A, owner decision 2026-12-20):** the rule is checked against the roster as it is saved at the moment of saving. If synchronization left contradictory details about a person's name, group or status open, and one of them would not allow Admissions One, new entries are refused on every computer that has received them ("… eligibility for Admissions One is unresolved. Review the roster conflict before assigning them.") until that is decided. Clearing is always possible, and saved entries stay.
 - **Copies (implemented):** Copy from previous and Copy week to next week apply the same rule: Admissions One keeps only active Supervisor & Above names and inactive roster members are copied nowhere (Breaker / Float included). The result line reports what was copied, kept, skipped for a closed park or location, and "Left out by the roster: …".
 - **Week grid (implemented, R7, R8):** one row per location; each shown date is a group of two subcolumns, Open and Close, under the date and its hours (the date still opens Day view). A location closed on a date shows one "Closed" across both. Cells show plain text until clicked or tabbed into, then become a field with the same suggestions and rule as Day; several people in one shift show one per line and the row grows so nobody is cut off; a long name is shortened with "…" and shown whole in the cell's tooltip. The status menu (⋯) appears on hover or keyboard focus and stays reachable with Tab. Breaker / Float is its own section below the locations, with AM 1, AM 2, PM 1, PM 2 one field per date. Dates share the width down to a readable minimum (two subcolumns of 100 px; 92 px before the Phase 40D polish) and the grid scrolls sideways below that; the location column and date headers stay in place. Phase 40D polish: a 2 px line between dates, a shorter hairline between Open and Close, and every other date lightly tinted so each date's two subcolumns read as one group; a long name is shown whole in the cell's tooltip and in its field while editing.
-- **Roster panel (implemented, R9):** Day view only, hidden at first, shown with the Roster button beside the day's summary or Actions → Show roster panel, and remembered on this computer. It lists the active roster in its two groups with where each person is placed that date (location and Open / Close, or Breaker / Float slot) or "Unassigned", a person placed at two locations on one shift marked, the summary "N of M roster members placed", a filter All / Placed / Unassigned and "Edit roster in Settings…" (saves the date first, then opens Settings at Admissions Roster). An entry Admissions One refuses is not counted. It is read-only: names are placed in the table. On a narrow window it lies over the right edge of the table instead of squeezing it. Not in Week view, the picture or the Morning Message. Phase 40D polish (owner request 2026-12-11): Show / Hide roster panel is offered only in Day view — the Actions menu leaves it out in Week and Overview — and the Day choice is kept and restored on return; Week cells keep roster suggestions and the Admissions One rule. The placement picture never shows roster groups.
+- **Roster panel (implemented, R9):** Day view only, shown at first since RC.19 Stage 7 (owner-approved 2026-12-31; hidden at first before; a computer that already saved a choice, or whose saved file is older than the panel, keeps it hidden), shown with the Roster button beside the day's summary or Actions → Show roster panel, and remembered on this computer. It lists the active roster in its two groups with where each person is placed that date (location and Open / Close, or Breaker / Float slot) or "Unassigned", a person placed at two locations on one shift marked, the summary "N of M roster members placed", a filter All / Placed / Unassigned and "Edit roster in Settings…" (saves the date first, then opens Settings at Admissions Roster). An entry Admissions One refuses is not counted. It is read-only: names are placed in the table. On a wide window it stands beside the table, with name and place on one line. On a narrow window it lies over the right edge of the table instead of squeezing it, opens only when asked for there, and that isn't remembered. Not in Week view, the picture or the Morning Message. Phase 40D polish (owner request 2026-12-11): Show / Hide roster panel is offered only in Day view — the Actions menu leaves it out in Week and Overview — and the Day choice is kept and restored on return; Week cells keep roster suggestions and the Admissions One rule. The placement picture never shows roster groups.
 
 ---
 
 ### 24A.15 Placement Insights (Phase 44B2; designs approved by the owner 2026-12-22; released in RC.18, owner's decision of 2026-12-29; accepted on Windows overall in the combined RC.18 check, 2026-12-30)
 
-A fourth, read-only Placement view beside Day, Week and Overview: **People**, **Locations**, **Matrix** and **Gaps**, all from one calculation. Plan: `docs/phase44a-placement-insights-plan.md`; approved pictures: `docs/phase44b-placement-insights-visual-design.md`; record: `docs/phase44b2-placement-insights-implementation.md`.
+A fourth, read-only Placement view beside Day, Week and Overview: **People** and **Locations**, from one calculation. RC.19 Stage 7 (owner's decisions of 2026-12-31; design approved the same day, `docs/design/rc19-stage7-insights/`) redrew them and removed **Matrix** and **Gaps**, which the owner no longer wanted; **This year** and every other period stay. The counting rules are unchanged. Records: `docs/rc19-stage7-placement-insights.md`; earlier: `docs/phase44a-placement-insights-plan.md`, `docs/phase44b-placement-insights-visual-design.md`, `docs/phase44b2-placement-insights-implementation.md`.
 
 - **What counts:** names in saved placements on dates before today. A **date** counts once, an **assignment** is one person in one field on one date; a name written twice in a field counts once. A location set to Closed for a date isn't counted, even with names. Everything says "placed"; every screen states that the numbers are planned placements, not attendance, hours, training or qualifications. There are no rankings, scores, targets, warnings, suggestions of who to place, or export; people are listed by name within their group.
-- **Period and history:** counts and bars are of the chosen period (last 30 days, last 90 days at first, this year, all saved dates). "Last placed" always looks at every saved date before today and says so. Bars are one for each week, or month, quarter or year when the period is long. Marks: last 30 days (filled), over 30 days ago (ring), none saved (dash).
-- **People:** every location, also with zero, or why it can't apply ("Supervisor & Above only", "Closed for the whole period"). Someone's history is shown whatever their roster group or active status is today; inactive people have their own group. The selected line's dates open in Day view.
-- **Locations:** who was placed there in the period, and the active people it may take who weren't. **Gaps:** for each location, how many active people it may take were last placed there within 14, 30, 60 or 90 days, longer ago, or never in the saved dates, with their names. **Matrix:** people against locations with dates and last date; names and headings stay in place.
+- **Periods:** last 30 days, last 90 days (at first), this year, all saved dates. The dates of all four are shown side by side, the chosen one in bold; the choice decides "Most often", the bars, the summary and the listed dates. "Last placed" always looks at every saved date before today.
+- **People:** Supervisor & Above, Team Lead and Inactive, each with the four counts, the location with the most dates in the chosen period ("72 of 120" of the person's dates, with a thin bar; the first in the list when equal), how many of the locations the person may be placed at were used, and when they were last placed. Someone's history is shown whatever their roster group or active status is today.
+- **Locations:** the same by location, with the person placed there most often, how many of the active people it may take were placed, and "Closed for the whole period" where that applies.
+- **The selected person or location:** this year so far, always, as a number and by month (a month to come, or before the first saved date, has no number rather than a zero); then every location, or every person, with the four counts and the last date. A line that can only be zero says why ("Supervisor & Above only", "Closed for the whole period"). At a location, active people come first, never placed and then longest ago, marked as an order by date and not a suggestion; inactive people follow where they have history. The selected line's opening and closing (AM and PM) counts and dates are below; a date opens in Day view.
+- **Smaller windows** leave out "Most often", used locations and bars first, then the list's other periods; the chosen period, this year and the details' last date always stay.
 - **Locations combined with §24A.9A** are one location and count once. Locations of the same name that nobody combined stay separate. Hidden locations appear, marked, only where they have history.
 - **Names:** a name counts for a person only when it is exactly their roster name (ignoring case and extra spaces). Everything else counts for nobody, is said on each screen, and is listed with its dates in Actions → **Names to check**. Insights matches nothing by likeness and never changes a saved placement. Saying who such a name is, with undo, is approved in the plan but not implemented (Phase 44C, deferred by the owner until after RC.18; **Names to check** stays a read-only list); synchronizing those choices is deferred until the OneDrive checks of Phase 43E pass (Phase 44D).
-- **Breaker and Float** are saved as one and are shown as one line, "Not separated", with AM and PM. Telling them apart needs a choice when a placement is entered: a possible later phase (44E), not approved for implementation.
+- **Breaker and Float** are saved as one and are shown as one line, "Breaker and Float", said to be not separated, with AM and PM. Telling them apart needs a choice when a placement is entered: a possible later phase (44E), not approved for implementation.
 - Nothing is saved or synchronized by Insights; the chosen view, period and person last until the application closes.
 
 ## 25. Product specification maintenance

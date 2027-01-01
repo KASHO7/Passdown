@@ -64,6 +64,10 @@ namespace Carowinds.Passdown.Infrastructure.Retrieval.Sources;
 /// (<see cref="CatalogPayload.Deals"/>). The two core pages remain required: if either fails the result
 /// is an Error and nothing stored changes; a discovered campaign page failing is reported, and offers
 /// last seen only there are kept, not expired.
+///
+/// Owner request of 2026-12-31: the official Season Pass page is read as well, for deals only — a pass with a saving, a renewal special or
+/// another offer is recorded as a deal. It adds no catalog row: pass prices stay with <see cref="SeasonPassCatalogSource"/>. If it can't be
+/// read, it counts like a failed campaign page.
 /// </summary>
 public sealed class PromotionsCatalogSource(IRetrievalHttpClient httpClient, IClock clock) : IOfficialDataSource<CatalogPayload>
 {
@@ -87,7 +91,7 @@ public sealed class PromotionsCatalogSource(IRetrievalHttpClient httpClient, ICl
 
     public SourceCategory Category => SourceCategory.Promotions;
 
-    private sealed record FetchedPage(Uri Url, string Body, bool Required);
+    private sealed record FetchedPage(Uri Url, string Body, bool Required, bool IsPassPage = false);
 
     public async Task<SourceResult<CatalogPayload>> RetrieveAsync(RetrievalRequest request, CancellationToken cancellationToken)
     {
@@ -122,14 +126,15 @@ public sealed class PromotionsCatalogSource(IRetrievalHttpClient httpClient, ICl
 
         var warnings = new List<string>();
         var unreachable = new List<Uri>();
-        foreach (var campaignUrl in DiscoverCampaignPages(pages[0].Body))
+        var isStructured = NextFlightPayload.Extract(pages[0].Body) is not null;
+        foreach (var campaignUrl in DiscoverCampaignPages(pages[0].Body).Concat(isStructured ? [SeasonPassCatalogSource.PageUrl] : []))
         {
             try
             {
                 var response = await httpClient.GetAsync(campaignUrl, cancellationToken).ConfigureAwait(false);
                 if (response.IsSuccessStatusCode)
                 {
-                    pages.Add(new FetchedPage(campaignUrl, response.Body, Required: false));
+                    pages.Add(new FetchedPage(campaignUrl, response.Body, Required: false, IsPassPage: campaignUrl == SeasonPassCatalogSource.PageUrl));
                     continue;
                 }
 
@@ -151,6 +156,7 @@ public sealed class PromotionsCatalogSource(IRetrievalHttpClient httpClient, ICl
         var catalogCards = new List<ParsedProductCard>();
         var promotions = new Dictionary<string, OfficialPromotion>(StringComparer.Ordinal);
         var unreadableOfferIds = new List<string>();
+        var isComplete = isStructured; // otherwise the links to the campaign pages are not known
         var unconfirmedKeys = new List<CatalogProductKey>();
         var details = new Dictionary<string, OfficialProductDetails>(StringComparer.Ordinal);
         var unreadableDetailIds = new List<string>();
@@ -161,6 +167,34 @@ public sealed class PromotionsCatalogSource(IRetrievalHttpClient httpClient, ICl
             var cards = payload is not null && payload.Contains(OfficialOfferPageParser.ProductMarker, StringComparison.Ordinal)
                 ? OfficialOfferPageParser.ParseCards(payload)
                 : null;
+
+            if (page.IsPassPage)
+            {
+                if (cards is null)
+                {
+                    warnings.Add($"{page.Url} could not be read for deals.");
+                    unreachable.Add(page.Url);
+                    continue;
+                }
+
+                foreach (var card in cards.Where(card => card.Title is null || OfficialOfferMapper.IsPassDeal(card)))
+                {
+                    if (card.Title is not null)
+                    {
+                        AddPromotion(promotions, OfficialOfferMapper.ToPromotion(card, page.Url, timeChecked, campaignStatements));
+                    }
+                    else if ((card.OfficialId ?? card.Keyword) is { } id)
+                    {
+                        unreadableOfferIds.Add("offer:" + id);
+                    }
+                    else
+                    {
+                        isComplete = false;
+                    }
+                }
+
+                continue;
+            }
 
             if (cards is null)
             {
@@ -195,6 +229,7 @@ public sealed class PromotionsCatalogSource(IRetrievalHttpClient httpClient, ICl
                 if (card.Title is null)
                 {
                     var id = card.OfficialId ?? card.Keyword;
+                    isComplete &= id is not null; // any missing offer could be this one
                     warnings.Add($"An offer card on {page.Url} could not be read{(id is null ? string.Empty : $" ({id})")}.");
                     if (id is not null)
                     {
@@ -225,6 +260,7 @@ public sealed class PromotionsCatalogSource(IRetrievalHttpClient httpClient, ICl
         {
             UnreadableOfferIds = unreadableOfferIds,
             UnreachablePageUrls = unreachable,
+            IsComplete = isComplete,
             Warnings = warnings,
         };
 

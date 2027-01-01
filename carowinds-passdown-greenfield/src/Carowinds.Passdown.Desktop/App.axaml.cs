@@ -18,6 +18,7 @@ using Carowinds.Passdown.Infrastructure.Clipboard;
 using Carowinds.Passdown.Application.Finalization;
 using Carowinds.Passdown.Application.Freshness;
 using Carowinds.Passdown.Application.History;
+using Carowinds.Passdown.Application.HoursHistory;
 using Carowinds.Passdown.Application.OperationalNotes;
 using Carowinds.Passdown.Application.Persistence;
 using Carowinds.Passdown.Application.PersonalSync;
@@ -323,7 +324,18 @@ public partial class App : global::Avalonia.Application
     internal static AppShutdownSequence AttachShutdownFlush(IClassicDesktopStyleApplicationLifetime desktop, MainViewModel mainViewModel, IPersonalSyncCoordinator syncCoordinator, IOfficialDataRefreshCoordinator refreshCoordinator, IHistoricalBackfillService historicalBackfill, ILogger logger, IApplicationUpdateCoordinator? updateCoordinator = null, IWeatherMonitor? weatherMonitor = null, IPlacementSyncCoordinator? placementSync = null)
     {
         var sequence = new AppShutdownSequence(
-            isForUpdate => FlushPendingAutosaveBeforeShutdownAsync(mainViewModel, logger, isForUpdate: isForUpdate),
+            async isForUpdate =>
+            {
+                var saved = await FlushPendingAutosaveBeforeShutdownAsync(mainViewModel, logger, isForUpdate: isForUpdate).ConfigureAwait(true);
+                if (isForUpdate)
+                {
+                    return saved;
+                }
+
+                // RC.19 Stage 3: what was typed into a field while the save was running counts too.
+                (desktop.MainWindow as MainWindow)?.TakeOverFocusedText();
+                return saved && !mainViewModel.HasTextToLose;
+            },
             () => StopPlacementSyncAsync(placementSync, logger),
             () => StopPersonalSyncAsync(syncCoordinator, logger),
             StopOthersAsync,
@@ -334,9 +346,11 @@ public partial class App : global::Avalonia.Application
                 _ = placementSync?.StartAsync();
             },
             () => desktop.Shutdown(),
-            logger);
+            logger,
+            mainViewModel.StopInput);
         desktop.ShutdownRequested += (_, e) =>
         {
+            (desktop.MainWindow as MainWindow)?.TakeOverFocusedText();
             if (sequence.OnRequested())
             {
                 e.Cancel = true;
@@ -754,6 +768,9 @@ public partial class App : global::Avalonia.Application
             provider.GetRequiredService<ILogger<XlsxPlacementWorkbookReader>>()));
         services.AddSingleton<IPlacementWorkbookPicker, AvaloniaPlacementWorkbookPicker>();
         services.AddSingleton<PlacementHoursSource>();
+        services.AddSingleton(provider => new PlacementDayStatusReader(
+            provider.GetRequiredService<IPlacementStore>(), provider.GetRequiredService<IPlacementRulesStore>(),
+            provider.GetRequiredService<PlacementHoursSource>(), provider.GetRequiredService<IPlacementRestoreRecovery>()));
         services.AddSingleton(provider =>
         {
             var clock = provider.GetRequiredService<IClock>();
@@ -823,6 +840,7 @@ public partial class App : global::Avalonia.Application
         // PDF" seam; Save PDF Copy reuses the already-registered IPdfSaveFilePicker.
         services.AddSingleton<IPassdownHistoryService, PassdownHistoryService>();
         services.AddSingleton<IFinalizedPdfLauncher, TempFileFinalizedPdfLauncher>();
+        services.AddTransient<OfficialHistoryViewModel>();
         services.AddTransient<PassdownHistoryViewModel>();
 
         // Phase 10A: the Operations Dashboard foundation. IOperationsDashboardService reads
@@ -839,6 +857,9 @@ public partial class App : global::Avalonia.Application
         // (IAssociatePassdownService/IAssociateDraftRepository/IFinalizedPassdownRepository/
         // IOperationalNotesService/IClock); no HTTP/Playwright/Task Scheduler dependency exists.
         services.AddSingleton<IOperationsCalendarService, OperationsCalendarService>();
+        // RC.19 Stage 5: recorded changes of the official hours and the offline lookup; both only read this computer's saved data.
+        services.AddSingleton<IParkHoursHistoryService, ParkHoursHistoryService>();
+        services.AddSingleton<IOfficialHistoryLookup, OfficialHistoryLookup>();
 
         // Phase 21C: reads one date's recorded official show schedule (local only; retrieval is the
         // refresh coordinator's job). Used by the Dashboard and Operations Calendar.
@@ -1157,6 +1178,7 @@ public partial class App : global::Avalonia.Application
         // of work (no separate polling loop, no extra requests) and read by the Price History screen.
         services.AddSingleton<ISeasonPriceHistoryRepository, SqliteSeasonPriceHistoryRepository>();
         services.AddSingleton<IOfficialReferenceDocumentRepository, SqliteOfficialReferenceDocumentRepository>();
+        services.AddSingleton<IParkHoursHistoryRepository, SqliteParkHoursHistoryRepository>();
         services.AddSingleton<SeasonPriceHistoryRecorder>();
         services.AddSingleton<ISeasonPriceHistoryService, SeasonPriceHistoryService>();
         services.AddSingleton<IProductReconciliationService, ProductReconciliationService>();

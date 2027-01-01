@@ -212,7 +212,7 @@ public sealed class Phase41BPrestigePassdownPdfTests
         await viewModel.GuestShows.PendingGeneration;
         var guest = Text(viewModel.GuestShows.CurrentDocument!.Bytes);
 
-        Assert.Contains(ShowName, guest, StringComparison.OrdinalIgnoreCase);
+        Assert.All(ShowName.Split(' '), word => Assert.Contains(word, guest, StringComparison.OrdinalIgnoreCase)); // a long name wraps beside its times
         Assert.DoesNotContain("Prestige", guest, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Membership", guest, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("$249", guest, StringComparison.Ordinal);

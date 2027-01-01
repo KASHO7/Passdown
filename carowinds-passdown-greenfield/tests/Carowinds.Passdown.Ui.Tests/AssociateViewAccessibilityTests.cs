@@ -92,7 +92,9 @@ public class AssociateViewAccessibilityTests
         // meaningful automation names (present in the logical tree regardless of the section's
         // current IsVisible state, exactly like every other compiled-binding AutomationProperties.Name
         // in this view).
-        Assert.Contains("Use a manual hours override", names);
+        Assert.Contains("Official park hours", names);
+        Assert.Contains("Manual park hours", names);
+        Assert.Contains("Print Passdown", names);
         Assert.Contains("Manual Hours Open", names);
         Assert.Contains("Manual Hours Close", names);
         Assert.Contains("Private buyout or custom hours", names);

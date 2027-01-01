@@ -53,13 +53,66 @@ public sealed class SqliteOfficialReferenceDocumentRepository(SqliteConnectionFa
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceId);
         ArgumentNullException.ThrowIfNull(evidence);
         ArgumentNullException.ThrowIfNull(payloadJson);
+        RequireVerified(evidence);
+
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await WriteSuccessAsync(connection, null, sourceId, evidence, payloadJson, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task MergeSuccessAsync(
+        string sourceId, SourceEvidence evidence, Func<string?, DateTimeOffset?, OfficialReferenceDocumentMerge> merge, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceId);
+        ArgumentNullException.ThrowIfNull(evidence);
+        ArgumentNullException.ThrowIfNull(merge);
+        RequireVerified(evidence);
+
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+
+        // BEGIN IMMEDIATE: no other writer comes between reading and writing. Without the commit, everything stays as it was.
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        string? stored = null;
+        DateTimeOffset? storedCheckedAt = null;
+        using (var read = connection.CreateCommand())
+        {
+            read.Transaction = transaction;
+            read.CommandText = "SELECT success_payload_json, success_checked_at_utc FROM official_reference_documents WHERE source_id = $sourceId;";
+            read.Parameters.AddWithValue("$sourceId", sourceId);
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                (stored, storedCheckedAt) = (SqliteConvert.ReadNullableString(reader, 0), SqliteConvert.ReadNullableDateTimeOffset(reader, 1));
+            }
+        }
+
+        var merged = merge(stored, storedCheckedAt);
+        if (merged.PreviousIsUnreadable)
+        {
+            using var keep = connection.CreateCommand();
+            keep.Transaction = transaction;
+            keep.CommandText = "UPDATE official_reference_documents SET source_id = $aside WHERE source_id = $sourceId;";
+            keep.Parameters.AddWithValue("$aside", $"{sourceId}/unreadable/{Guid.NewGuid():N}");
+            keep.Parameters.AddWithValue("$sourceId", sourceId);
+            await keep.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await WriteSuccessAsync(connection, transaction, sourceId, evidence, merged.PayloadJson, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static void RequireVerified(SourceEvidence evidence)
+    {
         if (evidence.Status != RetrievalStatus.Verified)
         {
             throw new ArgumentException("Only a verified check can replace the last-known-good document.", nameof(evidence));
         }
+    }
 
-        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+    private static async Task WriteSuccessAsync(
+        SqliteConnection connection, SqliteTransaction? transaction, string sourceId, SourceEvidence evidence, string payloadJson, CancellationToken cancellationToken)
+    {
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText =
             """
             INSERT INTO official_reference_documents (

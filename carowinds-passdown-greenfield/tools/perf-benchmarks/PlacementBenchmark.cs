@@ -54,22 +54,13 @@ internal static class PlacementBenchmark
         var roster = new AdmissionsRoster(members);
         Console.WriteLine($"## Insights: {people} people, 1,095 dates, {days.Values.Sum(d => (d.Assignments.Count * 3) + 4):N0} assignments");
         Time("load and count everything, People shown", rounds, _ => insights.Load(days, PlacementDefaults.Locations, PlacementRuleSet.Empty, roster, true), window);
-        foreach (var page in new[] { PlacementInsightsPage.Matrix, PlacementInsightsPage.Gaps, PlacementInsightsPage.Locations, PlacementInsightsPage.People })
+        foreach (var page in new[] { PlacementInsightsPage.Locations, PlacementInsightsPage.People })
         {
             Time($"open {page}", rounds, _ => insights.ShowCommand.Execute(page), window, untimed: () => { insights.ShowCommand.Execute(page == PlacementInsightsPage.Names ? PlacementInsightsPage.People : PlacementInsightsPage.Names); Pump(window); });
         }
 
-        insights.ShowCommand.Execute(PlacementInsightsPage.Matrix);
-        Pump(window);
-        Time("Matrix: change the period", rounds, i => insights.SelectedPeriod = PlacementInsightsViewModel.PeriodOptions[i % 4], window);
-        var list = window.GetVisualDescendants().OfType<ListBox>().Single(l => l.Name == "MatrixList");
-        Time("Matrix: scroll one page", rounds, i => list.ScrollIntoView(i * 20 % people), window);
-        window.Width = 760;
-        Pump(window);
-        var bar = window.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ScrollBar>().Single(b => b.Name == "MatrixScroll");
-        Time("Matrix: scroll sideways", rounds, i => bar.Value = i % 2 == 0 ? bar.Maximum : 0, window);
-        Time("Matrix: draw nothing new (the cost of measuring)", rounds, _ => { }, window);
-        Console.WriteLine($"Matrix realizes {window.GetVisualDescendants().OfType<Carowinds.Passdown.Desktop.Controls.PlacementMatrixLine>().Count(l => l.IsEffectivelyVisible)} lines of {insights.MatrixRows.Count}");
+        Time("People: change the period", rounds, i => insights.SelectedPeriod = PlacementInsightsViewModel.PeriodOptions[i % 4], window);
+        Time("People: choose another person", rounds, i => insights.SelectedPerson = insights.People.Where(p => p.IsItem).ElementAt(i % people), window);
         window.Close();
         return 0;
     }

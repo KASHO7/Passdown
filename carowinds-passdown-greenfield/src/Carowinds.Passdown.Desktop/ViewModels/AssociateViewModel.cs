@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using Carowinds.Passdown.Application.Associate;
 using Carowinds.Passdown.Application.Calendar;
@@ -31,6 +32,14 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 
 namespace Carowinds.Passdown.Desktop.ViewModels;
+
+/// <summary>Which hours the Passdown uses: the choice on the Overview.</summary>
+public enum PassdownHoursSource
+{
+    Official,
+    Manual,
+    PrivateBuyout,
+}
 
 /// <summary>
 /// Associate Passdown's internal section rail (spec Parts 2/3 — Overview / Products / Notes; Phase
@@ -134,17 +143,200 @@ public partial class AssociateViewModel : ViewModelBase
     internal bool HasUnsavedEdits => _isDirty || _saveInFlight;
 
     /// <summary>The entries on screen that are marked as not a valid time or number, as typed: they are in no draft. Null when there are none.</summary>
-    internal string? RejectedText => string.Join('\n', new[]
+    internal string? RejectedText => RejectedEntries() is { Count: > 0 } entries ? string.Join('\n', entries.Select(entry => $"{entry.Name}: {entry.Text}")) : null;
+
+    private List<(string Name, string Text, Action Reset)> RejectedEntries()
     {
-        !ManualHoursOverrideEnabled || _manualOpeningTimeParseError is null ? null : ManualOpeningTimeText,
-        !ManualHoursOverrideEnabled || _manualClosingTimeParseError is null ? null : ManualClosingTimeText,
-        !PrivateBuyoutEnabled || _privateBuyoutOpeningTimeParseError is null ? null : PrivateBuyoutOpeningTimeText,
-        !PrivateBuyoutEnabled || _privateBuyoutClosingTimeParseError is null ? null : PrivateBuyoutClosingTimeText,
-        _northGateOverrideParseError is null ? null : NorthGateOverrideText,
-        _avenueOverrideParseError is null ? null : AvenueOverrideText,
-        ProjectedAttendanceError is null ? null : ProjectedAttendanceText,
-        PreSoldsError is null ? null : PreSoldsText,
-    }) is var typed && typed.Trim('\n').Length > 0 ? typed : null;
+        var entries = new List<(string Name, string Text, Action Reset)>();
+        Add("Manual opening time", ManualHoursOverrideEnabled && _manualOpeningTimeParseError is not null, ManualOpeningTimeText, () => ManualOpeningTimeText = FormatTimeOrNull(_manualOpeningTime));
+        Add("Manual closing time", ManualHoursOverrideEnabled && _manualClosingTimeParseError is not null, ManualClosingTimeText, () => ManualClosingTimeText = FormatTimeOrNull(_manualClosingTime));
+        Add("Private buyout opening time", PrivateBuyoutEnabled && _privateBuyoutOpeningTimeParseError is not null, PrivateBuyoutOpeningTimeText, () => PrivateBuyoutOpeningTimeText = FormatTimeOrNull(_privateBuyoutOpeningTime));
+        Add("Private buyout closing time", PrivateBuyoutEnabled && _privateBuyoutClosingTimeParseError is not null, PrivateBuyoutClosingTimeText, () => PrivateBuyoutClosingTimeText = FormatTimeOrNull(_privateBuyoutClosingTime));
+        Add("North Gate time", _northGateOverrideParseError is not null, NorthGateOverrideText, () => NorthGateOverrideText = FormatTimeOrNull(_northGateOverride));
+        Add("Avenue time", _avenueOverrideParseError is not null, AvenueOverrideText, () => AvenueOverrideText = FormatTimeOrNull(_avenueOverride));
+        Add("Projected attendance", ProjectedAttendanceError is not null, ProjectedAttendanceText, () => ProjectedAttendanceText = FormatCountForEditor(_projectedAttendance));
+        Add("Pre-solds", PreSoldsError is not null, PreSoldsText, () => PreSoldsText = FormatCountForEditor(_preSolds));
+        return entries;
+
+        void Add(string name, bool isRejected, string? text, Action reset)
+        {
+            if (isRejected && !string.IsNullOrEmpty(text))
+            {
+                entries.Add((name, text, reset));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ RC.19 Stage 2: text that isn't saved (docs/rc19-stage2-unsaved-text.md)
+
+    private UnsavedQuestionViewModel? _question;
+
+    /// <summary>Asks before typed text is given up; set by the shell for this page and its editors.</summary>
+    internal UnsavedQuestionViewModel? Question
+    {
+        get => _question;
+        set => _question = PriceEditor.Question = EarlyRideTimeEditor.Question = value;
+    }
+
+    /// <summary>The user goes on with this rejected entry after the question: the view puts the focus there.</summary>
+    internal event EventHandler<string>? RejectedEntryContinued;
+
+    private UnsavedEditor RejectedEntriesEditor => RejectedEditor(_ => true);
+
+    private UnsavedEditor RejectedEditor(Func<string, bool> isLeft) => new(
+        () => RejectedEntries().Where(entry => isLeft(entry.Name)).ToList() switch
+        {
+            [] => null,
+            [var only] => new UnsavedEntry(only.Name, only.Text, RejectedEntryProblem),
+            var several => new UnsavedEntry("Entries that aren't valid", string.Join('\n', several.Select(entry => $"{entry.Name} {entry.Text}")), RejectedEntryProblem),
+        },
+        () => Task.FromResult(false),
+        () => ResetRejectedEntries(isLeft),
+        Continue: _ =>
+        {
+            SelectedSection = AssociateSection.Overview;
+            Preview.ShowEditor();
+            if (RejectedEntries().FirstOrDefault(entry => isLeft(entry.Name)) is { Text: not null } first)
+            {
+                RejectedEntryContinued?.Invoke(this, first.Text);
+            }
+        });
+
+    private const string RejectedEntryProblem = "It isn't a valid time or number, so it isn't saved. Correct it, or leave without it.";
+
+    /// <summary>Shows the last valid value again. That one is saved already, so this is not an edit.</summary>
+    private void ResetRejectedEntries(Func<string, bool> isLeft)
+    {
+        var wasApplying = _isApplyingWorkspace;
+        _isApplyingWorkspace = true;
+        try
+        {
+            foreach (var entry in RejectedEntries().Where(entry => isLeft(entry.Name)))
+            {
+                entry.Reset();
+            }
+        }
+        finally
+        {
+            _isApplyingWorkspace = wasApplying;
+        }
+    }
+
+    /// <summary>
+    /// What would be lost, or left behind unsaved, when this page or its date is left. An Early Ride Time that a sync conflict refused stays in its panel while
+    /// the conflict is decided in Settings (<paramref name="forDecision"/>); entries that aren't valid stay in their fields then too.
+    /// </summary>
+    internal UnsavedEditor[] EditorsToLeave(bool forDecision = false) => forDecision && EarlyRideTimeEditor.HoldsRefusedText
+        ? [PriceEditor.Unsaved]
+        : [PriceEditor.Unsaved, EarlyRideTimeEditor.Unsaved, RejectedEntriesEditor];
+
+    // ------------------------------------------------------------------ RC.19 Stage 3: which hours apply (docs/rc19-stage3-passdown.md)
+
+    /// <summary>The one choice shown for park hours. A private buyout wins over manual hours, as in <see cref="ParkHoursCalculator"/>.</summary>
+    public PassdownHoursSource HoursSource => PrivateBuyoutEnabled ? PassdownHoursSource.PrivateBuyout
+        : ManualHoursOverrideEnabled ? PassdownHoursSource.Manual
+        : PassdownHoursSource.Official;
+
+    public bool UsesOfficialHours => HoursSource == PassdownHoursSource.Official;
+
+    public bool UsesManualHours => HoursSource == PassdownHoursSource.Manual;
+
+    public bool UsesPrivateBuyoutHours => HoursSource == PassdownHoursSource.PrivateBuyout;
+
+    /// <summary>The badge only says something when the hours are not simply the official ones.</summary>
+    public bool ShowsHoursBadge => ParkHours?.BadgeKind is ParkHoursBadgeKind.ManualOverride or ParkHoursBadgeKind.PrivateBuyout;
+
+    /// <summary>The official hours beside others that are in use, so the difference stays visible.</summary>
+    public string? OfficialHoursNote => !UsesOfficialHours && Workspace is { } workspace
+        ? $"Official: {ParkHoursPresentation.Build(RecomputeParkHours(workspace.ParkHours, false, null, null, false, null, null, null, null)).HeadlineText}"
+        : null;
+
+    /// <summary>"Normally 9:30 AM" beside a changed gate time.</summary>
+    public string? NorthGateNormalText => NorthGateIsOverridden ? NormalGateText(hours => hours.NorthGateText) : null;
+
+    public string? AvenueNormalText => AvenueIsOverridden ? NormalGateText(hours => hours.AvenueText) : null;
+
+    private string? NormalGateText(Func<ParkHoursPresentation, string?> gate) => Workspace is { } workspace
+        && gate(ParkHoursPresentation.Build(RecomputeParkHours(
+            workspace.ParkHours,
+            ManualHoursOverrideEnabled, _manualOpeningTime, _manualClosingTime,
+            PrivateBuyoutEnabled, _privateBuyoutOpeningTime, _privateBuyoutClosingTime,
+            null, null))) is { } time
+        ? $"Normally {time}"
+        : null;
+
+    /// <summary>
+    /// Changes which hours apply. The times typed for the others are kept, as before; an entry there that isn't valid would disappear with its
+    /// field, so it is asked about first.
+    /// </summary>
+    [RelayCommand]
+    private Task UseHoursAsync(PassdownHoursSource source)
+    {
+        if (source == HoursSource)
+        {
+            return Task.CompletedTask;
+        }
+
+        void Apply()
+        {
+            ManualHoursOverrideEnabled = source == PassdownHoursSource.Manual;
+            PrivateBuyoutEnabled = source == PassdownHoursSource.PrivateBuyout;
+        }
+
+        if (Question is null)
+        {
+            Apply();
+            return Task.CompletedTask;
+        }
+
+        return Question.LeaveAsync(Apply, RejectedEditor(name =>
+            (source != PassdownHoursSource.Manual && name.StartsWith("Manual ", StringComparison.Ordinal))
+            || (source != PassdownHoursSource.PrivateBuyout && name.StartsWith("Private buyout ", StringComparison.Ordinal))));
+    }
+
+    /// <summary>The hours and gate texts above all follow from <see cref="ParkHours"/>, so they are announced with it.</summary>
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName == nameof(ParkHours))
+        {
+            foreach (var name in HoursTexts)
+            {
+                base.OnPropertyChanged(new PropertyChangedEventArgs(name));
+            }
+        }
+    }
+
+    private static readonly string[] HoursTexts =
+    [
+        nameof(HoursSource), nameof(UsesOfficialHours), nameof(UsesManualHours), nameof(UsesPrivateBuyoutHours),
+        nameof(ShowsHoursBadge), nameof(OfficialHoursNote), nameof(NorthGateNormalText), nameof(AvenueNormalText),
+    ];
+
+    /// <summary>"Compare and choose" beside the message about a sync conflict: opens the review that is already there.</summary>
+    public event EventHandler? ReviewConflictsRequested;
+
+    [RelayCommand]
+    private void ReviewConflicts() => ReviewConflictsRequested?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>Every way the user changes the date: asks first when that would lose what was typed. The setter itself never asks.</summary>
+    internal Task GoToDateAsync(DateOnly date)
+    {
+        if (Question is null || date == SelectedDate)
+        {
+            SelectedDate = date;
+            return Task.CompletedTask;
+        }
+
+        return Question.LeaveAsync(() => SelectedDate = date, EditorsToLeave());
+    }
+
+    /// <summary>Text in an editor that a reload would close or empty: newer data waits until it is saved or given up.</summary>
+    private bool HoldsEditorText => EarlyRideTimeEditor.IsDirty || PriceEditor.IsDirty;
+
+    /// <summary>Something typed for <paramref name="shown"/>, while another date was being read, that its workspace would replace.</summary>
+    private bool WouldLoseText(DateOnly shown) =>
+        Question is not null && (PriceEditor.IsDirty || RejectedText is not null || (EarlyRideTimeEditor.IsDirty && EarlyRideTimeEditor.TargetDate == shown));
 
     // The latest Early Ride Time refresh: an older one finishing later never shows its older value.
     private int _ertRefreshVersion;
@@ -186,6 +378,12 @@ public partial class AssociateViewModel : ViewModelBase
 
     internal const string PdfBlockedMessage =
         "The PDF was not created because your changes could not be saved on this computer. Select Retry Save, then try again.";
+
+    internal const string DateSwitchBlockedByTextMessage =
+        "The date was not changed because something you typed is not saved yet. Save, correct or clear it, then change the date.";
+
+    internal const string CloseBlockedByPriceMessage =
+        "The price you typed is not saved yet. Save it, or close the app again to discard it and exit.";
 
     internal const string CloseBlockedByErtMessage =
         "Your Early Ride Time changes are not saved yet. Save them, or close the app again to discard them and exit.";
@@ -331,7 +529,7 @@ public partial class AssociateViewModel : ViewModelBase
 
     partial void OnProductSearchTextChanged(string? value)
     {
-        PriceEditor?.CancelIfOpen();
+        PriceEditor?.RequestClose();
         ApplyProductSearch();
     }
 
@@ -372,7 +570,14 @@ public partial class AssociateViewModel : ViewModelBase
             return;
         }
 
-        PriceEditor.Open(target, date);
+        if (Question is null)
+        {
+            PriceEditor.Open(target, date);
+        }
+        else
+        {
+            _ = Question.LeaveAsync(() => PriceEditor.Open(target, date), PriceEditor.Unsaved);
+        }
     }
 
     /// <summary>
@@ -400,14 +605,14 @@ public partial class AssociateViewModel : ViewModelBase
             _collapsedProductSections.Add(section.CategoryDisplayName);
             if (PriceEditor.Target is ProductRowViewModel row && section.Products.Contains(row))
             {
-                PriceEditor.CancelIfOpen(); // its anchor is about to disappear.
+                PriceEditor.RequestClose(); // its anchor is about to disappear.
             }
         }
     }
 
     partial void OnProductSectionsChanged(IReadOnlyList<ProductCategorySectionViewModel> value)
     {
-        PriceEditor?.CancelIfOpen(); // rows were rebuilt — the editor's row no longer exists.
+        PriceEditor?.CloseForRebuiltRows();
         OnPropertyChanged(nameof(HasNoProductSearchMatches));
     }
 
@@ -415,7 +620,7 @@ public partial class AssociateViewModel : ViewModelBase
     {
         if (PriceEditor?.Target is CustomProductRowViewModel)
         {
-            PriceEditor.CancelIfOpen();
+            PriceEditor.CloseForRebuiltRows();
         }
 
         if (oldValue is not null)
@@ -463,16 +668,29 @@ public partial class AssociateViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void ShowOverviewSection() => SelectedSection = AssociateSection.Overview;
+    private void ShowOverviewSection() => ShowSection(AssociateSection.Overview);
 
     [RelayCommand]
-    private void ShowProductsSection() => SelectedSection = AssociateSection.Products;
+    private void ShowProductsSection() => ShowSection(AssociateSection.Products);
 
     [RelayCommand]
-    private void ShowNotesSection() => SelectedSection = AssociateSection.Notes;
+    private void ShowNotesSection() => ShowSection(AssociateSection.Notes);
 
     [RelayCommand]
-    private void ShowShowsSection() => SelectedSection = AssociateSection.Shows;
+    private void ShowShowsSection() => ShowSection(AssociateSection.Shows);
+
+    /// <summary>Only a typed price goes with its section; everything else keeps its text on this page.</summary>
+    private void ShowSection(AssociateSection section)
+    {
+        if (Question is null || section == SelectedSection)
+        {
+            SelectedSection = section;
+        }
+        else
+        {
+            _ = Question.LeaveAsync(() => SelectedSection = section, PriceEditor.Unsaved);
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBusy))]
@@ -776,14 +994,14 @@ public partial class AssociateViewModel : ViewModelBase
 
     /// <summary>
     /// Phase 21C: the optional Shows section switch (old drafts without a Shows value load off). Phase 31D:
-    /// shown under Include in Passdown; a new date starts from Settings → Passdown Preferences. Independent of
+    /// shown under Also print; a new date starts from Settings → Passdown Preferences. Independent of
     /// which shows are selected (<see cref="ShowRows"/>): turning it off keeps the selection.
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsInclusionText))]
     public partial bool IncludeShows { get; set; }
 
-    public const string ShowsNotIncludedText = "Shows is not included in the Passdown. Turn it on under Overview ▸ Include in Passdown.";
+    public const string ShowsNotIncludedText = "Shows is not included in the Passdown. Turn it on under Overview ▸ Also print.";
 
     /// <summary>
     /// Phase 42A (UX-01): what the Shows and Season Passes switches will actually print, counted from the same document
@@ -806,10 +1024,10 @@ public partial class AssociateViewModel : ViewModelBase
     /// <summary>Phase 42A: the Shows page line is a warning whenever the Shows section won't print.</summary>
     public bool ShowsInclusionIsWarning => !PassdownInclusion.IsLoading && !PassdownInclusion.ShowsWillPrint;
 
-    /// <summary>Phase 42A: the caption under Overview ▸ Include in Passdown ▸ Shows.</summary>
+    /// <summary>Phase 42A: the caption under Overview ▸ Also print ▸ Shows.</summary>
     public string ShowsPrintSummaryText => PassdownInclusion.ShowsSummaryText;
 
-    /// <summary>Phase 42A: the caption under Overview ▸ Include in Passdown ▸ Season Passes.</summary>
+    /// <summary>Phase 42A: the caption under Overview ▸ Also print ▸ Season Passes.</summary>
     public string SeasonPassesPrintSummaryText => PassdownInclusion.SeasonPassesSummaryText;
 
     public bool HasPassdownInclusionSummary => !PassdownInclusion.IsLoading;
@@ -1046,7 +1264,7 @@ public partial class AssociateViewModel : ViewModelBase
         // its own navigation section (MainViewModel.Placement); without a store (tests, fixtures) there is no picture.
         var placementHours = calendarService is null ? null : new PlacementHoursSource(calendarService);
 
-        // Phase 39 (spec §24): the Morning Message overlay. Without a store (tests, fixtures) it keeps its text in memory.
+        // Phase 39 (spec §24): the Morning Message. Without a store (tests, fixtures) it keeps its text in memory.
         MorningMessage = new MorningMessageViewModel(
             morningMessageStore ?? new InMemoryMorningMessageStore(),
             _clipboardService,
@@ -1056,7 +1274,8 @@ public partial class AssociateViewModel : ViewModelBase
             _autosaveDelay,
             placementStore is null ? null : date => LoadPlacementTableAsync(placementStore, placementRulesStore, placementHours, date),
             imageClipboardWriter is null ? null : new AvaloniaPlacementImageCopier(imageClipboardWriter),
-            isPlacementPartlyRestored: placementRestore is null ? null : () => placementRestore.Check() != PlacementRestoreState.None);
+            isPlacementPartlyRestored: placementRestore is null ? null : () => placementRestore.Check() != PlacementRestoreState.None,
+            utcNow: () => _clock.UtcNow);
         PriceEditor = new PriceEditorViewModel(IsPriceEditTargetCurrent);
 
         // Phase 36C: created before the first SelectedDate assignment below, whose workspace load closes the panel.
@@ -1067,6 +1286,13 @@ public partial class AssociateViewModel : ViewModelBase
             message => SyncConflictMessage = message,
             logger,
             ShowWaitingOfficialData);
+        PriceEditor.Closed += (_, _) =>
+        {
+            if (!_isApplyingWorkspace)
+            {
+                ShowWaitingOfficialData();
+            }
+        };
         CustomProducts.CollectionChanged += OnCustomProductsCollectionChanged;
 
         // Phase 32: the Pass Perks panel (Products) reads the cached official perks only.
@@ -1160,7 +1386,7 @@ public partial class AssociateViewModel : ViewModelBase
         && current.OperatingDate == date
         && _draftDateInEdit == date
         && current.SaveStatus.State == AssociateSaveState.NeverSaved
-        && !_isDirty && !_saveInFlight && !IsCheckingOnline && !EarlyRideTimeEditor.IsDirty;
+        && !_isDirty && !_saveInFlight && !IsCheckingOnline && !HoldsEditorText;
 
     /// <summary>
     /// Phase 19A: after a date's local data is shown, quietly check it online when it is today or a
@@ -1252,7 +1478,7 @@ public partial class AssociateViewModel : ViewModelBase
                 return;
             }
 
-            if (_isDirty || _saveInFlight || EarlyRideTimeEditor.IsDirty)
+            if (_isDirty || _saveInFlight || HoldsEditorText)
             {
                 _officialDataReloadDeferred = true;
                 return;
@@ -1272,7 +1498,7 @@ public partial class AssociateViewModel : ViewModelBase
         _officialDataReloadDeferred = false;
         var ertPanelWasOpen = EarlyRideTimeEditor.IsErtEditorOpen;
 
-        if (await LoadForCleanEditorAsync(date, () => _draftDateInEdit == date && !IsCheckingOnline && !EarlyRideTimeEditor.IsDirty).ConfigureAwait(true) is not { } workspace)
+        if (await LoadForCleanEditorAsync(date, () => _draftDateInEdit == date && !IsCheckingOnline && !HoldsEditorText).ConfigureAwait(true) is not { } workspace)
         {
             _officialDataReloadDeferred = date == SelectedDate;
             return;
@@ -1339,9 +1565,17 @@ public partial class AssociateViewModel : ViewModelBase
             var ertPanelWasOpen = EarlyRideTimeEditor.IsErtEditorOpen;
             var ertPanelClean = !EarlyRideTimeEditor.IsDirty;
 
-            if (!_isDirty && !_saveInFlight)
+            if (PriceEditor.IsDirty)
             {
-                if (await LoadForCleanEditorAsync(date, () => _draftDateInEdit == date).ConfigureAwait(true) is { } workspace)
+                _officialDataReloadDeferred = true; // read when the typed price is saved or given up; a save before that is conditional as ever.
+            }
+            else if (!_isDirty && !_saveInFlight)
+            {
+                if (await LoadForCleanEditorAsync(date, () => _draftDateInEdit == date && !PriceEditor.IsDirty).ConfigureAwait(true) is not { } workspace)
+                {
+                    _officialDataReloadDeferred |= PriceEditor.IsDirty;
+                }
+                else
                 {
                     ApplyWorkspaceToFields(workspace); // Closes the ERT panel but never touches its field values.
                     EarlyRideTimeEditor.IsErtEditorOpen = ertPanelWasOpen;
@@ -1566,7 +1800,7 @@ public partial class AssociateViewModel : ViewModelBase
         {
             if (value is { } picked)
             {
-                SelectedDate = DateOnly.FromDateTime(picked.Date);
+                _ = GoToDateAsync(DateOnly.FromDateTime(picked.Date));
             }
         }
     }
@@ -1727,7 +1961,7 @@ public partial class AssociateViewModel : ViewModelBase
     // ------------------------------------------------------------------ Phase 31: seasons and deals
 
     /// <summary>
-    /// Phase 31: the selected date's official season shown above "Include in Passdown". Rebuilt from
+    /// Phase 31: the selected date's official season shown above "Also print". Rebuilt from
     /// the composed workspace on every load (date change, Check Online, newer official data) — never
     /// from a live edit, so unticking an option never makes it vanish mid-edit.
     /// </summary>
@@ -1960,8 +2194,8 @@ public partial class AssociateViewModel : ViewModelBase
         }
 
         _logger?.LogInformation("{Trigger} reset the Associate date from {PreviousDate} to today ({Today}).", trigger, SelectedDate, today);
-        SelectedDate = today;
-        return true;
+        _ = GoToDateAsync(today);
+        return SelectedDate == today;
     }
 
     /// <summary>
@@ -2115,7 +2349,15 @@ public partial class AssociateViewModel : ViewModelBase
                 return; // otherwise a newer date was selected before this one finished composing.
             }
 
+            if (_draftDateInEdit is { } shown && shown != date && WouldLoseText(shown))
+            {
+                BlockDateSwitch(date, DateSwitchBlockedByTextMessage); // typed while this date was loading.
+                return;
+            }
+
+            var holdsErtText = EarlyRideTimeEditor.IsDirty && EarlyRideTimeEditor.TargetDate == date; // typed while this date was loading.
             ApplyWorkspaceToFields(workspace);
+            EarlyRideTimeEditor.IsErtEditorOpen = holdsErtText;
             _officialDataReloadDeferred = false;
             await RefreshOperationalNoteSuggestionsAsync(date).ConfigureAwait(true);
 
@@ -2132,6 +2374,10 @@ public partial class AssociateViewModel : ViewModelBase
             if (version == _loadVersion && !await FlushPendingAutosaveAsync().ConfigureAwait(true))
             {
                 BlockDateSwitch(date);
+            }
+            else if (version == _loadVersion && _draftDateInEdit is { } shown && shown != date && WouldLoseText(shown))
+            {
+                BlockDateSwitch(date, DateSwitchBlockedByTextMessage);
             }
             else if (version == _loadVersion)
             {
@@ -2203,9 +2449,9 @@ public partial class AssociateViewModel : ViewModelBase
                 return;
             }
 
-            if (workspace is null)
+            if (workspace is null || PriceEditor.IsDirty)
             {
-                _officialDataReloadDeferred = true; // the edits could not be saved: they stay, and the newer data follows their next save.
+                _officialDataReloadDeferred = true; // what could not be saved, or is still being typed as a price, stays; the newer data follows.
             }
             else
             {
@@ -2388,7 +2634,7 @@ public partial class AssociateViewModel : ViewModelBase
     private ShowScheduleView? CaptureGuestShowSchedule() =>
         Workspace is { } workspace && workspace.OperatingDate == SelectedDate ? workspace.ShowSchedule : null;
 
-    /// <summary>Phase 39 (spec §24): the Morning Message overlay for the open date.</summary>
+    /// <summary>Phase 39 (spec §24): the Morning Message for the open date.</summary>
     public MorningMessageViewModel MorningMessage { get; }
 
     /// <summary>
@@ -2396,7 +2642,10 @@ public partial class AssociateViewModel : ViewModelBase
     /// edits included); never retrieves, saves the draft, finalizes or changes the date.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanOpenMorningMessage))]
-    private Task OpenMorningMessageAsync() => MorningMessage.OpenAsync();
+    private Task OpenMorningMessageAsync() => ShowMorningMessagePage?.Invoke() ?? MorningMessage.OpenAsync();
+
+    /// <summary>RC.19: set by the shell, which shows the Morning Message as a page of its own.</summary>
+    internal Func<Task>? ShowMorningMessagePage { get; set; }
 
     private bool CanOpenMorningMessage() => HasWorkspace && !IsBusy;
 
@@ -2452,10 +2701,10 @@ public partial class AssociateViewModel : ViewModelBase
     public bool IsModernTemplateSelected => SelectedTemplateOption.Value == AssociatePassdownTemplate.Modern;
 
     [RelayCommand]
-    private void PreviousDay() => SelectedDate = SelectedDate.AddDays(-1);
+    private void PreviousDay() => _ = GoToDateAsync(SelectedDate.AddDays(-1));
 
     [RelayCommand]
-    private void NextDay() => SelectedDate = SelectedDate.AddDays(1);
+    private void NextDay() => _ = GoToDateAsync(SelectedDate.AddDays(1));
 
     /// <summary>Adds a blank custom/internal product row (spec Phase 4D Part F) — always draft-local, never given an official-looking id.</summary>
     [RelayCommand]
@@ -2597,7 +2846,7 @@ public partial class AssociateViewModel : ViewModelBase
         {
             _draftBaseHash = stored.DraftContentHash;
         }
-        else if (!_isDirty)
+        else if (!_isDirty && !PriceEditor.IsDirty)
         {
             var ertPanelWasOpen = EarlyRideTimeEditor.IsErtEditorOpen;
             ApplyWorkspaceToFields(stored);
@@ -2708,7 +2957,11 @@ public partial class AssociateViewModel : ViewModelBase
         try
         {
             var workspace = await _service.LoadAssociateDateAsync(date).ConfigureAwait(true);
-            if (!_isDirty && _draftDateInEdit == date)
+            if (PriceEditor.IsDirty)
+            {
+                _officialDataReloadDeferred = true;
+            }
+            else if (!_isDirty && _draftDateInEdit == date)
             {
                 var ertPanelWasOpen = EarlyRideTimeEditor.IsErtEditorOpen;
                 ApplyWorkspaceToFields(workspace);
@@ -2861,7 +3114,9 @@ public partial class AssociateViewModel : ViewModelBase
     private void ShowWaitingOfficialData()
     {
         if ((SaveBlockedMessage == DateSwitchBlockedByErtMessage && !EarlyRideTimeEditor.HoldsRefusedText)
-            || (SaveBlockedMessage?.StartsWith(CloseBlockedByErtMessage, StringComparison.Ordinal) == true && !EarlyRideTimeEditor.IsDirty))
+            || (SaveBlockedMessage == DateSwitchBlockedByTextMessage && !WouldLoseText(SelectedDate))
+            || (SaveBlockedMessage?.StartsWith(CloseBlockedByErtMessage, StringComparison.Ordinal) == true && !EarlyRideTimeEditor.IsDirty)
+            || (SaveBlockedMessage?.StartsWith(CloseBlockedByPriceMessage, StringComparison.Ordinal) == true && !PriceEditor.IsDirty))
         {
             SaveBlockedMessage = null; // that text has been saved or discarded.
         }
@@ -3600,6 +3855,7 @@ public partial class AssociateViewModel : ViewModelBase
     internal void ShowCloseBlockedBySaveFailure(string? more = null) =>
         SaveBlockedMessage = (IsSaveFailed || HasUnsavedEdits ? CloseBlockedMessage
             : RejectedText is not null ? CloseBlockedByRejectedEntryMessage
+            : PriceEditor.IsDirty ? CloseBlockedByPriceMessage
             : EarlyRideTimeEditor.IsDirty ? CloseBlockedByErtMessage
             : CloseBlockedMessage) + more;
 

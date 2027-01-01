@@ -1,3 +1,4 @@
+using Carowinds.Passdown.Domain;
 using Carowinds.Passdown.Domain.PassPerks;
 
 namespace Carowinds.Passdown.Application.PassPerks;
@@ -33,14 +34,14 @@ public sealed record PassPerkCampaignRecord(PassPerkCampaign Campaign, DateTimeO
 /// <summary>
 /// Phase 32: the stored last-known-good Pass Perks document — every perk ever verified (current and
 /// historical), the campaigns observed, and the program terms. Historical perks are kept with their
-/// provenance (first seen, last verified, removal, earlier wordings) for <see cref="HistoryRetention"/>.
+/// provenance (first seen, last verified, removal, earlier wordings) for good (RC.19 Stage 6).
 /// </summary>
 public sealed record PassPerksDocument(IReadOnlyList<OfficialPassPerk> Perks)
 {
     public static PassPerksDocument Empty { get; } = new([]);
 
-    /// <summary>How long a no-longer-listed perk is kept for the month history.</summary>
-    public static readonly TimeSpan HistoryRetention = TimeSpan.FromDays(400);
+    /// <summary>An earlier document couldn't be read. It was kept aside; what it said is not known here.</summary>
+    public bool HasUnreadablePast { get; init; }
 
     public IReadOnlyList<PassPerkCampaignRecord> Campaigns { get; init; } = [];
 
@@ -60,7 +61,7 @@ public sealed record PassPerksDocument(IReadOnlyList<OfficialPassPerk> Perks)
     /// a perk that had been marked removed and is listed again is current again;</item>
     /// <item>a previous perk not observed is marked <see cref="OfficialPassPerk.NoLongerListedSince"/> only
     /// when the observation is complete; otherwise it is kept as last verified, flagged incomplete;</item>
-    /// <item>perks last verified more than <see cref="HistoryRetention"/> ago are dropped.</item>
+    /// <item>no perk is ever dropped; a time it was not listed is kept in <see cref="OfficialPassPerk.ListingGaps"/>.</item>
     /// </list>
     /// </summary>
     public PassPerksDocument Merge(PassPerksObservation observation, DateTimeOffset checkedAt)
@@ -74,12 +75,13 @@ public sealed record PassPerksDocument(IReadOnlyList<OfficialPassPerk> Perks)
         {
             if (!previousById.TryGetValue(fresh.PerkId, out var previous))
             {
-                merged[fresh.PerkId] = fresh with { FirstSeenAt = checkedAt, LastVerifiedAt = checkedAt };
+                merged[fresh.PerkId] = fresh with { FirstSeenAt = checkedAt, LastVerifiedAt = checkedAt, TermsFirstSeenAt = checkedAt };
                 continue;
             }
 
             var versions = previous.PreviousVersions;
-            if (!previous.HasSameTermsAs(fresh))
+            var isSame = previous.HasSameTermsAs(fresh);
+            if (!isSame)
             {
                 versions = [.. versions, new PassPerkTermsVersion(previous.FirstSeenAtOfCurrentTerms(), previous.LastVerifiedAt, previous.Title, previous.OfficialParagraphs, previous.DateText)];
             }
@@ -89,6 +91,10 @@ public sealed record PassPerksDocument(IReadOnlyList<OfficialPassPerk> Perks)
                 FirstSeenAt = previous.FirstSeenAt,
                 LastVerifiedAt = checkedAt,
                 PreviousVersions = versions,
+                TermsFirstSeenAt = isSame ? previous.TermsFirstSeenAt : checkedAt,
+                ListingGaps = previous.NoLongerListedSince is { } since
+                    ? [.. previous.ListingGaps, new OfficialListingGap(previous.LastVerifiedAt, since, checkedAt)]
+                    : previous.ListingGaps,
                 NoLongerListedSince = null,
                 LastCheckIncomplete = false,
             };
@@ -96,7 +102,7 @@ public sealed record PassPerksDocument(IReadOnlyList<OfficialPassPerk> Perks)
 
         foreach (var previous in Perks)
         {
-            if (merged.ContainsKey(previous.PerkId) || checkedAt - previous.LastVerifiedAt > HistoryRetention)
+            if (merged.ContainsKey(previous.PerkId))
             {
                 continue;
             }
@@ -124,6 +130,7 @@ public sealed record PassPerksDocument(IReadOnlyList<OfficialPassPerk> Perks)
             LatestCampaignKey = observation.Campaign.Key,
             ProgramTerms = terms,
             Warnings = observation.Warnings,
+            HasUnreadablePast = HasUnreadablePast,
         };
     }
 }
@@ -131,10 +138,10 @@ public sealed record PassPerksDocument(IReadOnlyList<OfficialPassPerk> Perks)
 /// <summary>Phase 32: small helpers over a perk's version history.</summary>
 public static class OfficialPassPerkHistory
 {
-    /// <summary>When the perk's current wording was first seen (after its last recorded earlier version).</summary>
+    /// <summary>When the perk's current wording was first seen. For wordings recorded before RC.19 it is the end of the version before, the closest that is known.</summary>
     public static DateTimeOffset FirstSeenAtOfCurrentTerms(this OfficialPassPerk perk)
     {
         ArgumentNullException.ThrowIfNull(perk);
-        return perk.PreviousVersions.Count == 0 ? perk.FirstSeenAt : perk.PreviousVersions[^1].LastVerifiedAt;
+        return perk.TermsFirstSeenAt ?? (perk.PreviousVersions.Count == 0 ? perk.FirstSeenAt : perk.PreviousVersions[^1].LastVerifiedAt);
     }
 }

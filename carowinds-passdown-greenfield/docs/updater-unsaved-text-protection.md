@@ -39,6 +39,8 @@ A checked backup and a tried restoration on each operational computer remain req
 
 ## Limits
 
+The first three were removed in RC.19 Stage 2 ([rc19-stage2-unsaved-text.md](rc19-stage2-unsaved-text.md); local, not released). They still describe RC.18.
+
 - A new or changed operational note that was typed but never saved is not warned about on ordinary closing, as before. A note whose save failed is. An update can't be
   started while a note is being edited.
 - A time in the Passdown is taken over when its field is left (Tab, Enter or a click elsewhere). One still being typed when the window is closed isn't

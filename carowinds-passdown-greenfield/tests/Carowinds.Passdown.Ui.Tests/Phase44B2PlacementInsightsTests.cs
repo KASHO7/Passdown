@@ -5,7 +5,7 @@ using Carowinds.Passdown.Desktop.ViewModels;
 namespace Carowinds.Passdown.Ui.Tests;
 
 /// <summary>
-/// Phase 44B2 (spec §24A.15): Placement's Insights — People, Locations, Matrix, Gaps and Names to check over saved placements.
+/// Phase 44B2 (spec §24A.15): Placement's Insights — People, Locations and Names to check over saved placements, as redrawn in RC.19 Stage 7.
 /// The counting itself is tested in PlacementInsightsTests. Synthetic names only.
 /// </summary>
 public sealed class Phase44B2PlacementInsightsTests
@@ -60,14 +60,16 @@ public sealed class Phase44B2PlacementInsightsTests
         Assert.Equal("2 dates placed, at 2 locations · 5 assignments on those dates", detail.Summary);
         Assert.Equal(12, detail.Rows.Count); // all 11 locations and Breaker / Float
         var gate = detail.Rows.Single(r => r.Id == "south-gate");
-        Assert.Equal(("2", "2", "1", "Dec 8", PlacementRecency.Recent), (gate.DatesText, gate.OpeningText, gate.ClosingText, gate.LastText, gate.Recency));
-        Assert.Equal(2, gate.Bars.Sum());
+        Assert.Equal([2, 2, 2, 2], gate.Counts.Select(c => c.Dates));
+        Assert.Equal(("2 opening, 1 closing", "Dec 8"), (gate.SplitText, gate.LastText));
+        Assert.Equal(1, gate.Share); // the most of any line
 
         // No date in the period, and the last one of all saved dates.
         var services = detail.Rows.Single(r => r.Id == "guest-services");
-        Assert.Equal(("0", PlacementRecency.Older, "Feb 13"), (services.DatesText, services.Recency, services.LastText));
+        Assert.Equal([0, 0, 1, 1], services.Counts.Select(c => c.Dates));
+        Assert.Equal("Feb 13", services.LastText);
         Assert.Contains("0 dates", services.AutomationName, StringComparison.Ordinal);
-        Assert.Equal("None saved", detail.Rows.Single(r => r.Id == "training").LastText);
+        Assert.Equal("Never saved", detail.Rows.Single(r => r.Id == "training").LastText);
 
         // A Team Lead with an old Admissions One date keeps it; one without is told why there is none.
         Assert.False(detail.Rows.Single(r => r.Id == A1).HasReason);
@@ -76,26 +78,25 @@ public sealed class Phase44B2PlacementInsightsTests
         Assert.Equal("No saved placement in this period", insights.PersonDetail.Summary);
         SelectPerson(insights, "Synthetic Dale");
         Assert.Equal("Inactive today (Team Lead)", insights.PersonDetail!.Subtitle);
-        Assert.Equal("1", insights.PersonDetail.Rows.Single(r => r.Id == "south-gate").DatesText);
+        Assert.Equal(1, insights.PersonDetail.Rows.Single(r => r.Id == "south-gate").Dates);
     }
 
     [Fact]
-    public async Task BreakerAndFloat_AreOneNotSeparatedLine_Everywhere()
+    public async Task BreakerAndFloat_AreOneLine_Everywhere()
     {
         var (placement, _, _) = await InsightsAsync();
         var insights = placement.Insights;
         SelectPerson(insights, "Synthetic Kim");
-        var line = Assert.Single(insights.PersonDetail!.Rows, r => r.IsBreaker);
-        Assert.Equal(("Not separated", "1", "1", "–"), (line.Name, line.DatesText, line.OpeningText, line.ClosingText));
+        var line = Assert.Single(insights.PersonDetail!.Rows, r => r.Id == PlacementInsightsPlace.BreakerFloatId);
+        Assert.Equal(("Breaker and Float", 1, "1 AM, 0 PM"), (line.Name, line.Dates, line.SplitText));
         Assert.DoesNotContain(insights.PersonDetail.Rows, r => r.Name is "Breaker" or "Float");
 
         insights.ShowCommand.Execute(PlacementInsightsPage.Locations);
-        Assert.Equal("Not separated", insights.Locations[^1].Name);
+        Assert.Equal("Breaker and Float", insights.Locations[^1].Name);
         Assert.DoesNotContain(insights.Locations, r => r.IsItem && r.Name is "Breaker" or "Float");
         insights.SelectedLocation = insights.Locations[^1];
-        Assert.Equal(("AM", "PM"), (insights.OpeningTitle, insights.ClosingTitle));
-        insights.ShowCommand.Execute(PlacementInsightsPage.Matrix);
-        Assert.Equal("Breaker / Float (not separated)", insights.MatrixColumns[^1].Name);
+        Assert.Equal("Breaker and Float (not separated)", insights.LocationDetail!.Title);
+        Assert.Equal("1 AM, 0 PM", insights.LocationDetail.Rows.Single(r => r.Name == "Synthetic Kim").SplitText);
     }
 
     [Fact]
@@ -106,7 +107,7 @@ public sealed class Phase44B2PlacementInsightsTests
         insights.SelectedPeriod = PlacementInsightsViewModel.PeriodOptions[3];
         SelectPerson(insights, "Synthetic Kim");
         insights.SelectedPersonRow = insights.PersonDetail!.Rows.Single(r => r.Id == "toll-plaza");
-        Assert.Equal("Toll Plaza (1260): 1 opening, 0 closing", insights.DatesTitle);
+        Assert.Equal("Toll Plaza (1260), all saved dates: 1 opening, 0 closing", insights.DatesTitle);
         var link = Assert.Single(insights.Dates);
         Assert.Equal((Today.AddDays(-9), "Tue, Dec 1", "Opening"), (link.Date, link.Text, link.Shift));
 
@@ -147,17 +148,20 @@ public sealed class Phase44B2PlacementInsightsTests
         insights.SelectedLocation = insights.Locations.Single(l => l.Id == "south-gate");
 
         var detail = insights.LocationDetail!;
-        Assert.Equal(["Synthetic Dale", "Synthetic Kim", "Synthetic Rivera", "Names to check"], detail.Rows.Select(r => r.Name));
-        Assert.True(detail.Rows[0].IsInactive);
+        // Active people, never first and then longest ago; inactive people with dates here after them; then what counts for nobody.
+        Assert.Equal(["Synthetic Brooks", "Synthetic Rivera", "Synthetic Kim", "Synthetic Dale", "Names to check"], detail.Rows.Select(r => r.Name));
+        Assert.Equal(["Never saved", "Oct 31", "Dec 8", "Dec 8", "Dec 1"], detail.Rows.Select(r => r.LastText));
+        Assert.True(detail.Rows[3].IsInactive);
         Assert.Equal("3 people placed here on 3 dates · 6 assignments", detail.Summary);
-        Assert.Equal(["Synthetic Brooks"], insights.NotPlaced.Select(n => n.Name)); // active only
-        Assert.Equal("Active, not placed here in this period (1)", insights.NotPlacedTitle);
+        var summary = insights.SelectedLocation!;
+        Assert.Equal(("Synthetic Kim", "2 of 3", "2 of 3"), (summary.MostText, summary.MostCountText, summary.UsedText)); // active people: Kim, Rivera of three
 
         insights.SelectedLocationRow = detail.Rows[^1];
         Assert.Equal(Today.AddDays(-9), Assert.Single(insights.Dates).Date);
 
         insights.SelectedLocation = insights.Locations.Single(l => l.Id == A1);
-        Assert.False(insights.HasNotPlaced); // a Team Lead isn't "missing" where only Supervisor & Above go
+        Assert.Equal(["Synthetic Rivera", "Synthetic Kim"], insights.LocationDetail!.Rows.Select(r => r.Name).OrderByDescending(n => n)); // Kim only for an earlier date; Brooks may not
+        Assert.Equal("Supervisor & Above only", insights.LocationDetail.Subtitle);
     }
 
     [Fact]
@@ -168,10 +172,6 @@ public sealed class Phase44B2PlacementInsightsTests
         SelectPerson(insights, "Synthetic Kim");
         var fromPeople = insights.PersonDetail!.Rows.ToDictionary(r => r.Id, r => r.Dates);
 
-        insights.ShowCommand.Execute(PlacementInsightsPage.Matrix);
-        var row = insights.MatrixRows.Single(r => r.Name == "Synthetic Kim");
-        Assert.Equal(fromPeople, insights.MatrixColumns.Zip(row.Cells).ToDictionary(c => c.First.Place.Id, c => c.Second.Count.Dates));
-
         insights.ShowCommand.Execute(PlacementInsightsPage.Locations);
         foreach (var location in insights.Locations.Where(l => l.IsItem).ToArray())
         {
@@ -180,71 +180,72 @@ public sealed class Phase44B2PlacementInsightsTests
         }
     }
 
+    /// <summary>Every number on screen against the unchanged calculation, for each person, location and period.</summary>
     [Fact]
-    public async Task Matrix_DescribesTheSelectedCell_AndOpensItsDatesInPeople()
+    public async Task EveryNumberShown_IsTheCalculations_InAllFourPeriods()
     {
-        var (placement, _, _) = await InsightsAsync(PlacementInsightsPage.Matrix);
-        var insights = placement.Insights;
-        void Cell(string person, string place)
+        var random = new Random(19);
+        var roster = Roster();
+        string[] texts = ["", "Synthetic Kim", "Synthetic Rivera", "Synthetic Dale", "Synthetic Brooks/Synthetic Kim", "TBD"];
+        string Text() => texts[random.Next(texts.Length)];
+        IReadOnlyDictionary<DateOnly, PlacementDay> saved = Enumerable.Range(-2, 500).Where(_ => random.Next(4) > 0).ToDictionary(d => Today.AddDays(-d), _ =>
+            new PlacementDay([.. PlacementDefaults.Locations.Select(l => new PlacementAssignment(l.Id, Text(), Text(), random.Next(8) == 0))], [Text(), Text(), Text(), Text()]));
+        var data = PlacementInsights.Create(saved, roster, PlacementDefaults.Locations, PlacementRuleSet.Empty, Today);
+        var insights = new PlacementInsightsViewModel(_ => Task.CompletedTask, () => Today);
+        insights.Load(saved, PlacementDefaults.Locations, PlacementRuleSet.Empty, roster, true);
+        int[] Expected(string? person, string? place) => [.. PlacementInsightsViewModel.PeriodOptions.Select(o => data.Count(person, place, data.Period(o.Kind)).Dates)];
+        int[] Shown(PlacementInsightsCounted line) => [.. line.Counts.Select(c => c.Dates)];
+
+        foreach (var option in PlacementInsightsViewModel.PeriodOptions)
         {
-            insights.SelectedMatrixRow = insights.MatrixRows.Single(r => r.Name == person);
-            insights.SelectedMatrixColumn = insights.MatrixColumns.ToList().FindIndex(c => c.Place.Id == place);
+            insights.ShowPeriodCommand.Execute(option.Kind);
+            insights.ShowCommand.Execute(PlacementInsightsPage.People);
+            foreach (var person in insights.People.Where(p => p.IsItem).ToArray())
+            {
+                insights.SelectedPerson = person;
+                Assert.Equal(Expected(person.Id, null), Shown(person));
+                Assert.All(insights.PersonDetail!.Rows.Where(r => r.HasCounts), r => Assert.Equal(Expected(person.Id, r.Id), Shown(r)));
+                Assert.Equal(data.Count(person.Id, null, data.Period(option.Kind)).Dates, person.Dates);
+                Assert.Equal(Expected(person.Id, null)[2], insights.PersonDetail.Months.Where(m => m.IsPast).Sum(m => int.Parse(m.CountText, System.Globalization.CultureInfo.InvariantCulture)));
+                Assert.Equal(insights.PersonDetail.Rows.Max(r => r.Dates), insights.PersonDetail.Rows.Single(r => r.FullName.StartsWith(person.MostText, StringComparison.Ordinal)).Dates);
+            }
+
+            insights.ShowCommand.Execute(PlacementInsightsPage.Locations);
+            foreach (var place in insights.Locations.ToArray())
+            {
+                insights.SelectedLocation = place;
+                Assert.Equal(Expected(null, place.Id), Shown(place));
+                Assert.All(insights.LocationDetail!.Rows.Where(r => !r.IsUnresolved), r => Assert.Equal(Expected(r.Id, place.Id), Shown(r)));
+            }
         }
-
-        Cell("Synthetic Kim", "guest-services");
-        Assert.Equal("none in this period · last Feb 13", insights.MatrixCellText);
-        Assert.False(insights.CanShowMatrixDates);
-        Cell("Synthetic Brooks", A1);
-        Assert.Equal("Supervisor & Above only", insights.MatrixCellText);
-        Cell("Synthetic Brooks", "sales");
-        Assert.Equal("none saved", insights.MatrixCellText);
-        Cell("Synthetic Kim", "south-gate");
-        Assert.Equal(("Synthetic Kim, South Gate (1270)", "2 dates · 3 assignments (2 opening, 1 closing) · last Dec 8"), (insights.MatrixCellTitle, insights.MatrixCellText));
-
-        insights.ShowMatrixDatesCommand.Execute(null);
-        Assert.True(insights.IsPeople);
-        Assert.Equal(("Synthetic Kim", "south-gate", 2), (insights.SelectedPerson!.Name, insights.SelectedPersonRow!.Id, insights.Dates.Count));
     }
 
     [Fact]
-    public async Task Matrix_FiltersByGroupNameAndInactive()
+    public async Task ThisYear_IsAlwaysInTheDetails_ByMonth_AndMonthsBeforeTheFirstSavedDateAreNotZero()
     {
-        var (placement, _, _) = await InsightsAsync(PlacementInsightsPage.Matrix);
+        var (placement, _, _) = await InsightsAsync();
         var insights = placement.Insights;
-        string[] People() => [.. insights.MatrixRows.Where(r => r.IsPerson).Select(r => r.Name)];
-
-        Assert.Equal(["Synthetic Rivera", "Synthetic Brooks", "Synthetic Kim", "Synthetic Dale"], People());
-        insights.ShowsInactive = false;
-        Assert.DoesNotContain("Synthetic Dale", People());
-        insights.ShowsInactive = true;
-        insights.ShowMatrixGroupCommand.Execute(AdmissionsRosterGroup.SupervisorAndAbove);
-        Assert.Equal(["Synthetic Rivera"], People());
-        insights.ShowMatrixGroupCommand.Execute(AdmissionsRosterGroup.TeamLead);
-        Assert.Equal(["Synthetic Brooks", "Synthetic Kim", "Synthetic Dale"], People());
-        insights.MatrixSearch = "nobody";
-        Assert.True(insights.HasNoMatrixRows);
-        Assert.Null(insights.MatrixCellText);
+        insights.ShowPeriodCommand.Execute(PlacementInsightsPeriodKind.Last30Days);
+        SelectPerson(insights, "Synthetic Kim");
+        var detail = insights.PersonDetail!;
+        Assert.Equal(("3", "dates", "Feb 13 – Dec 9, from the first saved date"), (detail.YearText, detail.YearUnit, detail.YearSpan));
+        Assert.Equal(["", "1", "0", "0", "0", "0", "0", "0", "0", "0", "0", "2"], detail.Months.Select(m => m.CountText));
+        Assert.False(detail.Months[0].IsPast);
+        Assert.True(insights.IsLast30Days);
+        Assert.Equal("Most often, last 30 days", insights.MostTitle);
     }
 
     [Fact]
-    public async Task Gaps_UseAllSavedDates_OfActivePeopleTheLocationMayTake()
+    public async Task Search_FindsPeopleAndLocations_AndSaysTheChosenPeriod()
     {
-        var (placement, _, _) = await InsightsAsync(PlacementInsightsPage.Gaps);
+        var (placement, _, _) = await InsightsAsync();
         var insights = placement.Insights;
-        PlacementGapRow Row(string id) => insights.GapRows.Single(r => r.Id == id);
-
-        Assert.Equal((1, 0, 0), (Row(A1).Recent.Count, Row(A1).Older.Count, Row(A1).None.Count)); // Supervisor & Above only
-        Assert.Equal(["Synthetic Kim"], Row("south-gate").Recent.Select(p => p.Name));
-        Assert.Equal(["Synthetic Rivera"], Row("south-gate").Older.Select(p => p.Name));
-        Assert.Equal(["Synthetic Brooks"], Row("south-gate").None.Select(p => p.Name));
-        Assert.Contains("1 saved assignment here", Row("south-gate").UnresolvedText, StringComparison.Ordinal);
-        Assert.Equal(["Synthetic Kim"], Row("guest-services").Older.Select(p => p.Name)); // 300 days ago, outside every period but "all"
-
-        insights.SelectedGap = PlacementInsightsViewModel.GapOptions[2]; // 60 days
-        Assert.Equal(["Synthetic Kim", "Synthetic Rivera"], Row("south-gate").Recent.Select(p => p.Name));
-
-        insights.ToggleGapCommand.Execute(Row("toll-plaza"));
-        Assert.Equal("toll-plaza", Assert.Single(insights.GapRows, r => r.IsExpanded).Id);
+        insights.SearchText = "kim";
+        Assert.Equal(["Team Lead", "Synthetic Kim"], insights.People.Select(p => p.Name));
+        Assert.Contains("2 dates in the last 30 days, 2 in the last 90 days, 3 this year, 3 in all saved dates", insights.People[1].AutomationName, StringComparison.Ordinal);
+        insights.ShowCommand.Execute(PlacementInsightsPage.Locations);
+        insights.SearchText = "gate";
+        Assert.Equal(["Waterpark Gate (1250)", "South Gate (1270)"], insights.Locations.Select(l => l.Name));
     }
 
     [Fact]
@@ -258,6 +259,7 @@ public sealed class Phase44B2PlacementInsightsTests
 
         insights.ShowCommand.Execute(PlacementInsightsPage.Names);
         Assert.Equal(["Kim", "TBD"], insights.Names.Select(n => n.Name));
+        Assert.Equal("Feb 13 – Dec 9 · 4 dates with a placement", insights.PeriodText); // all saved dates, whatever period was chosen
         Assert.Equal("“Kim”", insights.NameDetail!.Title);
         Assert.Equal((Today.AddDays(-9), "South Gate (1270)", "Opening"), (insights.NameDetail.Rows[0].Date, insights.NameDetail.Rows[0].Place, insights.NameDetail.Rows[0].Shift));
         Assert.Equal(before, store.Days); // looking changes nothing
@@ -268,7 +270,7 @@ public sealed class Phase44B2PlacementInsightsTests
         Assert.Equal(["TBD"], insights.Names.Select(n => n.Name));
         insights.BackCommand.Execute(null);
         Assert.True(insights.IsPeople);
-        Assert.Contains(insights.People, p => p.Name == "Kim" && p.Value == "1");
+        Assert.Contains(insights.People, p => p.Name == "Kim" && p.Dates == 1);
     }
 
     [Fact]
@@ -281,7 +283,7 @@ public sealed class Phase44B2PlacementInsightsTests
     }
 
     [Fact]
-    public async Task AHiddenLocationWithHistory_IsKeptAndMarked_AndNotAGap()
+    public async Task AHiddenLocationWithHistory_IsKeptAndMarked()
     {
         var (placement, _, _) = await InsightsAsync(seed: s =>
         {
@@ -291,8 +293,9 @@ public sealed class Phase44B2PlacementInsightsTests
         var insights = placement.Insights;
         SelectPerson(insights, "Synthetic Kim");
         Assert.Equal("Toll Plaza (1260) (hidden)", insights.PersonDetail!.Rows.Single(r => r.Id == "toll-plaza").Name);
-        insights.ShowCommand.Execute(PlacementInsightsPage.Gaps);
-        Assert.DoesNotContain(insights.GapRows, r => r.Id == "toll-plaza");
+        insights.ShowCommand.Execute(PlacementInsightsPage.Locations);
+        insights.SelectedLocation = insights.Locations.Single(l => l.Name == "Toll Plaza (1260) (hidden)");
+        Assert.Equal(1, insights.LocationDetail!.Rows.Single(r => r.Name == "Synthetic Kim").Dates);
     }
 
     /// <summary>No wording that takes a plan for attendance, or a count for ability.</summary>

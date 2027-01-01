@@ -148,9 +148,34 @@ public sealed partial class PlacementViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsRosterPanelShown), nameof(RosterPanelToggleText))]
     public partial bool IsRosterPanelVisible { get; private set; }
 
-    public bool IsRosterPanelShown => IsRosterPanelVisible && IsDayEditing && HasRosterPanel;
+    /// <summary>RC.19 Stage 7: the panel lies over the table because the window is small. There it opens only on request and that isn't saved.</summary>
+    private bool _isRosterPanelOverlay;
+    private bool _isRosterOverlayOpen;
 
-    public string RosterPanelToggleText => IsRosterPanelVisible ? "Hide roster panel" : "Show roster panel";
+    private bool IsRosterPanelWanted => _isRosterPanelOverlay ? _isRosterOverlayOpen : IsRosterPanelVisible;
+
+    public bool IsRosterPanelShown => IsRosterPanelWanted && IsDayEditing && HasRosterPanel;
+
+    /// <summary>Set by the view when its width changes. The saved choice is for the panel beside the table and stays as it is.</summary>
+    internal void SetRosterPanelOverlay(bool isOverlay)
+    {
+        if (_isRosterPanelOverlay == isOverlay)
+        {
+            return;
+        }
+
+        (_isRosterPanelOverlay, _isRosterOverlayOpen) = (isOverlay, false);
+        RosterPanelShownChanged();
+    }
+
+    private void RosterPanelShownChanged()
+    {
+        OnPropertyChanged(nameof(IsRosterPanelShown));
+        OnPropertyChanged(nameof(RosterPanelToggleText));
+        RefreshRosterPanel();
+    }
+
+    public string RosterPanelToggleText => IsRosterPanelWanted ? "Hide roster panel" : "Show roster panel";
 
     /// <summary>
     /// Phase 40D polish: the panel belongs to Day view only, so its command is offered there only (Week needs the width;
@@ -164,6 +189,13 @@ public sealed partial class PlacementViewModel : ObservableObject
     {
         if (!IsRosterPanelCommandAvailable)
         {
+            return;
+        }
+
+        if (_isRosterPanelOverlay)
+        {
+            _isRosterOverlayOpen = !_isRosterOverlayOpen;
+            RosterPanelShownChanged();
             return;
         }
 
@@ -206,6 +238,11 @@ public sealed partial class PlacementViewModel : ObservableObject
 
     /// <summary>Phase 40D: the roster panel's width; below <see cref="RosterPanelOverlayBelow"/> section width it overlays the table.</summary>
     public static double RosterPanelWidth => 290;
+
+    /// <summary>RC.19 Stage 7: the panel's widest, and the Day table's, on a large window.</summary>
+    public static double RosterPanelMaxWidth => 480;
+
+    public static double DayTableMaxWidth => 1080;
 
     public static double RosterPanelOverlayBelow => 1000;
 
@@ -765,7 +802,7 @@ public sealed partial class PlacementViewModel : ObservableObject
 
     // ----- Insights (Phase 44B2, spec §24A.15) -----
 
-    /// <summary>People, Locations, Matrix and Gaps: read-only counts of the saved placements before today.</summary>
+    /// <summary>People, Locations and Names to check: read-only counts of the saved placements before today.</summary>
     public PlacementInsightsViewModel Insights { get; }
 
     // ----- Shared -----
@@ -806,6 +843,20 @@ public sealed partial class PlacementViewModel : ObservableObject
     [ObservableProperty]
     public partial string? ImportSummary { get; private set; }
 
+    /// <summary>RC.19 Stage 9: where each location's names come from, or that the sheet doesn't have it.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasImportRows))]
+    public partial IReadOnlyList<PlacementImportRow> ImportRows { get; private set; } = [];
+
+    public bool HasImportRows => ImportRows.Count > 0;
+
+    /// <summary>RC.19 Stage 9: what has names in the sheet and isn't imported, one line each.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasImportNotes))]
+    public partial IReadOnlyList<string> ImportNotes { get; private set; } = [];
+
+    public bool HasImportNotes => ImportNotes.Count > 0;
+
     [ObservableProperty]
     public partial IReadOnlyList<string> ImportSheets { get; private set; } = [];
 
@@ -829,14 +880,15 @@ public sealed partial class PlacementViewModel : ObservableObject
     /// and re-reads saved hours and placement (another device's import or the Calendar's newer hours show), except while it
     /// holds entries that could not be saved.
     /// </summary>
-    public Task ActivateAsync()
+    /// <param name="day">RC.19 Stage 4: opens this date in Day view, unless entries that aren't saved keep their own date on screen.</param>
+    public Task ActivateAsync(DateOnly? day = null)
     {
         _isShown = true;
-        PendingLoad = ActivateCoreAsync();
+        PendingLoad = ActivateCoreAsync(day);
         return PendingLoad;
     }
 
-    private async Task ActivateCoreAsync()
+    private async Task ActivateCoreAsync(DateOnly? day)
     {
         if (CheckRestore())
         {
@@ -862,6 +914,13 @@ public sealed partial class PlacementViewModel : ObservableObject
             Date = _today();
             Mode = PlacementViewMode.Day; // Phase 40C (spec §24A.13): Day is the default view.
             await LoadDisplayPreferencesAsync().ConfigureAwait(true);
+        }
+
+        if (day is { } asked)
+        {
+            StatusMessage = null;
+            Mode = PlacementViewMode.Day;
+            Date = asked;
         }
 
         _hoursByMonth.Clear();
@@ -1129,6 +1188,25 @@ public sealed partial class PlacementViewModel : ObservableObject
     {
         _isShown = false;
         return FlushAsync();
+    }
+
+    /// <summary>RC.19 Stage 4 (spec §24.3): the Morning Message date "Edit placement" came from, until Placement is left.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanReturnToMessage))]
+    public partial DateOnly? MessageDate { get; internal set; }
+
+    public bool CanReturnToMessage => MessageDate is not null;
+
+    public event EventHandler<DateOnly>? ReturnToMessageRequested;
+
+    /// <summary>Saves first, so the message shows the new name. What can't be saved stays here with its reason.</summary>
+    [RelayCommand]
+    private async Task ReturnToMessageAsync()
+    {
+        if (await FlushAsync().ConfigureAwait(true) && _isShown && MessageDate is { } date)
+        {
+            ReturnToMessageRequested?.Invoke(this, date);
+        }
     }
 
     [RelayCommand]
@@ -1508,9 +1586,29 @@ public sealed partial class PlacementViewModel : ObservableObject
         }
     }
 
+    /// <summary>Asks before changed locations are given up; set by the shell. Without one, Cancel gives them up.</summary>
+    internal UnsavedQuestionViewModel? Question { get; set; }
+
     [RelayCommand]
     private async Task CancelLocationsAsync()
     {
+        if (Question is { } question && HasUnsavedLocations)
+        {
+            var isGivenUp = false;
+            await question.LeaveAsync(() => { }, new UnsavedEditor(
+                () => HasUnsavedLocations ? new UnsavedEntry("Placement locations", "Changed") : null,
+                async () =>
+                {
+                    await SaveLocationsCommand.ExecuteAsync(null).ConfigureAwait(true);
+                    return !IsEditingLocations;
+                },
+                () => isGivenUp = true)).ConfigureAwait(true);
+            if (!isGivenUp)
+            {
+                return;
+            }
+        }
+
         IsEditingLocations = false;
         StatusMessage = null;
         if (!ReferenceEquals(_locations, _locationsShown) || !ReferenceEquals(_rules, _rulesShown))
@@ -1615,15 +1713,17 @@ public sealed partial class PlacementViewModel : ObservableObject
 
         CanConfirmImport = false;
         ImportSummary = "Reading the workbook…";
+        (ImportRows, ImportNotes) = ([], []);
         try
         {
             var result = await _workbookReader.ReadAsync(_importPath, sheet, _locations).ConfigureAwait(true);
             _importResult = result;
             ImportSheets = result.AvailableSheets;
             ImportSheet = result.SheetName;
+            (ImportRows, ImportNotes) = PlacementImportRow.Describe(result, _locations);
             if (!result.HasDays)
             {
-                ImportSummary = $"Sheet {result.SheetName} has no placement this app can read.";
+                ImportSummary = $"Sheet {result.SheetName} has no placement this app can read. It looks for the location names in row 1, Open and Close in row 2, and dates in column A.";
                 return;
             }
 
@@ -1632,11 +1732,7 @@ public sealed partial class PlacementViewModel : ObservableObject
             var summary = $"Found {Days(result.Days.Count)} in sheet {result.SheetName}, {result.FirstDate.Value.ToString("MMM d, yyyy", UnitedStates)} to {result.LastDate.Value.ToString("MMM d, yyyy", UnitedStates)}.";
             summary += alreadyHere == 0
                 ? " None of them has a placement here yet."
-                : $" {Days(alreadyHere)} already {(alreadyHere == 1 ? "has" : "have")} a placement here and will be kept as {(alreadyHere == 1 ? "it is" : "they are")}.";
-            if (result.UnmatchedColumns.Count > 0)
-            {
-                summary += $" Columns not imported: {string.Join(", ", result.UnmatchedColumns)}.";
-            }
+                : $" {Days(alreadyHere)} already {(alreadyHere == 1 ? "has" : "have")} a placement here and will be kept as {(alreadyHere == 1 ? "it is" : "they are")}, even where a field is empty{KeptDates(result.Days.Keys.Where(existing.ContainsKey))}.";
 
             if (Names.IsEnforced)
             {
@@ -1652,6 +1748,13 @@ public sealed partial class PlacementViewModel : ObservableObject
             _importResult = null;
             ImportSummary = ex is InvalidDataException ? ex.Message : "This file couldn't be read as an Excel workbook (.xlsx).";
         }
+    }
+
+    /// <summary>": Dec 30 and Dec 31" when there are few enough to name.</summary>
+    private static string KeptDates(IEnumerable<DateOnly> dates)
+    {
+        var names = dates.Order().Take(7).Select(d => d.ToString("MMM d", UnitedStates)).ToArray();
+        return names.Length > 6 ? string.Empty : ": " + string.Join(", ", names);
     }
 
     // ----- Loading -----

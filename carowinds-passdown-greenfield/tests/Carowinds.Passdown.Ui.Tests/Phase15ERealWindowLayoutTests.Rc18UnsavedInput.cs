@@ -56,7 +56,7 @@ public partial class Phase15ERealWindowLayoutTests
         var center = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
         window.MouseDown(center, MouseButton.Left);
         Rc18Settle(window);
-        window.MouseUp(center, MouseButton.Left);
+        Dispatcher.UIThread.Invoke(() => window.MouseUp(center, MouseButton.Left));
         Rc18Settle(window);
     }
 
@@ -67,7 +67,7 @@ public partial class Phase15ERealWindowLayoutTests
     {
         var settings = Rc18Settings(window);
         settings.Focus(NavigationMethod.Tab);
-        settings.Command!.Execute(settings.CommandParameter);
+        Dispatcher.UIThread.Invoke(() => settings.Command!.Execute(settings.CommandParameter)); // as in the application: what follows an answer runs on the dispatcher
         Rc18Settle(window);
     }
 
@@ -89,7 +89,19 @@ public partial class Phase15ERealWindowLayoutTests
 
             Rc18OpenSettings(window);
 
-            Assert.Equal(AppSection.Settings, main.SelectedSection);
+            // RC.19 Stage 2: half a time is asked about before the page is left, and stays exactly as typed.
+            Assert.Equal((usable ? AppSection.Settings : AppSection.AssociatePassdown, !usable), (main.SelectedSection, main.Question.IsOpen));
+            if (!usable)
+            {
+                Assert.Equal(("North Gate time:", typed, false), (main.Question.Label, main.Question.Text, main.Question.CanSave));
+                Assert.Equal("KeepEditingButton", (window.FocusManager!.GetFocusedElement() as Control)?.Name);
+                window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+                Rc18Settle(window);
+                Assert.Equal((AppSection.AssociatePassdown, false, typed), (main.SelectedSection, main.Question.IsOpen, main.Associate.NorthGateOverrideText));
+                Assert.Same(field, window.FocusManager!.GetFocusedElement());
+                Assert.Equal(typed, field.Text);
+            }
+
             Assert.False(string.IsNullOrEmpty(main.Associate.NorthGateOverrideText));
             Assert.Equal(usable, await main.FlushPendingEditsAsync(isForUpdate: true));
             Assert.Equal(usable ? [] : new[] { "Passdown" }, main.UnsavedPlaces);
@@ -103,7 +115,34 @@ public partial class Phase15ERealWindowLayoutTests
     }
 
     [Fact]
-    public async Task Rc18_AnOpenPriceWindow_IsGivenUpVisibly_BeforeSettingsCanBeOpened()
+    public async Task Rc19_ATimeStillBeingTyped_IsSeen_WhenTheWindowIsClosed()
+    {
+        var (window, main, _) = await Rc18WindowAsync();
+        try
+        {
+            var field = window.GetVisualDescendants().OfType<TextBox>().First(b => AutomationProperties.GetName(b)?.StartsWith("North Gate", StringComparison.Ordinal) == true);
+            field.BringIntoView();
+            Rc18Settle(window);
+            field.Focus();
+            window.KeyTextInput("9:4");
+            Rc18Settle(window);
+            Assert.Null(main.Associate.NorthGateOverrideText); // only in the field so far
+
+            ((MainWindow)window).TakeOverFocusedText();
+
+            Assert.Equal(("9:4", "9:4"), (main.Associate.NorthGateOverrideText, field.Text));
+            Assert.Equal(new[] { "Passdown" }, main.UnsavedPlaces);
+            Assert.True(main.HoldCloseForUnsavedText());
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [Fact]
+    public async Task Rc18_AnOpenPriceWindow_IsAskedAbout_BeforeSettingsCanBeOpened()
     {
         var (window, main, _) = await Rc18WindowAsync();
         try
@@ -121,9 +160,22 @@ public partial class Phase15ERealWindowLayoutTests
 
             Rc18Click(window, Rc18Settings(window));
 
-            // The first click only closes the small window, on the page where the price was typed: like Cancel, seen by the user.
+            // RC.19 Stage 2: the first click closes the small window and asks, with the price still there.
             Assert.False(main.Associate.PriceEditor.IsOpen);
-            Assert.Equal(AppSection.AssociatePassdown, main.SelectedSection);
+            Assert.Equal((AppSection.AssociatePassdown, true, "12.34"), (main.SelectedSection, main.Question.IsOpen, main.Question.Text));
+            Assert.Equal("KeepEditingButton", (window.FocusManager!.GetFocusedElement() as Control)?.Name);
+            Assert.False(await main.FlushPendingEditsAsync(isForUpdate: true));
+
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null); // the safe answer is the default one
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Rc18Settle(window);
+            Assert.Equal((true, "12.34", false), (main.Associate.PriceEditor.IsOpen, main.Associate.PriceEditor.EditText, main.Question.IsOpen));
+
+            Rc18Click(window, Rc18Settings(window));
+            main.Question.DiscardCommand.Execute(null);
+            Rc18Settle(window);
+            Assert.True(main.Question.Pending.IsCompletedSuccessfully);
+            Assert.Equal(("$40.00", false), (row.EffectivePriceText, main.Associate.PriceEditor.IsDirty));
 
             Rc18OpenSettings(window);
             Assert.Equal(AppSection.Settings, main.SelectedSection);

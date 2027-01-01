@@ -1,4 +1,4 @@
-Carowinds Operations 0.1.0-rc.18 — Tester Guide
+Carowinds Operations 0.1.0-rc.19 — Tester Guide
 =================================================
 
 Thanks for testing this app. You do not need any technical background. Follow the
@@ -28,8 +28,12 @@ backup on a separate, encrypted USB drive:
 
 A copy in your Documents folder is NOT enough: it is on the same computer.
 
+UPDATING FROM rc.18 INSIDE THE APP? Its folder already has both helpers: close the
+app, back up and test the backup from there, then start the update. rc.18 asks
+before unsaved text would be lost.
+
 UPDATING AN EXISTING rc.17 FROM INSIDE THE APP? rc.17 does not contain the backup
-helpers. Extract the rc.18 ZIP into a separate, new folder first (step 3) and do
+helpers. Extract the rc.19 ZIP into a separate, new folder first (step 3) and do
 the backup and its test from that folder. Do not open the app there. Then open
 your existing installation, save everything, close open editors, start the update
 and leave the app alone meanwhile: rc.17 can't protect unsaved text during it.
@@ -47,6 +51,8 @@ older, and could finalize past days again from an unfinished text. The restore
 helper prevents that for rc.18 and newer if Personal Sync is on in the backup.
 It never deletes the present data.
 
+Coming from rc.18 there is no database change. Going back to rc.18 can still drop
+the new details of perks and deals.
 Coming from rc.17 or older, this version changes the format of the app's database
 the first time it starts. It adds one table for finalized versions of other
 computers (from rc.10 or older also one for official reference pages); nothing you
@@ -78,7 +84,7 @@ If more than one computer uses Personal Sync with the same shared folder:
 
 3. Extract the ZIP
 -------------------
-Right-click Carowinds-Operations-0.1.0-rc.18-win-x64.zip and choose
+Right-click Carowinds-Operations-0.1.0-rc.19-win-x64.zip and choose
 "Extract All...". Pick a NEW, empty folder you can write to (Desktop, Documents).
 Do NOT run the app from inside the ZIP without extracting it first.
 
@@ -100,7 +106,7 @@ then "Run anyway" only if you got the ZIP from the person who asked you to test.
 Click "Settings" at the bottom of the navigation on the left, then "About" in the
 list of Settings sections. "About this build" should say:
 
-    Version 0.1.0-rc.18 (followed by a short code in brackets)
+    Version 0.1.0-rc.19 (followed by a short code in brackets)
     Running from  <the folder you just extracted>
 
 If it shows an older number, or a different folder, you opened an older copy (for
@@ -108,7 +114,7 @@ example through Windows Search or the Start menu). Close it and start
 Carowinds.Passdown.Desktop.exe from the folder you just extracted.
 
 About the single .exe file: you may also see
-Carowinds-Operations-0.1.0-rc.18-win-x64-singlefile.exe. It is EXPERIMENTAL.
+Carowinds-Operations-0.1.0-rc.19-win-x64-singlefile.exe. It is EXPERIMENTAL.
 Please test with the ZIP. The single .exe does not carry the license notices or
 the automatic-refresh helpers, so it must not be handed out on its own. It also
 cannot update itself: its Settings › Application Updates says "Manual update
@@ -116,11 +122,11 @@ required".
 
 Installing this version by hand from the ZIP (as described above) does NOT open
 "What's New" when it first starts — that only happens after an update installed
-from inside the app. Only use rc.17's in-app "Install Update" for rc.18 if whoever
+from inside the app. Only use rc.18's in-app "Install Update" for rc.19 if whoever
 asked you to test gave you a special test update and a backed-up test profile.
 
 If you used a special pre-release test build before (its About shows LOCALTEST in
-the version), it will not offer rc.18 as an update.
+the version), it will not offer rc.19 as an update.
 Extract this ZIP into a new folder instead.
 
 
@@ -129,31 +135,26 @@ Extract this ZIP into a new folder instead.
 The window's title bar is navy with the original app icon and the name
 "Carowinds Operations" (minimize, maximize and close work as in any Windows
 app). On the left is the navigation: Dashboard, Calendar, Passdown, Placement,
-Operational Notes, History, and Settings at the bottom. The current screen is highlighted
+Morning Message, Operational Notes, History, and Settings at the bottom. The current screen is highlighted
 with a bar at its left edge. The button above the list collapses the navigation
 to icons only and expands it again; the choice is remembered on this computer.
 In a narrow window the navigation shows icons only.
 
-Dashboard (opens first, titled "Admissions Overview")
-  - Gate card: today's park operating hours, Avenue Entrance, North Gate and
-    Early Ride Time, how each was set, and when it was last verified.
-    "View in Calendar" opens the same date in the Calendar.
-  - Today's Associate Passdown: draft status, attendance and pre-solds with
-    commas (for example 38,500), "Open Passdown" and "Review Notes".
-  - Shows & Entertainment: upcoming official show times with "+N more" for a
-    long list; "View Shows" opens the Passdown's Shows tab.
-  - Daily Ticket Pricing: only today's exact official dated prices ("View
-    Pricing" opens Products). Operational Notes and the month's Pass Perks
-    are summarized with links to their screens.
-  - Official Data: the overall data status; "View Source Details" expands the
-    per-source list. Nothing on the Dashboard is invented: blank values say
-    "Not entered" or "Not available".
-  - Weather: conditions from a nearby National Weather Service station (named,
-    with its time), today's forecast high and low, the rain chance during park
-    hours and any official NWS alerts. It appears a few seconds after the app
-    opens; Refresh Weather is in the expanded weather details. Without internet
-    it shows the last weather received and says when it may be out of date.
-    The app never asks for or uses your computer's location.
+Dashboard (opens first)
+  - At the top: today's park hours, Avenue Entrance, North Gate and Early Ride
+    Time. "View in Calendar" opens the date there. If the park closed early or
+    stayed closed yesterday, one line says so.
+  - Today's work: where Placement, Morning Message and Passdown stand, each with
+    a button that opens it for today.
+  - Shows & Entertainment, Operational Notes, Weather, Daily Ticket Pricing and
+    the month's Pass Perks, with links to their screens. Only today's exact
+    official dated prices are shown.
+  - Official Data: the overall data status, with details per source. Nothing on
+    the Dashboard is invented: blank values say so.
+  - Weather comes from the National Weather Service and appears a few seconds
+    after the app opens. Without internet it shows the last weather received
+    and says when it may be out of date. The app never asks for or uses your
+    computer's location.
 
 Calendar
   - Click "Next ›" a few times. Months up to about a year ahead should show
@@ -164,6 +165,9 @@ Calendar
     always belong to the LAST date you clicked, never the one before.
   - Shows are collapsed under a short summary; "View schedule" expands them.
   - "Open Passdown" opens the passdown for the selected date.
+  - Changed hours are marked in words in the day, for example an early closing.
+    The panel shows the first and the final hours and how sure it is. Search for
+    "closed early", a date, a perk or a deal; it works without internet.
   - Pass Perks: after "Check Online", days with officially advertised monthly
     Pass Perks show small markers in the same place in each day cell
     (qualifying visit, redemption / use, booking deadline), explained by a
@@ -185,10 +189,14 @@ Passdown (Associate Passdown)
     "Nov 26, 2026") opens a small calendar. "Today" appears only when you are
     on another date and jumps back. Changing the date should feel instant and
     does not need the internet.
-  - Buttons: "Create PDF" and "Actions ▾". Actions holds Print (Ctrl+P), Save
-    PDF, the three "Copy for Teams" options, Morning Message…, Show / Hide
-    Preview, PDF Style (Classic, Compact, Modern), Check Online and Season
-    Price History.
+  - Buttons: "Print" (Ctrl+P), "Actions ▾" and "Create PDF". Actions holds Save
+    PDF, the three "Copy for Teams" options, Morning Message, Show / Hide
+    Preview, PDF Style (Classic, Compact, Modern), Check Online and Season Price
+    History.
+  - Hours: choose Official, Manual or Private buyout. The official hours stay
+    visible beside the others.
+  - Leave the page or change the date while something typed is unsaved or not
+    valid: the app asks first, and nothing is lost if you keep editing.
   - Live preview: the real PDF appears beside the editor and stays there while
     you switch between Overview, Products, Shows and Notes. A single change (a checkbox,
     a product or a show) appears almost at once; while you keep typing it
@@ -197,33 +205,28 @@ Passdown (Associate Passdown)
     layout and zoom are remembered on this computer after a restart.
   - Sections (tabs): Overview, Products, Shows, Notes.
   - Products: click a price's edit button to open a small price editor next to
-    it. Enter saves, Esc cancels, "Use official price" removes your display
-    price. Only one editor is open at a time.
+    it. Enter saves, "Use official" removes your display
+    price, and Esc asks first if you typed something. Only one editor is open at a time.
   - Shows: tick which shows print; "Select all" / "Clear"; a long schedule
     expands with "View times". The line above the list says how many selected
     shows will print, or why none will.
   - Print Shows (beside Select all and Clear) opens a guest-friendly show
-    schedule for the date: show names, venues and every start time. Print…
+    schedule for the date: show names, venues and every start time, on one page
+    with the largest text that fits. If it needs more pages it says so. Print…
     and Save PDF… use exactly what the preview shows; it never prints the
     Passdown. A date without a verified schedule says why and offers nothing
     to print.
   - Notes: daily notes print one note per non-empty line. Ticking a persistent
     Operational Note only includes it in this passdown; it never edits or
     resolves the note.
-  - Overview › Include in Passdown lists the sections that print, including
+  - Overview › Also print lists the sections that print, including
     Operational Notes, Shows and Weather Outlook (a small park-hours forecast,
     printed only when a current forecast covers those hours; it never shows
     alerts). Settings › Passdown Defaults › "Include Weather Outlook by default"
     is the same setting. The Shows section picks WHICH shows print;
-    unchecking Shows under Include in Passdown keeps your picks but stops them
+    unchecking Shows under Also print keeps your picks but stops them
     printing. Under Shows and Season Passes a short line says how many will
     print, or why none will.
-  - Actions ▾ → Morning Message… opens the team-lead message for the open
-    date (times, a short weather line, the placement picture, prices, break
-    plan, reminders and OD Notes). Type a reminder, then "Copy Formatted" and
-    paste into a Teams chat with yourself: bold labels, headings and bullets
-    should stay. "Copy Plain Text" copies the words only. The app never posts
-    to Teams. Changing the Passdown date closes it.
   - Type an attendance number such as 38500 and click elsewhere: it should change
     to 38,500. The cursor should not jump while you type.
   - The save status near the top says when your changes were saved
@@ -236,20 +239,22 @@ Placement (Admissions Placement)
   - Day: type Open and Close names for each location and the Breaker / Float
     slots. Names are suggested from Settings › Admissions Roster. Admissions
     One accepts only active Supervisor & Above members (checked when you leave
-    the field). The "Roster" button shows the roster panel with where each
-    person is placed.
+    the field). The "Roster" button shows or hides the roster beside the day,
+    with where each person is placed and who isn't placed yet.
   - Week: Monday–Sunday grid with Open and Close under each date and its park
     hours. A location closed that day shows "Closed"; one that is closed but
     still has names shows "Closed · assigned".
   - Overview: a read-only month list of dates with "Not started", "Park
     closed" or "Placement saved".
-  - Insights (read-only): who was placed where before today, as People,
-    Locations, Matrix and Gaps. These are planned placements, not attendance
-    or qualifications. Names it can't match are listed under Actions, Names
-    to check.
+  - Insights (read-only): who was placed where before today, as People and
+    Locations, with 30 days, 90 days, This year and All saved side by side.
+    Click a row for the months and details. These are planned placements, not
+    attendance or qualifications. Names it can't match are under "Names to
+    check".
   - Actions holds Copy from previous date, Copy week to next week, Edit
     locations and rules, and Import from Excel… (reads the Admissions
-    workbook, shows a summary first, fills only dates with no placement and
+    workbook, first shows each location with the columns it uses and what it
+    leaves out, fills only dates with no placement and
     never changes the workbook).
   - "Copy Picture" puts a picture of the day's placement on the clipboard:
     paste it into a Teams chat with yourself and check it is readable.
@@ -258,9 +263,18 @@ Placement (Admissions Placement)
     Placement Sync (off at first; the shared files hold names as readable
     text).
 
+Morning Message
+  - The team-lead message for a date (times, a short weather line, the placement
+    picture, prices, break plan, reminders and OD Notes). Type a reminder, then
+    "Copy Formatted" and paste into a Teams chat with yourself: bold labels,
+    headings and bullets should stay. "Copy Plain Text" copies the words only.
+    The app never posts to Teams.
+  - "Edit placement" opens that date in Placement; "Back to Morning Message"
+    returns, and the message has the new names.
+
 Operational Notes
-  - "New Note" opens a small editor over the page: Esc or Cancel closes it
-    without saving. Create a test note, edit it, try the search and filters,
+  - "New note" opens a small editor over the page. Esc or Cancel closes it, and
+    asks first if you typed something. Create a test note, edit it, try the search and filters,
     and resolve it (Resolve asks you to confirm). Times show "ET" (Eastern time).
 
 History
@@ -268,6 +282,10 @@ History
     PDF and "Save PDF Copy" saves a copy of it; neither creates a new PDF.
     Search and the filters only narrow the list. Records from before this
     upgrade must still be there and unchanged.
+  - Changed hours, Pass Perks and Deals: what this computer saw on the official
+    website, and a few entries of 2026 that come with the app and say so. Search
+    by date, month, name, price or words. In Pass Perks click a month to close
+    it, and again to open it. New records begin with the first online check.
 
 
 7. Close and reopen
@@ -302,7 +320,7 @@ Then look at Products:
 ---------------
 On the Passdown screen, fill in sample attendance, pre-solds, a note, tick two or
 three shows in the Shows section (and keep Shows checked under Overview ›
-Include in Passdown), and add a Daily Feature (the "∑ Math" button can insert a formula,
+Also print), and add a Daily Feature (the "∑ Math" button can insert a formula,
 for example \(\frac{d}{dx}x^2=2x\)).
 
 Then for EACH style (Actions ▾ → PDF Style: Classic, Compact, Modern):
@@ -311,8 +329,8 @@ Then for EACH style (Actions ▾ → PDF Style: Classic, Compact, Modern):
      the formula drawn properly, Shows at the END (after Operational Notes), the
      date and time at the bottom of the page, and nothing cut off.
 
-Then, with the preview showing, try "Save PDF" in the preview toolbar and
-"Print" (Actions ▾ → Print, Ctrl+P, and the preview toolbar). Print opens the normal
+Then, with the preview showing, try "Save PDF" (Actions ▾) and
+"Print" (at the top, or Ctrl+P). Print opens the normal
 Windows print dialog; pick a printer (or "Microsoft Print to PDF"), print one
 copy and check it matches the preview. Pressing Cancel prints nothing.
 
@@ -389,7 +407,7 @@ unless whoever asked you to test has said so and you backed that folder up.
   3. If you have a second test PC with this same version: point it at the same
      test folder, make a different change to the same date on each PC, then
      "Sync Now" on both. The app should show a conflict for you to review
-     ("Review Conflicts"), not silently overwrite one PC's change.
+     ("Review Conflicts", and "To decide" in the navigation), not silently overwrite one PC's change.
   4. Disconnect from the internet and confirm the app still opens and works from
      local data.
 
@@ -419,7 +437,8 @@ If you are asked to test this by making the data folder read-only:
   - Make the folder writable again and click Retry Save. The save status should
     say the changes were saved, and your edits should still be there.
   - Closing the app while the save is failing shows a warning the first time.
-    Closing a second time closes the app and your unsaved changes are lost.
+    Closing a second time soon after closes the app and your unsaved changes are
+    lost. Text changed since the warning is warned about again.
   - A save can occasionally take up to about five seconds if the data file is
     busy; that is expected.
 

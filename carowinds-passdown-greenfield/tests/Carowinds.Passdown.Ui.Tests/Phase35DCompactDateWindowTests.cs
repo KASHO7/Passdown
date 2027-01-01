@@ -41,7 +41,10 @@ public partial class Phase33PreviewWindowTests
             var today = DateTodayButton(w.Window);
             Assert.True(today.IsEffectivelyVisible);
             Assert.Equal("Today", AutomationProperties.GetName(today));
-            Assert.True(navigator.Bounds.Width >= narrow + today.Bounds.Width - 0.5, "the Today button's space is not reclaimed on today");
+            // The test font is much wider than the real one: at 960 the bar may instead fill all the room beside the actions
+            // (the date trims, by whole letters of up to 14).
+            var room = Named(w.Window, "AssociateActionBar").Bounds.Width - 14;
+            Assert.True(navigator.Bounds.Width >= Math.Min(narrow + today.Bounds.Width, room) - 0.5, $"the Today button's space is not reclaimed on today: {navigator.Bounds.Width} with it, {narrow} without, {today.Bounds.Width} for it, {room} of room");
             AssertNoControlClipsHorizontally(w.Window);
             var nav = AbsoluteBounds(navigator, w.Window);
             var actions = AbsoluteBounds(Named(w.Window, "PassdownActions"), w.Window);
@@ -73,8 +76,7 @@ public partial class Phase33PreviewWindowTests
             w.PreviewDebounce.ElapseLatest();
             Pump();
 
-            var print = ActionsItem(w.Window, "Print Passdown").Command!;
-            CloseActions(w.Window);
+            var print = ByName<Button>(w.Window, "Print Passdown").Command!;
             DateTodayButton(w.Window).Command!.Execute(null);
             if (print.CanExecute(null))
             {

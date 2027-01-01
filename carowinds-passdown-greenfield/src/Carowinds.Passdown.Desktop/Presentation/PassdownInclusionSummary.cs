@@ -6,7 +6,7 @@ using Carowinds.Passdown.Domain;
 namespace Carowinds.Passdown.Desktop.Presentation;
 
 /// <summary>
-/// Phase 42A (UX-01): what the Shows and Season Passes switches under Overview ▸ Include in Passdown will actually put
+/// Phase 42A (UX-01): what the Shows and Season Passes switches under Overview ▸ Also print will actually put
 /// on the Passdown. The counts are read from the document model the PDF itself is built from
 /// (<see cref="AssociatePassdownDocumentModelBuilder.Build"/> on the editor's current fields applied to the loaded
 /// workspace — the same input the live preview, Print, Save PDF and Create PDF use), so they can never disagree with

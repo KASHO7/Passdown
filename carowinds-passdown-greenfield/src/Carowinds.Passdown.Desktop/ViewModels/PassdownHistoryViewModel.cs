@@ -165,7 +165,8 @@ public partial class PassdownHistoryViewModel : ViewModelBase
         IFinalizedVersionReviewService? versionReviews = null,
         IPersonalSyncCoordinator? syncCoordinator = null,
         IUiDispatcher? uiDispatcher = null,
-        IHistoryFolderCheckService? folderCheck = null)
+        IHistoryFolderCheckService? folderCheck = null,
+        OfficialHistoryViewModel? official = null)
     {
         ArgumentNullException.ThrowIfNull(historyService);
         ArgumentNullException.ThrowIfNull(pdfRetrievalService);
@@ -177,6 +178,17 @@ public partial class PassdownHistoryViewModel : ViewModelBase
         _pdfLauncher = pdfLauncher ?? new UnavailableFinalizedPdfLauncher();
 
         _versionReviews = versionReviews;
+        Official = official;
+        if (official is not null)
+        {
+            official.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(OfficialHistoryViewModel.Section))
+                {
+                    OnPropertyChanged(nameof(ShowPassdowns));
+                }
+            };
+        }
 
         // Like Settings: this view model lives as long as the coordinator, and a pass can end on another thread.
         if (syncCoordinator is not null)
@@ -201,6 +213,11 @@ public partial class PassdownHistoryViewModel : ViewModelBase
         _pendingLoad = LoadHistoryAsync();
         PendingFolderRefresh = RefreshFolderCheckAsync();
     }
+
+    /// <summary>RC.19 Stage 6: the other lists of History; they share nothing with the finalized records but the page.</summary>
+    public OfficialHistoryViewModel? Official { get; }
+
+    public bool ShowPassdowns => Official?.IsPassdowns ?? true;
 
     /// <summary>One quiet line about the finalized files in the sync folder; null unless a problem there is counted.</summary>
     [ObservableProperty]
@@ -240,6 +257,8 @@ public partial class PassdownHistoryViewModel : ViewModelBase
     {
         _pendingLoad = RefreshAfterAsync(_pendingLoad);
         PendingFolderRefresh = RefreshFolderCheckAsync();
+        Official?.Refresh();
+        Official?.ShowDay(SelectedItem?.PassdownDate);
     }
 
     private async Task RefreshAfterAsync(Task earlier)
@@ -329,6 +348,7 @@ public partial class PassdownHistoryViewModel : ViewModelBase
 
     private async Task SelectByDateCoreAsync(DateOnly date)
     {
+        Official?.ShowCommand.Execute(HistorySection.Passdowns); // a finalized record was asked for
         await PendingLoad.ConfigureAwait(true);
         var match = _allItems.FirstOrDefault(item => item.PassdownDate == date);
         if (match is not null)
@@ -578,6 +598,7 @@ public partial class PassdownHistoryViewModel : ViewModelBase
         PdfActionMessage = null;
         ReviewMessage = null;
         _shownReview = shown?.Review;
+        Official?.ShowDay(shown is null ? null : SelectedItem?.PassdownDate);
 
         if (shown is null || SelectedItem is not { } item)
         {

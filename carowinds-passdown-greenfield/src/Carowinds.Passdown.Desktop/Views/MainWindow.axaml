@@ -24,14 +24,14 @@
     <Grid x:Name="ShellRoot" IsEnabled="{Binding IsInteractionEnabled}">
     <Grid x:Name="AppShell" ColumnDefinitions="Auto,*">
 
-        <!-- The sidebar. Destinations, commands, order and selection flags are unchanged from Phase 22C
-             (Dashboard · Calendar · Passdown · Operational Notes · History, Settings pinned at the bottom); no
+        <!-- The sidebar: Dashboard · Calendar · Passdown · Placement · Morning Message · Operational Notes · History, then
+             To decide (only while a sync conflict waits) and Settings pinned at the bottom; no
              Manager/Alerts entry (CLAUDE.md "current scope decision") and no decorative section heading. Each
              section command's CanExecute still blocks leaving Operational Notes mid-edit. Collapsing only
              changes this column: no page, date, draft or refresh is touched. -->
         <Border x:Name="AppNavigation" Grid.Column="0" Classes="navSidebar"
                 Classes.collapsed="{Binding IsNavigationShownCollapsed}">
-            <Grid x:Name="AppNavigationLayout" RowDefinitions="Auto,*,Auto"
+            <Grid x:Name="AppNavigationLayout" RowDefinitions="Auto,*,Auto,Auto"
                   AutomationProperties.Name="Application sections" AutomationProperties.LandmarkType="Navigation">
 
                 <Button x:Name="NavigationToggle" Grid.Row="0" Classes="iconAction" Margin="12,0,0,8"
@@ -92,6 +92,19 @@
                             </StackPanel>
                         </Grid>
                     </Button>
+                    <!-- RC.19 (spec §24.3): the Morning Message for the date open in Passdown. -->
+                    <Button Classes="navItem" Classes.active="{Binding IsMorningMessageSectionSelected}"
+                            Command="{Binding ShowMorningMessageSectionCommand}"
+                            AutomationProperties.Name="Morning Message section"
+                            ToolTip.Tip="Morning Message" ToolTip.ServiceEnabled="{Binding IsNavigationShownCollapsed}">
+                        <Grid ColumnDefinitions="Auto,*">
+                            <Border Classes="navIndicator" />
+                            <StackPanel Grid.Column="1" Classes="navContent" Orientation="Horizontal" Spacing="12">
+                                <PathIcon Data="{StaticResource PassdownMessageIconGeometry}" AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock Classes="navLabel" Text="Morning Message" />
+                            </StackPanel>
+                        </Grid>
+                    </Button>
                     <Button Classes="navItem" Classes.active="{Binding IsOperationalNotesSectionSelected}"
                             Command="{Binding ShowOperationalNotesSectionCommand}"
                             AutomationProperties.Name="Operational Notes section"
@@ -118,9 +131,31 @@
                     </Button>
                 </StackPanel>
 
+                <!-- RC.19 (spec §16.4): sync conflicts that wait for a decision, on every page; not there without one. -->
+                <Button x:Name="ConflictsNavigationItem" Grid.Row="2" Classes="navItem"
+                        Command="{Binding ReviewConflictsCommand}" IsVisible="{Binding HasConflicts}"
+                        AutomationProperties.Name="To decide" AutomationProperties.HelpText="{Binding ConflictsText}"
+                        ToolTip.Tip="{Binding ConflictsText}">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <Border Classes="navIndicator" />
+                        <StackPanel Grid.Column="1" Classes="navContent" Orientation="Horizontal" Spacing="12">
+                            <Panel ClipToBounds="False">
+                                <PathIcon Data="{StaticResource PassdownDecideIconGeometry}" AutomationProperties.AccessibilityView="Raw" />
+                                <Border Classes="navCount corner" IsVisible="{Binding IsNavigationShownCollapsed}">
+                                    <TextBlock Text="{Binding ConflictCount}" AutomationProperties.AccessibilityView="Raw" />
+                                </Border>
+                            </Panel>
+                            <TextBlock Classes="navLabel" Text="To decide" />
+                        </StackPanel>
+                        <Border Grid.Column="2" Classes="navCount" IsVisible="{Binding IsNavigationExpanded}">
+                            <TextBlock Text="{Binding ConflictCount}" AutomationProperties.AccessibilityView="Raw" />
+                        </Border>
+                    </Grid>
+                </Button>
+
                 <!-- Settings, pinned to the bottom. Phase 23D's update dot sits on the gear's corner (decorative;
                      the help text says "Update available" for Narrator). -->
-                <Button x:Name="SettingsNavigationItem" Grid.Row="2" Classes="navItem"
+                <Button x:Name="SettingsNavigationItem" Grid.Row="3" Classes="navItem"
                         Classes.active="{Binding IsSettingsSectionSelected}"
                         Command="{Binding ShowSettingsSectionCommand}"
                         AutomationProperties.Name="Settings" ToolTip.Tip="Settings"
@@ -144,7 +179,7 @@
             </Grid>
         </Border>
 
-        <!-- All sections (six, plus Placement where available) are constructed once and stay alive for the app's lifetime (spec Part T): switching
+        <!-- All sections (seven, plus Placement where available) are constructed once and stay alive for the app's lifetime (spec Part T): switching
              which one is visible — or collapsing the sidebar — never recreates the Associate screen's in-progress
              edits/autosave state and never touches AssociateViewModel.SelectedDate. IsVisible is bound on the
              wrapping Border (MainViewModel's DataContext), not on the element whose DataContext changes. -->
@@ -160,6 +195,9 @@
             </Border>
             <Border IsVisible="{Binding IsPlacementSectionSelected}">
                 <views:PlacementView DataContext="{Binding Placement}" />
+            </Border>
+            <Border IsVisible="{Binding IsMorningMessageSectionSelected}">
+                <views:MorningMessageView DataContext="{Binding Associate.MorningMessage}" />
             </Border>
             <Border IsVisible="{Binding IsOperationalNotesSectionSelected}">
                 <views:OperationalNotesView DataContext="{Binding Notes}" />
@@ -186,11 +224,6 @@
         <views:OfficialDetailsView DataContext="{Binding Associate.OfficialDetails}" />
     </Border>
 
-    <!-- Phase 39: the Morning Message, opened from Associate → Actions. -->
-    <Border IsVisible="{Binding Associate.MorningMessage.IsOpen}" Background="{DynamicResource PassdownOverlayScrimBrush}">
-        <views:MorningMessageView DataContext="{Binding Associate.MorningMessage}" />
-    </Border>
-
     <!-- Phase 41A: Print Shows, opened from Passdown → Shows. -->
     <Border IsVisible="{Binding Associate.GuestShows.IsOpen}" Background="{DynamicResource PassdownOverlayScrimBrush}">
         <views:GuestShowsPrintView DataContext="{Binding Associate.GuestShows}" />
@@ -211,6 +244,9 @@
     <Border IsVisible="{Binding IsWhatsNewOpen}" Background="{DynamicResource PassdownOverlayScrimBrush}">
         <views:WhatsNewView DataContext="{Binding WhatsNew}" />
     </Border>
+
+    <!-- RC.19 Stage 2: "Save what you typed?", over everything else. -->
+    <views:UnsavedQuestionView x:Name="UnsavedQuestionOverlay" DataContext="{Binding Question}" IsVisible="{Binding IsOpen, FallbackValue=False}" />
     </Grid>
 
 </Window>

@@ -1,0 +1,109 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Carowinds.Passdown.Desktop.ViewModels"
+             x:Class="Carowinds.Passdown.Desktop.Views.CalendarLookupResultsView"
+             x:DataType="vm:CalendarLookupViewModel">
+
+  <!-- RC.19 Stage 5: what the Calendar's search found, in the month's place. Every list says since when this computer knows something. -->
+  <UserControl.Styles>
+    <Style Selector="TextBlock.resultHeading">
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeSectionHeading}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource PassdownTextPrimaryBrush}" />
+    </Style>
+    <Style Selector="TextBlock.resultText">
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeBody}" />
+      <Setter Property="Foreground" Value="{DynamicResource PassdownTextPrimaryBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.strong"><Setter Property="FontWeight" Value="SemiBold" /></Style>
+    <Style Selector="Border.resultRow">
+      <Setter Property="BorderBrush" Value="{DynamicResource PassdownDividerBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="Padding" Value="0,9" />
+    </Style>
+    <Style Selector="Button.resultRow">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PassdownDividerBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="0,9" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.resultRow:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PassdownHoverBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PassdownDividerBrush}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border Background="{DynamicResource PassdownSurfaceBrush}" BorderBrush="{DynamicResource PassdownBorderBrush}" BorderThickness="1"
+          CornerRadius="{DynamicResource PassdownRadiusCard}" ClipToBounds="True">
+    <DockPanel>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="18,10,10,6">
+        <TextBlock Text="{Binding HeadingText}" Classes="resultText strong" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+        <Button Grid.Column="1" Content="Back to the month" Classes="linkAction" Command="{Binding ClearCommand}" />
+      </Grid>
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="22" Margin="18,6,18,18">
+
+          <StackPanel x:Name="LookupHours" Spacing="4" IsVisible="{Binding HoursNoteText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <TextBlock Text="Changed hours" Classes="resultHeading" />
+            <ItemsControl ItemsSource="{Binding Changes}" IsVisible="{Binding HasChanges}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:CalendarLookupChangeRow">
+                  <Button Classes="resultRow" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding AutomationName}">
+                    <Grid ColumnDefinitions="140,*,130" ColumnSpacing="12">
+                      <TextBlock Text="{Binding Change.DateText}" Classes="resultText strong" />
+                      <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Text="{Binding Change.Headline}" Classes="resultText" />
+                        <TextBlock Classes="muted" TextWrapping="Wrap"><Run Text="{Binding Change.OriginalText, Mode=OneWay}" /><Run Text=" at first, " /><Run Text="{Binding Change.RevisedText, Mode=OneWay}" /><Run Text=" at last" /></TextBlock>
+                      </StackPanel>
+                      <TextBlock Grid.Column="2" Text="{Binding Change.CertaintyLabel}" Classes="muted" TextWrapping="Wrap" />
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{Binding HoursNoteText}" Classes="muted" TextWrapping="Wrap" />
+          </StackPanel>
+
+          <StackPanel x:Name="LookupPerks" Spacing="4" IsVisible="{Binding PerksNoteText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <TextBlock Text="Pass Perks" Classes="resultHeading" />
+            <ItemsControl ItemsSource="{Binding Perks}" IsVisible="{Binding HasPerks}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:CalendarLookupOfferRow">
+                  <Border Classes="resultRow">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="{Binding Title}" Classes="resultText strong" />
+                      <TextBlock Text="{Binding SeenText}" Classes="muted" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{Binding PerksNoteText}" Classes="muted" TextWrapping="Wrap" />
+          </StackPanel>
+
+          <StackPanel x:Name="LookupDeals" Spacing="4" IsVisible="{Binding DealsNoteText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <TextBlock Text="Deals" Classes="resultHeading" />
+            <ItemsControl ItemsSource="{Binding Deals}" IsVisible="{Binding HasDeals}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:CalendarLookupOfferRow">
+                  <Border Classes="resultRow">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="{Binding Title}" Classes="resultText strong" />
+                      <TextBlock Text="{Binding SeenText}" Classes="muted" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{Binding DealsNoteText}" Classes="muted" TextWrapping="Wrap" />
+          </StackPanel>
+
+        </StackPanel>
+      </ScrollViewer>
+    </DockPanel>
+  </Border>
+</UserControl>

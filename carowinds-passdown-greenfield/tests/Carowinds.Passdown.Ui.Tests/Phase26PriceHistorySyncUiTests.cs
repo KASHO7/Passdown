@@ -79,9 +79,9 @@ public class Phase26PriceHistorySyncUiTests
     {
         var markup = Markup("PersonalSyncSettingsView");
 
-        Assert.Contains("Associate drafts, Operational Notes, finalized History, and verified official price history", markup);
+        Assert.Contains("Passdown drafts, Operational Notes, finalized History, and verified official price history", markup);
         Assert.Contains("x:Name=\"OfficialPriceHistoryNote\"", markup);
-        Assert.Contains("merge-only", markup);
+        Assert.Contains("combined with their original dates", markup);
         Assert.Contains("nothing is ever removed", markup);
         // Still one setup flow: no new folder picker, account or sign-in for price history. Phase 43D4: the only other picker is Placement
         // Sync's own, inside its section and bound to its own view model.

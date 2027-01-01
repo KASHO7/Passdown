@@ -111,6 +111,13 @@ public sealed partial class GuestShowsPrintViewModel : ObservableObject, IDispos
 
     public bool HasDocument => _document is not null;
 
+    /// <summary>RC.19 Stage 8, in-app only: why this schedule takes more than one page, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPagesNotice))]
+    public partial string? PagesNotice { get; private set; }
+
+    public bool HasPagesNotice => PagesNotice is not null;
+
     public ObservableCollection<GuestShowsPreviewPage> PreviewPages { get; } = [];
 
     /// <summary>A line shown in place of the pages: "Preparing…", a preview that could not be drawn, or null.</summary>
@@ -203,6 +210,8 @@ public sealed partial class GuestShowsPrintViewModel : ObservableObject, IDispos
                 PreviewPages.Add(page);
             }
 
+            PagesNotice = document.PageCount == 1 ? null
+                : $"This date's shows don't fit on one page in readable text, so the schedule takes {document.PageCount} pages. Every show and time is included.";
             PageSummary = document.PageCount == 1 ? "1 page · US Letter" : $"{document.PageCount} pages · US Letter";
             PreviewPlaceholderText = previewFailed || pages.Count == 0
                 ? "The preview isn't available on this computer. Print and Save PDF still use this show schedule."
@@ -361,6 +370,7 @@ public sealed partial class GuestShowsPrintViewModel : ObservableObject, IDispos
         PreviewPages.Clear();
         DisposePages(pages);
         PageSummary = null;
+        PagesNotice = null;
         PreviewPlaceholderText = null;
     }
 

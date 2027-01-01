@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Carowinds.Passdown.Domain.Promotions;
 
 namespace Carowinds.Passdown.Infrastructure.Retrieval.Sources;
@@ -8,7 +9,7 @@ namespace Carowinds.Passdown.Infrastructure.Retrieval.Sources;
 /// keyword) so existing rows, overrides and history keep matching — and (b) the richer
 /// <see cref="OfficialPromotion"/> deals model.
 /// </summary>
-internal static class OfficialOfferMapper
+internal static partial class OfficialOfferMapper
 {
     /// <summary>
     /// Catalog rows for one card. A card with a headline price is one row (as before). A card that
@@ -21,6 +22,23 @@ internal static class OfficialOfferMapper
     {
         if (card.Title is null)
         {
+            yield break;
+        }
+
+        // The page shows the choices, so the hidden headline price can be outdated (Gold: $99 behind "Gold Pass $95"). The one choice that is bought
+        // outright, not paid monthly, is the price of the card; its row keeps its identity. Without exactly one, the headline stays.
+        if (card.ShowsOptionsInsteadOfPrice && card.CurrentPriceText is not null
+            && card.Options.Where(o => o.PriceText is not null && o.PriceUnitText?.TrimStart().StartsWith("/ea", StringComparison.OrdinalIgnoreCase) == true).ToList() is [var bought])
+        {
+            yield return new ParsedProductCard(
+                SanityProductId: card.OfficialId,
+                AccessoKeyword: card.Keyword,
+                DisplayName: card.Title,
+                CurrentDisplayPrice: bought.PriceText!,
+                CurrentPriceAmount: OfficialOfferText.ParseCurrencyAmount(bought.PriceText),
+                ComparisonDisplayPrice: bought.RegularPriceText,
+                ComparisonPriceAmount: OfficialOfferText.ParseCurrencyAmount(bought.RegularPriceText),
+                PriceQualifier: null);
             yield break;
         }
 
@@ -79,6 +97,7 @@ internal static class OfficialOfferMapper
         var purchaseStart = OfficialOfferText.FindPurchaseStart(offerText, observedOn);
         var redemption = OfficialOfferText.FindRedemptionWindow(offerText, observedOn);
 
+        var hidesPrice = card.ShowsOptionsInsteadOfPrice && card.Options.Any(o => o.PriceText is not null);
         var campaign = campaignStatements.FirstOrDefault(s => Names(card, s.CampaignPhrase));
         var discrepancies = new List<string>();
         if (campaign is not null && deadline is not null && campaign.End.Date != deadline.Date)
@@ -103,12 +122,12 @@ internal static class OfficialOfferMapper
             Category = Categorize(card),
             Highlight = card.Highlight,
             Subtitle = card.Subtitle,
-            AdvertisedPriceText = card.CurrentPriceText,
-            AdvertisedPriceAmount = OfficialOfferText.ParseCurrencyAmount(card.CurrentPriceText),
-            PriceQualifier = card.BeforePriceText,
-            PriceUnitText = card.CurrentPriceUnitText,
-            RegularPriceAmount = OfficialOfferText.ParseCurrencyAmount(card.StrikethroughPriceText),
-            SavingsText = card.SavingsText,
+            AdvertisedPriceText = hidesPrice ? null : card.CurrentPriceText,
+            AdvertisedPriceAmount = hidesPrice ? null : OfficialOfferText.ParseCurrencyAmount(card.CurrentPriceText),
+            PriceQualifier = hidesPrice ? null : card.BeforePriceText,
+            PriceUnitText = hidesPrice ? null : card.CurrentPriceUnitText,
+            RegularPriceAmount = hidesPrice ? null : OfficialOfferText.ParseCurrencyAmount(card.StrikethroughPriceText),
+            SavingsText = hidesPrice ? null : card.SavingsText,
             PriceOptions = options,
             PurchaseDeadline = deadline,
             PurchaseStart = purchaseStart,
@@ -143,7 +162,21 @@ internal static class OfficialOfferMapper
 
     private static bool Names(OfferCard card, string phrase) =>
         (card.Title?.Contains(phrase, StringComparison.OrdinalIgnoreCase) ?? false) ||
-        (card.Highlight?.Contains(phrase, StringComparison.OrdinalIgnoreCase) ?? false);
+        (card.Highlight?.Contains(phrase, StringComparison.OrdinalIgnoreCase) ?? false) ||
+        card.Options.Any(option => option.Subtitle?.Contains(phrase, StringComparison.OrdinalIgnoreCase) ?? false);
+
+    /// <summary>A Season Pass sold with something extra: a saving, a renewal price or special, or a highlighted offer. A pass at its plain price is no deal.</summary>
+    public static bool IsPassDeal(OfferCard card)
+    {
+        var showsPrice = !card.ShowsOptionsInsteadOfPrice;
+        return card.Highlight is not null
+            || (showsPrice && card.StrikethroughPriceText is not null)
+            || new[] { showsPrice ? card.SavingsText : null, card.DescriptionText }.Concat(card.Options.SelectMany(o => new[] { o.SavingsText, o.Subtitle }))
+                .Any(text => text is not null && PassDealRegex().IsMatch(text));
+    }
+
+    [GeneratedRegex(@"\bsave\b|\bsavings?\b|\brenewals?\b|\bfree upgrade\b", RegexOptions.IgnoreCase)]
+    private static partial Regex PassDealRegex();
 
     private static bool IsFeeDisclosure(string text) =>
         text.Contains("processing fee", StringComparison.OrdinalIgnoreCase) ||
@@ -194,6 +227,7 @@ internal static class OfficialOfferMapper
         AdvertisedPriceAmount = card.CurrentPriceAmount,
         PriceQualifier = card.PriceQualifier,
         RegularPriceAmount = card.ComparisonPriceAmount,
+        IsPartialReading = true,
         PrimarySourceUrl = pageUrl,
         SourceUrls = [pageUrl],
         Keyword = card.AccessoKeyword,

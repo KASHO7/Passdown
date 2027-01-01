@@ -8,8 +8,8 @@ namespace Carowinds.Passdown.Application.Placement;
 /// <param name="IsRosterPanelVisible">Phase 40D (R9): Day view's roster panel is shown.</param>
 public sealed record PlacementDisplayPreferences(bool IsPreviewVisible, bool IsRosterPanelVisible = false)
 {
-    /// <summary>Built-in default when nothing is saved: the picture preview and the roster panel are hidden.</summary>
-    public static PlacementDisplayPreferences BuiltIn { get; } = new(IsPreviewVisible: false, IsRosterPanelVisible: false);
+    /// <summary>Built-in default when nothing is saved: the picture preview is hidden and the roster is beside the day (RC.19 Stage 7).</summary>
+    public static PlacementDisplayPreferences BuiltIn { get; } = new(IsPreviewVisible: false, IsRosterPanelVisible: true);
 }
 
 /// <summary>Local persistence for <see cref="PlacementDisplayPreferences"/> (one small file outside any sync folder).</summary>

@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Carowinds.Passdown.Desktop.ViewModels"
+             xmlns:views="using:Carowinds.Passdown.Desktop.Views"
              xmlns:presentation="using:Carowinds.Passdown.Desktop.Presentation"
              xmlns:converters="using:Carowinds.Passdown.Desktop.Converters"
              xmlns:finalization="using:Carowinds.Passdown.Application.Finalization"
@@ -87,7 +88,7 @@
       <Setter Property="Spacing" Value="12" />
     </Style>
     <Style Selector="TextBlock.statValue">
-      <Setter Property="FontSize" Value="14" />
+      <Setter Property="FontSize" Value="{DynamicResource PassdownFontSizeBody}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
@@ -135,17 +136,29 @@
     <Border Grid.Row="0" Classes="pageHeader">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Grid.Column="0" Spacing="4" VerticalAlignment="Center">
-          <TextBlock Text="Passdown History" Classes="pageTitle" />
+          <TextBlock Text="History" Classes="pageTitle" />
           <TextBlock Text="Finalized passdowns, newest first. Historical records are read-only."
-                     Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                     Classes="muted" TextWrapping="Wrap" IsVisible="{Binding ShowPassdowns}" />
+          <TextBlock Text="Official hours, perks and deals as this computer saw them."
+                     Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !ShowPassdowns}" />
         </StackPanel>
-        <TextBlock Grid.Column="1" Text="Frozen records · Original PDFs" Classes="muted" FontSize="11.5"
-                   VerticalAlignment="Center" Margin="16,0,0,0" />
+        <!-- RC.19 Stage 6: the four lists of History. -->
+        <StackPanel x:Name="HistorySections" Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Margin="16,0,0,0"
+                    DataContext="{Binding Official}" IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.Name="History section">
+          <Button Classes="segment" Classes.active="{Binding IsPassdowns}" Content="Passdowns"
+                  Command="{Binding ShowCommand}" CommandParameter="{x:Static vm:HistorySection.Passdowns}" />
+          <Button Classes="segment" Classes.active="{Binding IsChangedHours}" Content="Changed hours"
+                  Command="{Binding ShowCommand}" CommandParameter="{x:Static vm:HistorySection.ChangedHours}" />
+          <Button Classes="segment" Classes.active="{Binding IsPassPerks}" Content="Pass Perks"
+                  Command="{Binding ShowCommand}" CommandParameter="{x:Static vm:HistorySection.PassPerks}" />
+          <Button Classes="segment" Classes.active="{Binding IsDeals}" Content="Deals"
+                  Command="{Binding ShowCommand}" CommandParameter="{x:Static vm:HistorySection.Deals}" />
+        </StackPanel>
       </Grid>
     </Border>
 
     <!-- Phase 35F: search (record metadata only), record type, year. -->
-    <Border Grid.Row="1" Classes="filterBar">
+    <Border Grid.Row="1" Classes="filterBar" IsVisible="{Binding ShowPassdowns}">
       <WrapPanel Orientation="Horizontal" ItemSpacing="12" LineSpacing="8">
         <TextBox x:Name="HistorySearchBox" Classes="searchBox" Width="360" Text="{Binding SearchText}"
                  PlaceholderText="Search dates, record type or PDF status" VerticalAlignment="Center"
@@ -195,15 +208,15 @@
       </WrapPanel>
     </Border>
 
-    <Grid Grid.Row="2" ColumnDefinitions="320,*" ColumnSpacing="16" Margin="22,18,22,18">
+    <Grid Grid.Row="2" ColumnDefinitions="320,*" ColumnSpacing="16" Margin="22,18,22,18" IsVisible="{Binding ShowPassdowns}">
 
       <!-- List (spec Part B/L): metadata-only rows; selecting one loads its detail on demand. -->
       <Border Grid.Column="0" Classes="workspaceCard">
         <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
           <Border Grid.Row="0" Classes="listHeader">
             <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Grid.Column="0" Text="Finalized records" FontWeight="SemiBold" FontSize="13" />
-              <TextBlock Grid.Column="1" Text="{Binding RecordCountText}" Classes="muted" FontSize="11.5" VerticalAlignment="Center"
+              <TextBlock Grid.Column="0" Text="Finalized records" FontWeight="SemiBold" FontSize="{DynamicResource PassdownFontSizeBody}" />
+              <TextBlock Grid.Column="1" Text="{Binding RecordCountText}" Classes="muted" VerticalAlignment="Center"
                          AutomationProperties.LiveSetting="Polite" />
             </Grid>
           </Border>
@@ -211,9 +224,9 @@
           <Border x:Name="ReviewStrip" Grid.Row="1" Classes="reviewStrip" IsVisible="{Binding ShowReviewCount}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
               <StackPanel Grid.Column="0" Spacing="2">
-                <TextBlock Text="{Binding ReviewCount.Text}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"
+                <TextBlock Text="{Binding ReviewCount.Text}" FontSize="{DynamicResource PassdownFontSizeBody}" FontWeight="SemiBold" TextWrapping="Wrap"
                            Foreground="{DynamicResource PassdownWarningBrush}" AutomationProperties.LiveSetting="Polite" />
-                <TextBlock Text="{Binding ReviewCount.DetailText}" FontSize="12" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding ReviewCount.DetailText}" FontSize="{DynamicResource PassdownFontSizeBody}" TextWrapping="Wrap" />
               </StackPanel>
               <Button Grid.Column="1" Classes="textAction" Content="{Binding ShowOnlyToReviewText}" Command="{Binding ToggleOnlyToReviewCommand}" AutomationProperties.Name="{Binding ShowOnlyToReviewText}"
                       IsVisible="{Binding ShowOnlyToReviewText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" VerticalAlignment="Center" />
@@ -223,7 +236,7 @@
           <!-- The copies in the sync folder: quiet, because the records in this list are not affected. -->
           <Border x:Name="FolderStrip" Grid.Row="2" Classes="folderStrip" IsVisible="{Binding FolderProblemText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-              <TextBlock Text="{Binding FolderProblemText}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+              <TextBlock Text="{Binding FolderProblemText}" FontSize="{DynamicResource PassdownFontSizeBody}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
               <Button Grid.Column="1" Classes="textAction" Content="Details" Command="{Binding OpenFolderDetailsCommand}" VerticalAlignment="Center"
                       AutomationProperties.Name="Details of the problems in the sync folder, in Settings" />
             </Grid>
@@ -252,12 +265,12 @@
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="presentation:PassdownHistorySummaryPresentation">
                 <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" AutomationProperties.Name="{Binding AccessibleSummary}">
-                  <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding ListTitleText}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" />
+                  <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding ListTitleText}" FontWeight="SemiBold" FontSize="{DynamicResource PassdownFontSizeBody}" TextWrapping="Wrap" />
                   <Border Grid.Row="0" Grid.Column="1" Classes="statePill" Margin="8,0,0,0">
                     <TextBlock Text="{Binding PdfTagText}" Classes="pdfTag" Classes.missing="{Binding !HasFrozenPdf}" ToolTip.Tip="{Binding PdfAvailabilityText}" />
                   </Border>
-                  <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding ListDetailText}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" Margin="0,4,0,0" />
-                  <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="muted" FontSize="11.5" TextWrapping="Wrap" Margin="0,4,0,0"
+                  <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding ListDetailText}" Classes="muted" TextWrapping="Wrap" Margin="0,4,0,0" />
+                  <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="muted" TextWrapping="Wrap" Margin="0,4,0,0"
                              IsVisible="{Binding OtherVersionsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"><Run Text="{Binding OtherVersionsText, Mode=OneWay}" /><Run Text="{Binding ToReviewText, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource PassdownWarningBrush}" /></TextBlock>
                 </Grid>
               </DataTemplate>
@@ -296,11 +309,11 @@
                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="11" AutomationProperties.Name="{Binding AccessibleSummary}">
                           <Ellipse Grid.Column="0" Classes="choice" />
                           <StackPanel Grid.Column="1" Spacing="3">
-                            <TextBlock Text="{Binding TitleText}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" ToolTip.Tip="{Binding ComputerText}" />
-                            <TextBlock Text="{Binding FinalizedText}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding DifferenceText}" Classes="muted" FontSize="11.5" TextWrapping="Wrap"
+                            <TextBlock Text="{Binding TitleText}" FontSize="{DynamicResource PassdownFontSizeBody}" FontWeight="SemiBold" TextWrapping="Wrap" ToolTip.Tip="{Binding ComputerText}" />
+                            <TextBlock Text="{Binding FinalizedText}" Classes="muted" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding DifferenceText}" Classes="muted" TextWrapping="Wrap"
                                        IsVisible="{Binding DifferenceText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                            <TextBlock Text="{Binding PdfArrivedText}" Classes="muted" FontSize="11.5" TextWrapping="Wrap"
+                            <TextBlock Text="{Binding PdfArrivedText}" Classes="muted" TextWrapping="Wrap"
                                        IsVisible="{Binding PdfArrivedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                           </StackPanel>
                           <StackPanel Grid.Column="2" Classes="versionTags" Spacing="6">
@@ -325,7 +338,7 @@
                   <TextBlock Text="{Binding SelectedVersion.EyebrowText}" Classes="eyebrow" TextWrapping="Wrap" />
                   <TextBlock Text="{Binding SelectedItem.ListTitleText}" Classes="detailTitle"
                              AutomationProperties.Name="{Binding SelectedItem.PassdownDateText, StringFormat='Finalized passdown for {0}'}" />
-                  <TextBlock Text="{Binding SelectedVersion.HeaderText}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding SelectedVersion.HeaderText}" Classes="muted" TextWrapping="Wrap" />
                   <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6" Margin="0,4,0,0">
                     <Border Classes="readOnlyBadge">
                       <TextBlock Text="Finalized — Read Only" />
@@ -558,12 +571,42 @@
 
               </StackPanel>
 
-              <TextBlock Text="Read-only record · Nothing on this page can be edited, regenerated or refinalized." Classes="muted" FontSize="11.5" />
+              <TextBlock Text="Read-only record · Nothing on this page can be edited, regenerated or refinalized." Classes="muted" TextWrapping="Wrap" />
             </StackPanel>
+
+            <!-- RC.19 Stage 6: what this computer recorded around that date. Never read from or written to the finalized record. -->
+            <Border x:Name="DayRecords" Classes="panel" DataContext="{Binding Official}" IsVisible="{Binding HasDayRecords, FallbackValue=False}">
+              <StackPanel Spacing="10">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Also seen around this date" Classes="sectionTitle" Margin="0" />
+                  <TextBlock Text="From this computer's official records. Not part of the finalized record or its PDF." Classes="muted" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Park hours" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding DayRecords.HoursText}" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Pass Perks" FontWeight="SemiBold" />
+                  <ItemsControl ItemsSource="{Binding DayRecords.Perks}">
+                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap" /></DataTemplate></ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Text="{Binding DayRecords.PerksNote}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding DayRecords.PerksNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                </StackPanel>
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Deals" FontWeight="SemiBold" />
+                  <ItemsControl ItemsSource="{Binding DayRecords.Deals}">
+                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap" /></DataTemplate></ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Text="{Binding DayRecords.DealsNote}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding DayRecords.DealsNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
           </StackPanel>
         </ScrollViewer>
       </Border>
     </Grid>
+
+    <views:OfficialHistoryView Grid.Row="1" Grid.RowSpan="2" DataContext="{Binding Official}" IsVisible="{Binding !IsPassdowns, FallbackValue=False}" />
   </Grid>
 
 </UserControl>

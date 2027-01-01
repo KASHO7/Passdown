@@ -284,9 +284,6 @@ public partial class ProductRowViewModel : ObservableObject, IPriceEditTarget
         }.Any(text => text?.Contains(needle, StringComparison.OrdinalIgnoreCase) == true);
     }
 
-    /// <summary>Phase 35C: the subdued label under a display price that differs from the official source.</summary>
-    public const string ManualOverrideText = "Manual override";
-
     /// <summary>
     /// Phase 35C: no official value is available for this row on this date (an unavailable pass option, or no
     /// published amount or wording) — the official column reads muted rather than like a price.
